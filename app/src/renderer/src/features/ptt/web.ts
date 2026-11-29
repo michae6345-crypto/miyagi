@@ -11,7 +11,7 @@
  *   ?ptt=<script>&ptt-at=<ms> start the script later (default 300)
  *   ?voice=1        Talk to bon is on (features/voice-ask; main's voice-ask.json stand-in, kept in localStorage)
  *   talk scripts    talk (hold, words + mic levels) | talk-send (released: Thinking) | talk-happy (the words go to bon) |
- *                   talk-empty (nothing heard) | talk-call (only "bon")
+ *                   talk-empty (nothing heard) | talk-call (only "bon") | talk-nomic (the microphone is off)
  *
  * Listening / sending scripts HOLD at that state (for shots); happy / short / empty / cancel / stale play through and end at rest.
  * `window.__ptt(name)` plays a script again from the console.
@@ -49,11 +49,13 @@ const talk = (id: string, upto: number): Step[] => {
 
 const SCRIPTS: Record<string, Step[]> = {
   idle: [],
-  talk: talk('v1', 4),
+  // Holds at listening, still talking: the levels keep coming (about 25 s), so a shot catches the bars moving.
+  talk: [...talk('v1', 4), ...Array.from({ length: 280 }, (_, i): Step => [90, { type: 'level', id: 'v1', v: LEVEL_SHAPE[i % LEVEL_SHAPE.length] }])],
   'talk-send': [...talk('v2', 4), [200, { type: 'ptt', state: 'up', id: 'v2' }]],
   'talk-happy': [...talk('v3', 4), [200, { type: 'ptt', state: 'up', id: 'v3' }], [250, { type: 'final', id: 'v3', text: TALK[3] }]],
   'talk-empty': [[0, { type: 'ptt', state: 'down', id: 'v4' }], [260, { type: 'listening', id: 'v4' }], [60, { type: 'level', id: 'v4', v: 0.05 }], [600, { type: 'ptt', state: 'up', id: 'v4' }], [300, { type: 'final', id: 'v4', text: '  ' }]],
   'talk-call': [...talk('v5', 1), [200, { type: 'ptt', state: 'up', id: 'v5' }], [250, { type: 'final', id: 'v5', text: 'Bon.' }]],
+  'talk-nomic': [[0, { type: 'perm', mic: 'denied', input: 'granted', assets: 'installed' }], [100, { type: 'ptt', state: 'down', id: 'v6' }], [260, { type: 'error', code: 'mic_denied', message: 'Microphone is off' }]],
   listen: hold('a1', 4),
   send: [...hold('a2', 5), [200, { type: 'ptt', state: 'up', id: 'a2' }]],
   // Release with no final from the helper (an old helper, a lost line): the safety net (tail.ts) sends the last partial SAFETY_MS after the keys come up.

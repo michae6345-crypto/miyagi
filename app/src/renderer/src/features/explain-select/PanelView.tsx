@@ -112,12 +112,12 @@ export function RightPanel({ layout, content }: { layout: Layout; content?: Pane
               </button>
             </header>
             {content.about && (
-              <div data-panel-about className="truncate text-[12px]" style={{ color: glass.label }}>
+              <div data-panel-about className="shrink-0 truncate text-[12px]" style={{ color: glass.label }}>
                 {content.about}
               </div>
             )}
             {content.quote && (
-              <div data-panel-quote className="truncate text-[13px]" style={{ color: glass.label }}>
+              <div data-panel-quote className="shrink-0 truncate text-[13px]" style={{ color: glass.label }}>
                 {`“${content.quote}”`}
               </div>
             )}
