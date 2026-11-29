@@ -107,7 +107,8 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   the step's own names and operand order (`X_train` for `x_train` where both are made by the same statement, `i` for
   `epoch`, `b + a` for `a + b`, keyword order, `n += 1` for `n = n + 1`), the step's code read after the lesson's
   earlier steps' (`with_lesson_code`). Renames are anchored by role and scope, never a swap of two of the step's
-  names, never a def / class name, attribute or a name the step's words give. `code_context(step, check)` is the
+  names, never a capture of a global a function reads, never a def / class name, attribute or a name the step's
+  words give; `+` is reordered only where an operand is provably a number. `code_context(step, check)` is the
   check as every grading path reads it (`_sigs`, `_ref`, `_pinned`); the session passes its file and buffer reads
   through it. `py_align.deviation` -> gate row `<step>-as-step`: the step's statement with another of the lesson's
   variables, a value its words state, or another name where it names one.

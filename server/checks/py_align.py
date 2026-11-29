@@ -53,6 +53,9 @@ _COMMUTATIVE = (ast.Add, ast.Mult, ast.BitAnd, ast.BitOr, ast.BitXor)
 _FLIP = {ast.Eq: ast.Eq, ast.NotEq: ast.NotEq, ast.Is: ast.Is, ast.IsNot: ast.IsNot,
          ast.Lt: ast.Gt, ast.Gt: ast.Lt, ast.LtE: ast.GtE, ast.GtE: ast.LtE}
 _UPDATE_OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow, ast.MatMult)
+# the learner's in-place update read as the step's x = x op v: never /= //= %= **= @= (numpy's in-place true division
+# of an int array raises, @= is not supported), and only + - * (the same value for numbers and float arrays)
+_IN_PLACE_OK = (ast.Add, ast.Sub, ast.Mult)
 _MAGIC = re.compile(r"^([ \t]*)[%!].*$", re.M)  # IPython magics / shell escapes in a notebook's cells
 _SEQ_CALLS = {"str", "list", "tuple", "repr", "format", "input", "chr", "bytes", "bytearray", "ascii"}
 _SEQ_METHODS = {"join", "format", "upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize",
@@ -67,15 +70,25 @@ class _Out(Exception):
 
 # ---------------------------------------------------------------- what the step's words ask for
 
-_NAMING = re.compile(r"\b(?:re-?nam(?:e|es|ed|ing)|nam(?:e|es|ed|ing)|call(?:ed|s)?\s+(?:it|them)|called|"
-                     r"store[sd]?|stor(?:ing)|assign(?:s|ed|ing)?|label(?:s|ed|led)?)\b", re.I)
-_WORD = re.compile(r"[A-Za-z_]\w*")
+_Q = r"[`'\"]?"
+_ID = _Q + r"([A-Za-z_]\w*)" + _Q
+_NAMED = [  # the name a naming phrase gives: "called X", "name it X", "rename A to B", "store it in X"
+    re.compile(r"\b(?:called|named|labell?ed|name\s+(?:it|them)|call\s+(?:it|them))\s+" + _ID, re.I),
+    re.compile(r"\bre-?nam(?:e|es|ed|ing)\s+" + _ID + r"\s+(?:to|as|into)\s+" + _ID, re.I),
+    re.compile(r"\bre-?nam(?:e|es|ed|ing)\b[^.;\n]{0,60}?\b(?:to|as|into)\s+" + _ID, re.I),
+    re.compile(r"\b(?:stor(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|keep|put)\b[^.;\n]{0,40}?\bin\s+(?:a\s+variable\s+)?"
+               + _ID, re.I),
+    re.compile(r"\bassign(?:s|ed|ing)?\b[^.;\n]{0,40}?\bto\s+" + _ID, re.I),
+]
+_NOT_NAMES = {"a", "an", "the", "it", "its", "this", "that", "them", "these", "those", "to", "in", "as", "your",
+              "my", "one", "variable", "function", "file", "memory"}
 
 
 def pinned_names(step: dict | None) -> frozenset[str]:
-    """Names the step's own words ask for (its title, instructions and ``what``): every identifier of a sentence that
-    names something ("Rename add to add_numbers", "store it in a variable called history"), and a lone identifier in
-    backticks ("Build `model` with ..."). A learner name is never renamed onto one of these, nor one of these away."""
+    """Names the step's own words ask for (its title, instructions and ``what``): the name a naming phrase gives
+    ("Rename add to add_numbers": both; "a function called add that takes a and b": add only; "store it in a variable
+    called history"), and a lone identifier in backticks ("Build `model` with ..."). A learner name is never renamed
+    onto one of these, nor one of these away."""
     if not isinstance(step, dict):
         return frozenset()
     parts: list[str] = []
@@ -84,9 +97,9 @@ def pinned_names(step: dict | None) -> frozenset[str]:
         parts += [str(x) for x in v] if isinstance(v, list) else [str(v)] if v else []
     out: set[str] = set()
     prose = "\n".join(parts)
-    for sentence in re.split(r"(?<=[.!?;])\s+|\n", prose):
-        if _NAMING.search(sentence):
-            out |= set(_WORD.findall(sentence))
+    for rx in _NAMED:
+        for m in rx.finditer(prose):
+            out |= {g for g in m.groups() if g and g.lower() not in _NOT_NAMES}
     out |= set(re.findall(r"`\s*([A-Za-z_]\w*)\s*`", prose))  # "Build `model`": the step gives the name
     return frozenset(out)
 
@@ -216,6 +229,17 @@ def _locals(fn: ast.AST) -> set[str]:
     return out - declared
 
 
+def _scopes(trees: Iterable[ast.AST]) -> dict[int, tuple[set[str], set[str]]]:
+    """Each function: (its locals, every identifier read or bound anywhere inside it, free reads included)."""
+    out: dict[int, tuple[set[str], set[str]]] = {}
+    for tree in trees:
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _, _, inside = _names([*fn.body, fn.args])
+                out[id(fn)] = (_locals(fn), inside)
+    return out
+
+
 def _homes(trees: Iterable[ast.AST], bound: bool = False) -> dict[str, set[str | None]]:
     """Each identifier's homes: the names of the functions it is a local of where it occurs, None where it is a
     module-level (or global, or free) name. ``a`` of ``def add(a, b)`` and ``a`` set in ``main()`` are two names.
@@ -281,6 +305,90 @@ def _seqlike(node: ast.AST | None, seq: set[str]) -> bool:
     return False
 
 
+_PURE_MODULES = {"np", "numpy", "math", "torch", "tf", "jnp", "scipy", "pd"}
+_NUM_CALLS = {"len", "abs", "int", "float", "round", "sum", "min", "max", "complex", "pow", "divmod"}
+
+
+def _numeric(node: ast.AST | None, num: set[str]) -> bool:
+    """Provably a number (or an array of them), where ``+`` is the same either way round: a numeric literal, a name
+    the code only ever sets to one (``_num_names``), ``-x``, a quotient / difference / power / matrix product, a sum or
+    product of numbers, ``len()`` / ``float()`` / ``abs()`` ..., or a call into numpy / math / torch."""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (int, float, complex)) and not isinstance(node.value, bool)
+    if isinstance(node, ast.Name):
+        return node.id in num
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return _numeric(node.operand, num)
+    if isinstance(node, ast.BinOp):
+        if isinstance(node.op, (ast.Sub, ast.Div, ast.FloorDiv, ast.Pow, ast.MatMult)):
+            return True
+        return _numeric(node.left, num) and _numeric(node.right, num)
+    if isinstance(node, ast.Call):
+        f = node.func
+        if isinstance(f, ast.Name):
+            return f.id in _NUM_CALLS
+        root = f
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        return isinstance(root, ast.Name) and root.id in _PURE_MODULES
+    if isinstance(node, ast.Attribute):  # math.pi, np.e
+        return isinstance(node.value, ast.Name) and node.value.id in _PURE_MODULES
+    return False
+
+
+def _num_names(trees: Iterable[ast.AST]) -> set[str]:
+    """Names that only ever hold numbers: every assignment of the name is numeric (``_numeric``), or it is a
+    parameter that every call of its function passes a number (``add(2, 3)``) or whose default / hint is one."""
+    trees = list(trees)
+    num: set[str] = set()
+    for _ in range(3):
+        before = len(num)
+        sets: dict[str, list[bool]] = {}
+        for tree in trees:
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Assign):
+                    for t in n.targets:
+                        if isinstance(t, ast.Name):
+                            sets.setdefault(t.id, []).append(_numeric(n.value, num))
+                        elif isinstance(t, (ast.Tuple, ast.List)):
+                            for e in t.elts:
+                                if isinstance(e, ast.Name):
+                                    sets.setdefault(e.id, []).append(False)
+                elif isinstance(n, (ast.AugAssign, ast.AnnAssign)) and isinstance(n.target, ast.Name) and n.value:
+                    sets.setdefault(n.target.id, []).append(_numeric(n.value, num))
+                elif isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.target, ast.Name):
+                    it = n.iter
+                    ok = isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range"
+                    sets.setdefault(n.target.id, []).append(ok)
+        num |= {k for k, v in sets.items() if v and all(v)}
+        defs = {n.name: n for tree in trees for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef,
+                                                                                    ast.AsyncFunctionDef))}
+        calls: dict[str, list[ast.Call]] = {}
+        for tree in trees:
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in defs:
+                    calls.setdefault(n.func.id, []).append(n)
+        for name, fn in defs.items():
+            params = [*fn.args.posonlyargs, *fn.args.args]
+            for i, a in enumerate(params):
+                hinted = isinstance(a.annotation, ast.Name) and a.annotation.id in ("int", "float", "complex")
+                cs = calls.get(name, [])
+                passed = bool(cs) and all(i < len(c.args) and _numeric(c.args[i], num) for c in cs)
+                if hinted or passed:
+                    num.add(a.arg)
+        if len(num) == before:
+            break
+    return num
+
+
+def _calls(node: ast.AST) -> bool:
+    """A call that may do something (not len() / float() / numpy ...): two of them swapped run in another order."""
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call) and not _numeric(n, set()):
+            return True
+    return False
+
+
 def _seq_annotation(node: ast.AST | None) -> bool:
     if isinstance(node, ast.Subscript):
         node = node.value
@@ -302,7 +410,14 @@ def _seq_names(trees: Iterable[ast.AST]) -> set[str]:
                 elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and _seq_annotation(
                         n.annotation):
                     seq.add(n.target.id)
-                elif isinstance(n, ast.arguments):
+                elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    plain = [*n.args.posonlyargs, *n.args.args]
+                    cs = [c for t in trees for c in ast.walk(t) if isinstance(c, ast.Call)
+                          and isinstance(c.func, ast.Name) and c.func.id == n.name]
+                    for i, a in enumerate(plain):
+                        if any(i < len(c.args) and _seqlike(c.args[i], seq) for c in cs):
+                            seq.add(a.arg)
+                if isinstance(n, ast.arguments):
                     plain = [*n.posonlyargs, *n.args]
                     for a, d in zip(plain[len(plain) - len(n.defaults):], n.defaults):
                         if _seqlike(d, seq):
@@ -330,8 +445,10 @@ class _Unifier:
     """Unify learner statements (``l``) with the step's (``r``): ``env`` learner name -> step name (one to one),
     ``ops`` the reorders to apply to learner nodes."""
 
-    def __init__(self, renamable: set[str], targets: set[str], seq_l: set[str], seq_r: set[str]):
+    def __init__(self, renamable: set[str], targets: set[str], seq_l: set[str], seq_r: set[str],
+                 num_l: set[str] = frozenset(), num_r: set[str] = frozenset()):
         self.renamable, self.targets, self.seq_l, self.seq_r = renamable, targets, seq_l, seq_r
+        self.num_l, self.num_r = num_l, num_r
         self.budget = BUDGET
         self.env: dict[str, str] = {}
         self.inv: dict[str, str] = {}
@@ -431,20 +548,25 @@ class _Unifier:
         if self.u(l.left, r.left) and self.u(l.right, r.right):
             return True
         self.back(s)
-        if not isinstance(l.op, _COMMUTATIVE) or self._ordered(l, self.seq_l) or self._ordered(r, self.seq_r):
+        if not isinstance(l.op, _COMMUTATIVE) or self._ordered(l, r) or (_calls(l.left) and _calls(l.right)):
             return False
         if self.u(l.left, r.right) and self.u(l.right, r.left):
             self.ops.append(("swap", l))
             return True
         return False
 
-    @staticmethod
-    def _ordered(node: ast.BinOp, seq: set[str]) -> bool:
-        """Its operands' order matters: ``+`` of strings / lists / tuples, ``|`` of dicts."""
-        if isinstance(node.op, ast.Add):
-            return _seqlike(node.left, seq) or _seqlike(node.right, seq)
-        if isinstance(node.op, ast.BitOr):
-            return any(isinstance(x, (ast.Dict, ast.DictComp)) for x in (node.left, node.right))
+    def _ordered(self, l: ast.BinOp, r: ast.BinOp) -> bool:
+        """The operands' order may matter: ``+`` of a string / list on either side, or ``+`` where neither the
+        learner's nor the step's code proves an operand a number (two parameters of unknown type may be strings:
+        ``last + first``; ``add(2, 3)`` in the step's code proves add's); ``|`` of dicts."""
+        if isinstance(l.op, ast.Add):
+            if any(_seqlike(x, self.seq_l) for x in (l.left, l.right)) \
+                    or any(_seqlike(x, self.seq_r) for x in (r.left, r.right)):
+                return True
+            return not (any(_numeric(x, self.num_l) for x in (l.left, l.right))
+                        or any(_numeric(x, self.num_r) for x in (r.left, r.right)))
+        if isinstance(l.op, ast.BitOr):
+            return any(isinstance(x, (ast.Dict, ast.DictComp)) for x in (l.left, l.right, r.left, r.right))
         return False
 
     def u_Compare(self, l: ast.Compare, r: ast.Compare) -> bool:
@@ -551,6 +673,8 @@ class _Unifier:
         else:
             return False
         if learner == "aug":  # the learner wrote x += v, the step x = x + v
+            if not isinstance(aug.op, _IN_PLACE_OK):
+                return False
             if not (self.u(aug.target, t) and self.u(aug.value, other)):
                 return False
             self.ops.append(("aug>assign", aug, swapped))
@@ -805,7 +929,7 @@ def _core(learner: str, ref: str, pinned: frozenset[str], own: str | None = None
                                                    or homes_l.get(n, {None}) & homes_rb[n])}
     renamable = {n for n in lb - ldefs - pinned - keep if not n.startswith("__")}
     targets = {n for n in rb - rdefs - pinned if not n.startswith("__")}
-    un = _Unifier(renamable, targets, _seq_names(trees), _seq_names([rt]))
+    un = _Unifier(renamable, targets, _seq_names(trees), _seq_names([rt]), _num_names(trees), _num_names([rt]))
     # OCR'd lines are flat (a def's body lines sit beside its header): so is the step's code then
     ref_stmts = list(rt.body) if lt is not None else _preorder(rt.body)
     try:
@@ -813,11 +937,20 @@ def _core(learner: str, ref: str, pinned: frozenset[str], own: str | None = None
     except _Out:
         pass  # keep what aligned before the budget ran out
     ren = {k: v for k, v in un.env.items() if k != v}
+    scopes = _scopes([lt]) if lt is not None else {}
     changed = True
-    while changed:  # a rename onto a name the learner still uses for something else in the same scope: dropped
+    while changed:  # a rename onto a name the learner still uses for something else where it reads it: dropped
         changed = False
         for k, v in list(ren.items()):
-            if v not in ren and homes_l.get(k, {None}) & homes_l.get(v, set()):
+            if v in ren:
+                continue
+            clash = bool(homes_l.get(k, {None}) & homes_l.get(v, set()))
+            for loc, inside in scopes.values():
+                # x local to add() renamed to b while add() reads the global b; a global k renamed onto add()'s
+                # local v while add() reads the global k
+                if (k in loc and v in inside) or (v in loc and k in inside and k not in loc):
+                    clash = True
+            if clash:
                 del ren[k]
                 changed = True
     n_own = 0
@@ -918,7 +1051,7 @@ class _Near(_Unifier):
 
     def __init__(self, core: _Core, pinned: frozenset[str]):
         un = core.un
-        super().__init__(un.renamable, un.targets, un.seq_l, un.seq_r)
+        super().__init__(un.renamable, un.targets, un.seq_l, un.seq_r, un.num_l, un.num_r)
         self.env, self.inv = dict(un.env), dict(un.inv)
         self.ref_names, self.pinned, self.keep = core.ref_names, pinned, core.keep
         self.homes_l, self.homes_rb = core.homes_l, core.homes_rb
@@ -1033,54 +1166,76 @@ def _why(shown: str, mism: list[tuple]) -> str:
     return f"`{shown}` " + "; ".join(dict.fromkeys(bits))
 
 
+DEVIATION_BUDGET = 60_000  # node comparisons for one deviation() call, over all its files and statements
+PAIR_CAP = 20_000  # (step statement, learner statement) pairs of one type considered, at most
+
+
 @lru_cache(maxsize=256)
-def _deviation(learner: str, ref: str, own: str, pinned: frozenset[str], prose: str) -> str | None:
-    c = _core(learner, ref, pinned, own)
-    if c is None or not c.step_ids:
+def _deviation(learners: tuple[str, ...], ref: str, own: str, pinned: frozenset[str], prose: str) -> str | None:
+    cores = [c for c in (_core(t, ref, pinned, own) for t in learners) if c is not None and c.step_ids]
+    if not cores:
         return None
-    un = c.un
     nums, words = _numbers(prose), prose
-    lines = c.text.split("\n")
-    line_of = {id(st): i for i, st in c.by_line} if c.lt is None else None
-    pool = list(c.lt.body) + [n for st in c.lt.body for n in ast.walk(st) if isinstance(n, ast.stmt)
-                              and n is not st] if c.lt is not None else [st for _, st in c.by_line]
-    free = [l for l in pool if id(l) not in un.used]
-    for r in (st for st in _preorder(list(c.rt.body)) if id(st) in c.step_ids):
-        if id(r) in un.matched or _quiet(r):
-            continue
-        best: tuple[int, list[tuple], ast.stmt] | None = None
-        for l in free:
-            if type(l) is not type(r) and {type(l), type(r)} != {ast.AugAssign, ast.Assign}:
+    # a step statement is there when any of the step's files has it as such (the test file's add(10, 20) is not a
+    # deviation from the add(2, 3) the main file has): matched by its place in the step's code, file by file
+    def own_stmts(c: _Core) -> list[ast.stmt]:
+        return [st for st in _preorder(list(c.rt.body)) if id(st) in c.step_ids]
+
+    there = set()
+    for c in cores:
+        there |= {i for i, st in enumerate(own_stmts(c)) if id(st) in c.un.matched}
+    budget = DEVIATION_BUDGET
+    pairs = 0
+    for c in cores:
+        un = c.un
+        lines = c.text.split("\n")
+        line_of = {id(st): i for i, st in c.by_line} if c.lt is None else None
+        pool = list(c.lt.body) + [n for st in c.lt.body for n in ast.walk(st) if isinstance(n, ast.stmt)
+                                  and n is not st] if c.lt is not None else [st for _, st in c.by_line]
+        free = [l for l in pool if id(l) not in un.used]
+        for i, r in enumerate(own_stmts(c)):
+            if i in there or _quiet(r):
                 continue
-            near = _Near(c, pinned)
-            near.budget = max(2_000, un.budget // 4) if un.budget > 0 else 2_000
-            try:
-                ok = near.stmt(l, r)
-            except _Out:
-                return None
-            if not ok or not near.mismatches or len(near.mismatches) > MAX_DEVIATIONS:
-                continue
-            if any(m[0] == "value" and not (_stated(m[2], nums, words) and not _stated(m[1], nums, words))
-                   for m in near.mismatches):
-                continue  # a value the step's words don't fix is the learner's to choose
-            if best is None or len(near.mismatches) < best[0]:
-                best = (len(near.mismatches), list(near.mismatches), l)
-        if best is not None:
-            return _why(_shown(lines, best[2], line_of), best[1])
+            best: tuple[int, list[tuple], ast.stmt] | None = None
+            for l in free:
+                if type(l) is not type(r) and {type(l), type(r)} != {ast.AugAssign, ast.Assign}:
+                    continue
+                pairs += 1
+                if pairs > PAIR_CAP or budget <= 0:
+                    return None  # too much to weigh: no verdict rather than a slow one
+                near = _Near(c, pinned)
+                near.budget = min(2_000, budget)
+                try:
+                    ok = near.stmt(l, r)
+                except _Out:
+                    ok = False
+                budget -= min(2_000, budget) - max(near.budget, 0)
+                if not ok or not near.mismatches or len(near.mismatches) > MAX_DEVIATIONS:
+                    continue
+                if any(m[0] == "value" and not (_stated(m[2], nums, words) and not _stated(m[1], nums, words))
+                       for m in near.mismatches):
+                    continue  # a value the step's words don't fix is the learner's to choose
+                if best is None or len(near.mismatches) < best[0]:
+                    best = (len(near.mismatches), list(near.mismatches), l)
+            if best is not None:
+                return _why(_shown(lines, best[2], line_of), best[1])
     return None
 
 
-def deviation(learner: str, step: dict | None) -> str | None:
+def deviation(learner: str | list[str] | tuple[str, ...], step: dict | None) -> str | None:
     """A statement of the step's own code that the learner's code has nowhere as such, while one of the learner's
-    statements is that statement except for (at most three of): one of the lesson's variables in place of another
+    statements is that statement except for (at most three of), in any of ``learner`` (one text, or each of the
+    step's files: a statement any of them has as such is there): one of the lesson's variables in place of another
     (``test_images = train_images / 255``, ``if a == 0`` in a guard on ``b``), a value the step's words state
     (``epochs=2`` where the instructions say ``epochs=5``), or another name where the step's words name it
     ("Build `model`": ``network = ...``). Why, for a Not yet; else None. Print lines, bare expressions and imports
     are never held against the learner; a value the step's words don't give is the learner's choice."""
     ref = step_reference(step)
-    if not learner or not ref or len(learner) > py_canon.MAX_CHARS:
+    texts = tuple(t for t in ([learner] if isinstance(learner, str) else list(learner or []))
+                  if t and len(t) <= py_canon.MAX_CHARS)
+    if not texts or not ref:
         return None
     try:
-        return _deviation(learner, ref, str(step.get("code") or ""), pinned_names(step), _prose(step))
+        return _deviation(texts, ref, str(step.get("code") or ""), pinned_names(step), _prose(step))
     except (RecursionError, MemoryError, ValueError, TypeError, AttributeError):
         return None

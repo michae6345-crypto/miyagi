@@ -3536,10 +3536,7 @@ def code_deviation(step: dict, ctx: RunContext | None) -> str | None:
         texts = ["\n".join(c.source for c in nb.cells)] if nb is not None else []
     else:
         texts = [text for name, text in _step_code_files(step, ctx) if code_equiv.kind_of(name) == "py"]
-    for text in texts:
-        if why := py_align.deviation(text, step):
-            return why
-    return None
+    return py_align.deviation(texts, step) if texts else None  # all the step's files at once
 
 
 def editor_problems(step: dict, ctx: RunContext | None) -> str | None:

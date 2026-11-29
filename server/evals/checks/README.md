@@ -113,15 +113,18 @@ What changed:
   py_canon. A learner name takes a step name only where both are bound by statements that unify (an assignment, a
   parameter of the same-named function, a loop / `with` / `except` / import alias target), so roles decide, never a
   swap of two names; a name the step's code binds keeps its meaning; renames are per scope (main()'s `a` is not
-  add()'s `a`); commutative operands, keyword order, `x op= v` / `x = x op v` (not for strings or lists). The step's
-  code is read after the lesson's earlier steps' code (`with_lesson_code`), so `X_train` made in s2 reads as
-  `x_train` in s5. Never renamed: def / class names, attributes, keyword names, names the step's words give (a
-  naming sentence, or a lone identifier in backticks).
+  add()'s `a`), and never onto a name the function reads as a global; commutative operands (`+` only where the
+  learner's or the step's code proves an operand a number, never strings / lists; never two calls swapped), keyword
+  order, `x += v` / `-=` / `*=` for `x = x op v` (never `/=`, `//=`, `**=`, `@=`: in place they can raise or alias).
+  The step's code is read after the lesson's earlier steps' code (`with_lesson_code`), so `X_train` made in s2 reads
+  as `x_train` in s5. Never renamed: def / class names, attributes, keyword names, names the step's words give (the
+  name a naming phrase gives, "called add", "rename x to total", or a lone identifier in backticks).
 - `py_align.deviation` + gate row `<step>-as-step` ("The code does what the step says"): a statement of the step's
   own code missing as such while one of the learner's is that statement with another of the lesson's variables
   (`test_images = train_images / 255`, a guard on `a` for `b`), a value the step's words state (`epochs=2` for the
   instructions' `epochs=5`; a word only when written as code: "accuracy metrics" doesn't fix `'accuracy'`), or
-  another name where the step names one. Print lines, bare expressions and imports never count.
+  another name where the step names one. Print lines, bare expressions and imports never count; a statement any of
+  the step's files has as such is there (the test file's `add(10, 20)` is no deviation); bounded work per call.
 - Every grading path reads it: evaluate_gate (screen, file, notebook), screen_check_on_file, the companion buffer
   (`editor_text.check_on_editor`) and the session's code gate (`code_gate.review`). The session now hands those reads
   the check with the step's code (`code_context`); before, the app's VS Code path graded the raw step check, so even

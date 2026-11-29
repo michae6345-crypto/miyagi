@@ -181,3 +181,50 @@ def test_another_name_where_the_step_names_one():
 def test_print_lines_and_imports_are_the_learners_to_word():
     step = {"code": "import numpy as np\nx = np.ones(3)\nprint('x is', x)"}
     assert pa.deviation("import numpy as np\nx = np.ones(3)\nprint('the x:', x)\n", step) is None
+
+
+# ---------------------------------------------------------------- review round 1 (each reproduced, now held)
+
+def test_a_rename_never_captures_a_global_the_function_reads():
+    learner = "b = 5\ndef add(a, x):\n    return a + b\n"  # ignores x, adds the global b
+    assert not hit(r"def\s+add\(a,\s*b\):\s*return\s+a\s*\+\s*b", learner, CALC)
+    reverse = "n = 3\ndef f(k):\n    return k + n\n"  # a global renamed onto f's own parameter's name
+    assert not hit(r"return\s+k\s*\+\s*k", reverse, "k = 3\ndef f(k):\n    return k + k")
+
+
+def test_plus_of_two_unknown_values_keeps_its_order():
+    ref = "def join_names(first, last):\n    return first + last"
+    assert not hit(r"return\s+first\s*\+\s*last", "def join_names(first, last):\n    return last + first\n", ref)
+    called = ref + "\nprint(join_names('Ada', 'Lovelace'))"  # strings at the call: never swapped either
+    assert not hit(r"return\s+first\s*\+\s*last", "def join_names(f, l):\n    return l + f\n", called)
+    assert not hit(r"total\s*=\s*f\(\)\s*\*\s*g\(\)", "total = g() * f()\n", "total = f() * g()")  # call order
+
+
+def test_an_in_place_division_is_not_the_steps_new_array():
+    ref = "x_train = x_train / 255"
+    assert not hit(r"x_train\s*=\s*x_train\s*/\s*255", "x_train /= 255\n", ref)  # uint8 arrays raise on /=
+    assert not hit(r"W\s*=\s*W\s*@\s*M", "W @= M\n", "W = W @ M")
+
+
+def test_a_naming_sentence_pins_only_the_name_it_gives():
+    step = {"instructions": "Define a function called add that takes a and b and returns their sum.",
+            "code": "def add(a, b):\n    return a + b"}
+    assert pa.pinned_names(step) == frozenset({"add"})
+    assert pa.deviation("def add(x, y):\n    return x + y\n", step) is None
+    assert {"history"} <= pa.pinned_names({"instructions": "Store the result in a variable called history."})
+
+
+def test_a_statement_any_of_the_steps_files_has_is_there():
+    step = {"instructions": "Call `add(2, 3)` and keep it in result.", "code": "result = add(2, 3)"}
+    main, test = "result = add(2, 3)\n", "result = add(10, 20)\nassert result == 30\n"
+    assert pa.deviation([main, test], step) is None
+    assert pa.deviation([test], step)  # only the test file: 10 where the step says 2
+
+
+def test_deviation_work_is_bounded():
+    step = {"instructions": "Use the values " + ", ".join(str(i) for i in range(60)) + ".",
+            "code": "\n".join(f"v{i} = compute(x, {i})" for i in range(60))}
+    learner = "x = 1\n" + "\n".join(f"w{j} = compute(x, {j + 1000})" for j in range(1450))
+    t0 = time.perf_counter()
+    pa.deviation(learner, step)
+    assert time.perf_counter() - t0 < 3
