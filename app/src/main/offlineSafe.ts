@@ -22,10 +22,14 @@ export function offlineSafe(env: NodeJS.ProcessEnv = process.env, home: string =
   }
 }
 
-/** The engine env for offline-safe: DEMO=1 added, MIYAGI_STAGE removed. Returns `env` itself when the mode is off. */
+/**
+ * The engine env for offline-safe: DEMO=1 and MIYAGI_OFFLINE_SAFE=1 added, MIYAGI_STAGE removed. The second flag tells
+ * the engine's screen reader never to replay saved screenshots when Screen Recording is missing (a real error instead).
+ * Returns `env` itself when the mode is off.
+ */
 export function withOfflineSafe(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (!offlineSafe(env)) return env
-  const out: NodeJS.ProcessEnv = { ...env, DEMO: '1' }
+  const out: NodeJS.ProcessEnv = { ...env, DEMO: '1', MIYAGI_OFFLINE_SAFE: '1' }
   delete out.MIYAGI_STAGE
   return out
 }

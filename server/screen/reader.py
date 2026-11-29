@@ -70,6 +70,8 @@ class ScreenReader:
         # DEMO=1 as a fallback when capture is impossible. Never silently otherwise.
         self.fixture = fixture or os.environ.get("TUT_SCREEN_FIXTURE") or None
         self.demo = os.environ.get("DEMO", "") not in ("", "0", "false", "False")
+        # offline-safe (the live demo) keeps checks real: never replay a saved screenshot in place of the screen
+        self.replay_fixtures = self.demo and os.environ.get("MIYAGI_OFFLINE_SAFE", "").strip() != "1"
         self.last_error: str | None = None   # why the last capture failed (None = healthy)
         self._error_cbs: list[Callable[[Exception | None], object]] = []
         self.ocr_ms_history: list[float] = []
@@ -838,7 +840,7 @@ class ScreenReader:
                 print(macos.PERMISSION_HELP, file=sys.stderr)
                 self._permission_warned = True
             fixtures = sorted(FIXTURES_DIR.glob("*.png"))
-            if self.demo and fixtures:
+            if self.replay_fixtures and fixtures:
                 log.warning("DEMO=1 and no Screen Recording permission: replaying %s", fixtures[0].name)
                 img, screen, scale, windows, app = load_fixture(str(fixtures[0]))
                 return img, screen, scale, windows, app, f"fixture:{fixtures[0].name}", False

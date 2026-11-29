@@ -20,6 +20,7 @@ describe('the engine env', () => {
       launcherEnv({ MIYAGI_OFFLINE_SAFE: '1', MIYAGI_STAGE: '1' }, true)
     ]) {
       assert.equal(e.DEMO, '1')
+      assert.equal(e.MIYAGI_OFFLINE_SAFE, '1')
       assert.equal('MIYAGI_STAGE' in e, false)
     }
   })
