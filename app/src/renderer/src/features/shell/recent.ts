@@ -7,7 +7,7 @@
 import type { LibraryItem } from '../../../../../../shared/contracts/events'
 
 /** finishedAt in ms (dashboard/types.ts readDashboard: toMs), as DashDone has it. */
-export type RecentDone = { libraryId?: string; finishedAt?: number }
+export type RecentDone = { libraryId?: string; finishedAt?: number; manual?: true }
 export type RecentRow = { id: string; title: string; passed: boolean }
 
 /** Milliseconds since 1970 of an ISO time, or 0. */
@@ -18,7 +18,7 @@ const ms = (iso?: string): number => {
 
 export function libraryRecent(items: LibraryItem[], done: RecentDone[] = [], max = 3): RecentRow[] {
   const fin = new Map<string, number>()
-  for (const d of done) if (d.libraryId) fin.set(d.libraryId, Math.max(fin.get(d.libraryId) ?? 0, d.finishedAt ?? 0))
+  for (const d of done) if (d.libraryId && !d.manual) fin.set(d.libraryId, Math.max(fin.get(d.libraryId) ?? 0, d.finishedAt ?? 0))
   return items
     .filter((i) => i.progress || fin.has(i.id))
     .map((i) => ({ i, at: Math.max(ms(i.updatedAt), fin.get(i.id) ?? 0) }))

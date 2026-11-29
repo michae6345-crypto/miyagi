@@ -29,7 +29,8 @@ export type DashEdge = { from: string; to: string }
 export type DashCross = { track: string; label: string; to: string; note?: string }
 export type DashTrack = { track: string; mastered: number; total: number; skills: DashSkill[]; edges: DashEdge[]; cross: DashCross[] }
 export type DashNext = { title: string; goal: string; id?: string; estMinutes?: number; unlocks: string[] }
-export type DashDone = { lessonId: string; title: string; finishedAt?: number; libraryId?: string; result?: { passed?: number; skipped?: number; total?: number } }
+/** manual: marked done by hand (lesson menu v2), never a real finish. */
+export type DashDone = { lessonId: string; title: string; finishedAt?: number; libraryId?: string; manual?: true; result?: { passed?: number; skipped?: number; total?: number } }
 export type DashActive = {
   lessonId: string
   title: string
@@ -221,6 +222,7 @@ export function readDashboard(raw: unknown): DashData | undefined {
       title,
       finishedAt: toMs(c.finishedAt ?? c.at),
       libraryId: libId(c.libraryId),
+      ...(c.manual === true ? { manual: true as const } : {}),
       ...(result.total !== undefined || result.passed !== undefined ? { result } : {})
     })
   }

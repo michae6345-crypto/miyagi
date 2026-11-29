@@ -317,6 +317,7 @@ class CompletedLesson(_Model):
     lessonId: str
     title: str
     at: str  # ISO date
+    manual: bool | None = None  # Nov 28 (additive): marked done by hand (lesson menu v2), never a real finish
 
 
 class WeekActivity(_Model):

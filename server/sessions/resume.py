@@ -78,6 +78,18 @@ def resume_offer(state: dict, now: float | None = None) -> dict:
             "actions": ["resume", "end_lesson"]}
 
 
+def _without_mark(saved: dict) -> dict:
+    """A copy of a save without the `interrupted` mark (only main.save_progress's own write carries it)."""
+    return {k: v for k, v in saved.items() if k != "interrupted"}
+
+
+def _unmark_interrupted() -> None:
+    """lesson.ended for any reason but "interrupted": the save on disk (if any) loses the mark."""
+    saved = store.load()
+    if saved is not None and saved.get("interrupted"):
+        store.save(_without_mark(saved))
+
+
 def _source_url(graph: dict) -> str | None:
     srcs = [s for s in graph.get("sources", []) if isinstance(s, dict) and s.get("url")]
     vids = [s for s in srcs if s.get("kind") == "video"]
@@ -200,17 +212,18 @@ class Resumer:
                     # marked interrupted by main.save_progress)
                     self._pending = self._pending or store.load() is not None  # just before), resumed after the restart
                     return
+                _unmark_interrupted()  # any other end: a later save is the learner's own place, never a quit's
                 if self._pending and (payload or {}).get("reason") not in EXPLICIT_END:
                     return
                 if (payload or {}).get("reason") in KEEP_END:  # protected until Continue / another lesson / POST /end
                     saved = store.load()
                     if saved is not None:  # marked: only Continue restores it, never a rebuild (also after a restart)
-                        store.save({**saved, "stopped": True})
+                        store.save({**_without_mark(saved), "stopped": True})
                     self._pending = saved is not None
                     return
                 self._pending = False
                 if (payload or {}).get("reason") == "new lesson" and (saved := store.load()) is not None:
-                    store.remember(saved)  # E11: a new learn / "Learn X first" replaced it: on the recent list
+                    store.remember(_without_mark(saved))  # E11: a new learn / "Learn X first" replaced it: recent list
                 store.clear()
                 self._graph_saved_for = None
         except Exception:  # noqa: BLE001 - saving must never break the lesson

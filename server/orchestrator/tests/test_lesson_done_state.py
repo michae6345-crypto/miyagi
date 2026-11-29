@@ -384,3 +384,98 @@ def test_save_progress_marks_the_save_interrupted(lib_env):  # noqa: F811
     assert store.load().get("interrupted") is True
     eng.resumer.save_now()  # the learner goes on: an ordinary save drops the mark
     assert not store.load().get("interrupted")
+
+
+# ------------------------------------------------------------------------------------------------ review round 2
+
+def test_interrupted_replay_shows_on_home_and_launcher_a_plain_finish_on_neither(lib_env):  # noqa: F811
+    """Home's Continue (progress.inProgress) and the launcher (library item progress) follow one engine rule."""
+    from server.lesson import library
+    from server.orchestrator.main import contract_library
+    from server.sessions import progress, store
+
+    _, folder = lib_env
+    _finished_then_replayed(folder)  # plain: a finished lesson's replay save, not interrupted
+    assert not [r for r in (progress.progress() or {}).get("inProgress") or [] if r["lessonId"] == LESSON_ID]
+    assert not any(i.get("progress") for i in contract_library(library.listing())["items"])
+    store.save({**store.load(), "interrupted": True})  # the same replay, cut off by a quit
+    home = [r for r in (progress.progress() or {}).get("inProgress") or [] if r["lessonId"] == LESSON_ID]
+    assert home and home[0]["stepIndex"] == 2 and home[0].get("libraryId")
+    launcher = [i["progress"] for i in contract_library(library.listing())["items"] if i.get("progress")]
+    assert launcher == [{"stepIndex": 2, "stepTitle": "Write the training loop", "total": 6}]
+
+
+def _resumer_with_save(tmp_path, monkeypatch, reason: str):
+    monkeypatch.setenv("MIYAGI_STATE_DIR", str(tmp_path / "state"))
+    from server.sessions import store
+    from server.sessions.resume import Resumer
+
+    g = {"lesson": {"id": "L", "title": "t"}, "steps": [{"id": "a", "title": "x"}, {"id": "b", "title": "y"}]}
+    store.save({"lessonId": "L", "title": "t", "stepIndex": 1, "stepCount": 2, "lastActiveAt": 10.0,
+                "interrupted": True}, graph=g)
+    s = _S(g)
+    r = Resumer(s)
+    r._pending = False  # the save is the running lesson's own
+    asyncio.run(s.emit("lesson.ended", {"reason": reason}))
+    return store
+
+
+def test_the_bars_end_drops_the_interrupted_mark(tmp_path, monkeypatch):
+    store = _resumer_with_save(tmp_path, monkeypatch, "stopped")
+    saved = store.load()
+    assert saved["stopped"] is True and "interrupted" not in saved
+
+
+def test_a_new_lesson_puts_the_save_on_recent_without_the_mark(tmp_path, monkeypatch):
+    store = _resumer_with_save(tmp_path, monkeypatch, "new lesson")
+    assert store.load() is None
+    [row] = store.recent()
+    assert row["lessonId"] == "L" and "interrupted" not in row
+
+
+def test_an_interrupted_end_keeps_the_mark_any_other_end_drops_it(tmp_path, monkeypatch):
+    store = _resumer_with_save(tmp_path, monkeypatch, "interrupted")
+    assert store.load()["interrupted"] is True
+    from server.sessions.resume import Resumer
+
+    g = {"lesson": {"id": "L", "title": "t"}, "steps": [{"id": "a"}]}
+    s = _S(g)
+    Resumer(s)  # pending: a save from before this engine started
+    asyncio.run(s.emit("lesson.ended", {"reason": "something else"}))
+    assert store.load() is not None and "interrupted" not in store.load()
+
+
+def test_manual_unmarked_and_stage_entries_are_not_finishes(lib_env):  # noqa: F811
+    from server.sessions import progress, store
+
+    store._write_atomic(store._history(), [
+        {"lessonId": "M", "title": "Marked", "covered": [], "finishedAt": 5.0, "manual": True},
+        {"lessonId": "U", "title": "Unmarked", "covered": [], "finishedAt": 6.0, "unmarked": True},
+        {"lessonId": "S", "title": "Demo", "covered": [], "finishedAt": 7.0, "stage": True},
+        {"lessonId": "R", "title": "Real", "covered": [], "finishedAt": 8.0}])
+    fin = progress.finished_at(store.completed())
+    assert set(fin) == {"R"}
+    assert not any(store.finished_before(x) for x in "MUS") and store.finished_before("R")
+    done = {r["lessonId"]: r for r in (progress.progress() or {})["completed"]}
+    assert set(done) == {"M", "R"} and done["M"]["manual"] is True and "manual" not in done["R"]
+    from server.orchestrator.main import contract_progress
+
+    wire = {r["lessonId"]: r for r in contract_progress(progress.progress())["completed"]}
+    assert wire["M"]["manual"] is True and "manual" not in wire["R"]  # the app's isFinished / Recent read it
+
+
+def test_an_unattached_provisional_map_never_shows_mastered(lib_env):  # noqa: F811
+    from server.sessions import progress, skills_graph, store
+
+    _, folder = lib_env
+    entry = store.record_completed(_graph(folder))  # the card never attached: step-built, assisted steps "passed"
+    assert entry["provisional"] and any(n["state"] == "mastered" for n in entry["skillMap"]["nodes"])
+    p = progress.progress() or {}
+    assert not any(t["mastered"] for t in p.get("skills") or [])
+    g = skills_graph.build_graph(store.completed())
+    assert not any(sk.get("state") == "mastered" for sk in (g or {}).get("skills") or [])
+    # a second, unattached run shows the first run's card map (priorSkillMap), never its own step-built one
+    store.attach_completion(LESSON_ID, _map("mastered"))
+    store.record_completed(_graph(folder))
+    [t] = (progress.progress() or {})["skills"]
+    assert t["track"] == "Neural networks" and {s["state"] for s in t["skills"]} == {"mastered"} and t["total"] == 3

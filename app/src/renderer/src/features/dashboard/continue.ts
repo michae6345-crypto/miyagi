@@ -4,7 +4,9 @@
  * Why the three pages used to disagree: Home read the engine's `progress.inProgress` (newest first, saved lessons only),
  * Lessons read the library's own `progress` per saved lesson, and Progress listed `inProgress` rows even when the lesson
  * wasn't saved (Resume stayed disabled). Same lesson, different sources, different order. Here both sources are merged
- * by saved-lesson id (or title), a finished lesson drops out (also a replay of it), and the newest comes first.
+ * by saved-lesson id (or title), and the newest comes first. Which lessons are still going is the engine's one rule
+ * (server/sessions/progress.superseded: a finished lesson is done, a replay cut off by a quit keeps its place), so the
+ * rows it sent (inProgress, items[].progress) are never filtered again here.
  */
 import type { LibraryItem } from '../../../../../../shared/contracts/events'
 import type { DashData } from './types'
@@ -24,12 +26,11 @@ export type Cont = {
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 /**
- * A lesson the learner finished is done everywhere (Nov 28, demo test 1): never a Continue row, also when a later
- * replay of it left a save part way ("Step 3 of 6 · Continue" on a finished lesson). Starting it again is a fresh start.
+ * The learner really finished this lesson (engine progress.completed). A lesson marked done by hand (`manual`, lesson
+ * menu v2) is not a finish. The title only for a finished row with no library id: two saved lessons may share a title.
  */
 export function isFinished(data: DashData | undefined, c: Pick<Cont, 'libraryId' | 'title'>): boolean {
-  // The title only for a finished row with no library id: two saved lessons may share a title.
-  return (data?.completed ?? []).some((d) => (d.libraryId ? d.libraryId === c.libraryId : norm(d.title) === norm(c.title)))
+  return (data?.completed ?? []).some((d) => !d.manual && (d.libraryId ? d.libraryId === c.libraryId : norm(d.title) === norm(c.title)))
 }
 
 export function continueList(data: DashData | undefined, items: LibraryItem[]): Cont[] {
@@ -54,7 +55,7 @@ export function continueList(data: DashData | undefined, items: LibraryItem[]): 
     if (!p || p.stepIndex >= p.total || !i.ready) continue
     put({ key: i.id, title: i.title, libraryId: i.id, stepIndex: p.stepIndex, total: p.total, stepTitle: p.stepTitle, passed: p.stepIndex })
   }
-  const out = [...byLib.values()].filter((c) => !isFinished(data, c))
+  const out = [...byLib.values()]
   // Two saved copies of one lesson read as one row.
   const seen = new Set<string>()
   return out
