@@ -506,7 +506,7 @@ describe('words', () => {
     for (const l of Object.values(WN_COPY)) {
       assert.ok(words(l) <= 12, l)
       assert.doesNotMatch(l, /\bMiyagi\b/, l)
-      assert.doesNotMatch(l, /[!—]/, l)
+      assert.doesNotMatch(l, /[!\u2014]/, l)
     }
     assert.equal(WN_COPY.row, "What's new")
     assert.equal(WN_COPY.caption, 'What changed in each version.')
@@ -535,8 +535,8 @@ describe('the brand grep over this lane', () => {
       assert.doesNotMatch(src, /(?<![\w&])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/, `${f}: a hex color`)
       assert.doesNotMatch(src, /\bCursor\b/, f)
       assert.doesNotMatch(src, /dangerouslySetInnerHTML/, f)
-      assert.doesNotMatch(src, /[⌘⌥⌃⇧]|\b(?:Cmd|Ctrl|Option)\+/, `${f}: a hand-typed keycap`)
-      assert.doesNotMatch(src, /—/, `${f}: an em dash`)
+      assert.doesNotMatch(src, /[\u2318\u2325\u2303\u21e7]|\b(?:Cmd|Ctrl|Option)\+/, `${f}: a hand-typed keycap`)
+      assert.doesNotMatch(src, /\u2014/, `${f}: an em dash`)
     }
   })
 
