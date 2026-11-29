@@ -100,9 +100,3 @@ export class BrowserWindow {
     return undefined
   }
 }
-
-/** ipcMain.handle calls, by channel (main features that register raw IPC, e.g. features/ptt.ts's capture). */
-export const ipcHandlers = new Map<string, (...a: unknown[]) => unknown>()
-export const ipcMain = {
-  handle: (channel: string, fn: (...a: unknown[]) => unknown): void => void ipcHandlers.set(channel, fn)
-}

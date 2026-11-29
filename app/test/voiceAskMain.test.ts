@@ -15,7 +15,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 
-const E = require('electron') as typeof import('./fakes/electron')
+const E = require('electron') as typeof import('./fakes/electron') & { ipcMain?: unknown }
+// The shared electron fake has no ipcMain (permissionsRefresh.test.ts and engineIsolation.test.ts add their own the same
+// way, only when it is missing): features/ptt.ts registers its capture handlers on it.
+if (!E.ipcMain) Object.defineProperty(E, 'ipcMain', { value: { handle: () => undefined }, enumerable: true })
 const { PTT_ENABLED } = require('../src/common/flags') as typeof import('../src/common/flags')
 const F = require('../src/main/features/ptt') as typeof import('../src/main/features/ptt')
 
