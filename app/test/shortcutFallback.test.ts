@@ -203,7 +203,9 @@ describe('the live label shows the key really bound', () => {
     assert.equal(effectiveLabel('explain', mac, overrides, { explain: 'default' }), '⌃⌥E')
     assert.equal(effectiveLabel('explain', mac, overrides, { explain: 'none' }), undefined)
     assert.equal(effectiveLabel('launcher', mac, overrides, { explain: 'none' }), '⌃⌥Space', 'other kinds untouched')
-    assert.equal(effectiveLabel('hint', mac, {}, { hint: 'none' }), '⌃⌥H', 'no override: the fallback means nothing')
+    // Nov 28 (tester: ⌥Space did nothing): with no override, 'none' means the default itself would not register.
+    assert.equal(effectiveLabel('hint', mac, {}, { hint: 'none' }), undefined, 'no override, default not bound: no keycap')
+    assert.equal(effectiveLabel('hint', mac, {}, {}), '⌃⌥H')
   })
   test('sanitizeFallbacks keeps known kinds and values only', () => {
     assert.deepEqual(sanitizeFallbacks({ explain: 'default', hint: 'none', nope: 'none', back: 'yes' }), { explain: 'default', hint: 'none' })

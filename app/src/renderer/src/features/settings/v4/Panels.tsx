@@ -137,6 +137,8 @@ function UpdatesRow(): ReactNode {
 
 export function General4(): ReactNode {
   const launchAtLogin = usePrefs((s) => s.launchAtLogin)
+  // No launcher key bound (another app owns it): say so, never a keycap that does nothing.
+  const launcherKey = useKey('launcher')
   return (
     <Cols
       left={
@@ -150,7 +152,7 @@ export function General4(): ReactNode {
             <BuddyRow />
           </Group>
           <Group label="Startup">
-            <Row label={`Open ${copy.name}`} caption="From anywhere on this Mac." right={<KeyCaps k="launcher" />} />
+            <Row label={`Open ${copy.name}`} caption={launcherKey ? 'From anywhere on this Mac.' : 'Another app uses that key. Pick one in Shortcuts.'} right={<KeyCaps k="launcher" />} />
             <Row
               tight
               label="Launch at login"

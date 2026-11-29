@@ -17,9 +17,10 @@ import { actionTone, color, duration, elevation, fill, highlight, radius2, sprin
 import { PrimaryButton } from '../../core/ui/atoms'
 import { QuietButton } from '../../core/ui/buttons'
 import { Keycap } from '../../core/ui/Keycap'
+import { useKeys } from '../../core/keys'
 import { pressMotion } from '../../core/ui/motion'
 import type { CaretSide } from './place'
-import type { BodyPart } from './tips'
+import { bodyWithKeys, type BodyPart } from './tips'
 
 export const MARK_W = 264
 const CARET = 10
@@ -46,6 +47,9 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
   const titleId = useId()
   const bodyId = useId()
   const from = reduced ? { x: 0, y: 0 } : FROM[caret]
+  // A key another app owns is not bound: the copy never names a key that does nothing (tester, Nov 28).
+  const keys = useKeys()
+  const shown = bodyWithKeys(body, (k) => !!keys[k])
   // Opened from the keyboard (Enter or Space on "...": a click with detail 0), the menu's item takes focus, and focus
   // goes back to "..." when it closes (Esc, a second press): a keyboard user lands where they were. Opened with the
   // mouse, focus is left alone both ways, so no focus ring appears on anything the pointer didn't ask for.
@@ -86,7 +90,7 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
         {title}
       </div>
       <div id={bodyId} className="mt-[4px]" style={{ fontSize: type2.sm, lineHeight: '20px', color: color.label, textWrap: 'pretty' }}>
-        {body.map((part, i) => (
+        {shown.map((part, i) => (
           <Part key={i} part={part} />
         ))}
       </div>
