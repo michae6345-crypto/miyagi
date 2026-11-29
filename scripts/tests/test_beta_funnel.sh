@@ -21,7 +21,7 @@ eq() { if [ "$1" = "$2" ]; then ok; else bad "$3: expected '$2', got '$1'"; fi; 
 admin_calls() { grep -cE '/admin/(funnel|usage)' "$LOG/urls" || true; }
 tmp_empty() { eq "$(ls -A "$TMPD" | wc -l | tr -d ' ')" 0 "temp dir empty after: $1"; }
 
-SECRET_ADMIN="adm-SENTINEL-4f9c1e7a2b"
+SECRET_ADMIN="adm-SENTINEL-4f9c1e7a2b"  # gitleaks:allow (fake sentinel token for leak tests)
 SECRET_SB="sb-SENTINEL-service-role-77aa"
 
 # ---------------------------------------------------------------- 1. fixture mode
