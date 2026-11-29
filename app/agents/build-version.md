@@ -1,6 +1,6 @@
 # build-version
 
-**Status:** fix round 2 done (Nov 28, docs only: the tag rule needs a paused hourly ship), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
+**Status:** fix round 3 done (Nov 28: N counts every commit in HEAD's history, since a first-parent count dropped on main), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
 **Do not merge before the Dec 1 interview:** it changes the version every hourly ship publishes and installs.
 
 ## Goal
@@ -12,9 +12,12 @@ update.
 ## The scheme
 `<major>.<minor>.<N>`
 - `major.minor` from `app/package.json` `version` (today `0.1`).
-- `N` = `git rev-list --count --first-parent HEAD` (469 at main a17b5d07). Every merge into main adds at least one
-  first-parent commit and main can't be force-pushed (ruleset "trunk safety rails"), so N only grows on main.
-- 3 or 4 digits: fits `SEMVER_RE` in manifest.ts (`\d{1,6}` per part). A date stamp (26112822) would not.
+- `N` = `git rev-list --count HEAD`, every commit in HEAD's history (3105 at main a17b5d07). main can't be
+  force-pushed (ruleset "trunk safety rails"), so each new main holds the old one plus more commits, and N grows on
+  every push, whichever side of a merge comes first.
+- Not the first-parent count: a pushed "merge origin/main into HEAD" retry (the engine merge flow) puts the local side
+  first, and 0d3d1f9e (Nov 25) took main's first-parent count from 422 (6051ca9c) to 420.
+- 4 digits today, 6 at most: fits `SEMVER_RE` in manifest.ts (`\d{1,6}` per part). A date stamp (26112822) would not.
 - Bumping `package.json` to `0.2.0` later still sorts above every `0.1.N`.
 - `MIYAGI_BUILD_NUMBER=<1-6 digits>` overrides N (a CI run with its own counter).
 - A shallow clone (`git rev-parse --is-shallow-repository` = true) or no git checkout, without the override, fails loudly:
@@ -50,11 +53,11 @@ update.
     `miyagi <package.json version>`, the same title the hourly ship writes.
   - So once both land, a tagged release bumps major.minor in package.json (0.2.0, 0.3.0), never only the patch. The
     bump keeps the tag above every hourly 0.1.N. A patch tag (v0.1.2) would title `mac` "miyagi 0.1.2" after hourly
-    "miyagi 0.1.47x": the title goes backwards and nobody on an hourly build is offered the notarized build.
+    "miyagi 0.1.31xx": the title goes backwards and nobody on an hourly build is offered the notarized build.
   - The bump alone is not enough. #249's flow (RELEASING.md lines 7-12 and 30) merges the bump to main first and tags
     after; the tag push makes a draft, you test that dmg, and a second run by hand publishes to `mac`. Every hourly
-    ship of origin/main from the bump merge on already says 0.2.N (N about 470), which is above 0.2.0. Say the bump
-    merges at 10:05: the 11:00 hourly ship publishes "miyagi 0.2.475" and installs it on Michael's Mac, and the 11:30
+    ship of origin/main from the bump merge on already says 0.2.N (N about 3100), which is above 0.2.0. Say the bump
+    merges at 10:05: the 11:00 hourly ship publishes "miyagi 0.2.3110" and installs it on Michael's Mac, and the 11:30
     public run retitles `mac` "miyagi 0.2.0". The title goes backwards, and Michael's Mac and anyone who updated in
     that window are not offered the notarized build. No version choice fixes it (any stamped 0.2.N is above 0.2.0),
     only timing or the publish target:
@@ -81,19 +84,21 @@ update.
 - The engine's own `engine/VERSION` is unchanged.
 
 ## Acceptance
-1. build-version.sh: right N on a temp repo with linear commits and a merge (first parent only); base from package.json;
+1. build-version.sh: right N on a temp repo with linear commits and a merge (every commit, both sides); a pushed
+   "merge origin/main into HEAD" retry (the 0d3d1f9e case) is above the old remote tip; base from package.json;
    override works; bad override (letters, 7 digits, 0, empty) fails; shallow clone fails; N <= patch fails; stdout is
    only the version.
 2. ship-mac.sh: `bash -n` passes; both electron-builder calls carry the version; the plist check exists; publish uses
    `$VERSION`; version computed before the build starts.
-3. A release titled "miyagi 0.1.469" (readRelease) is newer than 0.1.1 and not newer than itself.
+3. A release titled "miyagi 0.1.3105" (readRelease) is newer than 0.1.1 and not newer than itself.
 4. `npm run typecheck` and `npm test` pass offline. Nothing built, published or installed.
 
 ## Core requests
-None in core files. For Adrian and Michael, about #249 (see Not touched):
+None in core files. None for the trunk either: N counts every commit, so it grows on any push that isn't a force push,
+and PR-only on main is not needed for it. For Adrian and Michael, about #249 (see Not touched):
 - Tagged releases bump major.minor in package.json (0.2.0, 0.3.0), never only the patch, so the tag sorts above every
   hourly 0.1.N. The bump alone does not stop the `mac` title going backwards: every hourly ship after the bump merges
-  says 0.2.N, above 0.2.0, and #249 publishes to `mac` only on a later run by hand. So bump major.minor and pause the
+  says 0.2.N (N about 3100), above 0.2.0, and #249 publishes to `mac` only on a later run by hand. So bump major.minor and pause the
   hourly ship until the tagged run has published, or stop the hourly ship publishing to `mac`; pick one.
 - #249 keeps release-mac.sh and package.json's version (its tag check needs it). Whoever merges second keeps
   build-version.sh's `$VERSION` and rewrites #249's four lines listed under Not touched: the `VERSION="$(node -p ...)"`
@@ -163,3 +168,28 @@ None in core files. For Adrian and Michael, about #249 (see Not touched):
 - No code changed. Checks (keys unset, offline): `npm run typecheck` passes; `test/buildVersion.test.ts` 20/20;
   `npm test` 2019 pass, 0 fail. Brand grep on the diff: no hex colors, keycaps, "Cursor", dangerouslySetInnerHTML or
   em dashes; "Miyagi" only in the asset name `Miyagi-Mac.dmg`.
+
+## Notes (fix round 3, Nov 28)
+- The review was right: a first-parent count can drop on main. Checked offline in this clone: 0d3d1f9e ("Merge
+  remote-tracking branch 'origin/main' into HEAD", Nov 25 21:38) has first parent 09a69b6d (a local "Merge PR #288",
+  first-parent count 419) and second parent 6051ca9c (count 422). The origin/main reflog shows 6051ca9c pushed at
+  21:34 and 0d3d1f9e at 21:38, and 0d3d1f9e is on main's first-parent chain, so main went from 422 to 420. The ruleset
+  blocks only force pushes and deletion, and the engine merge flow pushes this kind of retry merge.
+- `build-version.sh`: N is now `git rev-list --count HEAD` (3105 at a17b5d07, 3110 on this branch before this round).
+  With no force push, each new main holds the old one, so its full count is strictly higher on every push. The shallow
+  guard stays (a shallow count is still 1). The header says why it is not the first-parent count and cites 0d3d1f9e.
+- `test/buildVersion.test.ts` (22 tests): the merge test now expects all 8 commits (0.1.8); "every merge into main"
+  ends at 0.1.17. New: the 0d3d1f9e case (origin/main gets 3 commits while a clone merges a lane onto the old main,
+  then merges origin/main into HEAD and fast-forwards main): 0.1.9 after the remote tip's 0.1.5, and the first-parent
+  count is asserted to drop (4 after 5). New: a lane build is ahead of main until main merges it, then main is above it.
+  Release examples use 0.1.3105. Mutation run (count back to `--first-parent`): 4 tests fail, the 0d3d1f9e one with
+  "0.1.4 is newer than 0.1.5 ... false", so it fails for the right reason.
+- SHIP.md Versions, ship-mac.sh header, agents/updates.md, and this brief (scheme, #249 section, Acceptance 1 and 3,
+  Core requests): 469 is now 3105, "N about 470" is "about 3100", "0.2.475" is "0.2.3110", "0.1.47x" is "0.1.31xx".
+  SHIP.md's branch example is 0.1.3135 against main's next 0.1.3106, and main passes a branch build once it merges
+  that commit (the first-pass open point about branch builds is smaller now: main is above them right after the merge).
+- Numbers in the first-pass and round 1 and 2 notes above (469, 470, 0.2.475, the `--first-parent` mutation) are from
+  the first-parent scheme and are kept as the record.
+- Checks (keys unset, offline): `npm run typecheck` passes; `test/buildVersion.test.ts` 22/22; `npm test` 2021 pass,
+  0 fail. Brand grep on the diff: no hex colors (only PR numbers like #249), keycaps, "Cursor", dangerouslySetInnerHTML
+  or em dashes; "Miyagi" only in the asset names `Miyagi-Mac.dmg` and `Miyagi-Mac.zip`.
