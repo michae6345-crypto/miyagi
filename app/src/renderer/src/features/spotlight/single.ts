@@ -62,7 +62,7 @@ export function bonCircleFor(target: Rect | undefined, bon: BonNow): Rect | unde
 }
 
 /** bon's circle remembered for the spotlight target it was drawn on (screen points), and the step it was drawn in. */
-export type KeptCircle = { target: Rect; step?: string; circle: Rect }
+export type KeptCircle = { target: Rect; step?: string; circle: Rect; caption?: string }
 
 /**
  * The circle the spotlight treats as bon's for this target, kept past bon's own mark:
@@ -75,10 +75,10 @@ export type KeptCircle = { target: Rect; step?: string; circle: Rect }
  *   - anything else (a new target or step with no bon mark): nothing
  * Hiding the overlay does not drop it (nothing is drawn while hidden anyway): drawnCircle says what is drawn.
  */
-export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean }): KeptCircle | undefined {
+export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean; caption?: string }): KeptCircle | undefined {
   if (!now.inBuild) return undefined
   if (!now.target) return prev && prev.step === now.step ? prev : undefined
-  if (now.live) return { target: now.target, step: now.step, circle: now.live }
+  if (now.live) return { target: now.target, step: now.step, circle: now.live, ...(now.caption !== undefined ? { caption: now.caption } : {}) }
   if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) return { ...prev, target: now.target }
   return undefined
 }
@@ -89,10 +89,13 @@ export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; s
  *   - bon's loop is on the target now (`live`): shown, beside the loop
  *   - the loop faded (its hold ran out, or the learner reached it) but the circle is still kept: hidden, so no label
  *     floats on its own. bon circling the target again brings it back.
+ *   - a new caption on the same box in the same step (a Not yet, an off-track nudge): shown, beside where the loop was
+ *     (bon re-circles only after Show me, so the new words would never be seen otherwise). The kept circle holds the
+ *     caption bon circled with (keepCircle).
  */
-export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, hidden: boolean): boolean {
+export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, hidden: boolean, caption?: string): boolean {
   if (hidden || !kept) return true
-  return !!live
+  return !!live || caption !== kept.caption
 }
 
 /** The kept circle, unless the overlay is hidden (then bon is hidden too, and the ring is the fallback). */

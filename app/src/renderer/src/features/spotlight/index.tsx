@@ -53,11 +53,12 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // line beside the box.
   // Kept past bon's own mark for the rest of the step on this target (single.ts keepCircle): only bon's circle.
   const live = here && t ? bonCircleFor(t.rect, { inBuild: bonBuilt, hidden: false, marks: bonMarks, trip: bonTrip }) : undefined
-  kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt })
+  kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt, caption: t?.caption })
   const bonMark = drawnCircle(kept.current, hidden)
   const circle = bonMark ? toLocal(bonMark, layout.origin) : undefined
   // The caption goes with bon's loop (demo test 1, G6): once the loop fades, no label is left on its own.
-  const label = captionWithCircle(kept.current, live, hidden)
+  // A new caption on the same box (a Not yet, a nudge) is always shown, beside where the loop was.
+  const label = captionWithCircle(kept.current, live, hidden, t?.caption)
   // The docked lesson panel (core/dock, screen points): the caption never goes under it (demo test 1, G7).
   const docked = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
   const panel = docked ? toLocal(docked, layout.origin) : undefined

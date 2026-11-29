@@ -14,7 +14,7 @@ import { describe, test } from 'node:test'
 import { intersects, type Rect } from '../src/renderer/src/core/geometry'
 import { inChromeRow, placeCallout, PAD, ringSize } from '../src/renderer/src/features/loupe/place'
 import { BESIDE_GAP, besidePanel, hole, placeCaption } from '../src/renderer/src/features/spotlight/place'
-import { captionWithCircle, keepCircle } from '../src/renderer/src/features/spotlight/single'
+import { captionWithCircle, circleBox, drawnCircle, keepCircle, targetMarks } from '../src/renderer/src/features/spotlight/single'
 import { dockedButton, place } from '../src/renderer/src/features/tips/place'
 
 const WORK: Rect = { x: 0, y: 33, w: 1728, h: 1084 }
@@ -24,6 +24,8 @@ const RUN: Rect = { x: 1182, y: 82, w: 22, h: 22 }
 /** Code line 33, the long one the loupe covered (x 523 to 1283). */
 const LINE_33: Rect = { x: 523, y: 176, w: 760, h: 28 }
 const right = (r: Rect): number => r.x + r.w
+const SCREEN: Rect = { x: 0, y: 0, w: 1728, h: 1117 }
+const loopBox = (mark: Rect): Rect => circleBox(mark, SCREEN)
 
 describe('G6: the caption goes with bon\'s loop', () => {
   const T: Rect = { x: 505, y: 270, w: 480, h: 32 }
@@ -47,6 +49,17 @@ describe('G6: the caption goes with bon\'s loop', () => {
     const k2 = keepCircle(k1, { target: T, step: 's1', inBuild: true })
     const k3 = keepCircle(k2, { target: T, step: 's1', live: loop, inBuild: true })
     assert.equal(captionWithCircle(k3, loop, false), true)
+  })
+  test('faded, then a new caption on the same box (a Not yet, a nudge): shown, beside where the loop was', () => {
+    const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true, caption: 'Type it here' })
+    const k2 = keepCircle(k1, { target: T, step: 's1', inBuild: true, caption: 'Still to do: forward()' })
+    assert.equal(k2?.caption, 'Type it here', 'the caption bon circled with is kept')
+    assert.equal(captionWithCircle(k2, undefined, false, 'Type it here'), false)
+    assert.equal(captionWithCircle(k2, undefined, false, 'Still to do: forward()'), true)
+    // Still beside the loop's box, not on it: the kept circle is what the caption sits beside.
+    const around = targetMarks(T, drawnCircle(k2, false), SCREEN).around
+    const at = placeCaption(around, { w: 160, h: 26 }, WORK)
+    assert.equal(intersects({ x: at.x, y: at.y, w: 160, h: 26 }, loopBox(loop)), false)
   })
   test('a new step with no bon mark: legacy ring and caption', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })
