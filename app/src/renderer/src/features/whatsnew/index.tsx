@@ -16,7 +16,7 @@ import { defineFeature } from '../../core/registry'
 import { useUpdates, wantsCard as updateOffer, wantsReady } from '../updates/store'
 import { CARD_WIDTH, WhatsNewCard } from './Card'
 import { cardActive, cardReady } from './log'
-import { useWhatsNew, wantsCard } from './store'
+import { refresh, useWhatsNew, wantsCard } from './store'
 
 const QUIET_MS = 4000
 
@@ -47,7 +47,12 @@ export default defineFeature({
         const idle = useLesson((s) => !s.lesson && !s.building && !s.paused)
         const updateCard = useUpdates((s) => updateOffer(s) || wantsReady(s))
         const s = { gateOpen, want, idle, updateCard }
-        const settled = useHeld(cardReady(s), QUIET_MS)
+        const ready = cardReady(s)
+        // Main's view once more during the quiet wait: offline-safe turned on since launch means no card.
+        useEffect(() => {
+          if (ready) void refresh()
+        }, [ready])
+        const settled = useHeld(ready, QUIET_MS)
         return cardActive({ ...s, settled })
       },
       Content: WhatsNewCard

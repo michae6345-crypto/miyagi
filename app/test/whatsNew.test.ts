@@ -313,7 +313,7 @@ function tempRoot(files: Record<string, string> = {}): string {
   return root
 }
 
-function makeMain(o: { root?: string; version?: string; offline?: boolean; files?: Record<string, string>; realFeed?: boolean } = {}): Main {
+function makeMain(o: { root?: string; version?: string; offline?: boolean | (() => boolean); files?: Record<string, string>; realFeed?: boolean } = {}): Main {
   const root = o.root ?? tempRoot(o.files)
   const handlers = new Map<string, (...a: unknown[]) => unknown>()
   const broadcasts: [string, unknown][] = []
@@ -324,7 +324,7 @@ function makeMain(o: { root?: string; version?: string; offline?: boolean; files
     handle: (c: string, fn: (...a: unknown[]) => unknown) => void handlers.set(c, fn)
   } as unknown as MainContext
   const { stop } = createWhatsNew(ctx, {
-    offlineSafe: () => o.offline === true,
+    offlineSafe: typeof o.offline === 'function' ? o.offline : () => o.offline === true,
     now: () => T,
     ...(o.realFeed
       ? {}
@@ -423,6 +423,22 @@ describe('main: whats-new.json and the handles', () => {
     assert.deepEqual(m.broadcasts, [])
     const fresh = makeMain({ offline: true })
     assert.equal(existsSync(fresh.file), false, 'a fresh install on the demo Mac writes nothing')
+  })
+
+  test('offline-safe turned on while miyagi runs: from then on no card, nothing recorded or written', () => {
+    let flag = false
+    const log = JSON.stringify({ lastSeen: '0.1.4', entries: [entry('0.1.6', N2)] })
+    const m = makeMain({ version: '0.1.6', offline: () => flag, files: { 'whats-new.json': log } })
+    assert.ok(get(m).card, 'wanted before')
+    flag = true
+    assert.equal(get(m).card, undefined, 'the renderer asks again before showing it: no card')
+    assert.deepEqual(get(m).entries, [entry('0.1.6', N2)])
+    m.fire({ version: '0.1.7', notes: N3 })
+    m.invoke('whatsnew:seen')
+    assert.equal(readFileSync(m.file, 'utf8'), log)
+    assert.deepEqual(m.broadcasts, [])
+    flag = false
+    assert.ok(get(m).card, 'off again: the card is still owed')
   })
 
   test('the default feed is updates/live.ts onReleaseRead', () => {

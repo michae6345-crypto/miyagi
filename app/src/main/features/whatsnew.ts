@@ -10,7 +10,8 @@
  *   Launch: no file and no updates.json = a fresh install (lastSeen = this version, no card); no file but an
  *         updates.json = a build from before this lane (the card may show once).
  *   Offline-safe (main/offlineSafe.ts, the demo Mac): nothing is recorded or written, the card never shows, and the
- *         page still lists what was saved.
+ *         page still lists what was saved. Read again on every read, seen and view, so turning it on while miyagi
+ *         runs counts at once (the renderer asks again just before the card would show).
  *
  * Handles (renderer → main):
  *   whatsnew:get    → WnView { current, entries, card? }
@@ -49,13 +50,18 @@ function readSaved(file: string): WnLog | undefined {
 export function createWhatsNew(ctx: MainContext, over: Partial<WhatsNewDeps> = {}): { stop: () => void } {
   const d: WhatsNewDeps = { offlineSafe: () => offlineSafe(), now: () => Date.now(), onRelease: onReleaseRead, ...over }
   const offline = d.offlineSafe()
+  /**
+   * Offline-safe now: at launch, or turned on since (~/miyagi/offline-safe made while miyagi runs, for a demo). One
+   * lstat, read again wherever it matters, as features/updates.ts does: nothing recorded or written, no card.
+   */
+  const offlineNow = (): boolean => offline || d.offlineSafe()
   const current = ctx.app.getVersion()
   const userData = ctx.app.getPath('userData')
   const file = join(userData, FILE)
 
   const write = (l: WnLog): void => {
     // The demo Mac: nothing new on disk.
-    if (offline) return
+    if (offlineNow()) return
     try {
       const tmp = `${file}.tmp`
       writeFileSync(tmp, JSON.stringify(l), 'utf8')
@@ -69,7 +75,7 @@ export function createWhatsNew(ctx: MainContext, over: Partial<WhatsNewDeps> = {
   let log = start.log
   if (start.write) write(log)
 
-  const view = (): WnView => viewOf(log, current, offline)
+  const view = (): WnView => viewOf(log, current, offlineNow())
   const change = (next: WnLog | undefined): void => {
     if (!next) return
     log = next
@@ -78,13 +84,13 @@ export function createWhatsNew(ctx: MainContext, over: Partial<WhatsNewDeps> = {
   }
 
   const stop = d.onRelease((r) => {
-    if (offline) return
+    if (offlineNow()) return
     change(addRelease(log, r, d.now()))
   })
 
   ctx.handle('whatsnew:get', () => view())
   ctx.handle('whatsnew:seen', () => {
-    if (!offline) change(markSeen(log, current))
+    if (!offlineNow()) change(markSeen(log, current))
     return view()
   })
   ctx.handle('whatsnew:page', () => {

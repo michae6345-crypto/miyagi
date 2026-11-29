@@ -30,10 +30,14 @@ const take = (v: unknown): void => {
   if (isView(v)) set({ view: v })
 }
 
-bridge
-  .invoke<WnView>('whatsnew:get')
-  .then(take)
-  .catch(() => undefined)
+/** Ask main again (at load, and just before the card would show: offline-safe may have been turned on since). */
+export function refresh(): Promise<void> {
+  return bridge
+    .invoke<WnView>('whatsnew:get')
+    .then(take)
+    .catch(() => undefined)
+}
+void refresh()
 bridge.onFeature('whatsnew', take)
 
 /** Only the window that draws the Settings sheet follows See all (in the stage there is one page for everything). */
