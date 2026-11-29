@@ -28,6 +28,7 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   const bonBuilt = useMemo(() => bonInBuild(getFeatures() as readonly Registered[]), [])
   const hidden = useOverlaysHidden((s) => s.hidden)
   const bonMarks = usePointing((s) => s.marks)
+  const bonTrip = usePointing((s) => s.trip)
   const step = useLesson((s) => s.stepId)
   const kept = useRef<KeptCircle | undefined>(undefined)
   const screen = { x: 0, y: 0, w: layout.width, h: layout.height }
@@ -50,7 +51,7 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // are never drawn as more boxes; they're OCR'd text on screen, so the caption reads them to start past the longest
   // line beside the box.
   // Kept past bon's own mark for the rest of the step on this target (single.ts keepCircle): only bon's circle.
-  const live = here && t ? bonCircleFor(t.rect, { inBuild: bonBuilt, hidden: false, marks: bonMarks.map((m) => m.rect) }) : undefined
+  const live = here && t ? bonCircleFor(t.rect, { inBuild: bonBuilt, hidden: false, marks: bonMarks, trip: bonTrip }) : undefined
   kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt })
   const bonMark = drawnCircle(kept.current, hidden)
   const circle = bonMark ? toLocal(bonMark, layout.origin) : undefined

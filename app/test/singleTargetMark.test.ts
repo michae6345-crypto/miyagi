@@ -37,17 +37,32 @@ describe('bon in the build', () => {
 })
 
 describe('bon circles the target', () => {
-  const on = { inBuild: true, hidden: false, marks: [LINE] }
-  test('its mark on the same box (OCR moved it a few points) is the circle', () => {
+  const mark = { key: 'point:p:1', rect: LINE }
+  const on = { inBuild: true, hidden: false, marks: [mark], trip: { phase: 'perched', at: mark.key } }
+  test('perched on its first mark, on the same box (OCR moved it a few points): the circle', () => {
     const moved = { ...LINE, x: LINE.x + 3, y: LINE.y - 2, w: LINE.w - 4 }
     assert.deepEqual(bonCircleFor(moved, on), LINE)
     assert.equal(sameTarget(LINE, moved), true)
+    assert.equal(targetMarks(LINE, bonCircleFor(LINE, on), SCREEN).ring, false)
+  })
+  test('still flying there (not perched), or at home: no circle yet, the outline stays on', () => {
+    for (const trip of [{ phase: 'out', at: mark.key }, { phase: 'home' }, { phase: 'perched', at: 'other' }]) {
+      const c = bonCircleFor(LINE, { ...on, trip })
+      assert.equal(c, undefined)
+      assert.equal(targetMarks(LINE, c, SCREEN).ring, true)
+    }
+  })
+  test('a later stop in a tour (index 1 and up): not looped yet, the outline stays on', () => {
+    const first = { key: 'id:a', rect: { ...LINE, y: LINE.y + 200 } }
+    const c = bonCircleFor(LINE, { ...on, marks: [first, mark], trip: { phase: 'perched', at: first.key } })
+    assert.equal(c, undefined)
+    assert.equal(targetMarks(LINE, c, SCREEN).ring, true)
   })
   test('bon off, hidden, no mark, or a mark elsewhere: no circle', () => {
     assert.equal(bonCircleFor(LINE, { ...on, inBuild: false }), undefined)
     assert.equal(bonCircleFor(LINE, { ...on, hidden: true }), undefined)
     assert.equal(bonCircleFor(LINE, { ...on, marks: [] }), undefined)
-    assert.equal(bonCircleFor(LINE, { ...on, marks: [{ ...LINE, y: LINE.y + 60 }] }), undefined)
+    assert.equal(bonCircleFor(LINE, { ...on, marks: [{ ...mark, rect: { ...LINE, y: LINE.y + 60 } }] }), undefined)
     assert.equal(bonCircleFor(undefined, on), undefined)
   })
 })
@@ -115,7 +130,7 @@ describe('bon off: the ring and the caption as on main', () => {
     assert.deepEqual(placeCaption(marks.around, CAPTION, WORK), placeCaption(hole(LINE), CAPTION, WORK))
   })
   test('bon hidden: the same fallback', () => {
-    const circle = bonCircleFor(LINE, { inBuild: true, hidden: true, marks: [LINE] })
+    const circle = bonCircleFor(LINE, { inBuild: true, hidden: true, marks: [{ key: 'k', rect: LINE }], trip: { phase: 'perched', at: 'k' } })
     assert.deepEqual(targetMarks(LINE, circle, SCREEN), { ring: true, around: hole(LINE) })
   })
 })
@@ -150,8 +165,19 @@ describe("only bon's circle: kept for the rest of the step", () => {
   test('a new step on the same line with no bon mark: the box returns', () => {
     assert.equal(keepCircle(drawn, { inBuild: true, step: 's3', target: LINE }), undefined)
   })
-  test('the spotlight cleared: forgotten', () => {
-    assert.equal(keepCircle(drawn, { ...on, target: undefined }), undefined)
+  test('target gone in the same step: kept; in a new step: dropped', () => {
+    assert.deepEqual(keepCircle(drawn, { ...on, target: undefined }), drawn)
+    assert.equal(keepCircle(drawn, { inBuild: true, step: 's3', target: undefined }), undefined)
+  })
+  test('another app in front and back (the box hides, then returns; bon does not circle it again): still no outline', () => {
+    const away = keepCircle(drawn, { ...on, target: undefined })
+    const back = keepCircle(away, { ...on, target: LINE })
+    assert.deepEqual(back?.circle, LINE)
+    assert.equal(targetMarks(LINE, drawnCircle(back, false), SCREEN).ring, false)
+  })
+  test('target gone, then a new target in the same step with no bon mark: the outline returns', () => {
+    const away = keepCircle(drawn, { ...on, target: undefined })
+    assert.equal(keepCircle(away, { ...on, target: { ...LINE, y: LINE.y + 80 } }), undefined)
   })
   test('bon off: the box', () => {
     assert.equal(keepCircle(drawn, { inBuild: false, step: 's2', target: LINE, live: LINE }), undefined)

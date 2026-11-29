@@ -44,13 +44,21 @@ export function sameTarget(a: Rect, b: Rect): boolean {
   return small > 0 && overlapArea(a, b) / small >= SAME_TARGET
 }
 
+/** What bonCircleFor reads of bon's pointing store (buddy/pointing.ts): its marks, and where bon is (its trip). */
+export type BonNow = { inBuild: boolean; hidden: boolean; marks: readonly { key: string; rect: Rect }[]; trip: { phase: string; at?: string } }
+
 /**
- * The bon mark that circles this spotlight target (screen points), if bon is drawing one now: bon in the build and
- * not hidden, and one of its marks on the same target. undefined = bon is not circling it: the ring stays.
+ * The bon mark that circles this spotlight target (screen points), if bon is drawing its loop now. bon in the build and
+ * not hidden, and its loop really drawn: buddy/Reach.tsx loops only the first mark, and only once bon is perched beside
+ * it (trip 'perched', trip.at its key). So that first mark must be on the same target. While bon is still flying
+ * there, or the target is a later stop in a tour (index 1 and up, only a small number), the ring stays.
+ * undefined = bon is not circling it: the ring stays.
  */
-export function bonCircleFor(target: Rect | undefined, bon: { inBuild: boolean; hidden: boolean; marks: readonly Rect[] }): Rect | undefined {
+export function bonCircleFor(target: Rect | undefined, bon: BonNow): Rect | undefined {
   if (!target || !bon.inBuild || bon.hidden) return undefined
-  return bon.marks.find((m) => sameTarget(m, target))
+  const first = bon.marks[0]
+  if (!first || bon.trip.phase !== 'perched' || bon.trip.at !== first.key) return undefined
+  return sameTarget(first.rect, target) ? first.rect : undefined
 }
 
 /** bon's circle remembered for the spotlight target it was drawn on (screen points), and the step it was drawn in. */
@@ -58,15 +66,18 @@ export type KeptCircle = { target: Rect; step?: string; circle: Rect }
 
 /**
  * The circle the spotlight treats as bon's for this target, kept past bon's own mark:
- *   - bon not in the build, or no target: nothing (the ring as on main)
- *   - bon has a mark on the target now (`live`, bonCircleFor with hidden false): that mark, remembered
+ *   - bon not in the build: nothing (the ring as on main)
+ *   - no target now (the spotlight hides while another app is in front, or was cleared): kept for the same step, so
+ *     the ring does not come back when that app goes and the box returns (bon will not circle the same box again)
+ *   - bon's loop is on the target now (`live`, bonCircleFor with hidden false): that mark, remembered
  *   - no mark now, but the same target in the same step as the remembered one: the remembered circle (its mark
  *     expired or was reached; the ring stays off)
  *   - anything else (a new target or step with no bon mark): nothing
  * Hiding the overlay does not drop it (nothing is drawn while hidden anyway): drawnCircle says what is drawn.
  */
 export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean }): KeptCircle | undefined {
-  if (!now.inBuild || !now.target) return undefined
+  if (!now.inBuild) return undefined
+  if (!now.target) return prev && prev.step === now.step ? prev : undefined
   if (now.live) return { target: now.target, step: now.step, circle: now.live }
   if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) return { ...prev, target: now.target }
   return undefined
