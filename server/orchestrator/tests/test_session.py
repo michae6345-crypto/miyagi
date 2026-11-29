@@ -2276,7 +2276,9 @@ def test_just_teach_me_lesson_mode_has_no_video_and_spotlights_where_to_type(tmp
     assert spot["matched"] == "# add goes here"
 
 
-def test_lesson_mode_do_it_for_me_previews_the_step_code_then_applies(tmp_path, monkeypatch):
+def test_lesson_mode_do_it_for_me_types_the_step_code_in_one_press(tmp_path, monkeypatch):
+    """G10 (Nov 28 demo test): Show me already showed the code, so Do it for me types it at once (no "Type this for
+    you?" preview, no confirm) and checks once: the step passes, with no "Not yet" and no red row on the way."""
     async def build(goal, workdir, on_update=None, **kw):
         return _text_lesson()
 
@@ -2285,17 +2287,51 @@ def test_lesson_mode_do_it_for_me_previews_the_step_code_then_applies(tmp_path, 
     async def go():
         await rig.s.learn("build a calculator in Python", mode="lesson")
         await rig.settle()
+        rig.clock.t += 60  # past the step's grace: a learner action now would open the gate
         await rig.s.action("apply_fix")  # no offtrack yet: "Do it for me" types this step's code (new file)
-        await rig.settle()
-        card = rig.of("card")[-1]
-        assert card["title"] == "Type this for you?" and card["actions"] == ["confirm"] and "+def add(a, b):" in card["diff"]
-        assert (tmp_path / "calc.py").read_text(encoding="utf-8") == ""  # created empty at step start; nothing typed before confirm
-        await rig.s.action("confirm")
         await rig.settle()
 
     run(go())
     assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "def add(a, b):\n    return a + b\n"
     assert rig.of("step.passed")[0]["stepId"] == "s1"  # the checks gate as usual
+    assert not [c for c in rig.of("card") if c["title"] in ("Type this for you?", "Not yet")]
+    assert not [c for c in rig.of("card") if c.get("verdict") == "not_done"]
+    assert not [u for u in rig.of("check.updated") if u["status"] == "fail"]
+    assert rig.s.pending_patch is None and rig.s._quiet_fix is None
+    assert rig.s.undo is not None  # Undo still brings the learner's version back
+
+
+def test_do_it_for_me_that_still_fails_says_so_once_and_plainly(tmp_path, monkeypatch):
+    """G10: the typed code doesn't pass (here a check the step's code can't meet): one plain card naming what still
+    fails, with Undo; never a "Not yet" card, never a red row, and the coach isn't woken."""
+    async def build(goal, workdir, on_update=None, **kw):
+        g = _text_lesson()
+        doc = {"type": "file_contains", "label": "add() has a docstring", "file": "calc.py", "pattern": r'"""'}
+        g["steps"][0]["checks"] = [{"id": "s1c1", **doc}]
+        g["steps"][0]["precision_checks"].append({"id": "s1p2", **doc})
+        return g
+
+    rig, screen, calls = _lesson_rig(tmp_path, monkeypatch, build)
+    spoke = []
+    rig.s._consider_speaking = lambda *a, **k: spoke.append(a)
+
+    async def go():
+        await rig.s.learn("build a calculator in Python", mode="lesson")
+        await rig.settle()
+        rig.clock.t += 60
+        await rig.s.action("apply_fix")
+        await rig.settle()
+
+    run(go())
+    assert "def add(a, b):" in (tmp_path / "calc.py").read_text(encoding="utf-8")
+    assert not rig.of("step.passed")
+    cards = [c for c in rig.of("card") if c.get("stepId") == "s1"]
+    assert cards[-1]["title"] == "Typed it in calc.py" and cards[-1]["body"] == "Still failing: add() has a docstring."
+    assert "undo" in cards[-1]["actions"] and "verdict" not in cards[-1]
+    assert len([c for c in cards if c["title"].startswith("Typed it")]) == 1
+    assert not [c for c in cards if c["title"] in ("Type this for you?", "Not yet")]
+    assert not [u for u in rig.of("check.updated") if u["status"] == "fail"]
+    assert not spoke and rig.s._quiet_fix is None
 
 
 def test_lesson_mode_build_failure_is_an_error_not_a_video_message(tmp_path, monkeypatch):
@@ -3271,9 +3307,9 @@ def test_run_it_for_me_reports_a_failure_and_a_hang(tmp_path, monkeypatch):
     assert cards[1]["body"].startswith("Stopped after 1 s")
 
 
-def test_do_it_for_me_appends_the_step_code_and_says_what_it_added(tmp_path, monkeypatch):
-    """Lesson mode, no coach: the step's code is previewed (exact diff), written on confirm, and the result line
-    names what was added; the checks re-run and the step passes."""
+def test_do_it_for_me_appends_the_step_code_and_the_step_passes(tmp_path, monkeypatch):
+    """Lesson mode, no coach: one press writes the step's code below the learner's own lines (G10: no preview), the
+    checks re-run once and the step passes."""
     async def build(goal, workdir, on_update=None, **kw):
         return _text_lesson()
 
@@ -3285,14 +3321,10 @@ def test_do_it_for_me_appends_the_step_code_and_says_what_it_added(tmp_path, mon
         (tmp_path / "calc.py").write_text("# my calculator\n", encoding="utf-8")
         await rig.s.action("apply_fix")
         await rig.settle()
-        prev = rig.of("card")[-1]
-        assert prev["title"] == "Type this for you?" and "+def add(a, b):" in prev["diff"]
-        await rig.s.action("confirm")
-        await rig.settle()
 
     run(go())
     assert (tmp_path / "calc.py").read_text(encoding="utf-8") == "# my calculator\n\ndef add(a, b):\n    return a + b\n"
-    assert any(c["title"] == "Done" and c["body"] == "Added def add(a, b) to calc.py." for c in rig.of("card"))
+    assert not [c for c in rig.of("card") if c["title"] == "Type this for you?"]
     assert rig.of("step.passed")[0]["stepId"] == "s1"
 
 

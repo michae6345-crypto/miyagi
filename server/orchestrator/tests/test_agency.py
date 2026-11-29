@@ -154,7 +154,7 @@ def test_do_it_for_me_never_writes_outside_the_lesson_folder(tmp_path, monkeypat
     assert rig.s.pending_patch is None
 
 
-def test_the_confirm_card_names_the_file_relative_to_the_lesson_folder(tmp_path, monkeypatch, spawned):
+def test_do_it_for_me_writes_the_file_relative_to_the_lesson_folder(tmp_path, monkeypatch, spawned):
     g = _text_lesson()
     for st in g["steps"]:
         st["file"] = "src/calc.py"
@@ -170,9 +170,10 @@ def test_the_confirm_card_names_the_file_relative_to_the_lesson_folder(tmp_path,
         await rig.s.action("apply_fix")
         await rig.settle()
 
-    run(go())
-    card = [c for c in rig.of("card") if c["title"] == "Type this for you?"][-1]
-    assert "src/calc.py" in card["body"] and "a/src/calc.py" in card["diff"]
+    run(go())  # G10: one press, no preview; no checks here, so the one card names the file by its folder path
+    assert "def add(a, b):" in (tmp_path / "src" / "calc.py").read_text()
+    card = [c for c in rig.of("card") if c["title"] == "Done"][-1]
+    assert card["body"] == "Added def add(a, b) to src/calc.py."
 
 
 def test_undo_never_writes_outside_the_lesson_folder(tmp_path, monkeypatch, spawned):

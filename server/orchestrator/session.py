@@ -19,6 +19,8 @@ Flow:
      until a learner-driven evaluation (save/run/metrics) or the coach has surfaced it.
   apply_fix ("Do it for me"): refuses while VS Code shows the file unsaved, backs it up, writes the
      coach's patch (only if it compiles), jumps VS Code there, spotlights it; `undo` restores it.
+     In a lesson, a code step's own code goes in at once (one press, no preview) and is checked once,
+     quietly: no "Not yet" from the press itself (G10, _type_step_for_them / _typed_check).
 """
 
 from __future__ import annotations
@@ -4800,6 +4802,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self.start_step(idx)
 
     # ------------------------------------------------------------------ learner signals
+    _quiet_fix: int | None = None  # G10: the step_gen a Do it for me press is typing for (None: none in flight)
+
+    def _quiet(self) -> bool:
+        """A Do it for me press is in flight on this step: its checks run quietly (no red rows, no coach)."""
+        return self._quiet_fix is not None and self._quiet_fix == self.step_gen
+
     def _acted(self) -> None:
         self.last_action_t = self.clock()
         self._touch()
@@ -4971,7 +4979,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     if code_rows:
                         self._code_block = code_rows[0]
                         gate = {**gate, "passed": False, "via": None}
-                        if would_pass and (learner or self.acted_since_step_start()):
+                        if would_pass and (learner or self.acted_since_step_start()) and not self._quiet():
                             self.gate_open = self.screen_gate_open = True  # it would have passed now: say why not
                             speak_now = code_rows[0].get("checkId") == f"{sid}-syntax" and \
                                 (self.check_state.get(f"{sid}-syntax") or {}).get("status") != "fail"
@@ -4986,7 +4994,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             n_pass = sum(1 for r in results if r.get("status") == "pass")
             if n_pass > self.best_pass:
                 self.best_pass, self.last_progress_t = n_pass, self.clock()
-            if failed and (trigger == "check" or (learner and self.clock() - self.step_t0 >= self.offtrack_grace_s)):
+            quiet = self._quiet()  # G10: Do it for me's own check never turns rows red or wakes the coach
+            if failed and not quiet and (trigger == "check" or (learner and self.clock() - self.step_t0 >= self.offtrack_grace_s)):
                 # E1: a learner action after the step's first ~20 s shows fails; Check (they asked) shows them all
                 self.gate_open = True
                 self.screen_gate_open = self.screen_gate_open or trigger == "check"
@@ -5004,6 +5013,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                          "body": "The checks pass. Confirm and I'll move on.", "actions": ["confirm"]}, auto=True)
                 return
             self.confirm_pending = False
+            if quiet:
+                return
             if failed and trigger in ("file", "run_end"):  # breakpoints
                 sig = self._sig(failed)
                 repeat = sig == self.last_bp_sig
@@ -5080,12 +5091,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 return  # "Before you start" is up: no look, judge, stuck card or idle ladder yet
         await quiet_save.poll(self)  # Nov 15: the buffer changed -> re-graded now, not at the next 2-5 s scene look
         await scene_watch.tick(self)  # a Haiku glance at the screen every ~5 s during a step (scene_watch.py)
-        if step is not None and not self.passed and not self.awaiting_resume:
-            if self._go_t <= self.step_t0 or self.learner_started():  # after Continue: once they work again (E4)
-                self._maybe_judge(step)
+        if step is not None and not self.passed and not self.awaiting_resume and not self._quiet():  # G10: not
+            if self._go_t <= self.step_t0 or self.learner_started():  # while Do it for me types (E4: after Continue,
+                self._maybe_judge(step)  # once they work again)
             await self._maybe_stuck_card(step)
         if (step is None or self.passed or self.coaching or not self.last_failed or not self.engaged
-                or self.awaiting_resume):
+                or self.awaiting_resume or self._quiet()):
             return
         async with self._lock:
             if self.step is not step or self.passed:
@@ -6369,6 +6380,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         try:
             circle = {k: v for k, v in (("region", region), ("ask_id", ask_id), ("capture", capture),
                                         ("release_t", release_t)) if v is not None}
+            if kind == "apply_fix":  # G10 (Nov 28): Do it for me checks once, quietly: no "Not yet" from its own press
+                self._quiet_fix = self.step_gen
             await self._action(kind, text, **circle)  # the old call shape when there is no circle / askId
             if not answered & ANSWER_EVENTS and kind not in QUIET_ACTIONS and gen == self.step_gen:
                 await self._notice(kind)  # never silence: a press that changed nothing still gets an answer
@@ -6396,6 +6409,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if self.step is not None:
                 await self._status("offtrack" if self.last_offtrack else ("passed" if self.passed else "watching"))
         finally:
+            if kind == "apply_fix":
+                self._quiet_fix = None
             if asking:
                 self._asks_in_flight = max(0, self._asks_in_flight - 1)
                 self._ask_hold_until = self.clock() + self.ASK_HOLD_S
@@ -8586,8 +8601,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                                        "actions": ["hint", "skip_step"]}, auto=True)
 
     async def _type_step_for_them(self, step: dict) -> None:
-        """Lesson mode "Do it for me": E5 places the step's code in the file (preview -> confirm -> apply);
-        a new / empty file just gets the code. Never types into the editor."""
+        """Lesson mode "Do it for me": one press types the step's code into its file (G10, Nov 28 demo test: Show me >
+        Do it for me > Type it was three presses, and the press fired a "Not yet"). Show me's card already showed the
+        code, so there is no second preview: the step's code goes in its place (no model: step_code.place_step), through
+        the companion when VS Code holds unsaved edits, else on disk with a backup and Undo. Then ONE quiet check
+        (_typed_check): a pass moves on; anything else is said once, plainly. Never types keys into the editor."""
         from . import workspace as wsmod
         from .inputs import dirty_files
 
@@ -8603,6 +8621,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             log.warning("Do it for me: step file %r is outside the lesson folder or protected", str(file)[:120])
             await self._card(step, "Type it yourself", step["code"], kind="answer")
             return
+        said = f"Added {self._code_head(step)} to {rel}."
         if path.name in dirty_files(self.last_obs):  # unsaved edits in VS Code: writing the file would fight them
             ext = self._vscode_ext()
             if ext is not None and hasattr(ext, "apply") and hasattr(ext, "buffer_text"):
@@ -8624,7 +8643,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 except Exception:  # noqa: BLE001
                     ok = None
                 if isinstance(ok, dict) and ok.get("ok") and not ok.get("pending"):
-                    await self._card(step, "Done", f"Added {self._code_head(step)} to {path.name}.", kind="answer")
+                    if step["id"] not in self.assisted_steps:  # t7: practiced, not mastered (skill map)
+                        self.assisted_steps.append(step["id"])
+                    await self._typed_check(step, path, said)
                     return
             await self._card(step, f"Save {path.name} first?", "Press ⌘S, then Do it for me again.",
                              kind="answer", actions=["apply_fix"])
@@ -8636,57 +8657,54 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self.emit("error", {"message": f"Couldn't open {Path(str(file)).name}. Try again."})
             return
         code = step["code"].rstrip("\n") + "\n"
-        new_text, summary, line = None, f"Adds this step's code to {rel}.", 1
-        thinking = False  # E12: "thinking" only while a model really runs; the card goes out BEFORE the status
+        new_text, line = None, 1
         if not text.strip():
             new_text = code
         elif (hit := self._by_name(step, path, text)) is not None:  # T5: the step's defs are in the file: its code
-            (new_text, line), summary = hit, f"Puts this step's code in {rel} in place of yours."  # in place
-        elif self.m.has_do_it_for_me() and not stage.on(self):  # a Demo lesson: the step's own code, no model
-            thinking = True
-            await self._status("thinking", detail="Typing the step for you")
-            try:  # a patch that ADDS the step's code (never the last diagnosis's cached diff, which only fixed a
-                # comma); the diagnosis rides along as context so the file also compiles
-                p = await self.m.do_it_for_me(step, path.name, text, self.last_offtrack or self.full_card,
-                                              use_diagnosis=False)
-                new_text, summary, line = p.get("new_text"), p.get("summary") or summary, p.get("line") or 1
-            except Exception as e:  # noqa: BLE001
-                log.info("do_it_for_me (lesson step) failed: %s", e)
-            head = re.sub(r"\s+", "", next((ln for ln in code.splitlines()
-                                            if ln.strip() and not ln.strip().startswith("#")), ""))
-            if new_text and ((head and head not in re.sub(r"\s+", "", new_text))
-                             or self._syntax_error_line(new_text, path)):
-                log.info("do_it_for_me (lesson step): the patch lacks the step's code or doesn't compile; placing it")
-                new_text = None
-            if new_text and (why := self._patch_unsafe(step, path, new_text, text)):  # T5: a second copy of a def, …
-                log.info("do_it_for_me (lesson step): patch rejected: %s", why)
-                new_text = None
-        if not new_text and text.strip():  # no coach patch: the step's defs in place of the file's ones (by name),
-            from . import step_code  # else over the learner's partial copy, else below the target line / at the end
+            new_text, line = hit  # in place
+        else:  # the step's defs in place of the file's ones (by name), else over the learner's partial copy, else
+            from . import step_code  # below the target line / at the end
 
-            new_text, line, replaced = step_code.place_step(code, text, step_code.anchors(step), path.suffix == ".py",
-                                                            self._other_codes(step))
-            summary = (f"Puts this step's code in {rel} in place of yours." if replaced  # not the rejected
-                       else f"Adds this step's code to {rel}.")  # coach patch's description
-            if bad := self._syntax_error_line(new_text or text, path):  # the file still has a mistake: say where
-                summary += f" Also fix line {bad} yourself: it doesn't run yet."
+            new_text, line, _replaced = step_code.place_step(code, text, step_code.anchors(step), path.suffix == ".py",
+                                                             self._other_codes(step))
         if new_text and new_text != text and (why := self._patch_unsafe(step, path, new_text, text)):
             log.info("Do it for me: no safe placement of %s's code: %s", step.get("id"), why)  # T5: never 2 copies
             await self._fix_by_hand(step, path, text, (self.last_offtrack or {}).get("diff") or {})
-            return  # (_fix_by_hand sets the status: no "thinking" left)
-        if not new_text or new_text == text:
+            return
+        if not new_text:
             await self._card(step, "Type it yourself", step["code"], kind="answer")
-        else:
-            import difflib
+            return
+        if new_text == text:  # the code is there already: the press is a check
+            await self._typed_check(step, path, f"It's already in {rel}.")
+            return
+        self.pending_patch = {"path": path, "old": text, "new": new_text, "line": line,
+                              "first": code.strip().splitlines()[:1], "step_code": code, "result": said, "quiet": True}
+        await self._apply_patch(step)  # the same re-checks, backup and Undo as a confirmed preview
 
-            diff = "".join(difflib.unified_diff(text.splitlines(True), new_text.splitlines(True),
-                                                f"a/{rel}", f"b/{rel}"))
-            self.pending_patch = {"path": path, "old": text, "new": new_text, "line": line,
-                                  "first": code.strip().splitlines()[:1], "step_code": code,
-                                  "result": f"Added {self._code_head(step)} to {rel}."}
-            await self._card(step, "Type this for you?", summary, kind="answer", diff=diff, actions=["confirm"])
-        if thinking:
-            await self._status("offtrack" if self.last_offtrack else "watching")
+    async def _typed_check(self, step: dict, path: Path, said: str) -> None:
+        """G10: Do it for me typed the step's code: check once, quietly (the press holds _quiet_fix, so no red rows,
+        judge or coach meanwhile). A pass moves on as usual. A miss is said ONCE, plainly, never as "Not yet": what
+        still fails, with Undo. Only screen rows failing (VS Code not redrawn yet): "Done", the next look passes it."""
+        gen = self.step_gen
+        await self.on_file_change([str(path)])
+        if gen != self.step_gen or self.passed or self.step is not step:
+            return
+        kinds = {c.get("id"): c.get("type") for c in (step.get("checks") or []) + (step.get("precision_checks") or [])}
+        failed = [r for r in self.last_failed or [] if r.get("status") == "fail"]
+        real = [r for r in failed if kinds.get(r.get("checkId")) != "screen_contains"]
+        try:
+            bad = self._syntax_error_line(path.read_text(encoding="utf-8"), path) if path.exists() else None
+        except OSError:
+            bad = None
+        if bad:
+            await self._card(step, f"Typed it in {path.name}", f"Line {bad} has a mistake. Fix it, then check.",
+                             kind="answer", actions=["undo"])
+        elif real:
+            what = str(real[0].get("label") or "a check").rstrip(".")
+            await self._card(step, f"Typed it in {path.name}", f"Still failing: {what}.", kind="answer",
+                             actions=["undo", "check_step"])
+        else:
+            await self._card(step, "Done", said, kind="answer", actions=["undo"])
 
     @staticmethod
     def _syntax_error_line(text: str, path: Path) -> int | None:
@@ -9131,6 +9149,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self._record("fix_applied", {"file": path.name}, step)
         if pp.get("step_code") and step["id"] not in self.assisted_steps:  # t7: practiced, not mastered (skill map)
             self.assisted_steps.append(step["id"])
+        if pp.get("quiet"):  # G10: one-press Do it for me: one quiet check, then at most one plain card
+            await self._typed_check(step, path, pp.get("result") or "Done.")
+            return
         if pp.get("result"):  # a lesson step's code: say what changed in one line
             await self._card(step, "Done", pp["result"], kind="answer", actions=["undo"])
         else:
