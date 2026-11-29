@@ -34,9 +34,17 @@ export function hideAllOverlays(): void {
   toggleOverlays(true)
 }
 
-/** A quiet icon button: hides every miyagi overlay. data-hit so it takes the click in the click-through overlay. */
-export function HideButton({ size = 32, part = 'hide-overlays' }: { size?: number; part?: string }): ReactNode {
+/** The smallest hit area a control may have (QA Q10, MIC-62: 24 x 24, WCAG 2.5.8). */
+export const MIN_HIT = 24
+
+/**
+ * A quiet icon button: hides every miyagi overlay. data-hit so it takes the click in the click-through overlay.
+ * `size` is the hit area, never under MIN_HIT. In a tight row, `bleed` lets it take `size - 2 * bleed` of the row
+ * (a negative margin) while the hit area stays `size`.
+ */
+export function HideButton({ size = 32, part = 'hide-overlays', bleed = 0 }: { size?: number; part?: string; bleed?: number }): ReactNode {
   const tip = hideTip()
+  const box = Math.max(MIN_HIT, size)
   return (
     <motion.button
       type="button"
@@ -45,13 +53,13 @@ export function HideButton({ size = 32, part = 'hide-overlays' }: { size?: numbe
       aria-label={tip}
       title={tip}
       className="mg-press pointer-events-auto grid shrink-0 cursor-pointer place-items-center"
-      style={{ width: size, height: size, borderRadius: radius2.control, color: color.label }}
+      style={{ width: box, height: box, margin: bleed ? -bleed : undefined, borderRadius: radius2.control, color: color.label }}
       whileHover={{ color: color.text }}
       {...pressMotion()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={hideAllOverlays}
     >
-      <EyeOff size={size >= 28 ? 16 : 12} strokeWidth={1.6} aria-hidden />
+      <EyeOff size={box >= 28 ? 16 : 12} strokeWidth={1.6} aria-hidden />
     </motion.button>
   )
 }

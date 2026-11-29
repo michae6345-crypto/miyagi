@@ -120,7 +120,9 @@ function CopyChip({ text }: { text: string }): ReactNode {
       aria-live="polite"
       className="absolute right-[6px] top-[6px] flex h-[26px] cursor-pointer items-center gap-[4px] whitespace-nowrap px-[8px]"
       // "Couldn't copy" is wider than CHIP_ROOM: for its 2.4 s it sits on an opaque sheet so the code never shows through.
-      style={{ borderRadius: radius2.control, background: result === 'no' ? surface.sheet : fill.button, color: result === 'idle' ? tone.label : tone.text, fontSize: type2.micro, fontWeight: 500 }}
+      // Idle in the body ink, not the label ink: the label ink on the chip over the code well was 4.28:1 on the cream pane
+      // in light (QA Q08, MIC-60); the body ink is 5:1 there (test/qaTargets.test.ts) and brighter than the label in dark.
+      style={{ borderRadius: radius2.control, background: result === 'no' ? surface.sheet : fill.button, color: result === 'idle' ? tone.body : tone.text, fontSize: type2.micro, fontWeight: 500 }}
       whileHover={{ backgroundColor: fill.chipHover, color: tone.text }}
       {...pressMotion()}
       onMouseDown={(e) => e.preventDefault()}
