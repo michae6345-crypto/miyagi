@@ -27,6 +27,7 @@ import { canReview, requestDashboard, startGoal, startReview, startSaved, useDas
 import type { DashData, DashTrack } from '../../dashboard/types'
 import { openLauncher } from '../../library/Library'
 import { useLibrary } from '../../library/store'
+import { LessonMenu } from '../../library/LessonMenu'
 import { useAskPlanGoal, usePlanGoal } from '../../skills/planGoal'
 import { useSkillGraph } from '../../skills/store'
 import { showSkill } from '../../skills/go'
@@ -924,6 +925,7 @@ export function ProgressV4(): ReactNode {
   const hello = useLesson((s) => s.hello)
   // A lesson open right now is the one to continue, as on Home's continue card (QA R2-07).
   const live = useLesson((s) => (s.lesson?.title && !s.building ? s.lesson.title : undefined))
+  const liveId = useLesson((s) => s.lesson?.id)
   const now = useNow()
   const [ref, w] = useWidth<HTMLDivElement>()
   useEffect(() => {
@@ -946,6 +948,13 @@ export function ProgressV4(): ReactNode {
   ) : (
     <PrimaryButton label="Start a lesson" icon={first ? SquarePen : Compass} onClick={() => openLauncher()} />
   )
+  // The lesson menu (Nov 28) for the lesson Continue opens: Reset; Change lesson when it is open now.
+  const menu =
+    live && liveId ? (
+      <LessonMenu target={{ lessonId: liveId, title: live, running: true, where: 'progress' }} />
+    ) : !live && cont ? (
+      <LessonMenu target={{ libraryId: cont.libraryId, title: cont.title, where: 'progress' }} />
+    ) : null
   const lede = first ? (live || cont ? 'Pick up where you left off.' : 'Nothing passed yet. Your first step grows bon.') : total ? `${mastered} of ${total} skills mastered.` : ''
 
   return (
@@ -957,7 +966,12 @@ export function ProgressV4(): ReactNode {
             <p className="m-0 min-w-0 flex-1 truncate" title={lede} style={{ fontSize: 14.5, lineHeight: '20px', color: color.label }}>
               {lede}
             </p>
-            <TitleRight>{primary}</TitleRight>
+            <TitleRight>
+              <span className="flex items-center gap-[4px]">
+                {primary}
+                {menu}
+              </span>
+            </TitleRight>
           </div>
           <div
             className={two ? 'grid items-start' : 'flex flex-col'}
