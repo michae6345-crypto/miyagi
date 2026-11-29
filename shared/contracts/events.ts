@@ -280,6 +280,11 @@ export interface EngineEvents {
   /** Answer to selection.explain: { askId, selId, pending: true } at once, then { askId, selId, title, lines } (1-4 short lines),
    *  or { askId, selId, error }. Never a `card`: the island and the lesson panel are left as they are (a passed step stays passed). */
   "selection.explanation": SelectionExplanation;
+  /** Talk to bon (Nov 28, opt-in): the answer to bon.ask. { askId, pending: true, question } at once, then { askId, question,
+   *  title, lines } (1-4 short lines), or { askId, error }. Never a `card` and never a `status` change: the island, the lesson
+   *  panel and the step's state are left as they are (a passed step stays passed). stepId / stepTitle: the step the question
+   *  was asked in (absent outside a lesson), so an answer that lands after Next step still shows, marked with that step. */
+  "bon.answer": BonAnswer;
   /** Answer to setup.scan, and sent again after each setup.fix finishes: what the open project needs on this Mac. Read from the
    *  project's own files on this Mac (requirements.txt, pyproject.toml, package.json, .nvmrc, Dockerfile ...), no model call. */
   "setup.report": SetupReport;
@@ -668,6 +673,18 @@ export interface SelectionExplanation { askId: string; selId: string; pending?: 
                                         style?: "plain" | "simpler" | "more"; error?: "gone" | "failed" | "off" }
 /** selection.seen.text is cut at this many characters (the companion's explain limit). */
 export const SELECTION_MAX_CHARS = 2000
+/** bon.answer (Nov 28, talk to bon). question: the question as the engine took it (cleaned, cut at BON_ASK_MAX_CHARS).
+ *  title: <= 6 words. lines: 1-4 short lines (the answer split at sentence ends). style: the one asked. selId: the selection it
+ *  used, when there was one. error: "empty" (no words), "cap" (too many asks this hour; BON_ASKS_PER_HOUR), "failed" (Claude
+ *  couldn't answer). */
+export interface BonAnswer { askId: string; pending?: boolean; question?: string; title?: string; lines?: string[];
+                             style?: "plain" | "simpler" | "more"; selId?: string; stepId?: string; stepTitle?: string;
+                             error?: "empty" | "cap" | "failed" }
+/** bon.ask.question is cut at this many characters (a spoken question is a sentence or two). */
+export const BON_ASK_MAX_CHARS = 500
+/** The engine answers at most this many bon.ask per rolling hour; past it, bon.answer {error: "cap"} (no model call). */
+export const BON_ASKS_PER_HOUR = 30
+
 
 /** error.explanation. title <= 8 words; why: what went wrong in plain words (<= 40); fix: the likely fix (<= 25 words).
  *  diff: an optional unified diff for file (shown, never applied by itself). command: an optional terminal fix to copy
@@ -810,6 +827,16 @@ export interface AppCommands {
    *  last few). style: plain (default), simpler (shorter, plainer words), more (one level deeper). askId: the app's id, echoed.
    *  One coach call (explain_selection: Sonnet; never Opus). -> selection.explanation. Works in every lesson state. */
   "selection.explain": { selId: string; askId: string; style?: "plain" | "simpler" | "more" };
+
+  // ---------- talk to bon (Nov 28, opt-in): send it only when engine.hello.capabilities lists "bon.ask" ----------
+  /** The learner asked bon a question (Settings > "Talk to bon"): spoken with push to talk (the words are turned into text on
+   *  the Mac; no audio ever reaches the engine), or typed. question: the words (<= BON_ASK_MAX_CHARS). selId: a held
+   *  selection.seen the question is about ("what does this part mean?" with code highlighted; only while this app has
+   *  selection.watch on). Without one, the code around the learner's place in the current step is the context. style: plain
+   *  (default); simpler / more: the panel's follow-ups, sent again with the same question. askId: the app's id, echoed.
+   *  One coach call (server/coach/bon_ask.py: Haiku, or Sonnet for a plain question about a selection; never Opus), at most
+   *  BON_ASKS_PER_HOUR an hour. -> bon.answer. Works in every lesson state and with no lesson. */
+  "bon.ask": { askId: string; question: string; selId?: string; style?: "plain" | "simpler" | "more"; source?: AskSource };
 }
 // Engine -> app answer to config.keys: which keys are present and valid (never echo the keys themselves)
 export interface KeyStatusEvent { "config.status": { anthropic: KeyState; gemini: KeyState; elevenlabs: KeyState; tigerUrl: KeyState;
