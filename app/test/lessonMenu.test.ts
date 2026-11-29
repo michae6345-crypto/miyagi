@@ -42,6 +42,13 @@ describe('lesson menu rows by card kind', () => {
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT, where: 'home' }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'mark', 'remove'])
   })
 
+  it('a lesson known to be fresh has nothing to restart; begun or finished ones do', () => {
+    assert.ok(!menuOptions(card({ libraryId: 'abc_1', started: false }), ALL).includes('reset'))
+    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: true }), ALL).includes('reset'))
+    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: false, done: true }), ALL).includes('reset'))
+    assert.ok(menuOptions(card({ lessonId: 'lesson-x', running: true, started: false, where: 'lesson' }), ALL).includes('reset'))
+  })
+
   it('a text lesson has no video row and no link row', () => {
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), ALL), ['open', 'reset', 'folder', 'mark', 'remove'])
   })

@@ -1,6 +1,7 @@
 {
   "name": "lesson-menu",
   "on": {
+    "library.list": "menu_back",
     "library.reset": "menu_reset",
     "library.remove": "menu_remove",
     "library.restore": "menu_back",

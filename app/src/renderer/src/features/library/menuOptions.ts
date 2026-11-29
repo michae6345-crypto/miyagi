@@ -5,7 +5,8 @@
  *
  * Rows and their gating (v2, Nov 28; a row whose command the engine does not list is left out):
  *   1  Continue / Open lesson    library.start (caps.start), a library lesson that is not running
- *      Restart from step 1       library.reset (caps.reset), two taps ("Start over from step 1?")
+ *      Restart from step 1       library.reset (caps.reset), two taps ("Start over from step 1?"); not on a lesson known
+ *                                to be fresh (started false, not done, not running)
  *   2  Change lesson             the running lesson (end_lesson, then the Library): no new command
  *      End lesson                the running lesson, two taps ("Tap to end"): no new command
  *   3  Open lesson folder in VS Code   library.open_folder (caps.openFolder)
@@ -29,7 +30,8 @@ export type MenuTarget = {
   title: string
   /** This card is the lesson open right now. */
   running?: boolean
-  /** The learner has a place in it (a Continue row): "Continue" instead of "Open lesson". */
+  /** The learner has a place in it (a Continue row): "Continue" instead of "Open lesson". false: known fresh (no Restart
+   *  row); absent: not known (Restart stays). */
   started?: boolean
   /** Library / Progress show it finished: "Mark as not done" instead of "Mark as done". */
   done?: boolean
@@ -102,7 +104,8 @@ export function menuOptions(t: MenuTarget, caps: MenuCaps): MenuOption[] {
   const named = !!resetPayload(t)
   const out: MenuOption[] = []
   if (caps.start && lib && !t.running) out.push('open')
-  if (caps.reset && named) out.push('reset')
+  // Restart only where there is something to start over: a lesson begun, finished, running, or not known to be fresh.
+  if (caps.reset && named && (t.running || t.started !== false || t.done)) out.push('reset')
   if (t.running) out.push('change', 'end')
   if (caps.openFolder && named) out.push('folder')
   if (videoUrl(t)) out.push('video')

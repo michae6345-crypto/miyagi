@@ -115,7 +115,7 @@ function useFacts(t: MenuTarget): MenuTarget {
   const reached = !!item?.progress && total > 0 && item.progress.stepIndex >= total
   return {
     ...t,
-    started: t.started ?? !!item?.progress,
+    started: t.started ?? (item ? !!item.progress : undefined),
     done: t.done ?? (reached || (!item?.progress && doneHere)),
     sourceUrl: t.sourceUrl ?? item?.source?.url ?? origin
   }
@@ -138,7 +138,13 @@ export function LessonMenu({ target, align = 'right', extra = [] }: { target: Me
   const t = useFacts(target)
   const reduced = useReducedMotion()
   const [open, setOpen] = useState<Open | undefined>()
-  const [nav, setNav] = useState<NavState>({ active: -1, filter: '' })
+  const [nav, setNavState] = useState<NavState>({ active: -1, filter: '' })
+  /** The latest nav, read by key handlers: fast typing (several keys before a render) never reads a stale filter. */
+  const navRef = useRef(nav)
+  const setNav = (n: NavState): void => {
+    navRef.current = n
+    setNavState(n)
+  }
   const [armed, setArmed] = useState<MenuOption | undefined>()
   const [busy, setBusy] = useState<MenuOption | undefined>()
   const [line, setLine] = useState<string | undefined>()
@@ -224,13 +230,14 @@ export function LessonMenu({ target, align = 'right', extra = [] }: { target: Me
     setSubLeft(p.x + W + SUB_W > view.w - 8)
   }, [open, inline, height, align])
 
-  // Focus follows the highlighted row (keyboard users land inside the menu; Esc hands it back to the trigger).
-  useEffect(() => {
+  // Focus follows the highlighted row (keyboard users land inside the menu; Esc hands it back to the trigger). Before
+  // paint, and again when a filter swaps the rows, so a key typed right after never lands on the page.
+  useLayoutEffect(() => {
     if (!open) return
     const sel = nav.sub ? `[data-menu-sub] [data-menu-index="${nav.sub.active}"]` : `[data-menu-top] [data-menu-index="${nav.active}"]`
     const el = panel.current?.querySelector<HTMLElement>(sel) ?? panel.current
-    el?.focus({ preventScroll: true })
-  }, [open, nav.active, nav.sub?.active, nav.sub?.parent, pos])
+    if (el && document.activeElement !== el) el.focus({ preventScroll: true })
+  }, [open, nav.active, nav.filter, nav.sub?.active, nav.sub?.parent, pos])
 
   if (!has) return null
 
@@ -292,7 +299,7 @@ export function LessonMenu({ target, align = 'right', extra = [] }: { target: Me
     e.stopPropagation() // the page's own Esc / Enter (the preview closes on Esc) never sees the menu's keys
     if (!open) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    const { state, effect } = navKey(nav, items, e.key)
+    const { state, effect } = navKey(navRef.current, items, e.key)
     if (e.key !== 'Tab') e.preventDefault()
     setNav(state)
     if (effect.kind === 'close') close(effect.refocus)
@@ -335,9 +342,10 @@ export function LessonMenu({ target, align = 'right', extra = [] }: { target: Me
         // The overlay never takes focus from the editor on a mouse press (as every card button).
         onMouseDown={(e) => e.preventDefault()}
         onPointerMove={() => {
-          const next = hover(nav, items, r.id, inSub)
+          const cur = navRef.current
+          const next = hover(cur, items, r.id, inSub)
           const withSub = !inSub && r.sub?.length && !r.disabled && next.sub?.parent !== r.id ? { ...next, sub: { parent: r.id, active: -1 } } : next
-          if (withSub !== nav) setNav(withSub)
+          if (withSub !== cur) setNav(withSub)
         }}
         onClick={(e) => {
           e.stopPropagation()
