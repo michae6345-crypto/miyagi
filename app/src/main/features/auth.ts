@@ -117,7 +117,7 @@ type Result = { ok: true; user: PublicUser } | { ok: false; reason: string; mess
 /** First-run login is on (the build flag, and not switched off for this run). */
 export const loginEnabled = (): boolean => LOGIN_ENABLED && process.env.MIYAGI_LOGIN !== '0'
 /** Dev and tests: the login is skipped (the gate's login part is open). */
-const skipLogin = (): boolean => process.env.MIYAGI_SKIP_LOGIN === '1' || offlineSafe()
+const skipLogin = (): boolean => process.env.MIYAGI_SKIP_LOGIN === '1'
 
 function config(): Config | undefined {
   const { url, key } = supabaseConfig()
@@ -297,7 +297,9 @@ let afterLogin: (() => BrowserWindow | undefined) | undefined
  * there is no age step result on this Mac yet (age-delete lane: a learner signed in before the step existed sees it
  * once, at the login, before anything else).
  */
-export const needsLogin = (): boolean => loginEnabled() && !skipLogin() && (!ageStepCleared() || (!signedIn && !decided))
+// Offline-safe skips only the not-signed-in part (and a failed refresh never signs anyone out): the age step still blocks.
+export const needsLogin = (): boolean =>
+  loginEnabled() && !skipLogin() && (!ageStepCleared() || (!offlineSafe() && !signedIn && !decided))
 
 /** Tell the launch gate whether the login is through. */
 const report = (): void => setGatePart('login', !needsLogin())

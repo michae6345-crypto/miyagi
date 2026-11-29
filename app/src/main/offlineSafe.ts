@@ -7,19 +7,33 @@
  *             screen) and never with MIYAGI_STAGE (no cued passes)
  *   app       no sign-in wall (the login part of the launch gate is open) and no update check
  *
- * Pure and offline: reads only its arguments and one file's existence.
+ * Scope: DEMO=1 stubs the lesson, finder and diagrams modules and workspace prep writes no starter files, so this mode
+ * is only for the hero lesson "A neural net from scratch" (the curated lesson). Do not use it for anything else.
+ *
+ * Pure and offline: reads only its arguments and one file's metadata. The flag file must be a regular file owned by
+ * this user and not group or world writable (lstat, so a symlink does not count).
  */
-import { existsSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 export function offlineSafe(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): boolean {
   if ((env.MIYAGI_OFFLINE_SAFE || '').trim() === '1') return true
   try {
-    return existsSync(join(home, 'miyagi', 'offline-safe'))
+    const st = lstatSync(join(home, 'miyagi', 'offline-safe'))
+    const mine = typeof process.getuid !== 'function' || st.uid === process.getuid()
+    return st.isFile() && mine && (st.mode & 0o022) === 0
   } catch {
     return false
   }
+}
+
+let logged = false
+/** Say once, in the main log, that the mode is on (a demo should never be in it by surprise). */
+export function logOfflineSafeOnce(on: boolean = offlineSafe()): void {
+  if (!on || logged) return
+  logged = true
+  console.warn('[offline-safe] on: engine runs DEMO=1 (no model calls), no update check, no sign-in wall (age step still applies)')
 }
 
 /**
@@ -29,6 +43,7 @@ export function offlineSafe(env: NodeJS.ProcessEnv = process.env, home: string =
  */
 export function withOfflineSafe(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (!offlineSafe(env)) return env
+  logOfflineSafeOnce(true)
   const out: NodeJS.ProcessEnv = { ...env, DEMO: '1', MIYAGI_OFFLINE_SAFE: '1' }
   delete out.MIYAGI_STAGE
   return out

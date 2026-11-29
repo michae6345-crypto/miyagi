@@ -67,12 +67,21 @@ INSTALL_S = _f("MIYAGI_STAGE_INSTALL_S", 25.0)  # the real pip install gets this
 _INIT = re.compile(r"^\s*(W\d+)\s*=\s*(.+)$", re.M)
 
 
+def offline_safe() -> bool:
+    """MIYAGI_OFFLINE_SAFE=1 (the app's hidden live-demo mode): checks are real, nothing is ever passed on cue."""
+    return os.environ.get("MIYAGI_OFFLINE_SAFE", "").strip() == "1"
+
+
 def forced() -> bool:
-    """MIYAGI_STAGE=1 (set when starting the engine): every lesson is a Demo lesson."""
+    """MIYAGI_STAGE=1 (set when starting the engine): every lesson is a Demo lesson. Never in offline-safe."""
+    if offline_safe():
+        return False
     return os.environ.get("MIYAGI_STAGE", "").strip().lower() in ("1", "true", "on", "yes")
 
 
 def wanted(mode: str | None) -> bool:
+    if offline_safe():
+        return False  # not even the launcher's Demo chip (mode "demo") cues passes
     return mode == "demo" or forced()
 
 
