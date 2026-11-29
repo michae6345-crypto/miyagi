@@ -11,7 +11,9 @@ import { closeWindow } from '../../core/surfaces'
 import { useDash } from '../dashboard/store'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from './sanitize'
 
-export type Caps = { list: boolean; get: boolean; start: boolean }
+/** reset / remove (Nov 28): the lesson menu's library.reset / library.remove; restore / openFolder / mark (lesson menu v2):
+ *  library.restore / library.open_folder / library.mark (menuModel.ts). */
+export type Caps = { list: boolean; get: boolean; start: boolean; reset: boolean; remove: boolean; restore: boolean; openFolder: boolean; mark: boolean }
 export type ToolFilter = LessonTool | 'all'
 /** home = the lesson dashboard (features/dashboard), the window's first view. */
 export type Section = 'home' | 'library' | 'continue'
@@ -44,7 +46,7 @@ type State = {
 export const useLibrary = create<State>(() => ({
   items: [],
   loaded: false,
-  caps: { list: false, get: false, start: false },
+  caps: { list: false, get: false, start: false, reset: false, remove: false, restore: false, openFolder: false, mark: false },
   capsKnown: false,
   details: {},
   detailFailed: {},
@@ -59,18 +61,32 @@ const get = useLibrary.getState
 const START_MS = 15_000
 const STARTED_LINGER_MS = 300
 
-const NO_CAPS: Caps = { list: false, get: false, start: false }
+const NO_CAPS: Caps = { list: false, get: false, start: false, reset: false, remove: false, restore: false, openFolder: false, mark: false }
 
 let capsSeq = 0
 /** Caps on their own: a slow library:list (WS ask, then HTTP) must not hold Start lesson back. */
 async function refreshCaps(): Promise<void> {
   const seq = ++capsSeq
   const caps = await bridge.invoke<Partial<Caps> | null>('library:caps').then(
-    (c) => ({ list: c?.list === true, get: c?.get === true, start: c?.start === true }),
+    (c) => ({
+      list: c?.list === true,
+      get: c?.get === true,
+      start: c?.start === true,
+      reset: c?.reset === true,
+      remove: c?.remove === true,
+      restore: c?.restore === true,
+      openFolder: c?.openFolder === true,
+      mark: c?.mark === true
+    }),
     () => NO_CAPS
   )
   if (seq !== capsSeq) return
   set({ caps, capsKnown: true })
+}
+
+/** Ask main for the caps once, for a window that never opened the Library (the lesson menu, menuModel.ts). */
+export function primeCaps(): void {
+  if (!get().capsKnown) void refreshCaps()
 }
 
 let listSeq = 0
@@ -138,7 +154,7 @@ export function itemFor(s: State, id: string): LibraryItem | undefined {
  * Start a cached lesson: library.start {id} (zero model calls engine side). Waits for lesson.ready, then closes the
  * window so the lesson panel has the screen. Never falls back to `learn` (that would build with model calls).
  */
-export async function start(id: string): Promise<void> {
+export async function start(id: string, cont = false): Promise<void> {
   const s = get()
   // One start at a time across the window: Home's dashboard parts (Up next, skills) keep their own flag in useDash.
   if (s.starting || useDash.getState().starting || !isLibraryId(id)) return
@@ -148,7 +164,7 @@ export async function start(id: string): Promise<void> {
   const release = (): void => {
     if (useDash.getState().starting === id) useDash.setState({ starting: undefined })
   }
-  const sent = await bridge.invoke<boolean>('library:start', id).catch(() => false)
+  const sent = await bridge.invoke<boolean>('library:start', id, cont).catch(() => false)  // cont: Continue (Nov 28)
   if (!sent) {
     release()
     set({ starting: undefined, startError: { id, text: 'This engine can’t start saved lessons yet.' } })
@@ -176,7 +192,7 @@ export async function start(id: string): Promise<void> {
   release()
   set({
     starting: undefined,
-    startError: { id, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from the engine yet. Try again.' }
+    startError: { id, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from miyagi yet. Try again.' }
   })
 }
 

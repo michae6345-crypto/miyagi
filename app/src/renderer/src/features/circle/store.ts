@@ -53,7 +53,7 @@ const TICK_MS = 150
 /** How long main keeps the grab without hearing it again (the lease; re-said every REASSERT_MS). */
 export const LEASE_MS = 1000
 /** The pill's line when the engine link is down as the circle is sealed. */
-export const OFFLINE = "miyagi isn't connected yet. Try again soon."
+export const OFFLINE = "miyagi isn't connected yet. Try again in a moment."
 
 type Store = {
   state: CircleState

@@ -38,7 +38,7 @@ import { VOICE_ENABLED } from '../../../../common/flags'
 import { toggleVoice, useVoice } from '../voice/store'
 import { CodeText } from '../../core/ui/atoms'
 import { closeTicks, missingLines, plain } from './code'
-import { EDGE_MARGIN, hole, holeRadius, placeCaption, rightLane, type Side } from './place'
+import { besidePanel, EDGE_MARGIN, hole, holeRadius, placeCaption, rightLane, type Side } from './place'
 import { targetMarks } from './single'
 import type { SpotlightMode, SpotlightTarget } from './store'
 import { HideButton } from '../drawer/hideOverlays'
@@ -88,6 +88,8 @@ type Props = {
   circle?: Rect
   /** The whole window (window coordinates): bon's loop is pulled in at its edges (buddy/Reach.tsx), so its box is too. */
   screen?: Rect
+  /** The docked lesson panel (core/dock), window coordinates: the caption stays on the target's side of it (G7). */
+  panel?: Rect
 }
 
 export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
@@ -99,7 +101,7 @@ export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
  * latest spotlight message and nothing else. A new message springs that same hole to its new place (one set of
  * motion values, the scene never remounts), so two boxes are never on screen at once.
  */
-function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text, circle, screen }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
+function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text, circle, screen, panel }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
   const reduced = useReducedMotion() ?? false
   const cut = hole(rect)
   const register = useAnimatedHole(cut, reduced)
@@ -157,7 +159,10 @@ function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text, cir
         </motion.g>
       </svg>
       <motion.div className="absolute inset-0" initial={false} animate={{ opacity: asking ? ASKING_OPACITY : 1 }} transition={fade.in}>
-        {showCaption && <Caption target={target} hole={marks.around} bounds={bounds} avoid={avoid} text={text} reduced={reduced} />}
+        {/* Fades out with bon's loop (G6) and back in when bon circles the target again. */}
+        <AnimatePresence>
+          {showCaption && <Caption key="caption" target={target} hole={marks.around} bounds={bounds} avoid={avoid} text={text} panel={panel} reduced={reduced} />}
+        </AnimatePresence>
       </motion.div>
     </motion.div>
   )
@@ -244,8 +249,10 @@ function useOtherUi(caption: RefObject<HTMLElement | null>): { rects: Rect[]; dr
   useLayoutEffect(() => {
     let last = ''
     const read = (): void => {
-      const mine = caption.current?.parentElement // the spotlight scene
-      const root = mine?.parentElement // the overlay root
+      // The spotlight scene, then the overlay root. (The caption's own parent is the scene's fade wrapper since A13, so
+      // parent-of-parent was the scene itself and no other UI was ever seen: G7, the caption ran under the panel.)
+      const mine = caption.current?.closest<HTMLElement>('[data-spotlight]')
+      const root = mine?.parentElement
       if (!mine || !root) return
       const box = root.getBoundingClientRect()
       if (!box.width) return
@@ -270,22 +277,6 @@ function useOtherUi(caption: RefObject<HTMLElement | null>): { rects: Rect[]; dr
     return () => clearInterval(id)
   }, [caption])
   return rects
-}
-
-/** `bounds` cut to the side of the drawer the hole is on (by its left edge: a type box may run under the drawer). */
-function beside(bounds: Rect, cut: Rect, drawer: Rect): Rect {
-  const GAP = 8
-  const MIN = 220
-  const end = bounds.x + bounds.w
-  if (cut.x < drawer.x) {
-    const w = Math.min(end, drawer.x - GAP) - bounds.x
-    return w >= MIN ? { ...bounds, w } : bounds
-  }
-  if (cut.x >= drawer.x + drawer.w) {
-    const x = Math.max(bounds.x, drawer.x + drawer.w + GAP)
-    return end - x >= MIN ? { ...bounds, x, w: end - x } : bounds
-  }
-  return bounds
 }
 
 /** Slide-in direction: from the hole toward where the caption lands. */
@@ -350,7 +341,7 @@ function Snippet({ code, missing, maxHeight }: { code: string; missing: Set<numb
   )
 }
 
-function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxed, reduced }: { target: SpotlightTarget; hole: Rect; bounds: Rect; avoid: Rect[]; text: Rect[]; reduced: boolean }): ReactNode {
+function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxed, panel, reduced }: { target: SpotlightTarget; hole: Rect; bounds: Rect; avoid: Rect[]; text: Rect[]; panel?: Rect; reduced: boolean }): ReactNode {
   const voiceOn = useVoice((s) => VOICE_ENABLED && s.on) // voice is off for now (common/flags)
   // The code lives in one place (Michael's desktop test, item 5): a "Just teach me" lesson or an open drawer has it
   // in the drawer, so the caption shows only the words.
@@ -375,10 +366,12 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
   }, [])
 
   const other = useOtherUi(ref)
-  const avoid = [...other.rects, ...outside]
+  const avoid = panel ? [...other.rects, ...outside, panel] : [...other.rects, ...outside]
   // Michael's test 8: "Click ▷ to r…" and "Look at how W1,…" ran under the open drawer, and a type box that spans to
   // the drawer's edge showed no caption at all. With the drawer open, the caption's usable area ends at the drawer.
-  const bounds = drawerOpen && other.drawer ? beside(screen, cut, other.drawer) : screen
+  // The docked lesson panel the same way (demo test 1, G7: "Click ▷ to run nn…" cut off under it).
+  const drawer = drawerOpen && other.drawer ? besidePanel(screen, cut, other.drawer) : screen
+  const bounds = panel ? besidePanel(drawer, cut, panel) : drawer
   // Right of the box, in its empty lane: the chip wraps to the lane's width rather than moving to another side.
   // Too narrow a lane (a long line, the docked player): it goes below / above at its own width (place.ts).
   const full = bounds.w - EDGE_MARGIN * 2
@@ -397,6 +390,7 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
       style={{ maxWidth: maxW, borderRadius: radius.chip, background: color.island, boxShadow: shadows.card }}
       initial={{ opacity: 0, x: at.x + from.x, y: at.y + from.y }}
       animate={{ opacity: 1, x: at.x, y: at.y }}
+      exit={{ opacity: 0, transition: fade.out }}
       transition={reduced ? fade.in : { ...spring, opacity: fade.in }}
     >
       <div className="flex items-center gap-[8px]" style={{ maxWidth: CAPTION_MAX_W }}>
@@ -421,8 +415,9 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
             <Volume2 size={12} />
           </button>
         )}
-        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). */}
-        <HideButton size={20} part="spotlight-hide" />
+        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). A 24 px hit
+            area (QA Q10, MIC-62) that takes 20 px of the one-line chip, so the chip keeps its height. */}
+        <HideButton size={24} bleed={2} part="spotlight-hide" />
       </div>
       {/* The code to type there (Show me in a video lesson): monospace under the caption, like the cards' diff. */}
       {snippet && <Snippet code={snippet} missing={missing} maxHeight={Math.max(SNIPPET.line * 3, bounds.h - EDGE_MARGIN * 2 - CAPTION_GUESS.h - 16)} />}

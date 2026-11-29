@@ -18,7 +18,7 @@
  */
 import { join } from 'node:path'
 import { defineMainFeature } from '../context'
-import { accessToken, isSignedIn, loginEnabled, onSignedIn, onSignedOut, refreshedAccessToken } from './auth'
+import { accessToken, isSignedIn, loginEnabled, onSessionRestored, onSignedIn, onSignedOut, refreshedAccessToken } from './auth'
 import { healInstall, installToken, onInstallToken } from './cloud'
 import { createLinker } from './cloudLink'
 import { cleanCaps, createSessionClient, signinModeOf, type Caps, type Plan, type SessionRecord, type SigninMode } from './cloudSession/client'
@@ -65,6 +65,12 @@ export default defineMainFeature({
     }
 
     onSignedIn(() => void client.sync({ force: true }))
+    // auth.bin is read off the main thread (main/secureStore.ts): a restore that lands after the launch look below
+    // (a slow Keychain prompt) still syncs; one before it is covered by the look itself (one forced sync per launch).
+    let looked = false
+    onSessionRestored(() => {
+      if (looked) check(true)
+    })
     onSignedOut(() => {
       client.signedOut()
       publish()
@@ -74,7 +80,12 @@ export default defineMainFeature({
       off()
       client.dispose()
     })
-    void ctx.app.whenReady().then(() => setTimeout(() => check(true), LAUNCH_DELAY_MS).unref?.())
+    void ctx.app.whenReady().then(() =>
+      setTimeout(() => {
+        looked = true
+        check(true)
+      }, LAUNCH_DELAY_MS).unref?.()
+    )
 
     ctx.handle('session:get', () => {
       const rec = client.current()

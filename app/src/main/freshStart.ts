@@ -10,7 +10,8 @@
  * RunGuard decides, per engine event, whether it belongs to a lesson the learner started or chose in THIS app run:
  *   - Nothing is accepted at launch. A lesson becomes this run's lesson only when the lesson.ready that follows a
  *     start command from this run arrives: learn, learn_url, build_lesson, library.start (Home / launcher Continue
- *     and Ready to run), action resume (an explicit "Continue") or action build (this run's preflight card).
+ *     and Ready to run), action resume (an explicit "Continue") or action build (this run's preflight card), and
+ *     library.reset of this run's own lesson (the lesson menu's in-place "Restart from step 1", Nov 28).
  *   - Lesson events (steps, checks, cards about a step, video, spotlight, diagrams, pause) pass only while this run
  *     has a lesson (its lesson.ready arrived). Everything else (hello, search rows, library, progress, health, keys,
  *     errors, an answer to a typed question) always passes.
@@ -138,6 +139,13 @@ export class RunGuard {
       const mode = cmd.type === 'learn' ? String((cmd.payload as { mode?: unknown })?.mode) : ''
       this.searching = cmd.type === 'learn' && !BUILD_MODES.has(mode)
       this.library = cmd.type === 'library.start'
+    } else if (cmd.type === 'library.reset' && this.lessonId && (cmd.payload as { lessonId?: unknown })?.lessonId === this.lessonId) {
+      // Nov 28 (G3): "Restart from step 1" on this run's lesson restarts it in place on the engine (lesson.ended "new
+      // lesson", then lesson.building / lesson.ready / step.started of the same lesson): a start of this run, as
+      // library.start. An error answer ends the wait like a library.start error.
+      this.wait(true)
+      this.searching = false
+      this.library = true
     } else if (cmd.type === 'dev.reset') {
       // The mock replays its scenario's 'connect' segment: armed runs (DEMO) take its lesson again.
       this.wait(this.armed)

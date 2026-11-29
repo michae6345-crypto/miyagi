@@ -29,14 +29,14 @@ describe('promptGate: one request per kind per launch', () => {
     assert.equal(g.asked('accessibility'), false)
   })
 
-  test('Accessibility is never limited: a dismissed dialog can always be asked again; Screen Recording stays at one', async () => {
+  test('Accessibility is limited to one dialog per launch too (Nov 28 checkoff): the pane is the way back', async () => {
     const asked: PromptKind[] = []
     const g = createPromptGate({ granted: () => false, request: (k) => void asked.push(k) })
     assert.equal(await g.ask('screen'), 'asked')
     assert.equal(await g.ask('accessibility'), 'asked')
     assert.equal(await g.ask('screen'), 'waiting')
-    assert.equal(await g.ask('accessibility'), 'asked')
-    assert.deepEqual(asked, ['screen', 'accessibility', 'accessibility'])
+    for (let i = 0; i < 10; i++) assert.equal(await g.ask('accessibility'), 'waiting')
+    assert.deepEqual(asked, ['screen', 'accessibility'])
   })
 
   test('a read that throws counts as not granted, a request that throws still counts as used', async () => {

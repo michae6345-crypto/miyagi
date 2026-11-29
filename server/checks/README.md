@@ -65,6 +65,15 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   the VS Code companion's live buffer when it holds unsaved edits of the file, else the file on disk once saved after
   the pass. OCR misreads while the learner types into an unsaved (still empty) file never un-pass it. A hold the
   file on disk doesn't confirm keeps the row green but never passes the step (gate or judge route): the save does.
+- Nov 28 (pasted code failed, "it's checking something saved somewhere"): every lesson folder autosaves
+  (`files.autoSave` afterDelay, `server.workspace.core.ensure_autosave`; a value in the folder's or the learner's
+  user settings wins). Check saves the step's file through the companion first, else waits once while VS Code's
+  OCR shows step code the disk lacks. Without a title or companion word, such a screen is only a short quiet hold
+  (`session._dirty_step_file`): files.autoSaveDelay (default 1000 ms) + 1.5 s, at most 4 s, counted from the last
+  change in the missing lines; then the disk grades as before. It never sends a Save or "Different copy" card. A
+  "Different copy of nn.py" card comes only from a real signal (window titles, S2's wrong_folder, the companion).
+  The Not yet card says what it read (`readFrom`: VS Code's live text, the saved file, or the screen). In code checks
+  OCR's letter O among digits reads as 0 (`search_wrapped`: "range(2000O)").
 - `terminal_runs(command, rows, expect)` -> `(runs, error, shows)`: how often terminal rows show `command` run (followed
   by another row, so a typed-but-unrun command never counts; nor does one stopped by Ctrl+C: its next row is `^C` or
   the venv activation that sent it, or it ended in `KeyboardInterrupt`, t5; a run's output ends at the next command

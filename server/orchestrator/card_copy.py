@@ -33,6 +33,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .code_gate import balanced
+
 log = logging.getLogger("orchestrator.card_copy")
 
 TEXT_FIELDS = ("title", "body", "guidingQuestion", "where")
@@ -430,7 +432,9 @@ def focus(s: Any, step: dict, lines: list[str]) -> tuple[int, str, str, str] | N
     if nyt.get("stepId") == step.get("id") and nyt.get("gen") == s.step_gen and (m := CHANGE.search(nyt.get("body") or "")):
         a, b = m.group("a").strip(QUOTES + " "), m.group("b").strip(QUOTES + " ")
         n = next((i + 1 for i, ln in enumerate(lines) if a and a in ln and _sq(_nocomment(ln)) not in known), None)
-        if n and a != b:
+        # Nov 29: "Change np.round(h2, 1) to np.round(out, 1)." reads b as "np.round(out" (CHANGE stops at a comma):
+        # a pair cut inside its brackets is no fix; the step's own line below says it whole
+        if n and a != b and balanced(a) and balanced(b):
             return n, lines[n - 1], lines[n - 1].replace(a, b, 1), "not yet"
     if not s.passed and (mm := _step_mismatch(s, step, lines)) is not None:
         return (*mm, "step code")

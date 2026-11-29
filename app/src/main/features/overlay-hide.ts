@@ -18,6 +18,7 @@ import { hideOverlaysAccelerator } from '../../common/shortcuts'
 import { defineMainFeature } from '../context'
 import { onGate, gateIsOpen } from '../gate'
 import { onOverlaysHidden, overlaysHidden, setOverlaysHidden, toggleOverlaysHidden } from '../overlayHide'
+import { crumb } from './crashLog'
 
 export default defineMainFeature({
   id: 'overlay-hide',
@@ -25,6 +26,8 @@ export default defineMainFeature({
     const key = hideOverlaysAccelerator(ctx.platform.os === 'mac')
 
     onOverlaysHidden((hidden) => {
+      // Hidden overlays look exactly like a closed app (a tester, Nov 28): the main log says which it was.
+      crumb(hidden ? 'overlays hidden' : 'overlays shown')
       // Click-through at once (the renderer stops reporting its controls a tick later).
       if (hidden && !ctx.overlay.isDestroyed()) ctx.overlay.setIgnoreMouseEvents(true, { forward: true })
       ctx.broadcast('overlays:hidden', hidden)

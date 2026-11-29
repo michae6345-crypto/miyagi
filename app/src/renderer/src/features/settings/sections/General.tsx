@@ -28,7 +28,7 @@ import { PanelRows, Select } from '../rows'
 import { Flat, Group, OnWord, PageHeader, Row } from '../ui'
 import { AmbientSettings } from '../../ambient/Settings'
 import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
-import { islandPlaces, NO_NOTCH_CAPTION } from '../islandPlace'
+import { actualPlace, islandCaption, islandPlaces, MOVE_WAIT_MS } from '../islandPlace'
 
 
 /** Where the island lives. macOS only. */
@@ -45,6 +45,17 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
     const t = setTimeout(() => setSaved(false), 2500)
     return () => clearTimeout(t)
   }, [saved])
+  // What main actually did with the choice, on the island's own display (islandPlace.ts actualPlace), so a click never
+  // looks like it did nothing and a window on another display never reads its own place.
+  const actual = actualPlace(island, effective, place)
+  // "Moving miyagi…" only while a click is on its way: cleared once the island follows, or after MOVE_WAIT_MS.
+  const [moving, setMoving] = useState(false)
+  useEffect(() => {
+    if (!moving) return
+    if (actual === place) return void setMoving(false)
+    const t = setTimeout(() => setMoving(false), MOVE_WAIT_MS)
+    return () => clearTimeout(t)
+  }, [moving, actual, place])
   // Ask main to read the notch afresh (the cached answer can be old), when this opens and when the window is focused again.
   useEffect(() => {
     if (!mac) return
@@ -54,17 +65,17 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
     return () => window.removeEventListener('focus', look)
   }, [mac])
   if (!mac) return null
-  // What main actually did with the choice (layout.notch.place), so a click never looks like it did nothing.
-  const actual = effective ?? place
-  const where = actual === 'notch' ? 'miyagi is in the notch now.' : 'miyagi is below the menu bar now.'
-  const caption = place !== actual ? 'Moving miyagi…' : where
-  const pick = (p: IslandPlace): void => setPrefs({ island: { place: p } })
-  // No notch on this display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
+  const pick = (p: IslandPlace): void => {
+    setPrefs({ island: { place: p } })
+    setMoving(true)
+    setSaved(true)
+  }
+  // No notch on the island's display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
   const offer = islandPlaces(island, place)
   return (
     <Row
       label={label}
-      caption={offer.noNotch ? NO_NOTCH_CAPTION : saved && place === actual ? `Saved. ${where}` : caption}
+      caption={islandCaption(island, { pref: place, actual, moving, saved })}
       right={
         // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
         flat ? (

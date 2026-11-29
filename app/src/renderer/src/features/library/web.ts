@@ -13,6 +13,7 @@ import type { LibraryItem } from '../../../../../../shared/contracts/events'
 import { bridge, engineMode, isElectron, registerWebHandler } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
+import { libraryStartPayload } from '../launcher/libraryStart'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from './sanitize'
 
 const STAGE_ITEMS: LibraryItem[] = [
@@ -78,7 +79,16 @@ function setupWeb(): void {
   const mode = new URLSearchParams(location.search).get('library')
   const can = (t: string): boolean => mode !== 'nocaps' && (canSend(t) || engineMode() === 'inline')
 
-  registerWebHandler('library:caps', () => ({ list: can('library.list'), get: can('library.get'), start: can('library.start') }))
+  registerWebHandler('library:caps', () => ({
+    list: can('library.list'),
+    get: can('library.get'),
+    start: can('library.start'),
+    reset: can('library.reset'),
+    remove: can('library.remove'),
+    restore: can('library.restore'),
+    openFolder: can('library.open_folder'),
+    mark: can('library.mark')
+  }))
 
   registerWebHandler('library:list', async () => {
     if (mode === 'empty') return []
@@ -99,9 +109,9 @@ function setupWeb(): void {
     return stageDetail(id) ?? null
   })
 
-  registerWebHandler('library:start', (id) => {
+  registerWebHandler('library:start', (id, cont) => {
     if (!isLibraryId(id) || !can('library.start')) return false
-    bridge.send(cmd('library.start', { id }))
+    bridge.send(cmd('library.start', libraryStartPayload(id, cont === true)))
     return true
   })
 }

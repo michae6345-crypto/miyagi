@@ -43,6 +43,7 @@ import { app, BrowserWindow, powerMonitor, type WebContents } from 'electron'
 import { defineMainFeature, type MainContext } from '../context'
 import { localEngineChildAlive, localEngineState, restartLocalEngine, setRespawnPolicy } from '../localEngine'
 import { superviseEngine } from '../respawn'
+import { crumb, routeOf } from './crashLog'
 
 const PER_MS = 60_000
 const MAX_RELOADS = 3
@@ -57,6 +58,7 @@ function reloadSoon(wc: WebContents, reason: string): void {
   const recent = (reloads.get(wc) ?? []).filter((t) => now - t < PER_MS)
   if (recent.length >= MAX_RELOADS) {
     console.error(`[recover] renderer keeps dying (${reason}); not reloading it again for a minute`)
+    crumb(`recover: ${routeOfWc(wc)} keeps dying (${reason}); next reload in a minute`)
     // Not for good: a window left blank is worse than one more try once the minute is up.
     if (!settling.has(wc)) {
       settling.add(wc)
@@ -72,8 +74,18 @@ function reloadSoon(wc: WebContents, reason: string): void {
   setTimeout(() => {
     if (wc.isDestroyed()) return
     console.warn(`[recover] renderer gone (${reason}); reloading ${wc.getURL().split('#')[1] ?? ''}`)
+    crumb(`recover: reloading ${routeOfWc(wc)} (${reason})`)
     wc.reload()
   }, 300)
+}
+
+/** A window's route for the main log (never its URL). */
+function routeOfWc(wc: WebContents): string {
+  try {
+    return routeOf(wc.getURL())
+  } catch {
+    return 'window'
+  }
 }
 
 const RETRY_MS = 2_000
@@ -138,7 +150,16 @@ function recoverEngine(ctx: MainContext): void {
     onStatus: (fn) => ctx.engine.onStatus(fn),
     ownEngineAlive: () => localEngineState() === 'running' && localEngineChildAlive(),
     restart: () => void restartLocalEngine(),
-    setPolicy: setRespawnPolicy
+    setPolicy: setRespawnPolicy,
+    // An engine that died or hung, and what recovery did: in the main log too (features/crashLog.ts).
+    warn: (line) => {
+      console.warn(line)
+      crumb(line)
+    },
+    error: (line) => {
+      console.error(line)
+      crumb(line)
+    }
   })
   powerMonitor.on('suspend', () => watch.suspend())
   powerMonitor.on('resume', () => watch.resume())

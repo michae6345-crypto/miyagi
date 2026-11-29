@@ -41,13 +41,13 @@ type Step = 'idle' | 'confirm' | 'deleting' | 'done' | 'pending' | 'email' | 'of
 /** How long the deleted line shows before the app starts again (account:restart). */
 const RESTART_MS = 2600
 
-export function Privacy({ secure, onDeleted }: { secure?: boolean; onDeleted: (v: KeysView) => void }): ReactNode {
+export function Privacy({ onDeleted }: { onDeleted: (v: KeysView) => void }): ReactNode {
   const share = usePrefs((s) => s.shareTelemetry)
   return (
     <>
       <PageHeader title="Privacy" caption="What miyagi sees, and where it goes." />
 
-      <Sees secure={secure} />
+      <Sees />
 
       <Group label="Help improve miyagi">
         <Row

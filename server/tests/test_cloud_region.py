@@ -114,7 +114,7 @@ def test_the_block_follows_the_cloud_url_not_the_token(heard):
     config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": "mi_" + "s" * 43})  # a new token does not help
     assert config.region_blocked()
     config.set_app_keys({"anthropic": "sk-ant-direct", "miyagiCloud": CLOUD, "miyagiToken": TOKEN})
-    assert not config.region_blocked("anthropic")  # a Settings key goes direct: not through the cloud
+    assert config.region_blocked("anthropic")  # an app key is ignored (no own key): Claude still goes through the cloud
     config.set_app_keys({"miyagiToken": TOKEN})  # the app turned the cloud off: nothing to block
     assert not config.region_blocked()
 

@@ -198,6 +198,21 @@ def _in_project(name: str, lesson: Path) -> bool:
         return False
 
 
+def _lessons_or_above(name: str | None, lesson: Path) -> Path | None:
+    """A title's folder name that is the lessons root ("lessons") or a folder above it ("miyagi", the home folder),
+    for a lesson under that root -> that folder's path. None otherwise (a window title only gives the name)."""
+    n = (name or "").split("[")[0].strip()
+    if not n:
+        return None
+    try:
+        root = paths.lessons_root().expanduser().resolve()
+    except OSError:
+        return None
+    if root not in lesson.parents:
+        return None
+    return next((p for p in (root, *root.parents) if p.name == n), None)
+
+
 def wrong_folder(lesson_folder: str | Path, lesson_files: Iterable[str] | None = None, *,
                  active: dict | None = None, titles: Iterable[str] | None = None,
                  window_check: bool = False) -> dict | None:
@@ -221,7 +236,12 @@ def wrong_folder(lesson_folder: str | Path, lesson_files: Iterable[str] | None =
         return None
     if act.get("path") and lesson in Path(act["path"]).resolve().parents:
         return None  # a file of the lesson's own folder (AX / the extension: in a window on a folder above it)
-    if not folder and act.get("folder_name") and _in_project(act["folder_name"], lesson):
+    above = None if folder or act.get("path") else _lessons_or_above(act.get("folder_name"), lesson)
+    if above is not None:
+        # Nov 29: a window on the lessons root (or a folder above it) holds every lesson, old installs' copies too:
+        # its nn.py may be any of them, and Miyagi never opens such a window. Not the lesson's own window.
+        folder = above
+    elif not folder and act.get("folder_name") and _in_project(act["folder_name"], lesson):
         return None
     if lesson_files is None:
         names = {p.name for p in lesson.rglob("*") if p.is_file() and not (set(p.relative_to(lesson).parts) & SKIP_DIRS)} \
@@ -232,7 +252,7 @@ def wrong_folder(lesson_folder: str | Path, lesson_files: Iterable[str] | None =
     if not same_file and not (window_check and _names_folder(act.get("folder_name"))
                               and not (folder and folder in lesson.parents)):   # a window on a folder above the lesson
         return None
-    learner = act.get("folder")
+    learner = act.get("folder") or (str(above) if above is not None else None)
     return {"learner_folder": learner, "learner_folder_name": act.get("folder_name"), "lesson_folder": str(lesson),
             "file": act.get("file"), "path": act.get("path"), "dirty": bool(act.get("dirty")),
             "learner_is_miyagi_lesson": bool(act.get("miyagi_lesson")),

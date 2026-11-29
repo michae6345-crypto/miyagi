@@ -5,6 +5,7 @@
     library.item("text-nn-...")   -> {"item": LibraryDetail} | None                          GET /library/{id}, library.get
     library.load_graph(id)        -> the cached step graph | None                            library.start (engine only)
     library.valid_id(id) / library.resolve(id)                                               id check + containment
+    library.remove(id)            -> the moved lesson's id | None (recoverable)              library.remove (lesson menu)
     library.scrub(obj)                                                                       payload safety net
 
 Source: the builder's cache (server/lesson/builder.CACHE_DIR, demo/cache/lessons/<id>.json; MIYAGI_LIBRARY_DIR
@@ -421,8 +422,8 @@ def continuing(index: dict[str, str] | None = None) -> list[dict]:
 
     rows: list[dict] = []
     try:
-        # A lesson finished after it was last active is not "continue" any more (recent.json keeps its entry when
-        # the lesson later finishes). Same rule as progress inProgress; a replay of a finished lesson stays.
+        # A finished lesson is not "continue" any more (recent.json keeps its entry when the lesson later finishes),
+        # nor is a replay of it left part way (Nov 28, demo test 1). Same rule as progress inProgress.
         finished = progress.finished_at([e for e in store.completed() if isinstance(e, dict)])
         cur = store.load()
         if isinstance(cur, dict) and not progress.superseded(cur, finished, is_current=True):
@@ -479,3 +480,75 @@ def item(lid: Any, root: Path | None = None) -> dict | None:
     except OSError:
         mtime = None
     return {"item": scrub(detail(g, p.stem, mtime))}
+
+
+# ------------------------------------------------------------------------------------------------ remove (lesson menu)
+def removed_dir(root: Path | None = None) -> Path | None:
+    """Where library.remove puts a lesson: a sibling of the cache dir (`<cache>-removed`), so it is never listed and a
+    copy back brings it back. None when there is no cache dir."""
+    r = _root(root)
+    return r.parent / f"{r.name}-removed" if r is not None else None
+
+
+def remove(lid: Any, root: Path | None = None) -> dict | None:
+    """Nov 28 (lesson menu): take lesson `lid` off the library. Its cache file moves to removed_dir() (never deleted; a
+    second removal of the same id keeps both copies). The lesson folder is never touched. Returns {"id", "lessonId"}
+    of what moved, or None (bad id, not in the cache). Blocking (file I/O)."""
+    p = resolve(lid, root)
+    if p is None:
+        return None
+    g = _read_graph(p)
+    les_id = ((g or {}).get("lesson") or {}).get("id")
+    dest_dir = removed_dir(root)
+    if dest_dir is None:
+        return None
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / p.name
+        n = 1
+        while dest.exists():
+            dest, n = dest_dir / f"{p.stem}.{n}{p.suffix}", n + 1
+        os.replace(p, dest)
+    except OSError as e:
+        log.warning("library: could not move %s aside: %s", p.name, e)
+        return None
+    log.info("library: %s removed (kept in %s)", p.stem, dest_dir.name)
+    return {"id": p.stem, "lessonId": les_id if isinstance(les_id, str) else None}
+
+
+def restore(lid: Any, root: Path | None = None) -> dict | None:
+    """Nov 28 (lesson menu v2, the Undo after a remove): the newest removed copy of lesson `lid` moves back into the
+    cache dir as <lid>.json. A lesson already back in the library (rebuilt, or restored twice) just answers. Returns
+    {"id", "lessonId"} or None (bad id, nothing removed under it, or the move failed). Blocking (file I/O)."""
+    if not valid_id(lid):
+        return None
+    r = _root(root)
+    src_dir = removed_dir(root)
+    if r is None or src_dir is None:
+        return None
+    if (here := resolve(lid, root)) is not None:
+        les_id = ((_read_graph(here) or {}).get("lesson") or {}).get("id")
+        return {"id": lid, "lessonId": les_id if isinstance(les_id, str) else None}
+    copies: list[tuple[int, Path]] = []
+    try:
+        names = os.listdir(src_dir) if src_dir.is_dir() else []
+    except OSError:
+        names = []
+    for name in names:
+        m = re.fullmatch(rf"{re.escape(lid)}(?:\.(\d{{1,6}}))?\.json", name)
+        if m:
+            copies.append((int(m.group(1) or 0), src_dir / name))
+    if not copies:
+        return None
+    src = max(copies)[1]  # remove() numbers a second copy .1, a third .2: the highest is the newest
+    try:
+        if not src.is_file() or src.is_symlink():
+            return None
+        g = _read_graph(src)
+        os.replace(src, r / f"{lid}.json")
+    except OSError as e:
+        log.warning("library: could not bring %s back: %s", lid, e)
+        return None
+    les_id = ((g or {}).get("lesson") or {}).get("id")
+    log.info("library: %s restored", lid)
+    return {"id": lid, "lessonId": les_id if isinstance(les_id, str) else None}

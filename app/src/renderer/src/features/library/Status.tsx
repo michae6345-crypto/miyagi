@@ -31,7 +31,7 @@ import { Press } from './motion'
 
 type Line = { state: StatusState; word: string; detail?: string }
 
-/** The cloud help isn't used on this Mac (it builds with its own key): the plan's help meter would contradict that. */
+/** The cloud help isn't used here (a dev engine on its own .env key): the plan's help meter would contradict that. */
 function useCloudUnused(): boolean {
   const cloud = useOnboarding((s) => s.cloud?.state)
   const status = useLesson((s) => s.keyStatus?.cloud)

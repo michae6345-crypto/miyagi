@@ -56,6 +56,9 @@ export const JITTER_PX = 8
  * "Just teach me" lesson (the step's "type here" target) gets the soft one, so the learner's own code stays readable
  * (Michael's audit A6). See Spotlight.tsx.
  */
+/** Whether the spotlight layer draws its scene now (index.tsx `drawn`): the loupe follows it, so it fades with bon's loop. */
+export const useSpotlightDrawn = create<{ drawn: boolean }>(() => ({ drawn: false }))
+
 export const useSpotlight = create<{ target?: SpotlightTarget; targets: CoachTarget[]; showMe: boolean }>(() => ({ target: undefined, targets: [], showMe: false }))
 const set = useSpotlight.setState
 const get = useSpotlight.getState

@@ -168,9 +168,11 @@ def _sources(history: list[dict], current: dict | None, current_graph: dict | No
             out.append({"map": cm, "lessonId": current.get("lessonId"), "title": current.get("title"), "at": _num(current.get("lastActiveAt")),
                         "current": True, "taught": taught, "passed": passed,
                         "stepIndex": current.get("stepIndex"), "stepCount": current.get("stepCount")})
+    from .progress import entry_map  # a provisional (step-built, never attached) map is never shown
+
     for e in reversed([e for e in history or [] if isinstance(e, dict)]):
-        if isinstance(e.get("skillMap"), dict):
-            out.append({"map": e["skillMap"], "lessonId": e.get("lessonId"), "title": e.get("title"),
+        if (emap := entry_map(e)) is not None:
+            out.append({"map": emap, "lessonId": e.get("lessonId"), "title": e.get("title"),
                         "at": _num(e.get("finishedAt")), "current": False, "taught": {}, "passed": set(),
                         "minutes": (e.get("result") or {}).get("minutes") if isinstance(e.get("result"), dict) else None})
     for s in out:
@@ -545,7 +547,7 @@ def _week(ordered: list[_Skill], state: dict[str, str], activity: list[float], h
         d = (datetime.fromtimestamp(n, tz).date() - monday).days
         return d if 0 <= d < 7 else None
 
-    for t in [*activity, *lasts, *cap_done, *[e.get("finishedAt") for e in history if isinstance(e, dict)],
+    for t in [*activity, *lasts, *cap_done, *[e.get("finishedAt") for e in history if isinstance(e, dict) and not e.get("manual")],
               *[r.get("lastAt") for r in review_rows if isinstance(r, dict)]]:
         if (d := day_of(t)) is not None:
             days[d] = True

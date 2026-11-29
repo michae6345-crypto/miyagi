@@ -54,8 +54,12 @@ def log_received(type_: str, p: Any) -> None:
         line = f"{type_} {p.kind or 'card'} {_clip(p.title)}" + (f" by={p.by}" if getattr(p, "by", None) else "")
     elif type_ == "permission.open":
         line = f"permission.open {getattr(p, 'kind', '?')}"
-    elif type_ in ("library.get", "library.start"):  # the id matched ^[A-Za-z0-9_-]{1,64}$ before we got here
+    elif type_ in ("library.get", "library.start", "library.remove", "library.restore"):  # the id matched ^[A-Za-z0-9_-]{1,64}$ before we got here
         line = f"{type_} {getattr(p, 'id', '?')}"
+    elif type_ in ("library.reset", "library.open_folder", "library.mark"):  # the lesson menu: ids only, never a path
+        line = f"{type_} {getattr(p, 'id', None) or '-'} {_clip(getattr(p, 'lessonId', None) or '-', 80)}"
+        if type_ == "library.mark":
+            line += f" done={getattr(p, 'done', None)}"
     elif type_ == "panel.state":  # follows every panel move: DEBUG
         log.debug("<- panel.state open=%s rect=%s", getattr(p, "open", None), "yes" if getattr(p, "rect", None) else "no")
         return

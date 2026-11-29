@@ -3,6 +3,7 @@
  * sign-in refresh does not put up the sign-in wall, and the update check stays off.
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -59,6 +60,7 @@ describe('sign-in', () => {
     h = makeHarness()
     writeSession(h.dir, supa.session(ALICE, -120))
     auth.setup(h.ctx)
+    await authRestored()
     await accessToken()
     assert.equal(needsLogin(), false)
     assert.equal(gateView().login, true)

@@ -3,6 +3,7 @@
  * (app-harden): forged or junk callbacks, the 5-callback cap, request shape, a taken port, the 5-minute expiry.
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { existsSync, readFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
@@ -88,6 +89,7 @@ function raw(path: string, opts: { method?: string; headers?: Record<string, str
 describe('Google sign-in (PKCE, loopback)', () => {
   test('success: exchanges the code, stores the session, tells the renderer only name/email/initial', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await h.invoke('auth:get'), null)
     const g = await startGoogle(h)
     assert.equal(g.authorize.origin, 'https://fake-project.supabase.test')
@@ -126,6 +128,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('state mismatch and wrong path are ignored (404); the real callback still finishes', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     supa.codes.set('code-2', { challenge: g.challenge, user: ALICE })
     assert.equal((await hitCallback(g.callback, { code: 'code-2' }, { state: 'not-the-state' })).status, 404)
@@ -138,6 +141,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('a refused code (expired flow) says so in the tab, stores nothing, and the flow keeps listening', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     supa.refuseExchange = { status: 400, body: { error_code: 'flow_state_expired', msg: 'flow state has expired' } }
     const page = await hitCallback(g.callback, { code: 'code-3' })
@@ -157,6 +161,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('a refused code with another reason shows Supabase’s msg in the tab and to the app', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     supa.refuseExchange = { status: 422, body: { msg: 'Email not confirmed.' } }
     const page = await hitCallback(g.callback, { code: 'code-4' })
@@ -168,6 +173,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('ATTACK junk code with the correct state: the flow stays alive and the real callback still signs in', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     // A code issued for another challenge (bad_code_verifier), then one Supabase never issued (flow_state_not_found).
     supa.codes.set('stolen', { challenge: 'someone-elses-challenge', user: ALICE })
@@ -184,6 +190,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('ATTACK error callback with the correct state does not end the flow; the code in the description is never shown', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     let page = await hitCallback(g.callback, { error: 'access_denied' })
     assert.match(page.text, /Sign-in cancelled/)
@@ -208,6 +215,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('ATTACK more than 5 callbacks with the right state: the 6th gets 404, even with a good code', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     // Five matching-state callbacks whose codes Supabase refuses: each one is a turn.
     for (let i = 0; i < MAX_CALLBACKS; i++) assert.equal((await hitCallback(g.callback, { code: `junk-${i}` })).status, 200)
@@ -222,6 +230,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('ATTACK requests without the state (wrong state, none, another Host, POST) never use up the 5 turns', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     // What a local process, an <img src=http://127.0.0.1:47217/auth/callback> on a web page, or a DNS-rebinding page
     // (Host evil.example:47217) can send. Each is a 404 and none counts.
@@ -242,6 +251,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('ATTACK request shape: only GET, the exact path, Host 127.0.0.1:47217 and the five known params', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     supa.codes.set('code-8', { challenge: g.challenge, user: ALICE })
     const q = `state=${g.state}&code=code-8`
@@ -262,6 +272,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('redirect_to is the constant plus this flow’s state, whatever the request headers', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     assert.equal(g.authorize.searchParams.get('redirect_to'), `http://127.0.0.1:47217/auth/callback?state=${g.state}`)
     assert.equal(redirectTo(g.state), `${REDIRECT}?state=${g.state}`)
@@ -299,6 +310,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
       assert.throws(() => assertPkce(bad), /non-PKCE/, bad)
     }
     auth.setup(h.ctx)
+    await authRestored()
     const g = await startGoogle(h)
     supa.codes.set('code-10', { challenge: g.challenge, user: ALICE })
     await hitCallback(g.callback, { code: 'code-10' })
@@ -309,6 +321,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('R20 Cancel on Google’s page: told at once as a calm cancel (tab and app), no tester line, and a retry signs in', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const first = await startGoogle(h)
     // What Supabase sends back after Google's Cancel: access_denied, an empty description, no error_code.
     const page = await hitCallback(first.callback, { error: 'access_denied', error_description: '' })
@@ -356,6 +369,7 @@ describe('Google sign-in (PKCE, loopback)', () => {
 
   test('cancel while the browser is open, then a second try works', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     let g = await startGoogle(h)
     assert.equal(await h.invoke('auth:cancel'), true)
     assert.deepEqual(await g.result, { ok: false, reason: 'cancelled' })
@@ -376,6 +390,7 @@ describe('session on launch', () => {
     const old = expired()
     writeSession(h.dir, old)
     auth.setup(h.ctx)
+    await authRestored()
     const fresh = await accessToken()
     assert.ok(fresh && fresh !== old.access_token)
     assert.equal(supa.calls.filter((c) => c.url.includes('grant_type=refresh_token')).length, 1, 'one refresh, never two in flight')
@@ -387,6 +402,7 @@ describe('session on launch', () => {
   test('a refresh token Supabase refuses signs out calmly', async () => {
     writeSession(h.dir, { ...expired(), refresh_token: 'revoked' })
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await accessToken(), undefined)
     assert.equal(existsSync(join(h.dir, 'auth.bin')), false)
     assert.equal(lastAuthBroadcast(), null)
@@ -397,6 +413,7 @@ describe('session on launch', () => {
     writeSession(h.dir, old)
     supa.refreshMode = 'network'
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await accessToken(), old.access_token) // the stale one; cloudLink skips it as expired
     assert.ok(existsSync(join(h.dir, 'auth.bin')))
     assert.deepEqual(await h.invoke('auth:get'), { signedIn: true, name: 'Alice Test', email: 'alice@example.com', avatarInitial: 'A' })
@@ -405,6 +422,7 @@ describe('session on launch', () => {
   test('a session saved for another project is dropped, unsent', async () => {
     writeSession(h.dir, supa.session(ALICE), 'https://other-project.supabase.co')
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await accessToken(), undefined)
     assert.equal(existsSync(join(h.dir, 'auth.bin')), false)
     assert.equal(supa.calls.length, 0)
@@ -414,6 +432,7 @@ describe('session on launch', () => {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(join(h.dir, 'auth.bin'), 'garbage')
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await h.invoke('auth:get'), null)
   })
 })
@@ -423,6 +442,7 @@ describe('sign-out', () => {
     const s = supa.session(ALICE)
     writeSession(h.dir, s)
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await accessToken(), s.access_token)
     assert.equal(await h.invoke('auth:sign-out'), true)
     assert.equal(await accessToken(), undefined)
@@ -438,6 +458,7 @@ describe('sign-out', () => {
     writeSession(h.dir, supa.session(ALICE, -120))
     supa.refreshMode = 'network' // keep it expired through setup's own refresh
     auth.setup(h.ctx)
+    await authRestored()
     await accessToken()
     supa.refreshMode = 'ok'
     await h.invoke('auth:sign-out')
@@ -488,6 +509,7 @@ describe('the sign-in port and the flow’s lifetime', () => {
 
   test('a second click right after the first restarts the flow without a port error', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     const first = await startGoogle(h) // listening on 47217, browser open
     const g = await startGoogle(h) // the second click: the first listener is still letting go of the port
     assert.deepEqual(await first.result, { ok: false, reason: 'cancelled' })
@@ -517,6 +539,7 @@ describe('the sign-in port and the flow’s lifetime', () => {
     Object.assign(listenRetry, { tries: 10, ms: 30 })
     try {
       auth.setup(h.ctx)
+      await authRestored()
       const g = await startGoogle(h)
       supa.codes.set('slow', { challenge: g.challenge, user: ALICE })
       const req = request({ host: '127.0.0.1', port: 47217, path: `/auth/callback?state=${g.state}&code=slow`, headers: { Connection: 'close' } })
@@ -582,6 +605,7 @@ describe('the sign-in port and the flow’s lifetime', () => {
     let g: Awaited<ReturnType<typeof startGoogle>>
     try {
       auth.setup(h.ctx)
+      await authRestored()
       g = await startGoogleOnFakeClock()
       mock.timers.tick(WAIT_MS - 1000)
       assert.equal(await isPending(g.result), true, 'still waiting at 4:59')
@@ -599,6 +623,7 @@ describe('the sign-in port and the flow’s lifetime', () => {
   test('a timeout after a failed attempt answers with that attempt’s reason (fake timers)', FAKE_CLOCK_TEST, async () => {
     try {
       auth.setup(h.ctx)
+      await authRestored()
       const g = await startGoogleOnFakeClock()
       // Google's real not-a-tester error (its description says so): that, and only that, is the tester line.
       const desc = encodeURIComponent("The developer hasn't given you access to this app.")

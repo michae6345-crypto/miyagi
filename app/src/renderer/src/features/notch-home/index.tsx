@@ -73,7 +73,7 @@ function usePick(): Pick | undefined {
     n: cont.progress.stepIndex + 1,
     total: cont.progress.total,
     thumb: thumbOf(cont),
-    go: () => void startLibraryLesson(cont.id)
+    go: () => void startLibraryLesson(cont.id, true)
   }
 }
 

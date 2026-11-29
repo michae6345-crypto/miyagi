@@ -39,6 +39,8 @@ import { useSkillGraph } from '../skills/store'
 import { finishedIds, pickHero, setupFix, teach, useAsk, type Hero } from './homeModel'
 import { Ring } from './motion'
 import { start, useLibrary } from './store'
+import { LessonMenu } from './LessonMenu'
+import type { MenuTarget } from './menuModel'
 
 /** Home's line while no engine answers: the start-up model's words ("miyagi is getting ready"), else offline. */
 function useDownLine(): string {
@@ -123,7 +125,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
             busy={busy}
             disabled={!hero.canStart || (!!starting && !busy)}
             title={hero.canStart ? undefined : 'This engine can’t start saved lessons yet.'}
-            onClick={() => void start(hero.id)}
+            onClick={() => void start(hero.id, hero.kind === 'resume')}
           />
         </Ring>
       )}
@@ -167,6 +169,13 @@ function FeaturedAction(): ReactNode {
 
 const featuredView: ContView = { kicker: 'Start here', title: FEATURED.title, sub: `${FEATURED.tool} · ${FEATURED.steps} steps · ${FEATURED.minutes} min`, cover: FEATURED.cover }
 
+/** The continue card's lesson menu (Nov 28): a saved or ready lesson by its library id, the open one by its lesson id. */
+function heroMenu(hero: Hero, liveId: string | undefined): MenuTarget | undefined {
+  if (hero.kind === 'resume' || hero.kind === 'fresh') return { libraryId: hero.id, title: hero.title, where: 'home', started: hero.kind === 'resume' }
+  if (hero.kind === 'live' && liveId) return { lessonId: liveId, title: hero.title, running: true, where: 'home' }
+  return undefined
+}
+
 // ---- the page -----------------------------------------------------------------------------------------------------
 
 export function Home(): ReactNode {
@@ -185,6 +194,7 @@ export function Home(): ReactNode {
   const extra = demo?.extra ?? (sample === 'first' ? {} : fromContract({ activity: v4.activity, plans: v4.plans, names }))
   const hero = useHero(data, dash.load === 'loading' && !sample, items)
   const connected = useLesson((s) => s.connected)
+  const liveId = useLesson((s) => s.lesson?.id)
   const rows = useRows()
   const fix = summarize(rows).canStart || sample ? undefined : setupFix(rows)
   const offline = !connected && !data && dash.load !== 'loading' && !sample
@@ -231,5 +241,6 @@ export function Home(): ReactNode {
       const n = graph.byId[id]
       return n ? [{ label: n.label, at: n.lastPracticedAt ?? n.masteredAt }] : []
     })
-  return <HomePage m={m} now={now} ask={ask} cont={view ? <ContinueCard view={view} action={action} /> : null} notice={notice} apps={(first) => <LearnIn first={first} />} />
+  const menu = demo ? undefined : heroMenu(hero, liveId)
+  return <HomePage m={m} now={now} ask={ask} cont={view ? <ContinueCard view={view} action={action} menu={menu ? <LessonMenu target={menu} /> : undefined} /> : null} notice={notice} apps={(first) => <LearnIn first={first} />} />
 }

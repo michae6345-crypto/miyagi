@@ -1,8 +1,7 @@
 /**
  * Feature: settings. Browser-stage stand-in for src/main/features/settings.ts (does nothing in Electron).
  *
- * Same channels, same rules: keys in this module's memory only (never localStorage, never logged), the
- * sheet gets {set, last4} back, config.keys always carries every name, re-sent on every (re)connect.
+ * Same channels: config.keys carries every name, always empty (no own key since Nov 29), re-sent on every (re)connect.
  * Stage extras: Ctrl+, / ⌘, opens the sheet; ?nosecure previews "no secure storage"; ?settings=<section> opens it on
  * that section once the stage is up (with ?record= / ?confirm=, see env.ts).
  */
@@ -10,7 +9,7 @@ import { cmd } from '../../../../common/wire'
 import { bridge, isElectron, registerWebHandler } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { stage } from './env'
-import { fullPayload, isSection, mergeKeys, viewOf, type DeleteResult, type Keys, type KeyStatus, type KeysView } from './keys'
+import { emptyView, fullPayload, isSection, type DeleteResult, type KeyStatus, type KeysView } from './keys'
 import { openSettings } from './open'
 import { requestOpen, setSection, type Size } from './store'
 
@@ -36,12 +35,11 @@ const notchPlace = (): boolean => new URLSearchParams(location.search).get('notc
 
 function setupWeb(): void {
   const secure = !new URLSearchParams(location.search).has('nosecure')
-  let keys: Keys = {}
   let lastStatus: KeyStatus | undefined
   let open = false
 
-  const view = (): KeysView => ({ keys: viewOf(keys), secure, status: lastStatus })
-  const sendKeys = (): void => bridge.send(cmd('config.keys', fullPayload(keys)))
+  const view = (): KeysView => ({ keys: emptyView(), secure, status: lastStatus })
+  const sendKeys = (): void => bridge.send(cmd('config.keys', fullPayload()))
 
   registerWebHandler('settings:open', (p) => {
     const section = (p as { section?: unknown } | undefined)?.section
@@ -51,17 +49,10 @@ function setupWeb(): void {
   })
   registerWebHandler('settings:about', () => ({}))
   registerWebHandler('settings:delete', (): DeleteResult => {
-    keys = {}
-    sendKeys()
     return { ok: true, keys: view() }
   })
   registerWebHandler('settings:get', () => view())
-  registerWebHandler('settings:save', (patch) => {
-    keys = mergeKeys(keys, patch)
-    sendKeys()
-    return view()
-  })
-  registerWebHandler('settings:test', () => sendKeys())
+  // No save or test handler: the own-key option is gone (Nov 29), as in main.
   registerWebHandler('settings:island', () => islandSize())
   registerWebHandler('settings:hidden', () => {
     open = false

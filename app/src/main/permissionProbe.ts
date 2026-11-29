@@ -66,21 +66,22 @@ export const BACKOFF_MS = [10_000, 30_000] as const
  * that gives no answer (a timeout on a slow Mac) keeps the last good one, so "Restart miyagi" doesn't flicker away (#286).
  * Ten answers in a row that change nothing slow it to every 10 s, twenty to every 30 s; a change speeds it up again.
  * `peek()` is the last answer without probing; `reset()` forgets it (everything is granted now: nothing to ask).
+ * `get(true)` probes now whatever the window (the slow revocation guard keeps its own clock); `hurry()` drops the back-off.
  */
 export function throttledProbe(
   probe: () => Promise<Fresh | undefined>,
   minMs = PROBE_MIN_MS,
   now: () => number = Date.now
-): { get(): Promise<Fresh | undefined>; peek(): Fresh | undefined; reset(): void } {
+): { get(force?: boolean): Promise<Fresh | undefined>; peek(): Fresh | undefined; reset(): void; hurry(): void } {
   let last: Fresh | undefined
   let at = -Infinity
   let same = 0
   let inflight: Promise<Fresh | undefined> | undefined
   const gap = (): number => (same >= 2 * BACKOFF_AFTER ? BACKOFF_MS[1] : same >= BACKOFF_AFTER ? BACKOFF_MS[0] : minMs)
   return {
-    get() {
+    get(force = false) {
       if (inflight) return inflight
-      if (now() - at < gap()) return Promise.resolve(last)
+      if (!force && now() - at < gap()) return Promise.resolve(last)
       inflight = probe()
         .catch(() => undefined)
         .then((r) => {
@@ -94,6 +95,11 @@ export function throttledProbe(
       return inflight
     },
     peek: () => last,
+    // The learner may be about to flip a switch (a pane opened, miyagi came back to the front): drop the back-off so a
+    // grant shows within PROBE_MIN_MS, not after up to 30 s. Keeps the last answer.
+    hurry() {
+      same = 0
+    },
     reset() {
       last = undefined
       at = -Infinity

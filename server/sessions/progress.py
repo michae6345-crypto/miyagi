@@ -122,8 +122,8 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
     out: dict[str, float | None] = {}
     for e in history or []:
         lid = e.get("lessonId") if isinstance(e, dict) else None
-        if not isinstance(lid, str) or not lid:
-            continue
+        if not isinstance(lid, str) or not lid or e.get("stage") or e.get("manual") or e.get("unmarked"):
+            continue  # a Demo take, a hand mark, a finish marked not done: never one that ends Continue (store's rule)
         t = _num(e.get("finishedAt"))
         prev = out.get(lid)
         out[lid] = t if prev is None else (prev if t is None else max(prev, t))
@@ -131,19 +131,29 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
 
 
 def superseded(row: dict, finished: dict[str, float | None], is_current: bool = False) -> bool:
-    """True when a saved lesson row (current.json or a recent.json entry) was finished after it was last active, so
+    """True when a saved lesson row (current.json or a recent.json entry) belongs to a lesson that was finished, so
     it is not in progress any more. The one rule library Continue and progress inProgress both use, so they agree.
 
-    A row whose lesson was never finished is kept. A replay (active after its last finish) is kept. When a timestamp
-    is missing: the current lesson is kept (it is the live session), a recent row is dropped (it can't prove it is
-    newer than the finish)."""
+    A row whose lesson was never finished is kept. Nov 28 (demo test 1, G1): a finished lesson is done everywhere,
+    also when a later replay of it left a save part way (home showed "Step 3 of 6 · Continue" for a lesson already
+    finished): it shows as finished, and starting it again is a fresh start at step 1. is_current is kept for callers."""
+    del is_current
     lid = row.get("lessonId")
     if not isinstance(lid, str) or lid not in finished:
         return False
     done, active = finished[lid], _num(row.get("lastActiveAt"))
-    if done is None or active is None:
-        return not is_current
-    return done >= active
+    # a replay cut off by an app quit / engine restart (store.done_for) stays: never a stranded learner
+    return not (row.get("interrupted") and active is not None and (done is None or active > done))
+
+
+def entry_map(e: dict) -> dict | None:
+    """A history entry's skill map as Progress and Skills read it. A provisional one (built from the steps, assisted
+    steps counted as passed; the completion card never attached it) is never shown: the earlier finishes' map instead,
+    or none (store.record_completed / attach_completion)."""
+    if not isinstance(e, dict):
+        return None
+    m = e.get("priorSkillMap") if e.get("provisional") else e.get("skillMap")
+    return m if isinstance(m, dict) else None
 
 
 def _finished_row(e: dict, index: dict[str, str]) -> dict | None:
@@ -151,6 +161,8 @@ def _finished_row(e: dict, index: dict[str, str]) -> dict | None:
     if not isinstance(lid, str) or not lid:
         return None
     row: dict[str, Any] = {"lessonId": lid, "title": _text(e.get("title")) or "Lesson"}
+    if e.get("manual"):
+        row["manual"] = True  # marked done by hand (lesson menu v2): listed, never a finish that ends Continue
     if (t := _num(e.get("finishedAt"))) is not None:
         row["finishedAt"] = round(t, 3)
     res = e.get("result")
@@ -206,9 +218,10 @@ def build(history: list[dict], current: dict | None = None, current_graph: dict 
     cm = current_map(current, current_graph) if current else None
     if cm:
         maps.append(cm)
-    maps += [e["skillMap"] for e in newest_first if isinstance(e.get("skillMap"), dict)]
+    maps += [m for m in (entry_map(e) for e in newest_first) if m]
 
-    completed = [r for r in (_finished_row(e, index) for e in newest_first[:MAX_LESSONS]) if r]
+    completed = [r for r in (_finished_row(e, index) for e in newest_first[:MAX_LESSONS]
+                             if not (e.get("unmarked") or e.get("stage"))) if r]
     active: list[dict] = []
     seen: set[str] = set()
     rows = ([current] if current else []) + [r for r in recent or [] if isinstance(r, dict)

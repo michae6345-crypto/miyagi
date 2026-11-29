@@ -95,6 +95,10 @@ const KNOWN = new Set<string>([
 export const V2_COMMANDS = ['health.get', 'permission.open', 'library.list', 'library.get', 'library.start', 'progress.get', 'panel.state',
   // the engine's review.start / data.delete (listed in its hello since Nov 22), now in the contract
   'review.start', 'data.delete',
+  // the lesson menu (Nov 28, contract library.reset / library.remove), gated like the rest
+  'library.reset', 'library.remove',
+  // lesson menu v2 (Nov 28, contract library.restore / library.open_folder / library.mark), gated like the rest
+  'library.restore', 'library.open_folder', 'library.mark',
   // ui-v4 (Nov 24, shared/contracts/UI-V4.md), gated like the rest: sent only when engine.hello lists them
   'activity.get', 'bon.get', 'bon.import', 'plans.list', 'plan.start', 'plan.remove', 'playlist.get', 'plan.propose', 'link.get', 'proof.get', 'data.get',
   // ambient help (Nov 24, shared/contracts/AMBIENT-HELP.md), gated like the rest

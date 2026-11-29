@@ -5,7 +5,7 @@
  *
  *   kind     signin   "Sign in to miyagi": the login's own pieces (features/auth store: auth:google, auth:cancel,
  *                     auth:continue), New user / Returning user and the provider boxes
- *            account  who is signed in, Use your own key, Sign out (v2Cloud: the plan, the help meter, Upgrade)
+ *            account  who is signed in, Sign out (v2Cloud: the plan, the help meter, Upgrade)
  *            signout  "Sign out of miyagi?" with Cancel and Sign out
  *            plans    v2Cloud only: Pick a plan (features/account Pricing), on paper
  *   back     where Cancel goes from signout (the account sheet when it came from there, else it closes)

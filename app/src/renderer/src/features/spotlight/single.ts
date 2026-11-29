@@ -8,11 +8,11 @@
  * Now, when bon is in the build, not standing down, the overlay is not hidden, and bon has a mark on this target:
  *   - the spotlight draws no ring (bon's loop is the mark),
  *   - the caption sits beside the loop's outer box, not the ring (placeCaption with that box: right, then below,
- *     above, left when there is no room on screen).
+ *     above, left when there is no room on screen), and only while the loop is drawn (captionWithCircle).
  * Only bon's circle (Michael, Nov 28): once bon has circled a target, the ring stays off for the rest of that step
- * on that target, even after bon's own mark goes (its 10 s hold, or the pointer resting on the target), and the caption
- * stays beside where the loop was (keepCircle). The ring comes back only when bon is off or hidden, or a new target
- * (or a new step) comes with no bon mark.
+ * on that target, even after bon's own mark goes (its 10 s hold, or the pointer resting on the target) (keepCircle).
+ * The caption fades with the loop and comes back if bon circles it again (captionWithCircle, demo test 1 G6).
+ * The ring comes back only when bon is off or hidden, or a new target (or a new step) comes with no bon mark.
  * Otherwise the ring and the caption are exactly as before (the fallback).
  */
 import { overlapArea, type Rect } from '../../core/geometry'
@@ -62,7 +62,11 @@ export function bonCircleFor(target: Rect | undefined, bon: BonNow): Rect | unde
 }
 
 /** bon's circle remembered for the spotlight target it was drawn on (screen points), and the step it was drawn in. */
-export type KeptCircle = { target: Rect; step?: string; circle: Rect }
+/**
+ * `caption`: what bon circled with. `released`: a different caption came while the loop was gone, so from then on
+ * every caption shows (captionWithCircle) until bon circles again (a fresh kept circle).
+ */
+export type KeptCircle = { target: Rect; step?: string; circle: Rect; caption?: string; released?: boolean }
 
 /**
  * The circle the spotlight treats as bon's for this target, kept past bon's own mark:
@@ -75,12 +79,33 @@ export type KeptCircle = { target: Rect; step?: string; circle: Rect }
  *   - anything else (a new target or step with no bon mark): nothing
  * Hiding the overlay does not drop it (nothing is drawn while hidden anyway): drawnCircle says what is drawn.
  */
-export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean }): KeptCircle | undefined {
+export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean; caption?: string }): KeptCircle | undefined {
   if (!now.inBuild) return undefined
   if (!now.target) return prev && prev.step === now.step ? prev : undefined
-  if (now.live) return { target: now.target, step: now.step, circle: now.live }
-  if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) return { ...prev, target: now.target }
+  if (now.live) return { target: now.target, step: now.step, circle: now.live, ...(now.caption !== undefined ? { caption: now.caption } : {}) }
+  if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) {
+    // Not live, and a different caption came: released for the rest of this circle (A -> B -> A shows A again).
+    const released = prev.released || (now.caption !== undefined && now.caption !== prev.caption)
+    return released ? { ...prev, target: now.target, released: true } : { ...prev, target: now.target }
+  }
   return undefined
+}
+
+/**
+ * The caption goes with bon's circle (demo test 1, G6: the loop faded after its hold but "Type it here" stayed, alone):
+ *   - no kept circle (bon off, hidden, or never circled this target in this step): shown, as on main
+ *   - bon's loop is on the target now (`live`): shown, beside the loop
+ *   - the loop faded (its hold ran out, or the learner reached it) but the circle is still kept: hidden, so no label
+ *     floats on its own. bon circling the target again brings it back.
+ *   - a new caption on the same box in the same step (a Not yet, an off-track nudge): shown, beside where the loop was
+ *     (bon re-circles only after Show me, so the new words would never be seen otherwise). The kept circle holds the
+ *     caption bon circled with (keepCircle); once a different one came it is released, and every later caption shows
+ *     (even the first one again) until bon circles again.
+ */
+export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, _hidden: boolean, caption?: string): boolean {
+  // Hiding the overlay does not decide it: a scene mounted while hidden would flash the old outline on show.
+  if (!kept) return true
+  return !!live || !!kept.released || caption !== kept.caption
 }
 
 /** The kept circle, unless the overlay is hidden (then bon is hidden too, and the ring is the fallback). */

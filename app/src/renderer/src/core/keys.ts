@@ -40,21 +40,41 @@ bridge.onFeature('shortcuts:taken', setTaken)
 
 const ALL: readonly KeyName[] = ['launcher', 'back', 'explain', 'diagram', 'show_me', 'hint', 'voice_toggle', 'settings', 'dismiss', 'ptt', 'ptt_alt']
 
-/** The label for a key name right now, or undefined when this platform has none. */
-export function liveKeyLabel(k: KeyName): string | undefined {
-  return effectiveLabel(k, bridge.platform, usePrefs.getState().shortcuts, useTaken.getState())
+/**
+ * Does this key reach the window? The Electron overlay (route 'overlay': the island, the lesson panel, every card on
+ * them) is never the key window (focusable: false, main/platform.ts overlayWindowOptions), so Esc there goes to the
+ * learner's app, never to miyagi. Its surfaces then show no Esc keycap and no "(Esc)" in a label: a key that does
+ * nothing is a wrong instruction, for VoiceOver too (launcher.md Core request 16). The launcher, Settings and the app
+ * windows take the keyboard and keep Esc; so does the browser stage, whose own Esc emits 'dismiss' (dev/Stage.tsx).
+ */
+export function keyReaches(k: KeyName, where: { electron: boolean; route: string }): boolean {
+  return !(k === 'dismiss' && where.electron && where.route === 'overlay')
 }
 
-/** The live label for a key name (undefined for no name, or none on this platform). */
+/** This page's route, read as main.tsx reads it (index.html#/<route>; no route is the overlay in Electron). */
+function here(): { electron: boolean; route: string } {
+  const hash = typeof location === 'undefined' ? '' : String(location.hash ?? '')
+  return { electron: isElectron, route: hash.replace(/^#\/?/, '') || (isElectron ? 'overlay' : 'stage') }
+}
+
+const label = (k: KeyName, overrides: ShortcutPrefs | undefined, taken: ShortcutFallbacks): string | undefined =>
+  keyReaches(k, here()) ? effectiveLabel(k, bridge.platform, overrides, taken) : undefined
+
+/** The label for a key name right now, or undefined when this platform (or this window) has none. */
+export function liveKeyLabel(k: KeyName): string | undefined {
+  return label(k, usePrefs.getState().shortcuts, useTaken.getState())
+}
+
+/** The live label for a key name (undefined for no name, or none on this platform or in this window). */
 export function useKey(k: KeyName | undefined): string | undefined {
   const overrides = usePrefs((s) => s.shortcuts)
   const taken = useTaken()
-  return k ? effectiveLabel(k, bridge.platform, overrides, taken) : undefined
+  return k ? label(k, overrides, taken) : undefined
 }
 
 const labels = (overrides: ShortcutPrefs, taken: ShortcutFallbacks): Record<KeyName, string> => {
   const out = { ...bridge.platform.keys }
-  for (const k of ALL) out[k] = effectiveLabel(k, bridge.platform, overrides, taken) ?? ''
+  for (const k of ALL) out[k] = label(k, overrides, taken) ?? ''
   return out
 }
 
