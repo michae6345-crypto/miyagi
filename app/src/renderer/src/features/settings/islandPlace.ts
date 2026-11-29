@@ -20,7 +20,7 @@ export const PLACES: readonly PlaceOption[] = [
 ]
 
 export const NO_NOTCH_CAPTION = 'This display has no notch.'
-export const NOTCH_ELSEWHERE_CAPTION = 'miyagi stays on your main display, which has no notch.'
+export const NOTCH_ELSEWHERE_CAPTION = 'Your main display has no notch.'
 
 export type PlaceOffer = {
   options: readonly PlaceOption[]
