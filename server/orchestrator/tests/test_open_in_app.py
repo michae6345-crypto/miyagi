@@ -437,6 +437,19 @@ def test_no_blender_found_on_press(rig, monkeypatch):
     assert rig.fakes.launched == [] and rig.of("card")[-1]["title"] == "Blender isn't on this Mac yet."
 
 
+def test_too_old_blender_is_never_launched(rig, monkeypatch):
+    # Nov 28: the bridge and the dumper need Blender 4.2+; an older one gets one plain line, no launch, no scene made
+    _loaded(rig)
+    monkeypatch.setattr(blender, "version", lambda exe=None: (3, 6))
+    run(_press(rig, None))
+    title = rig.of("card")[-1]["title"]
+    assert title == "Update Blender to 4.2 or newer, then try again." and _words(title) <= O.MAX_WORDS
+    assert rig.fakes.launched == [] and rig.fakes.create_calls == []
+    monkeypatch.setattr(blender, "version", lambda exe=None: None)  # unknown version (no bundle): allowed
+    run(_press(rig, None))
+    assert len(rig.fakes.launched) == 1
+
+
 def test_other_app_or_no_scene_never_launches(rig):
     _loaded(rig)
     run(_press(rig, "autocad"))

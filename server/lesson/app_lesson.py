@@ -115,6 +115,8 @@ def adapt(graph: dict, *, force: bool = False) -> dict:
         for key in ("checks", "precision_checks"):
             if isinstance(st.get(key), list):
                 st[key] = [c for c in st[key] if _kept(c, app)]
+        if app == "blender":
+            simplify_blender_step(st)
         if web:
             continue  # a web app runs in whichever browser the learner has: no window name to pin
         for x in (st.get("checks") or []) + (st.get("targets") or []):
@@ -140,10 +142,9 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   lights[] {name, type, energy}; camera {name, lens, in_view}; cameras; world; images.
   rotation_deg is in degrees; fcurve keyframes are [frame, value] pairs with raw values (radians for
   rotation_euler); floats carry up to 6 decimals; colours are [r, g, b, a].
-- Save the scene under one name: the dump is made only from "<stem>.blend" in the lesson folder. The FIRST step that
-  changes the scene must tell the learner, in its text, to save the file as "<stem>.blend" in the lesson folder
-  (File > Save As, e.g. "donut.blend"), and every later step uses that same name. Without that save no scene check
-  can pass.
+- One scene file per lesson: miyagi opens "<stem>.blend" from the lesson folder in the learner's Blender and reads
+  the live scene, so no check waits on a save. Pick one stem (e.g. "donut") and use it in every step. Never make
+  saving a step of its own and never ask for File > Save As somewhere else.
 - A step that changes the scene: set the step's "file" to the learner's .blend (e.g. "donut.blend") and add one
   file_contains check per scene fact on "<stem of that .blend>.scene.json" (e.g. "donut.scene.json"). These go in
   the step's `checks`, NOT precision_checks: the engine refreshes the dump from the live scene, so they grade in any
@@ -152,8 +153,52 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   "smooth":\s*true, "type":\s*"SOLIDIFY", "frame_end":\s*96\b, "to_socket":\s*"Base Color". Names only the demo
   uses (its object and material names, exact colours) go in precision_checks.
 - Render engine: match BLENDER_EEVEE\w* or CYCLES, never a longer engine name.
-- A UI-only step (a menu, panel or pie opened, nothing in the scene changes) keeps screen_contains with app "Blender"
-  on the menu or panel text."""
+- A step with a scene check gets no screen_contains check: the scene already proves it (the engine drops them).
+- Opening a menu is part of the step that uses it ("Shift+A > Mesh > Torus" is one step, graded by the torus).
+- A UI-only step (a tab or panel shown, nothing in the scene changes) keeps screen_contains with app "Blender" on
+  text that stays on screen once it is open (a tab's own panel titles, not a menu that closes)."""
+
+
+def is_scene_check(c) -> bool:
+    """A file_contains check on a Blender scene dump ("donut.scene.json")."""
+    return isinstance(c, dict) and c.get("type") == "file_contains" and bool(SCENE_DUMP.search(str(c.get("file") or "").strip()))
+
+
+def _check_key(c: dict) -> tuple:
+    return (c.get("type"), str(c.get("file") or "").strip(), str(c.get("app") or "").strip().lower(), c.get("pattern"))
+
+
+def simplify_blender_step(st: dict) -> dict:
+    """Michael, Nov 28 ("remove unnecessary checks"): a Blender step's gate keeps only what proves the learner did it.
+
+      - a step with a scene check (file_contains on "<stem>.scene.json") loses its screen_* checks: the scene from the
+        bridge already proves the step, and OCR on Blender's small UI text (a collapsed panel, a scrolled modifier
+        stack, a menu closed once used) only blocks a learner who did the work. All gate checks must pass, so a
+        screen check there can only hold the step back, never pass it alone.
+      - the same check twice (type, file, app, pattern) counts once.
+      - a UI-only step (no scene check: "Open the Modifier tab") keeps its screen checks: they are its only proof.
+      - precision_checks are untouched: in screen mode they are never evaluated, in precision mode they are an extra
+        route to green (evaluator.evaluate_gate), so they never block.
+
+    In place, idempotent (adapt runs on every lesson load); -> the step."""
+    for key in ("checks", "precision_checks"):
+        cs = st.get(key)
+        if not isinstance(cs, list):
+            continue
+        seen: set = set()
+        out = []
+        for c in cs:
+            if isinstance(c, dict):
+                k = _check_key(c)
+                if k in seen:
+                    continue
+                seen.add(k)
+            out.append(c)
+        st[key] = out
+    checks = st.get("checks")
+    if isinstance(checks, list) and any(is_scene_check(c) for c in checks):
+        st["checks"] = [c for c in checks if not (isinstance(c, dict) and str(c.get("type") or "").startswith("screen"))]
+    return st
 
 
 def scene_guide(title: str) -> str:

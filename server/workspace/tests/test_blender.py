@@ -418,3 +418,43 @@ def test_create_blend_with_real_headless_blender(tmp_path, monkeypatch):
     assert target.stat().st_size > 0 and [p.name for p in tmp_path.iterdir()] == ["donut.blend"]
     doc = blender.dump_blend(target, timeout=120)
     assert doc is not None and "Cube" in [o["name"] for o in doc["objects"]]
+
+
+# ------------------------------------------------------------------ which Blender (Nov 28)
+
+
+def _bundle(tmp_path, short: str | None) -> Path:
+    import plistlib
+
+    app = tmp_path / "Blender.app"
+    exe = app / "Contents" / "MacOS" / "Blender"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    info = {"CFBundleIdentifier": blender.BUNDLE_ID}
+    if short is not None:
+        info["CFBundleShortVersionString"] = short
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(info))
+    return exe
+
+
+@pytest.mark.parametrize("short, want, old", [("5.3.0", (5, 3), False), ("4.2.3 LTS", (4, 2), False),
+                                              ("4.1.1", (4, 1), True), ("3.6.9", (3, 6), True),
+                                              ("2.93.18", (2, 93), True), (None, None, False)])
+def test_version_from_the_bundle(tmp_path, short, want, old):
+    exe = _bundle(tmp_path, short)
+    assert blender.version(exe) == want
+    assert blender.too_old(exe) is old
+
+
+def test_version_unknown_outside_a_bundle_counts_as_supported(tmp_path):
+    exe = tmp_path / "blender"
+    exe.write_text("#!/bin/sh\n")
+    assert blender.version(exe) is None and blender.too_old(exe) is False
+    assert blender.version(tmp_path / "missing" / "Blender.app" / "Contents" / "MacOS" / "Blender") is None
+
+
+def test_parse_version():
+    assert blender.parse_version("Blender 5.3.0 (hash 02f0899d78e3)") == (5, 3)
+    assert blender.parse_version("") is None and blender.parse_version(None) is None
+    assert blender.MIN_VERSION == (4, 2)

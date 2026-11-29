@@ -13,7 +13,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
-from server.lesson.app_lesson import SCENE_DUMP
+from server.lesson.app_lesson import SCENE_DUMP, is_scene_check
 from server.safety.patterns import safe_search
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -601,10 +601,6 @@ def allowed_for(c: dict, key: str, allowed) -> list[str]:
     return list(allowed) + ["file_contains"] if key == "checks" and is_scene_check(c) else list(allowed)
 
 
-def is_scene_check(c: dict) -> bool:
-    """A file_contains on a Blender scene dump (mug.scene.json): the engine keeps that file fresh from the live scene,
-    so it grades in screen mode like a screen check and may sit in a step's `checks` (Nov 24)."""
-    return isinstance(c, dict) and c.get("type") == "file_contains" and bool(SCENE_DUMP.search(str(c.get("file") or "").strip()))
 
 
 # --------------------------------------------------------------------------- #

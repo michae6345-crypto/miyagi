@@ -142,22 +142,32 @@ def pick(found: list[dict], blend_path: str | Path | None = None) -> dict | None
 
 # ------------------------------------------------------------------ routes
 
-def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S) -> dict | None:
-    """The full /state of the Blender that has blend_path open (any Blender when None), or None."""
-    h = pick(instances(), blend_path)
+def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S, *, lone: bool = False) -> dict | None:
+    """The full /state of the Blender that has blend_path open (any Blender when None), or None.
+
+    lone=True (the lesson's scene, live_state): when no Blender has blend_path open but exactly ONE Blender with the
+    bridge runs, that one is read. The learner pressed Save As and put the scene somewhere else, or works in an
+    untitled scene: it is still their scene, and the checks still grade the scene itself. Two or more Blenders and
+    none with the file: None (which one is the lesson's is a guess)."""
+    found = instances()
+    h = pick(found, blend_path)
+    any_file = blend_path is None
+    if h is None and lone and blend_path is not None and len(found) == 1:
+        h, any_file = found[0], True
     if h is None:
         return None
     st = _call(int(h["port"]), "/state", timeout)
     if not st or st.get("app") != "blender":
         return None
-    if blend_path is not None and not same_file(st.get("file"), blend_path):
+    if not any_file and not same_file(st.get("file"), blend_path):
         return None  # it opened another file between /health and /state
     return st
 
 
 def live_state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S) -> dict | None:
-    """Just the scene dump of state(): a "dump_scene.py 1" dict, the format X.scene.json holds. None otherwise."""
-    doc = (state(blend_path, timeout) or {}).get("dump")
+    """Just the scene dump of state(blend_path, lone=True): a "dump_scene.py 1" dict, the format X.scene.json holds.
+    None otherwise."""
+    doc = (state(blend_path, timeout, lone=True) or {}).get("dump")
     return doc if isinstance(doc, dict) and doc.get("dump") == DUMP_FORMAT else None
 
 

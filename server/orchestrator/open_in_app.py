@@ -11,6 +11,7 @@ the miyagi bridge already running, so no add-on install is needed.
     open_card(s, items)    the same card, never the note: None when it does not apply or the flag is off.
     act(s, text)           the button: already open -> a note; another Blender without the bridge -> "quit first";
                            missing or 0-byte scene -> made from Blender's factory scene (headless, blender.create_blend);
+                           a Blender older than blender.MIN_VERSION -> "Update Blender to 4.2 or newer";
                            then ONE launch through s.workspace.run (Workspace._spawn: Popen, new session, child_env), at
                            most once per LAUNCH_GRACE_S per file. Once the bridge answers for the file, the on-screen
                            coach looks again for the step that was current at the press. Never raises.
@@ -56,6 +57,7 @@ NO_SCENE = f"This lesson has no {LABEL} scene to open."
 OTHER_APP = f"Only {LABEL} opens from here for now."
 CREATE_FAILED = "Couldn't make the scene file. Try again."
 LAUNCH_FAILED = f"Couldn't start {LABEL}. Try again."
+TOO_OLD = f"Update {LABEL} to {blender.MIN_VERSION[0]}.{blender.MIN_VERSION[1]} or newer, then try again."
 
 
 # ------------------------------------------------------------------ which file
@@ -267,6 +269,9 @@ async def _act(s: Any, text: str | None) -> None:
     exe = await asyncio.to_thread(blender.find_blender)
     if not exe:
         await _say(s, NO_BLENDER)
+        return
+    if await asyncio.to_thread(blender.too_old, exe):  # Nov 28: the bridge and the dumper need 4.2+
+        await _say(s, TOO_OLD)
         return
     st = _state(s)
     async with st["lock"]:  # two presses at once: the second waits, then sees the first's launch

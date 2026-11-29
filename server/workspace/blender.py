@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import os
+import plistlib
+import re
 import shutil
 import subprocess
 import uuid
@@ -59,6 +61,40 @@ def _candidates() -> Iterator[str | None]:
 def find_blender() -> str | None:
     """The Blender executable: $MIYAGI_BLENDER, /Applications, ~/Applications, Spotlight, then PATH. None if absent."""
     return next((c for c in _candidates() if _is_exe(c)), None)
+
+
+# ------------------------------------------------------------------ which Blender (Nov 28)
+# The oldest Blender miyagi supports: the bridge's manifest floor (blender_manifest.toml blender_version_min), the first
+# LTS with the extensions system, and Principled BSDF v2 socket names. The dumper and the bridge are tested on 5.3.
+MIN_VERSION = (4, 2)
+_VERSION = re.compile(r"(\d+)\.(\d+)")
+
+
+def parse_version(text: str | None) -> tuple[int, int] | None:
+    """"4.2.3 LTS" / "Blender 5.3.0" -> (4, 2) / (5, 3); None when there is no version in it."""
+    m = _VERSION.search(str(text or ""))
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def version(exe: str | os.PathLike | None = None) -> tuple[int, int] | None:
+    """The Blender app's version from its bundle's Info.plist (no Blender is started), or None when it cannot be read
+    (a Linux build, a PATH wrapper outside a bundle, no Blender): unknown counts as supported."""
+    try:
+        path = Path(exe or find_blender() or "").resolve()
+        for parent in path.parents:
+            if parent.suffix == ".app":
+                with open(parent / "Contents" / "Info.plist", "rb") as f:
+                    info = plistlib.load(f)
+                return parse_version(info.get("CFBundleShortVersionString") or info.get("CFBundleVersion"))
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return None
+    return None
+
+
+def too_old(exe: str | os.PathLike | None = None) -> bool:
+    """True only when the version is known and older than MIN_VERSION."""
+    v = version(exe)
+    return v is not None and v < MIN_VERSION
 
 
 # ------------------------------------------------------------------ the dump

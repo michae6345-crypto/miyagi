@@ -6,7 +6,8 @@ refresh(path) right before it reads one, and refresh brings it up to date:
 
   1. "off"      : refresh is disabled (the default: the eval runner and the tests never touch Blender). The engine
                   turns it on at start (server/orchestrator/main.py).
-  2. "live"     : the miyagi bridge add-on inside the learner's running Blender has that .blend open
+  2. "live"     : the miyagi bridge add-on inside the learner's running Blender has that .blend open, or it is the
+                  only Blender with the bridge (the learner saved elsewhere, or works untitled; Nov 28)
                   (server.workspace.blender_ext.live_state): its scene is written, only when the text changed. Asked
                   at most once a second per file; a gate with three checks on one dump asks once.
   3. "headless" : no live scene, and the .blend was saved after the dump (or there is no dump yet, or the file there

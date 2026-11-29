@@ -611,7 +611,11 @@ class _Handler(BaseHTTPRequestHandler):
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False  # two Blenders must never share a port
+    # SO_REUSEADDR: a Blender reopened right after a quit or crash may bind the port its last run left in TIME_WAIT
+    # (the bridge closes each reply's connection, so every engine poll leaves one). It never lets two live Blenders
+    # share a port: a second listener on 127.0.0.1:<port> is still refused (EADDRINUSE). Not SO_REUSEPORT, which would.
+    allow_reuse_address = True
+    allow_reuse_port = False
 
 
 def _bind(p: int) -> _Server | None:

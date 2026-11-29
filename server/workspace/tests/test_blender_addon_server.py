@@ -701,6 +701,21 @@ def test_start_returns_zero_when_no_port_is_free(server, monkeypatch):
         assert server.start() == 0
 
 
+def test_a_reopened_blender_gets_its_port_back_after_polls(server, bpy, monkeypatch):
+    # Nov 28, found by the real-Blender reconnect test: every engine poll leaves a closed connection in TIME_WAIT on the
+    # bridge's side, and without SO_REUSEADDR a Blender reopened right after a quit could not bind its port again
+    port = server.start(0)
+    for _ in range(5):
+        assert get(port, "/health")[0] == 200
+    server.stop()
+    monkeypatch.setenv("MIYAGI_BLENDER_PORTS", str(port))
+    assert server.start() == port
+    # ...and it still never shares a port with a live one: a second listener there is refused
+    other = server._bind(port)
+    assert other is None
+    server.stop()
+
+
 def test_default_ports(server, monkeypatch):
     monkeypatch.delenv("MIYAGI_BLENDER_PORTS", raising=False)
     assert server.ports() == list(range(8801, 8810))
