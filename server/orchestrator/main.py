@@ -74,7 +74,7 @@ from . import curated as curated_mod
 from .hub import Hub, log_received
 from .modules import Modules
 from .screen_bridge import ScreenBridge
-from .session import LessonSession
+from .session import LessonSession, _model_line
 from .watcher import Watcher
 from .inputs import Inputs
 from .workspace import Workspace
@@ -164,6 +164,7 @@ _CONTRACT_COMMANDS: dict = getattr(contract, "APP_COMMANDS", {})
 # fixed copy: no input echoed back, no em dashes
 KEYS_FAILED = "Couldn't read those keys. Check them and try again."
 V2_FAILED = "Couldn't answer that just now. Try again."
+COMMAND_FAILED = "That didn't work. Try again in a moment."  # any other command (legacy surface)
 LIBRARY_GONE = "That lesson isn't on this Mac any more."
 REVIEW_GONE = "That review isn't ready. Try again after your next lesson."
 LIBRARY_FAILED = "Couldn't start this lesson. Try again."
@@ -1600,14 +1601,15 @@ def _redact(raw: Any) -> Any:
 
 
 def _failure_text(raw: dict, e: Exception) -> str:
-    """The `error` message for a command that failed. Fixed copy for key commands (the exception can quote a key)
-    and for v2 commands (no internals on a v2 surface)."""
+    """The `error` message for a command that failed: fixed copy, never the exception's text (the app shows it on
+    the pill; a key command's exception can quote a key). The raw reason stays in the engine log (_log_failure).
+    A miyagi cloud refusal or an unreachable Claude gets its own plain line (session._model_line)."""
     type_ = raw.get("type")
     if type_ in SECRET_COMMANDS:
         return KEYS_FAILED
     if type_ in V2_COMMANDS:
         return V2_FAILED
-    return f"{type_}: {e}"
+    return _model_line(e) or COMMAND_FAILED
 
 
 def _log_failure(raw: dict, e: Exception) -> None:

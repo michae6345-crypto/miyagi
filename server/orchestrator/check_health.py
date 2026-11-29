@@ -284,6 +284,10 @@ def issue_for(rep: dict | None, *, has_files: bool, file: str | None = None, jud
                    else "miyagi cloud is paused")
             return _issue("cloud_auth", "miyagi cloud said no", f"Only the automatic checks ran: {why}.",
                           "Open miyagi's Settings to sign in, then press Check again.", False, rep)
+        if kind == "api" and rep.get("cloud") != "unreachable":  # an HTTP error (busy / overloaded): the network is fine
+            return _issue("cloud_unreachable", "Claude is busy",
+                          "Only the automatic checks ran, so I can't say exactly what's missing.",
+                          "Press Check again in a moment.", False, rep)
         if kind in _JUDGE_DOWN or rep.get("cloud") == "unreachable":
             return _issue("cloud_unreachable", "Couldn't reach miyagi cloud",
                           "Only the automatic checks ran, so I can't say exactly what's missing.",

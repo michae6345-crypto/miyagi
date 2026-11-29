@@ -6869,8 +6869,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     def _ask_failed_card(self, kind: str, text: str | None, e: Exception) -> dict:
         """The learner's question failed after the retries: say so in the answer slot, with Try again (`retry`)."""
         msg = str(e)
-        if "connection" in msg.lower():
+        line = _model_line(e)  # the miyagi cloud's own sentence (paused, today's limit, not verified) or offline
+        if line and "connection" not in msg.lower():
+            title, why = "Claude couldn't answer", line
+        elif "connection" in msg.lower():
             title, why = "Couldn't reach Claude", "Check your connection, then try again."
+        elif re.search(r"\bAPI 40[13]\b", msg):  # a Settings key the API turned down (the cloud's 401 is a line above)
+            title, why = "Claude isn't set up", "Check your Anthropic key in Settings, then try again."
         elif "ANTHROPIC_API_KEY" in msg:
             title, why = "Claude isn't set up", "Add your Anthropic key in Settings, then try again."
         else:
