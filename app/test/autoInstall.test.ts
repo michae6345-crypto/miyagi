@@ -849,6 +849,8 @@ describe('words', () => {
 
   test('the ready card: title and body together at most 12 words; every other line too', () => {
     assert.ok(words(READY_COPY.title) + words(READY_COPY.body) <= 12, `${READY_COPY.title} ${READY_COPY.body}`)
+    // After a refused Restart the card shows the title with `failed` in place of the body.
+    assert.ok(words(READY_COPY.title) + words(READY_COPY.failed) <= 12, `${READY_COPY.title} ${READY_COPY.failed}`)
     for (const l of lines()) assert.ok(words(l) <= 12, l)
   })
 

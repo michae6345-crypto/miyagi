@@ -286,11 +286,11 @@ export function readyWanted(v: UpdateView | undefined, steps: boolean, now: numb
 
 // ---- words ----------------------------------------------------------------------------------------------------------
 
-/** The island card when an update is staged (title + body: 12 words). */
+/** The island card when an update is staged. Title + body, and title + failed (a refused Restart): 12 words each. */
 export const READY_COPY = {
   title: 'miyagi updated. Restart to finish.',
   body: 'Takes a few seconds. Your lessons stay.',
-  failed: "Couldn't restart now. It installs when you quit.",
+  failed: 'Not now. It installs when you quit.',
   later: 'Later',
   restart: 'Restart'
 } as const
