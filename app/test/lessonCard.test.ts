@@ -323,7 +323,7 @@ describe('the card is a labelled modal dialog with one primary action', () => {
     assert.equal(html.match(/data-button="primary"/g)?.length, 1)
     assert.equal(html.includes(theme.color.green), false)
     assert.doesNotMatch(html, /playlist/i)
-    assert.doesNotMatch(html, /Open video|Reset lesson/) // no video, nothing started: no dead buttons
+    assert.doesNotMatch(html, /Open video|Restart from step 1/) // no video, nothing started: no dead buttons
     assert.match(html, /not yet/)
   })
   test('in progress: the steps folded at three with All steps, Restart, one primary still', () => {
@@ -331,7 +331,7 @@ describe('the card is a labelled modal dialog with one primary action', () => {
     const html = renderToStaticMarkup(h(card.LessonCard, props(view)))
     assert.equal(html.match(/<li /g)?.length, 3)
     assert.match(html, /data-lesson-card-all-steps[^>]*>All 6 steps</)
-    assert.match(html, />Reset lesson</)
+    assert.match(html, />Restart from step 1</)
     assert.equal(html.match(/data-button="primary"/g)?.length, 1)
     // Green only for passed: the done prerequisite (Arrays).
     assert.match(html, /data-lesson-card-need="done"/)
@@ -339,7 +339,7 @@ describe('the card is a labelled modal dialog with one primary action', () => {
     assert.match(html, /<span class="sr-only">, done<\/span>/)
     assert.doesNotMatch(html, /data-lesson-card-need="[^"]*" aria-label/)
     // Without the engine's library.reset there is no Restart.
-    assert.doesNotMatch(renderToStaticMarkup(h(card.LessonCard, props(view, { canReset: false }))), /Reset lesson/)
+    assert.doesNotMatch(renderToStaticMarkup(h(card.LessonCard, props(view, { canReset: false }))), /Restart from step 1/)
   })
   test('a lesson from a video offers Open video (it opens in the browser, nothing plays here)', () => {
     const item: LibraryItem = { id: 'v_lesson', title: 'A video lesson', steps: 3, tools: ['vscode'], ready: true, source: { kind: 'youtube', title: 'The video', url: 'https://youtu.be/AXXnSzmpyoI' } }

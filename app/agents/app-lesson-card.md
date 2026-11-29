@@ -21,7 +21,7 @@ start it.
   - actions: ONE primary (white on dark, ink on light): the row's own label (`plans/lessonRow` lessonGate: Start
     lesson / Continue lesson / Start again) or why it can't start yet. Quiet: **Open video** (only with a checked
     YouTube id; `open:external`, the browser, never played here; "Open page" for a web lesson, as the Library preview),
-    **Reset lesson** (#317's `menuModel.resetLesson`, two taps by `menuOptions.tapOutcome` with the click's count
+    **Restart from step 1** (#317's `menuModel.resetLesson`, two taps by `menuOptions.tapOutcome` with the click's count
     as LessonMenu passes it, only for a started or finished lesson the engine can find, and only when it lists
     `library.reset`). `AddToPlaylistSlot` renders nothing until #318's playlists land.
   - A fact with no data is left out, never guessed: a catalog lesson not built has no step names (only the count), a
@@ -93,10 +93,7 @@ _None._ (Shell.tsx is shell, not core: one import and one line.)
   `lesson-card-library-light-1440`, `lesson-card-closed-light-1440`, `lesson-card-loading-light-1440` (the skeleton).
 
 ## Follow-ups
-- After #343 lands: export `ARM_MS` from `library/menuOptions.ts` and use it in `lesson-card/Card.tsx` (today a copy
-  of `library/LessonMenu.tsx` ARM_MS; LessonMenu.tsx and menuOptions.ts are left alone while #343 rewrites them).
-
-## Notes
+- Done Nov 29 (after #343 merged): `ARM_MS` is exported from `library/menuOptions.ts`; LessonMenu and the card share it.
 - Review round 1 (Nov 29): the Skills tests now assert the concrete lesson each link opens (a plan ref, a library id)
   and that the row still opens its peek and the peek's Continue still starts in one click; Host asks `library:get`
   for a library id the list lacks (skeleton, then card; gone only after a failed or empty answer); Reset passes the

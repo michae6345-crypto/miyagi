@@ -79,7 +79,16 @@ function setupWeb(): void {
   const mode = new URLSearchParams(location.search).get('library')
   const can = (t: string): boolean => mode !== 'nocaps' && (canSend(t) || engineMode() === 'inline')
 
-  registerWebHandler('library:caps', () => ({ list: can('library.list'), get: can('library.get'), start: can('library.start'), reset: can('library.reset'), remove: can('library.remove') }))
+  registerWebHandler('library:caps', () => ({
+    list: can('library.list'),
+    get: can('library.get'),
+    start: can('library.start'),
+    reset: can('library.reset'),
+    remove: can('library.remove'),
+    restore: can('library.restore'),
+    openFolder: can('library.open_folder'),
+    mark: can('library.mark')
+  }))
 
   registerWebHandler('library:list', async () => {
     if (mode === 'empty') return []

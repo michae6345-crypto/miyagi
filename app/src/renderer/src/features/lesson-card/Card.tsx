@@ -24,7 +24,7 @@ import { enter, fade } from '../../core/ui/motion'
 import { AppIcon } from '../apps/ui'
 import { Ring } from '../library/motion'
 import { Skeleton } from '../library/parts'
-import { MENU_COPY, tapOutcome } from '../library/menuOptions'
+import { ARM_MS, MENU_COPY, tapOutcome } from '../library/menuOptions'
 import { SkillChip } from '../plans/ui'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { dayLabel, foldSteps, progressLine, sizeLine, type CardNeed, type CardSource, type LessonCardView, type LessonRef } from './model'
@@ -349,8 +349,6 @@ function Steps({ steps, loading }: { steps?: string[]; loading: boolean }): Reac
   )
 }
 
-/** How long Restart stays armed for its second tap. A copy of library/LessonMenu.tsx ARM_MS: export from menuOptions after #343. */
-const ARM_MS = 10_000
 
 function Actions({ view, busy, blocked, error, canReset, onStart, onOpenSource, onReset }: CardProps): ReactNode {
   const a = view.action
