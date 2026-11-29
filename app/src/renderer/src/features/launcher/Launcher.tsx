@@ -114,6 +114,9 @@ import { isDuplicateToggle } from './guard'
 import { ambientCommand, enterTarget, nextPick, placement, runAmbientCommand } from '../ambient/commands'
 import { placeClear } from './place'
 import { parseYouTube } from './youtube'
+import { parsePlaylist } from './playlist'
+import { askPlaylist, makePlaylist, resetMaking, usePlaylistImport, usePlaylists } from './playlistStore'
+import { PlaylistPreview, PlaylistSwitch } from './PlaylistRows'
 import { LinkCard } from '../anylink/Card'
 import { pageAction, parseWebLink } from '../anylink/link'
 import { askLinkNow, askLinkSoon, useLinkAny, usePreview } from '../anylink/store'
@@ -125,7 +128,7 @@ type View = 'idle' | 'link' | 'searching' | 'results' | 'empty' | 'error'
 /** `notch`: the island lives in the notch (place 'notch'): the shape starts flat on the display top with these radii. */
 type Size = { w: number; h: number; notch?: { top: number; bottom: number } }
 /** What Enter (and the footer action) would do right now. Mirrors submit(). */
-type Act = 'settings' | 'help' | 'resume' | 'open' | 'start' | 'ask' | 'build' | 'page' | 'teach' | 'demo' | 'search' | 'searching' | 'none'
+type Act = 'settings' | 'help' | 'resume' | 'open' | 'start' | 'ask' | 'build' | 'playlist' | 'page' | 'teach' | 'demo' | 'search' | 'searching' | 'none'
 /** One line of the idle list (nothing typed): what ↑↓ walk and ↵ runs. */
 type IdleItem =
   | { kind: 'continue' }
@@ -252,6 +255,8 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   const [howPicked, setHowPicked] = useState<How | undefined>(undefined)
   /** The learner moved onto the extra "Show me in <App>" row (↑, Tab, the pointer). Cleared by typing and on open. */
   const [ambientPicked, setAmbientPicked] = useState(false)
+  /** A watch link inside a playlist: the learner picked the whole playlist ("Use the whole playlist"). Cleared with the link. */
+  const [wholePlaylist, setWholePlaylist] = useState(false)
   const [from, setFrom] = useState<Size>(PILL)
   /** The island's content is still fading out of the panel (first ~100ms after opening). */
   const [handoff, setHandoff] = useState(false)
@@ -545,10 +550,30 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
 
   const results = search.results
   const visible = results.slice(0, MAX_ROWS)
-  const link = mode === 'search' ? parseYouTube(query) : null
+  /**
+   * A YouTube playlist (playlist.ts), once the engine lists playlist.get and plan.start: a bare playlist link is the
+   * playlist; a watch link inside one keeps today's single video unless the learner picks "Use the whole playlist".
+   */
+  const playlistOk = usePlaylistImport()
+  const ytLink = mode === 'search' ? parseYouTube(query) : null
+  const plink = mode === 'search' && playlistOk ? parsePlaylist(query) : null
+  const asPlaylist = !!plink && (!ytLink || wholePlaylist)
+  const link = asPlaylist ? null : ytLink
+  const playlistInfo = usePlaylists((s) => (plink ? s.infos[plink.playlistId] : undefined))
+  const making = usePlaylists((s) => (plink && s.making?.playlistId === plink.playlistId ? s.making : undefined))
+  const makeState = making?.state === 'waiting' || making?.state === 'failed' ? making.state : 'idle'
+  const playlistReady = !!playlistInfo && !playlistInfo.error && playlistInfo.videos.length > 0
+  useEffect(() => {
+    if (asPlaylist && plink) askPlaylist(plink)
+  }, [asPlaylist, plink?.playlistId])
+  // Another link (or none): the watch link's pick and a finished or failed make are forgotten.
+  useEffect(() => {
+    setWholePlaylist(false)
+    resetMaking()
+  }, [plink?.playlistId])
   /** Any link (ANY-LINK.md): a pasted page (an article, a docs page, a GitHub repo) once the engine says link.any. */
   const linkAny = useLinkAny()
-  const page = mode === 'search' && !link && linkAny ? parseWebLink(query) : null
+  const page = mode === 'search' && !link && !asPlaylist && linkAny ? parseWebLink(query) : null
   const pagePreview = usePreview(page?.url)
   const pageAct = pageAction(pagePreview, HOW_LABEL.lesson)
   /**
@@ -560,7 +585,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   const view: View =
     mode === 'ask'
       ? 'idle'
-      : link || page
+      : link || page || asPlaylist
         ? 'link'
         : search.error && !results.length
           ? 'error'
@@ -579,19 +604,19 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
    * run, the rows take over (videos under "Build a lesson from the internet"), also when it found no video.
    */
   /** The typed text is a settings word: a single "Settings" row replaces everything else. */
-  const settingsWord = !link && !page && isSettingsQuery(typed)
+  const settingsWord = !link && !page && !asPlaylist && isSettingsQuery(typed)
   /**
    * Ambient help (features/ambient commands.ts), offered only when the engine lists it and never in a lesson:
    *   "set up this project" (the whole phrase) takes over like the Settings row (one row replaces the rest);
    *   a "how do I …" is one more row, "Show me in <App>", over the two ways / the lesson and video rows. "how to train a
    *   neural network" is a learning goal too, so Enter stays on the lesson and ⌘Enter still teaches; ↑ or Tab picks it.
    */
-  const ambient = mode === 'search' && !link && !page && !settingsWord ? ambientCommand(typed, lesson.hasLesson || lesson.building) : undefined
+  const ambient = mode === 'search' && !link && !page && !asPlaylist && !settingsWord ? ambientCommand(typed, lesson.hasLesson || lesson.building) : undefined
   const takeover = placement(ambient) === 'takeover'
   const extra = placement(ambient) === 'extra' ? ambient : undefined
   const extraOn = !!extra && ambientPicked
   const settingsRow = settingsWord || takeover
-  const choosing = !settingsRow && mode === 'search' && !link && !page && !!typed && (typed !== search.query || view === 'idle')
+  const choosing = !settingsRow && mode === 'search' && !link && !page && !asPlaylist && !!typed && (typed !== search.query || view === 'idle')
   /** The highlighted way: the learner's Tab pick, else "Just teach me" for a goal that reads like building something. */
   const how: How = howPicked ?? (isBuildGoal(typed) ? 'lesson' : 'video')
   /** ⌘↵ / Ctrl↵: the modifier comes from the platform's own keys (parts modKey), never typed here. */
@@ -609,7 +634,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
    * "Build a lesson from the internet": the fixed first row over a search's rows (not while the two ways are offered,
    * not for a settings word or a pasted link, not in ask mode, not under Continue). Same request as "Just teach me".
    */
-  const lessonRow = mode === 'search' && !link && !page && !settingsRow && !!goal && !choosing && !resumeRows
+  const lessonRow = mode === 'search' && !link && !page && !asPlaylist && !settingsRow && !!goal && !choosing && !resumeRows
   /** Video rows (and skeletons, the empty / error row) sit one slot lower under the lesson row. */
   const off = lessonRow ? 1 : 0
   const listed = view === 'idle' ? 0 : view === 'results' || view === 'searching' ? Math.min(MAX_ROWS, visible.length + skeletons) : 1
@@ -771,6 +796,22 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   }
 
   /**
+   * "Make it a playlist": plan.start with the engine's proposal (playlistStore). Nothing is built; once the engine
+   * answers, the home window opens on the plan's page and the panel goes back into the island.
+   */
+  const runPlaylist = (): void => {
+    if (!plink || phaseRef.current !== 'open') return
+    if (playlistInfo?.error) return void askPlaylist(plink) // asked again (offline, busy): Enter retries
+    makePlaylist(plink)
+  }
+  useEffect(() => {
+    if (making?.state !== 'done' || phaseRef.current !== 'open') return
+    resetMaking()
+    setQuery('')
+    setPhase('closing')
+  }, [making?.state])
+
+  /**
    * Start a cached lesson (Continue / Ready to run): library.start, zero model calls; the engine answers lesson.ready.
    * The panel goes into the pill like Build lesson. A click only during a lesson (no key reaches these rows then).
    */
@@ -892,6 +933,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
     // "Continue" goes back into the island and the lesson carries on. Enter never ends a lesson (the footer link does).
     if (resumeRows) return continueLesson()
     if (mode === 'ask') return ask()
+    if (asPlaylist) return runPlaylist()
     if (link) return build()
     if (page) return runPage()
     if (onLesson) return teach(goal)
@@ -999,7 +1041,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
         if (to === 'teach') return teach(typed)
       }
       // ⌘Enter (Ctrl+Enter on Windows) = "Just teach me" straight away, whichever way is highlighted.
-      if (mod && mode === 'search' && !link && !page && !settingsRow && typed) return teach(typed)
+      if (mod && mode === 'search' && !link && !page && !asPlaylist && !settingsRow && typed) return teach(typed)
       return submit()
     }
     if (e.key === 'Tab') {
@@ -1046,7 +1088,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   const onPaste = (e: ClipboardEvent<HTMLInputElement>): void => {
     if (mode !== 'search') return
     const text = e.clipboardData.getData('text')
-    const pasted = parseYouTube(text) ? undefined : linkAny ? parseWebLink(text) : null
+    const pasted = parseYouTube(text) || (playlistOk && parsePlaylist(text)) ? undefined : linkAny ? parseWebLink(text) : null
     if (pasted === null) return
     e.preventDefault()
     setQuery(text.trim())
@@ -1141,6 +1183,8 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
         ? pageAct.kind === 'none'
           ? 'none'
           : 'page'
+        : asPlaylist
+        ? 'playlist'
         : link
         ? 'build'
         : onLesson
@@ -1172,6 +1216,8 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
     ask: 'Ask',
     // A link that is already a cached lesson builds nothing: Enter starts it (library.start).
     build: linkMatch ? 'Start lesson' : 'Build lesson',
+    // An error answers Enter with a retry; while plan.start is on its way, the primary says so.
+    playlist: playlistInfo?.error ? 'Try again' : makeState === 'waiting' ? 'Making…' : 'Make it a playlist',
     page: pageAct.label,
     teach: HOW_LABEL.lesson,
     // The one exception to "the chip's own name" (#121): a bare "Demo" button doesn't say what Enter does.
@@ -1432,11 +1478,19 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
                 <SectionLabel first>From your link</SectionLabel>
                 <LinkCard link={page} preview={pagePreview} teachLabel={HOW_LABEL.lesson} onPick={runPage} />
               </Rise>
+            ) : view === 'link' && asPlaylist && plink ? (
+              // A pasted playlist: what it is (title, videos, time) and Enter makes it a plan of lessons.
+              <Rise key={`playlist:${plink.playlistId}`} i={2}>
+                <SectionLabel first>From your link</SectionLabel>
+                <PlaylistPreview link={plink} info={playlistInfo} make={makeState} onPick={runPlaylist} />
+                {ytLink && <PlaylistSwitch toPlaylist={false} onClick={() => setWholePlaylist(false)} />}
+              </Rise>
             ) : view === 'link' && link ? (
               // A pasted link: one clear preview (thumbnail, start time, what Enter does), already the active row.
               <Rise key={`link:${link.videoId}`} i={2}>
                 <SectionLabel first>From your link</SectionLabel>
                 <LinkPreview link={link} match={linkMatch} onPick={() => build()} />
+                {plink && <PlaylistSwitch toPlaylist onClick={() => setWholePlaylist(true)} />}
               </Rise>
             ) : (
               slots > 0 && (
@@ -1516,7 +1570,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
                   {how !== 'lesson' && <Hint label={HOW_LABEL.lesson} keycap={teachKey} />}
                 </>
               )}
-              {act !== 'none' && <Action label={actLabel} keycap={navKey('enter')} enabled={act !== 'searching' && !(act === 'page' && pageAct.kind === 'wait')} strong onClick={submit} />}
+              {act !== 'none' && <Action label={actLabel} keycap={navKey('enter')} enabled={act !== 'searching' && !(act === 'page' && pageAct.kind === 'wait') && !(act === 'playlist' && !playlistInfo?.error && (!playlistReady || makeState === 'waiting'))} strong onClick={submit} />}
             </div>
           </Rise>
         </motion.div>
