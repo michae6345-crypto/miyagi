@@ -13,8 +13,7 @@ export type KeyFlow = {
   replaceView: (v: KeysView) => void
 }
 
-/** `_live` is kept so callers mount it the same way as before. */
-export function useKeyFlow(_live: boolean): KeyFlow {
+export function useKeyFlow(): KeyFlow {
   const [view, setView] = useState<KeysView>()
   useEffect(() => {
     let on = true

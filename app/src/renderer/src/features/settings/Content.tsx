@@ -82,6 +82,7 @@ function BigBody({ panel, flow, live }: { panel: PanelId; flow: Flow; live: bool
   switch (panel) {
     case 'general':
     case 'appearance':
+    case 'account': // Your own key is gone (Nov 29): an old link lands on General
       return <General4 />
     case 'apps':
       return <Apps4 live={live} />

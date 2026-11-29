@@ -27,7 +27,7 @@ const pick = (id: string): void => {
 export function SettingsPage({ active }: { active: boolean }): ReactNode {
   const shellSection = useShell((s) => s.settings)
   const panel = useNav((s) => s.page)
-  const flow = useKeyFlow(active)
+  const flow = useKeyFlow()
   const on = navRowOf(panel)
   useEffect(() => {
     setPagePanel(shellSection)

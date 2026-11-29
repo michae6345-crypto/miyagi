@@ -19,7 +19,7 @@ import { setSection, useSettings } from './store'
 
 export function Shell({ live, onClose }: { live: boolean; onClose: () => void }): ReactNode {
   const section = useSettings((s) => s.section)
-  const flow = useKeyFlow(live)
+  const flow = useKeyFlow()
   const [about, setAbout] = useState<AboutView>()
 
   useEffect(() => {

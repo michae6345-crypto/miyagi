@@ -15,7 +15,7 @@
  *   settings:open     ({section}?) grow the sheet out of the island on that section (openSettings(section) in the
  *                     renderer, core/surfaces); already open: switch to the section
  *   settings:about    → {version} for the sidebar's foot
- *   settings:delete   Privacy › Delete my data: the leftover keys file and the sign-in files (settings/erase.ts
+ *   settings:delete   Privacy › Delete my data: the leftover keys file, data.delete {} to the engine, the sign-in files (settings/erase.ts
  *                     SIGN_IN_FILES: auth.bin, login.json, cloud-link.json) → {ok, keys: KeysView, signIn}. signIn
  *                     false: a sign-in file stayed. The renderer then resets the prefs and calls auth:sign-out (auth.ts
  *                     owns the session in memory and revokes it).
@@ -130,7 +130,9 @@ export default defineMainFeature({
       // An old keys file (normally gone since launch) goes too; then the sign-in (ROADMAP 5.4).
       // ok false still means "nothing was removed": the keys file is tried first.
       if (!removeFiles(userData, OWN_KEY_FILES)) return { ok: false, keys: view() }
-      sendKeys()
+      // The engine's part (lesson notes, proofs, the skill record, activity): data.delete with no `what` is Delete my data.
+      // engine.ts drops it for an engine that doesn't list data.delete in its hello.
+      ctx.engine.send(cmd('data.delete', {}))
       const signIn = removeFiles(userData, SIGN_IN_FILES)
       if (!signIn) console.warn('[settings] a sign-in file could not be removed')
       return { ok: true, keys: view(), signIn }

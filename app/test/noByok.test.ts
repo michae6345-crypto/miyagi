@@ -98,11 +98,12 @@ describe('main: no own key', () => {
   test('settings:delete still removes the sign-in files and any leftover keys file', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'miyagi-nobyok-'))
     try {
-      const { handlers } = boot(dir)
+      const { handlers, sent } = boot(dir)
       writeFileSync(join(dir, 'keys.bin'), 'x') // written after launch (an older build running at once)
       writeFileSync(join(dir, 'auth.bin'), 'x')
       const r = (await handlers.get('settings:delete')!()) as { ok: boolean; signIn?: boolean }
       assert.equal(r.ok, true)
+      assert.deepEqual(sent.at(-1), { type: 'data.delete', payload: {} }, 'the engine part of Delete my data')
       assert.equal(r.signIn, true)
       assert.equal(existsSync(join(dir, 'keys.bin')), false)
       assert.equal(existsSync(join(dir, 'auth.bin')), false)
