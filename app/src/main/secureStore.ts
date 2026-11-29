@@ -9,6 +9,9 @@
  * first answer stands for the whole launch: allowed, the key is cached by Chromium and nothing asks again; refused,
  * miyagi starts without the stored login and tokens (kept in memory for this run) and asks again only on the next launch.
  *
+ * Not covered: Chromium's cookie store (fuse enableCookieEncryption, electron-builder.yml) reads the same key on its
+ * own, so a refused or mismatched item may still ask once more from there. The real cure is one stable signature.
+ *
  * Linux can fall back to a hard-coded password ("basic_text"): that's not secure storage.
  */
 import { safeStorage } from 'electron'
