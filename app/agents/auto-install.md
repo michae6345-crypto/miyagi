@@ -1,6 +1,6 @@
 # auto-install
 
-**Status:** first pass done, not run in Electron (Nov 28, Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
+**Status:** first pass done, review round 1 fixed (Nov 29), not run in Electron (Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
 **Do not merge before the Dec 1 interview:** it can replace /Applications/miyagi.app on quit.
 Supersedes the electron-updater design in #245 (`michael/app-auto-update`, draft, never merged).
 
@@ -72,7 +72,8 @@ roots so tests use fakes.
      staging for the next quit;
   2. re-checks the staged app (codesign DR, Info.plist version = expected); bad → delete staging, stop;
   3. if the installed bundle's version is already >= expected (the hourly ship on Michael's Mac, a dragged DMG) →
-     delete staging; relaunch if asked; stop;
+     delete staging; relaunch if asked; stop; then looks once more for anything running from the bundle (the checks
+     take seconds; miyagi may have been opened again): if so, keep the staging and stop;
   4. `mv <bundle> <bundle>.old.<pid>`, then `mv <staged> <bundle>` (or `ditto` across volumes); on failure put the old
      one back;
   5. removes the `.old` copy, appends one line to `<userData>/updates/swap.log` (keep 50 lines);
@@ -104,7 +105,8 @@ roots so tests use fakes.
   `release?: {version, notes}`: the newest release any check read (newer or not). Plus exports from updates.ts:
   `onReleaseRead(fn)` (every release a check reads, and the staged one at launch) for the stacked what's-new lane
   (`michael/app-whats-new`), `updateReady()`, `onUpdateChange(fn)`.
-- Offline-safe: no source, no timers, no download, and no swap even if a staged update is on disk.
+- Offline-safe: no source, no timers, no download, and no swap even if a staged update is on disk. Read again at a
+  check, a download, Restart, the quit and the resumed stage, so a flag file made while miyagi runs counts at once.
 
 ## Tests (offline; nothing real is mounted, swapped, opened or fetched)
 - eligibility matrix (unpackaged, /Volumes, AppTranslocation, ~/Downloads, /Applications, ~/Applications, not writable,
@@ -136,6 +138,8 @@ roots so tests use fakes.
    update (about 500 MB, no personal data) and `swap.log` go too.
 6. `test/errorCopy.test.ts` CATALOGS (shared): add `renderer/src/features/updates/install.ts`, `Settings.tsx` and
    `HomeNotice.tsx`. This lane's own test runs the same checks over them (`test/autoInstall.test.ts`, words and brand).
+
+Review round 1 (Nov 29) needed no new core change: all three fixes are in this lane's files.
 
 ## Notes (first pass, Nov 28)
 **Built**
@@ -170,22 +174,37 @@ roots so tests use fakes.
   copy (ditto) only when the staging and /Applications are on different volumes. It runs with PATH=SAFE_PATH and no
   other environment. Waits: SWAP_* env (tests only, main never passes them).
 - Turning auto off aborts a download and deletes the stage; turning it on with an offer starts the download.
+- A refused Restart (a lesson started in between) shows the title with "Not now. It installs when you quit." (12 words
+  in all). Stage: `&upd=ready&restart=no`.
 - Settings: Restart and Download are QuietButtons (Settings has no primary). A copy that can't update itself shows
   the toggle off and greyed, with the reason ("Needs miyagi in Applications.", "Can't replace miyagi in its folder.",
   "This copy of miyagi can't update itself.", "Only on a Mac for now."; offline-safe: "Updates are off for now.").
 
 **Tests** (offline, `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY node --import tsx --import ./test/setup.mjs --test
 --test-force-exit <file>`)
-- `test/autoInstall.test.ts`: 65 tests (rules matrix, spctl / codesign / plist parsing, download, the verify chain
+- `test/autoInstall.test.ts`: 66 tests (rules matrix, spctl / codesign / plist parsing, download, the verify chain
   step by step, the state machine, the next launch, the menu bar, the card gating, words, brand grep).
-- `test/swapScript.test.ts`: 12 tests, the real bash in a temp folder with fake codesign, pgrep, open, PlistBuddy,
+- `test/swapScript.test.ts`: 13 tests, the real bash in a temp folder with fake codesign, pgrep, open, PlistBuddy,
   and logging mv / rm / ditto that refuse any path outside the temp folder.
-- Whole suite (`npm test`, paid keys unset): 2076 tests, 2076 pass, 0 fail. `npm run typecheck` passes.
+- Whole suite (`npm test`, paid keys unset): 2078 tests, 2078 pass, 0 fail. `npm run typecheck` passes.
+
+**Review round 1 (Nov 29)**
+- The swap helper looked for a running miyagi only before its checks. The deep codesign takes seconds, so a miyagi
+  opened again in that time could be moved aside and deleted while it ran. It now looks once more right before the
+  move and keeps everything for the next quit (`swapScript.test.ts`: codesign makes pgrep busy; nothing moved).
+- Offline-safe was read once at launch. A flag file made while miyagi runs (demo prep) did not stop the install on
+  quit. Now read again at every check, download, Restart, quit and resumed stage; the view then looks as at launch
+  (off, no card) and the stage stays on disk (`autoInstall.test.ts`: flag on after ready: no helper, Restart false;
+  flag off again: it installs on the next quit).
+- The refused-Restart line made the card 13 words; now 12 ("Not now. It installs when you quit."), and the words test
+  checks the title with it.
 
 **Not checked** (no Electron run, no real dmg, per the lane rules): real codesign / spctl / hdiutil output on a
 notarized build, Apple's online notarization check for the staged app, the GitHub redirect to its asset host, App
 Management (Core request 4), the R44 quit path (Core request 1), `open` relaunching the new version.
 
-Shots: `app/agents/shots/auto-install-*.png` (ready card, check-only offer and steps, Settings downloading / auto
-off / ready / About, home notice; light and dark), from `?size=1440x900&scenario=updates&upd=...` on port 5611, with
-`&window=library&page=settings` for Settings and `&window=library` for the home notice.
+Shots: `app/agents/shots/auto-install-*.png` (ready card, ready card after a refused Restart, check-only offer and
+steps, Settings downloading / auto off / ready / About, home notice; light and dark), from
+`?size=1440x900&scenario=updates&upd=...` on port 5611, with `&restart=no` for the refused Restart,
+`&window=library&page=settings` for Settings and `&window=library` for the home notice. The island card is black in
+both themes (the notch), so its light and dark shots match.

@@ -90,7 +90,8 @@ function makeWorld(): World {
   const script = join(updates, 'swap.sh')
   writeFileSync(script, swapScript(), { mode: 0o700 })
 
-  fake(bin, 'codesign', '[ -f "$FAKE_ROOT/ctl/codesign-fail" ] && exit 3\nexit 0')
+  // busy-after-sign: miyagi is opened again while the slow deep codesign runs (pgrep sees it from then on).
+  fake(bin, 'codesign', '[ -f "$FAKE_ROOT/ctl/codesign-fail" ] && exit 3\n[ -f "$FAKE_ROOT/ctl/busy-after-sign" ] && : > "$FAKE_ROOT/ctl/pgrep-busy"\nexit 0')
   fake(bin, 'pgrep', '[ -f "$FAKE_ROOT/ctl/pgrep-busy" ] && { echo 99999; exit 0; }\nexit 1')
   fake(bin, 'open', guarded('open', '/usr/bin/true'))
   fake(
@@ -234,6 +235,21 @@ describe('the swap helper, for real in a temp folder', () => {
     const pgrep = w.calls().find((l) => l.startsWith('pgrep '))
     assert.ok(pgrep?.includes('-f --'), pgrep)
     assert.ok(pgrep?.includes('/Contents/'), 'it looks for processes running from the bundle')
+  })
+
+  test('miyagi is opened again during the checks: no swap, the running app and the staging kept', async () => {
+    w.ctl('busy-after-sign')
+    const r = await w.run({ pid: 999_999, relaunch: true })
+    assert.equal(r.code, 0, r.stderr)
+    assert.ok(w.calls().some((l) => l.startsWith('codesign ')), 'it got past the first wait')
+    assert.equal(marker(w.bundle), 'old', 'the running copy was not moved')
+    assert.equal(existsSync(w.staged), true, 'staging kept for the next quit')
+    assert.equal(marker(w.staged), 'new')
+    assert.deepEqual(siblings(), ['miyagi.app'], 'no .old copy')
+    const touched = w.calls().filter((l) => /^(mv|rm|ditto) /.test(l) && (l.includes(w.bundle) || l.includes(w.stageDir)))
+    assert.deepEqual(touched, [], 'the bundle and the staging were not moved or removed (only the log was written)')
+    assert.match(swapLog(), /kept 0\.1\.5: miyagi is running again\n$/)
+    assert.deepEqual(opens(), [], 'it is running already')
   })
 
   test('the staged app fails codesign: staging removed, the app left alone', async () => {

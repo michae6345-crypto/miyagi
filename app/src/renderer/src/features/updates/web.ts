@@ -6,6 +6,7 @@
  *   &upd=ready | downloading | auto-off                                  one that does (auto-install): the ready card,
  *                                     nothing on the island (Settings says Downloading), and auto turned off (the
  *                                     check-only offer, the Settings toggle off)
+ *   &restart=no                       Restart is refused (as when a lesson started in between): the card's failed line
  *   &os=win                           the Windows install steps (.exe)
  *
  * The sample is a GitHub release object (the shape api.github.com returns for the "mac" tag), read through the same
@@ -63,6 +64,7 @@ function setupWeb(): void {
   const on = params.get('scenario') === 'updates' || params.has('upd')
   const mode = params.get('upd') ?? 'available'
   const os: UpdateOs = params.get('os') === 'win' ? 'windows' : 'mac'
+  const refuse = params.get('restart') === 'no'
   const sample = sampleRelease(os)
   const rel = readRelease(mode === 'pre' ? { ...sample, prerelease: true } : sample, os, 'arm64')
   const offer = rel && isNewer(rel, CURRENT) ? rel : undefined
@@ -132,7 +134,7 @@ function setupWeb(): void {
     return view()
   })
   registerWebHandler('updates:restart', () => {
-    if (phase() !== 'ready') return false
+    if (phase() !== 'ready' || refuse) return false
     console.info('[updates] stage: would install the update and open miyagi again')
     return true
   })
