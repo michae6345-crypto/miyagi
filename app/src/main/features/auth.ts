@@ -68,6 +68,7 @@
  * UNVERIFIED in Electron (no live run in this package): the browser round trip, the token exchange and the refresh.
  */
 import { powerMonitor, safeStorage, type BrowserWindow } from 'electron'
+import { secureStorageAvailable } from '../secureStore'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -352,7 +353,8 @@ export default defineMainFeature({
   id: 'auth',
   setup(ctx) {
     const file = join(ctx.app.getPath('userData'), 'auth.bin')
-    const secure = safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
+    // Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run.
+    const secure = secureStorageAvailable()
     let session: Session | undefined
     // Every launch starts undecided (an old login.json is never read): only a stored session skips the login.
     decided = false

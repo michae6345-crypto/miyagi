@@ -35,6 +35,7 @@
  * Handles: cloud:get → CloudView (no token), cloud:retry → CloudView. Broadcasts feat:cloud CloudView.
  */
 import { app, safeStorage } from 'electron'
+import { secureStorageAvailable } from '../secureStore'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineMainFeature } from '../context'
@@ -226,11 +227,8 @@ function setInstall(next: InstallInfo | undefined): void {
   }
 }
 
-function secureStorage(): boolean {
-  if (!safeStorage.isEncryptionAvailable()) return false
-  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false
-  return true
-}
+/** Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run. */
+const secureStorage = secureStorageAvailable
 
 export default defineMainFeature({
   id: 'cloud',
