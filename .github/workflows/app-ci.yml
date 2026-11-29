@@ -64,6 +64,7 @@ jobs:
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=tap --test-reporter-destination=test-report.tap
           test/overlayWindow.test.ts test/overlayLifecycle.test.ts test/screenLayout.test.ts test/permissionsRefresh.test.ts
-      - name: every test file reported in full (36 tests on Nov 26)
+          test/permissionCheckoff.test.ts test/permissionNag.test.ts
+      - name: every test file reported in full (57 tests on Nov 28)
         if: ${{ !cancelled() }}
-        run: node scripts/check-test-report.mjs test-report.tap 36
+        run: node scripts/check-test-report.mjs test-report.tap 57
