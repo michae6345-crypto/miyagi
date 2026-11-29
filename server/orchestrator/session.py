@@ -53,6 +53,7 @@ from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, 
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
 from . import start_hold  # t6: the Before-you-start hold gates checks only; the step's line on screen
 from . import setup_gate  # Nov 25: the lesson waits while its environment installs (setup.gate)
+from . import notebook_deps  # Nov 25 (Eyuel): a step that runs the .venv checks its packages first
 from . import nb_coach  # t12: a notebook step's code already in the notebook gets no box
 from . import box_follow  # t7: the type box waits for the step start's jump, then follows every scroll
 from .lesson_boxes import LessonBoxes
@@ -3903,6 +3904,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 self._spawn(ui_targets.watch_file(self, self.step_gen, step), timer=True)  # t6: else "Click nn.py"
                 self._spawn(start_hold.reveal_step_line(self, step), timer=True)  # t6: and its line on screen
         await self._status("watching")
+        notebook_deps.check_soon(self, step)  # Nov 25 (Eyuel): a step that runs the .venv waits for its missing packages
         await self.evaluate("start")
         if seg is not None and not self.passed and self.step is step:
             # already doing it: don't replay. t10: a "No … errors" (screen_absent) row says nothing about that: it
@@ -7232,6 +7234,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             return
         if await missing_module.reoffer(self, step):  # the last run stopped on a lesson package: Install, no judge
             await self._status("offtrack" if self.last_offtrack else "watching", check=True)
+            return
+        if await notebook_deps.on_check(self, step):  # a required package isn't in the .venv: its plain line +
+            await self._status("watching", check=True)  # the gate's Install, never "Not yet" / VS Code's "No kernel"
             return
         from . import stale_advice
 

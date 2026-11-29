@@ -5,7 +5,7 @@
  *            headline ("Installing tensorflow… 2/4") and the time it has taken
  *   rows     one per item: label, its status words (Downloading 41% · 92 of 224 MB / Waiting / Installed / the failure in
  *            plain words), a thin white bar while it downloads, Skip on optional rows
- *   failed   Retry (the one primary), Show details (the installer's last lines), Continue anyway
+ *   failed   Retry (the one primary; Install when a package was never installed), Show details (the installer's last lines), Continue anyway
  *
  * Neutral only: white on the island's black, no hue (green means passed; nothing has passed here).
  */
@@ -14,7 +14,7 @@ import { motion } from 'motion/react'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { color, fill, font, radius2, spring, type2 } from '../../core/theme'
-import { actions, clock, elapsedS, headline, rowFraction, rowText, subline } from './machine'
+import { actions, clock, elapsedS, headline, primaryLabel, rowFraction, rowText, subline } from './machine'
 import { press, useSetupGate } from './store'
 import type { SetupGateItem } from '../../../../../../shared/contracts/events'
 
@@ -84,7 +84,7 @@ export function SetupGatePanel(): ReactNode {
             <QuietButton label={s.logFor ? 'Hide details' : 'Show details'} onClick={() => press({ kind: 'details' })} />
           )}
           <QuietButton label="Continue anyway" busy={s.pressed === 'continue'} onClick={() => press({ kind: 'continue' })} />
-          <PrimaryButton label="Retry" busy={s.pressed === 'retry'} onClick={() => press({ kind: 'retry' })} />
+          <PrimaryButton label={primaryLabel(g)} busy={s.pressed === 'retry'} onClick={() => press({ kind: 'retry' })} />
         </div>
       )}
     </div>
