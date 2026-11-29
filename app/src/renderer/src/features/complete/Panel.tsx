@@ -363,6 +363,15 @@ function textWidth(s: string): number | undefined {
 function FitPrimary({ label, disabled, why, onClick }: { label: string; disabled?: boolean; why?: string; onClick: () => void }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
+  // Fit again once the app face has loaded: a fallback font measured first could fit the label too wide.
+  const [, setFonts] = useState(0)
+  useEffect(() => {
+    let on = true
+    void document.fonts?.ready.then(() => on && setFonts((n) => n + 1))
+    return () => {
+      on = false
+    }
+  }, [])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -389,7 +398,12 @@ export function CompletePanel(): ReactNode {
 
 export function CompleteBody({ where }: { where: 'island' | 'panel' }): ReactNode {
   const inPanel = where === 'panel'
-  const card = useComplete((s) => s.card)
+  const live = useComplete((s) => s.card)
+  // In the panel the screen fades out after the card closes (Esc, Back): it keeps the last card while it leaves,
+  // instead of going blank under the incoming screen.
+  const last = useRef(live)
+  if (live) last.current = live
+  const card = inPanel ? (live ?? last.current) : live
   const lessonTitle = useLesson((s) => s.lesson?.title)
   const counts = useCounts(card?.result)
   const overlayW = panelWidth(useOverlayWidth((s) => s.w))
