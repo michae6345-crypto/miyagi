@@ -17,7 +17,8 @@ Never a `card` and never a `status` change: the island, the lesson panel and the
 passed step stays passed and an answer that lands after Next step still shows (stepId / stepTitle say which step it was
 about). The engine does nothing until the app sends bon.ask: there is no background work and nothing is kept. At most
 BON_ASKS_PER_HOUR asks a rolling hour per engine (past it, error "cap" and no model call). A second bon.ask with an
-askId already in flight shares that one call.
+askId already in flight on the same connection shares that one call (the app's ids are unique per run, and another
+connection's id is another question).
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ class BonAsk:
         self.selwatch = selwatch
         self.clock = clock
         self._asked: deque[float] = deque()  # when each answered-for ask started (the hourly cap)
-        self._inflight: dict[str, asyncio.Future] = {}
+        self._inflight: dict[tuple[Any, str], asyncio.Future] = {}  # (connection, askId)
 
     async def handle(self, type_: str, p: Any, ws: Any, reply: Reply) -> None:
         if type_ == "bon.ask":
@@ -121,7 +122,8 @@ class BonAsk:
                 where["stepTitle"] = str(step["title"])[:120]
         else:
             step = None
-        fut = self._inflight.get(ask_id)
+        key = (ws, ask_id)
+        fut = self._inflight.get(key)
         if fut is None:
             if not self._under_cap():
                 log.info("bon.ask: hourly cap reached (%d)", PER_HOUR)
@@ -132,8 +134,8 @@ class BonAsk:
             await reply("bon.answer", {**base, "pending": True, "question": q, "style": style, **where})
             self._record(step, q, style, source, sel is not None)
             fut = asyncio.ensure_future(self._answer(step, q, sel, sel_id if sel is not None else None, style))
-            self._inflight[ask_id] = fut
-            fut.add_done_callback(lambda f, k=ask_id: self._inflight.pop(k, None) if self._inflight.get(k) is f else None)
+            self._inflight[key] = fut
+            fut.add_done_callback(lambda f, k=key: self._inflight.pop(k, None) if self._inflight.get(k) is f else None)
         else:
             await reply("bon.answer", {**base, "pending": True, "question": q, "style": style, **where})
         try:
