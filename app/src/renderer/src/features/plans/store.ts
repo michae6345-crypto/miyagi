@@ -278,3 +278,42 @@ feedSidebar(get().mine)
 usePlans.subscribe((s, prev) => {
   if (s.mine !== prev.mine) feedSidebar(s.mine)
 })
+
+// ---- a plan page asked for from another window ------------------------------------------------------------------
+
+/**
+ * The launcher's "Make it a playlist" opens the home window with {page: 'lessons', plan: <id>, at: <ms>} (core
+ * openWindow): show that plan's page. `at` makes each ask fresh, so a reload of this window (same args) doesn't open it
+ * again over whatever the learner went to since.
+ */
+const PLAN_ARG = /^[A-Za-z0-9_-]{1,80}$/
+const seenAsks = new Set<string>()
+const homeWindow = (): boolean => typeof document !== 'undefined' && document.documentElement.dataset.route === 'library'
+
+export function openAskedPlan(args: unknown): boolean {
+  if (!args || typeof args !== 'object') return false
+  const a = args as { plan?: unknown; at?: unknown }
+  if (typeof a.plan !== 'string' || !PLAN_ARG.test(a.plan)) return false
+  const key = `${a.plan}:${String(a.at ?? '')}`
+  if (seenAsks.has(key)) return false
+  seenAsks.add(key)
+  openPlan(a.plan)
+  return true
+}
+
+if (typeof document !== 'undefined') {
+  // main.tsx sets the route after the modules load: look once they have.
+  setTimeout(() => {
+    if (!homeWindow()) return
+    bridge
+      .invoke<unknown>('window:args', 'library')
+      .then(openAskedPlan)
+      .catch(() => undefined)
+  }, 0)
+  bridge.onFeature('window:args', (p) => {
+    // Electron sends the args to that window only; the browser stage's one bus tags them with the route.
+    const tagged = !!p && typeof p === 'object' && 'route' in p
+    if (tagged ? (p as { route?: unknown }).route !== 'library' : !homeWindow()) return
+    openAskedPlan(tagged ? (p as { args?: unknown }).args : p)
+  })
+}
