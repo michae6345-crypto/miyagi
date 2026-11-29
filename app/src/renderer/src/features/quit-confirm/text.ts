@@ -11,3 +11,6 @@ export function askMs(payload: unknown): number {
   const ms = Number((payload as { ms?: unknown } | null)?.ms)
   return Number.isFinite(ms) && ms > 0 ? Math.min(ms, 5000) : 0
 }
+
+/** The ask is really on screen: the island box is ours and shows this mode, and no other notch app has the notch. */
+export const askDrawn = (s: { islandVisible: boolean; otherOpen: boolean }): boolean => s.islandVisible && !s.otherOpen

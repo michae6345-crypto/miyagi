@@ -1,32 +1,45 @@
 /**
  * The global quit key, lesson safe (demo test 1, G13). main/index.ts registers it (common/shortcuts quitAccelerator)
  * and calls pressQuitKey. The first press asks on the island ("Press <quit key> again to quit", renderer
- * features/quit-confirm), and only a second press within CONFIRM_MS quits. The menu bar's Quit miyagi
- * (features/launch.ts) and ⌘Q are unchanged. When nothing could show the ask (the sign-in gate is closed, overlays are
- * hidden), one press quits, as before.
+ * features/quit-confirm), and only a second press within CONFIRM_MS quits. The island answers 'quit:shown' once it
+ * really drew the ask; with no answer within SHOWN_MS (launcher or Settings has the island, another notch app is open,
+ * the page is hung) the key quits at once. The menu bar's Quit miyagi (features/launch.ts) and ⌘Q are unchanged. When
+ * nothing could show the ask (the sign-in gate is closed, overlays are hidden), one press quits, as before.
  */
 import { defineMainFeature, type MainContext } from '../context'
 import { overlaysHidden } from '../overlayHide'
 import { quitFor } from './crashLog'
-import { asksFirst, createQuitGate } from './quitKey/gate'
+import { asksFirst, createQuitKey } from './quitKey/gate'
 
 let ctx: MainContext | undefined
-const gate = createQuitGate()
+let accel = 'the quit key'
+
+const WHY = { once: '', twice: ', pressed twice', unseen: ', the island could not show the ask' } as const
+
+const key = createQuitKey({
+  now: Date.now,
+  canAsk: () => {
+    const c = ctx
+    return !!c && asksFirst({ overlayVisible: !c.overlay.isDestroyed() && c.overlay.isVisible(), overlaysHidden: overlaysHidden() })
+  },
+  ask: (ms) => {
+    console.log(`[tut] quit key ${accel}: asked on the island, press again within ${ms} ms to quit`)
+    ctx?.broadcast('quit:confirm', { ms })
+  },
+  quit: (why) => quitFor(`the quit key ${accel}${WHY[why]}`),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>)
+})
 
 export function pressQuitKey(accelerator: string): void {
-  const c = ctx
-  const overlayVisible = !!c && !c.overlay.isDestroyed() && c.overlay.isVisible()
-  if (!c || !asksFirst({ overlayVisible, overlaysHidden: overlaysHidden() })) return quitFor(`the quit key ${accelerator}`)
-  const now = Date.now()
-  if (gate.press(now) === 'quit') return quitFor(`the quit key ${accelerator}, pressed twice`)
-  const ms = gate.armedUntil() - now
-  console.log(`[tut] quit key ${accelerator}: asked on the island, press again within ${ms} ms to quit`)
-  c.broadcast('quit:confirm', { ms })
+  accel = accelerator
+  key.press()
 }
 
 export default defineMainFeature({
   id: 'quit-key',
   setup(c) {
     ctx = c
+    c.handle('quit:shown', () => key.shown())
   }
 })
