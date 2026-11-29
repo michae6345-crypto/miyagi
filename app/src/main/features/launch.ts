@@ -3,7 +3,8 @@
  *
  *   - Clicking the app (Dock icon, Launchpad, Spotlight, Finder) while it runs: macOS sends a reopen ('activate'). A
  *     second launch on Windows (or `open -n` on a Mac): 'second-instance'. A file dropped on the icon: 'open-file'
- *     (the file itself is ignored: miyagi never acts on a dropped file). Each one opens home:
+ *     (the file itself is ignored: miyagi never acts on a dropped file). Each one (and the menu bar's Open miyagi)
+ *     shows overlays hidden with "Hide miyagi overlays" again, then opens home:
  *       a fallback login window   → bring it forward as it is (the Account page's Sign in)
  *       the gate is closed        → the home window, the same one: its first-run flow carries on where it is (one
  *                                   window from start to finish, Michael Nov 21; never a second window over it)
@@ -32,8 +33,9 @@ import { defineMainFeature } from '../context'
 import { gateIsOpen, gateView, onGate } from '../gate'
 import { getPrefs, onPrefsChange } from '../prefs'
 import { TRAY_ICON_1X, TRAY_ICON_2X } from '../launchIcon'
-import { onOverlaysHidden, overlaysHidden, toggleOverlaysHidden } from '../overlayHide'
+import { onOverlaysHidden, overlaysHidden, setOverlaysHidden, toggleOverlaysHidden } from '../overlayHide'
 import { hideOverlaysAccelerator } from '../../common/shortcuts'
+import { quitFor } from './crashLog'
 
 /** App windows, in the order a reopen brings them forward (appWindows.ts routes). */
 const FORWARD = ['library', 'onboarding', 'progress', 'account'] as const
@@ -101,6 +103,10 @@ export default defineMainFeature({
 
     const openHome = (): void => {
       if (ctx.overlay.isDestroyed()) return
+      // Opening miyagi brings back overlays the learner hid ("Hide miyagi overlays"): with them hidden and home closed,
+      // nothing of miyagi is on screen and it looks closed (Eyuel, Nov 28: "the whole thing just closed", until he found
+      // Show miyagi overlays in the menu bar). Reopening it is what anyone tries next.
+      if (overlaysHidden()) setOverlaysHidden(false)
       // A fallback login window is up (features/auth, the Account page's Sign in): bring it forward as it is.
       const login = ctx.appWindow('auth')
       if (login && !login.isDestroyed()) return raise(login)
@@ -125,9 +131,10 @@ export default defineMainFeature({
       ctx.overlay.webContents.send('feat:launch:open', what)
     }
 
+    const quitFromMenu = (): void => quitFor("the menu bar item's Quit miyagi", () => ctx.app.quit())
     const launcherKey = (): string => getPrefs().shortcuts.launcher ?? ctx.platform.accelerators.launcher
     const template = (): MenuItemConstructorOptions[] =>
-      gateIsOpen() ? full() : [{ label: 'Open miyagi', click: openHome }, { label: 'Quit miyagi', click: () => ctx.app.quit() }]
+      gateIsOpen() ? full() : [{ label: 'Open miyagi', click: openHome }, { label: 'Quit miyagi', click: quitFromMenu }]
     const full = (): MenuItemConstructorOptions[] => [
       { label: 'Open miyagi', click: openHome },
       // The launcher's own global key (the learner's own when rebound), shown (not registered twice).
@@ -142,7 +149,7 @@ export default defineMainFeature({
         click: () => void toggleOverlaysHidden()
       },
       { type: 'separator' },
-      { label: 'Quit miyagi', click: () => ctx.app.quit() }
+      { label: 'Quit miyagi', click: quitFromMenu }
     ]
 
     // ---- the menu bar item ------------------------------------------------------------------------------------------

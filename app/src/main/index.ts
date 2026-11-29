@@ -53,6 +53,7 @@ import { VOICE_ENABLED } from '../common/flags'
 import { belowTop, notchFor, recheckThenResend, startNotch, type NotchService } from './notch'
 import { appendRotating, createIslandDiag, type IslandDiag } from './features/islandDiag'
 import { helperPath } from './features/ptt'
+import { quitFor } from './features/crashLog'
 import { offerMoveToApplications } from './features/location'
 import { getPrefs, onPrefsChange } from './prefs'
 import { holdSplash, holdUntilPainted, showSplash, skipSplash } from './splash'
@@ -741,7 +742,7 @@ app.whenReady().then(async () => {
 
   // Always-available kill switch: ⌃⌥Q (Mac; ⌥Q alone types "œ" in editors) / Alt+Q (Windows) quits the overlay.
   const quitKey = quitAccelerator(platform.os === 'mac')
-  if (!globalShortcut.register(quitKey, () => app.quit())) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
+  if (!globalShortcut.register(quitKey, () => quitFor(`the quit key ${quitKey}`))) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
 
   // Engine link health: after sleep, unlock or a network change the socket may be half open. Ping it (drop + redial
   // when nothing answers) instead of showing a healthy pill that is deaf.
@@ -977,4 +978,5 @@ app.on('will-quit', (event) => {
       exit()
     })
 })
-app.on('window-all-closed', () => app.quit())
+// The overlay and launcher never close, so this means they were destroyed: say so in the main log (features/crashLog.ts).
+app.on('window-all-closed', () => quitFor('every window closed'))
