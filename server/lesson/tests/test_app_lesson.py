@@ -186,6 +186,10 @@ def test_simplify_blender_step_dedupes_and_is_idempotent():
     assert app_lesson.simplify_blender_step(st) == before
     ui_only = {"checks": [dict(screen), dict(screen)]}
     assert app_lesson.simplify_blender_step(ui_only)["checks"] == [screen]
+    # checks that differ in anything but id / label are different checks (another window, another metric)
+    other_window = dict(screen, app="Blender 2")
+    both = {"checks": [dict(screen, id="a"), dict(other_window, id="b"), dict(screen, id="c", label="x")]}
+    assert [c["id"] for c in app_lesson.simplify_blender_step(both)["checks"]] == ["a", "b"]
 
 
 def test_simplify_only_runs_for_blender():

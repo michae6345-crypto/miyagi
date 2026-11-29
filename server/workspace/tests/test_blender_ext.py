@@ -181,12 +181,18 @@ def test_state_picks_the_instance_with_the_file(make_bridges, tmp_path):
 
 
 def test_live_state_reads_the_only_blender_when_the_file_moved(make_bridges, tmp_path):
-    # Nov 28: the learner pressed Save As (or works untitled): the one Blender with the bridge is still their scene
-    (b,) = make_bridges({"file": str(tmp_path / "Desktop" / "mine.blend"), "dump": {**DUMP, "file": "mine.blend"}})
+    # Nov 28: the learner pressed Save As and kept the name in another folder: still their scene
+    (b,) = make_bridges({"file": str(tmp_path / "Desktop" / "Donut.blend"), "dump": {**DUMP, "file": "Donut.blend"}})
     lesson = tmp_path / "lesson" / "donut.blend"
-    assert bx.live_state(lesson)["file"] == "mine.blend"
+    assert bx.live_state(lesson)["file"] == "Donut.blend"
     assert bx.state(lesson) is None  # the exact lookup (Open in Blender's "already open") stays exact
     assert bx.state(lesson, lone=True)["port"] == b.port
+
+
+def test_live_state_never_grades_another_project(make_bridges, tmp_path):
+    # the only Blender has an old project (or last lesson's mug.blend) open: never the lesson's scene
+    make_bridges({"file": str(tmp_path / "old" / "mug.blend")})
+    assert bx.live_state(tmp_path / "lesson" / "donut.blend") is None
 
 
 def test_live_state_untitled_scene_when_it_is_the_only_blender(make_bridges, tmp_path):

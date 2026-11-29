@@ -142,17 +142,24 @@ def pick(found: list[dict], blend_path: str | Path | None = None) -> dict | None
 
 # ------------------------------------------------------------------ routes
 
+def _lesson_scene(open_file, blend_path) -> bool:
+    """Is the scene a lone Blender has open the lesson's? Untitled (""), or the lesson's own file name elsewhere."""
+    name = str(open_file or "").strip()
+    return not name or Path(name).name.lower() == Path(blend_path).name.lower()
+
+
 def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S, *, lone: bool = False) -> dict | None:
     """The full /state of the Blender that has blend_path open (any Blender when None), or None.
 
     lone=True (the lesson's scene, live_state): when no Blender has blend_path open but exactly ONE Blender with the
-    bridge runs, that one is read. The learner pressed Save As and put the scene somewhere else, or works in an
-    untitled scene: it is still their scene, and the checks still grade the scene itself. Two or more Blenders and
-    none with the file: None (which one is the lesson's is a guess)."""
+    bridge runs and its scene is untitled or carries the lesson's file name (donut.blend saved with Save As in another
+    folder), that one is read: it is still the learner's scene, and the checks still grade the scene itself. Any
+    other file (an old project, last lesson's mug.blend) is never graded, and two or more Blenders without the file
+    give None (which one is the lesson's is a guess)."""
     found = instances()
     h = pick(found, blend_path)
     any_file = blend_path is None
-    if h is None and lone and blend_path is not None and len(found) == 1:
+    if h is None and lone and blend_path is not None and len(found) == 1 and _lesson_scene(found[0].get("file"), blend_path):
         h, any_file = found[0], True
     if h is None:
         return None
@@ -161,6 +168,8 @@ def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S
         return None
     if not any_file and not same_file(st.get("file"), blend_path):
         return None  # it opened another file between /health and /state
+    if any_file and blend_path is not None and not _lesson_scene(st.get("file"), blend_path):
+        return None  # the lone Blender opened another project between /health and /state
     return st
 
 

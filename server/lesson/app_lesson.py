@@ -164,8 +164,11 @@ def is_scene_check(c) -> bool:
     return isinstance(c, dict) and c.get("type") == "file_contains" and bool(SCENE_DUMP.search(str(c.get("file") or "").strip()))
 
 
-def _check_key(c: dict) -> tuple:
-    return (c.get("type"), str(c.get("file") or "").strip(), str(c.get("app") or "").strip().lower(), c.get("pattern"))
+def _check_key(c: dict) -> str:
+    """Two checks are the same when everything but their id and label is (type, file, app, pattern, metric, ...)."""
+    import json
+
+    return json.dumps({k: v for k, v in c.items() if k not in ("id", "label")}, sort_keys=True, default=str)
 
 
 def simplify_blender_step(st: dict) -> dict:
@@ -175,7 +178,7 @@ def simplify_blender_step(st: dict) -> dict:
         bridge already proves the step, and OCR on Blender's small UI text (a collapsed panel, a scrolled modifier
         stack, a menu closed once used) only blocks a learner who did the work. All gate checks must pass, so a
         screen check there can only hold the step back, never pass it alone.
-      - the same check twice (type, file, app, pattern) counts once.
+      - the same check twice (everything but its id and label) counts once.
       - a UI-only step (no scene check: "Open the Modifier tab") keeps its screen checks: they are its only proof.
       - precision_checks are untouched: in screen mode they are never evaluated, in precision mode they are an extra
         route to green (evaluator.evaluate_gate), so they never block.

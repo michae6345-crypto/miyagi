@@ -270,9 +270,6 @@ async def _act(s: Any, text: str | None) -> None:
     if not exe:
         await _say(s, NO_BLENDER)
         return
-    if await asyncio.to_thread(blender.too_old, exe):  # Nov 28: the bridge and the dumper need 4.2+
-        await _say(s, TOO_OLD)
-        return
     st = _state(s)
     async with st["lock"]:  # two presses at once: the second waits, then sees the first's launch
         found = await asyncio.to_thread(_instances)
@@ -285,6 +282,9 @@ async def _act(s: Any, text: str | None) -> None:
             return
         if await asyncio.to_thread(running_without_bridge, found):
             await _say(s, QUIT_FIRST)
+            return
+        if await asyncio.to_thread(blender.too_old, exe):  # Nov 28: the Blender about to open needs 4.2+ (bridge, dumper)
+            await _say(s, TOO_OLD)
             return
         # missing, or 0 bytes (lesson mode touches step files): Blender's factory scene, made headless
         if not blender.has_content(path) and not await asyncio.to_thread(blender.create_blend, path, blender=exe):

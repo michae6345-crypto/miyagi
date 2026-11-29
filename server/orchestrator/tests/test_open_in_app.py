@@ -450,6 +450,15 @@ def test_too_old_blender_is_never_launched(rig, monkeypatch):
     assert len(rig.fakes.launched) == 1
 
 
+def test_already_open_wins_over_an_old_install(rig, monkeypatch):
+    # an old 3.6 install is what find_blender picks, but the lesson is already open in a newer Blender with the bridge
+    _loaded(rig)
+    monkeypatch.setattr(blender, "version", lambda exe=None: (3, 6))
+    rig.fakes.instances = [{"app": "blender", "port": 8801, "file": str(O.blend_path(rig.s))}]
+    run(_press(rig, None))
+    assert rig.of("card")[-1]["title"] == "Already open in Blender" and rig.fakes.launched == []
+
+
 def test_other_app_or_no_scene_never_launches(rig):
     _loaded(rig)
     run(_press(rig, "autocad"))

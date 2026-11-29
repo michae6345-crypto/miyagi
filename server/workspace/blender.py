@@ -80,13 +80,16 @@ def version(exe: str | os.PathLike | None = None) -> tuple[int, int] | None:
     """The Blender app's version from its bundle's Info.plist (no Blender is started), or None when it cannot be read
     (a Linux build, a PATH wrapper outside a bundle, no Blender): unknown counts as supported."""
     try:
-        path = Path(exe or find_blender() or "").resolve()
+        exe = exe or find_blender()
+        if not exe:
+            return None
+        path = Path(exe).resolve()
         for parent in path.parents:
             if parent.suffix == ".app":
                 with open(parent / "Contents" / "Info.plist", "rb") as f:
                     info = plistlib.load(f)
                 return parse_version(info.get("CFBundleShortVersionString") or info.get("CFBundleVersion"))
-    except (OSError, ValueError, plistlib.InvalidFileException):
+    except Exception:  # noqa: BLE001  a broken bundle (bad XML raises ExpatError) is an unknown version
         return None
     return None
 

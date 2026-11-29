@@ -454,6 +454,15 @@ def test_version_unknown_outside_a_bundle_counts_as_supported(tmp_path):
     assert blender.version(tmp_path / "missing" / "Blender.app" / "Contents" / "MacOS" / "Blender") is None
 
 
+def test_version_broken_plist_or_no_blender_is_unknown(tmp_path, monkeypatch):
+    exe = _bundle(tmp_path, "5.3.0")
+    (tmp_path / "Blender.app" / "Contents" / "Info.plist").write_text("<?xml version='1.0'?><plist><dict><key>")
+    assert blender.version(exe) is None and blender.too_old(exe) is False
+    monkeypatch.setattr(blender, "find_blender", lambda: None)
+    monkeypatch.chdir(tmp_path / "Blender.app" / "Contents")  # a cwd inside a bundle is never read as the install
+    assert blender.version() is None
+
+
 def test_parse_version():
     assert blender.parse_version("Blender 5.3.0 (hash 02f0899d78e3)") == (5, 3)
     assert blender.parse_version("") is None and blender.parse_version(None) is None
