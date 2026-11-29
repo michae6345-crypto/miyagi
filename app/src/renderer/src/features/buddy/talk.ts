@@ -23,7 +23,9 @@ import { firstSentence } from './trip'
 
 export type Activity = 'idle' | 'listening' | 'thinking'
 
-export const useTalk = create<{ summoned: boolean; activity: Activity; heard: string; say?: string; sayFor?: string }>(() => ({ summoned: false, activity: 'idle', heard: '' }))
+/** How it goes home: it flies back into the notch, or (`fade`) fades out where it is, when a surface is opening there. */
+export type Leave = 'fly' | 'fade'
+export const useTalk = create<{ summoned: boolean; activity: Activity; heard: string; say?: string; sayFor?: string; leave: Leave }>(() => ({ summoned: false, activity: 'idle', heard: '', leave: 'fly' }))
 const get = useTalk.getState
 const set = useTalk.setState
 
@@ -44,16 +46,16 @@ function stay(): void {
 
 /** Call it out to keep the pointer company. */
 export function summon(): void {
-  if (!get().summoned) set({ summoned: true })
+  if (!get().summoned) set({ summoned: true, leave: 'fly' })
   stay()
 }
 
-/** Send it home now. */
-export function sendHome(): void {
+/** Send it home now. `leave: 'fade'`: it fades out where it is instead of flying back over what is opening. */
+export function sendHome(leave: Leave = 'fly'): void {
   clearTimeout(linger)
   linger = undefined
   asked = false
-  set({ summoned: false, activity: 'idle', heard: '', say: undefined, sayFor: undefined })
+  set({ summoned: false, activity: 'idle', heard: '', say: undefined, sayFor: undefined, leave })
 }
 
 /** The learner is talking (`heard`: the words so far), has stopped and is waiting, or neither. */
@@ -131,8 +133,19 @@ onMessage('card', (p) => {
   say(p.body, at?.key)
 })
 
+// The lesson-complete card (features/complete: kind "complete", or a card with a skillMap) takes the stage, so bon
+// steps out of its way: it fades out where it is (a flight home into the notch would cross the card as it grows out of
+// it). It has said its level-up by then: the engine sends the card 2.5 s after the last pass. Left out, it waited
+// under the notch, right on the card's "Lesson complete" (MIC-107). Not while the learner is talking to it.
+onMessage('card', (p) => {
+  const card = p as { kind?: string; skillMap?: unknown }
+  if (card.kind !== 'complete' && !card.skillMap) return
+  if (!get().summoned || get().activity !== 'idle') return
+  sendHome('fade')
+})
+
 onUi('dismiss', () => {
   sendHome() // Esc: the learner wants the screen back. Never claims the event.
 })
-onUi('reset', sendHome)
-onMessage('lesson.ended', sendHome)
+onUi('reset', () => sendHome())
+onMessage('lesson.ended', () => sendHome())

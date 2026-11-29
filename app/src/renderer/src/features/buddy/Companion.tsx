@@ -403,7 +403,8 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
       alpha.set(0)
     }
     const go = (): void => {
-      if (reduced) {
+      // Reduced motion, or a surface opening where it would fly (talk.ts sendHome('fade')): it fades out in place.
+      if (reduced || useTalk.getState().leave === 'fade') {
         const run = animate(alpha, 0, fades.out)
         void run.then(arrive)
         stop = () => run.stop()
@@ -412,7 +413,7 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
       const home = bonsaiPoint(el.current, layout)
       stop = fly({ x: home.x, y: home.y + 6 }, 'home', arrive)
     }
-    const id = setTimeout(go, Date.now() - cheeredAt.current < 600 ? LEAVE_MS.afterHop : LEAVE_MS.plain)
+    const id = setTimeout(go, useTalk.getState().leave === 'fade' ? 0 : Date.now() - cheeredAt.current < 600 ? LEAVE_MS.afterHop : LEAVE_MS.plain)
     return () => {
       clearTimeout(id)
       stop?.()
