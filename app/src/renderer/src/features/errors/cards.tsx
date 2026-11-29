@@ -3,7 +3,7 @@
  *
  *   err-engine-offline (72)  "miyagi stopped responding"  Restart miyagi / Copy details           Err-EngineReconnect 02
  *   err-editor-closed (66)   "Your place is saved"  Reopen in VS Code / End lesson for now      Err-VSCodeClosed
- *   err-build-failed (62)    "This video could not become a lesson"  Transcript (if offered), library Err-LessonBuildFailed
+ *   err-build-failed (62)    "This video couldn't become a lesson"  Transcript (if offered), library Err-LessonBuildFailed
  *   err-limit (58)           "You have used today's free checks" (v2Cloud only, flagged)          Err-OfflineAndLimits
  *   err-crash (90)           "miyagi closed unexpectedly" (Esc = Don't save) (launch only, local only)     Err-CrashConsent
  */
@@ -21,6 +21,7 @@ import { MiyagiMark } from '../../core/ui/Mark'
 import { guard } from './lines'
 import { ButtonPair, Caption, CardFrame, ErrGlyph, Eyebrow } from './parts'
 import { buildDetails, LIBRARY_ID, type DetailFields } from './scrub'
+import { actionLabel, buildFailedTitle, buildReason, FAIL_REASON, findAnotherLabel, withoutLead } from './copy'
 import { closeCard, decideCrash, restartEngine, TRIES, useErrors } from './store'
 import { shellName, thisDevice } from '../onboarding/device'
 
@@ -157,7 +158,7 @@ export function EngineOfflineCard(): ReactNode {
 
   const foot =
     restart === 'failed'
-      ? 'Restart did not work. Quit and reopen miyagi.'
+      ? "Restart didn't work. Quit and reopen miyagi."
       : external
         ? `${copy.name} runs in ${shellName()} here. Restart it there.`
         : restart === 'starting'
@@ -177,7 +178,7 @@ export function EngineOfflineCard(): ReactNode {
       body={inLesson ? 'Your place in the lesson is saved.' : 'Nothing you made is lost.'}
     >
       <ButtonPair>
-        <QuietButton size="lg" block label={copied === 'yes' ? 'Copied' : copied === 'no' ? 'Could not copy' : 'Copy details'} onClick={() => void onCopy()} />
+        <QuietButton size="lg" block label={copied === 'yes' ? 'Copied' : copied === 'no' ? "Couldn't copy" : 'Copy details'} onClick={() => void onCopy()} />
         <PrimaryButton size="lg" block label={external ? 'Try again' : `Restart ${copy.name}`} busy={restart === 'starting'} disabled={restart === 'starting'} onClick={() => void onRestart()} />
       </ButtonPair>
       <Caption>{foot}</Caption>
@@ -186,6 +187,9 @@ export function EngineOfflineCard(): ReactNode {
 }
 
 // ---- editor closed (66) ------------------------------------------------------------------------------------------
+
+/** The card's title; an engine body that starts with it again ("Your place is saved. Reopen ...") loses that lead. */
+const PLACE_SAVED = 'Your place is saved'
 
 export function EditorClosedCard(): ReactNode {
   const blocker = useLesson((s) => s.blockers.editor_closed)
@@ -214,11 +218,11 @@ export function EditorClosedCard(): ReactNode {
         </>
       }
       sub={count}
-      title="Your place is saved"
-      body={guard(paused?.body ?? blocker?.body, fallback)}
+      title={PLACE_SAVED}
+      body={withoutLead(guard(paused?.body ?? blocker?.body, fallback), PLACE_SAVED)}
     >
       <div className="flex flex-col gap-2">
-        <PrimaryButton size="lg" block label={guard(blocker?.action, `Reopen in ${name}`)} onClick={reopen} />
+        <PrimaryButton size="lg" block label={guard(actionLabel(blocker?.action), `Reopen in ${name}`)} onClick={reopen} />
         <EndForNow onEnd={end} />
       </div>
     </CardFrame>
@@ -235,15 +239,6 @@ function openLauncher(): void {
 
 // ---- build failed (62) -------------------------------------------------------------------------------------------
 
-const FAIL_REASON: Record<string, string> = {
-  unreadable_code: 'The code on screen is too small to read reliably.',
-  no_steps: 'There were no clear steps to follow in it.',
-  too_long: 'It is too long to turn into one lesson.',
-  no_captions: 'It has no captions to build steps from.',
-  network: 'The connection dropped while it was building.',
-  provider: 'The AI was too busy to finish it.',
-  unknown: 'Something went wrong while it was building.'
-}
 
 /** youtube.com/watch?v=... : the link without its scheme, for reading only (never opened from here). */
 function shortUrl(url?: string): string | undefined {
@@ -268,9 +263,10 @@ export function BuildFailedCard(): ReactNode {
   // 'transcript', = "Find another video": no engine reads a transcriptOnly flag on its own, so we never guess one.
   const transcriptUrl = transcript ? transcript.url ?? (src?.kind === 'youtube' ? src.url : undefined) : undefined
   const library = libraryOk ? alts.filter((a) => a.kind === 'library' && !!a.id && LIBRARY_ID.test(a.id)).slice(0, 3) : []
-  const video = src?.kind === 'youtube' || !src
+  // A library lesson that didn't start is not "a video that couldn't become a lesson" (copy.ts buildFailedTitle).
+  const kind = src?.kind
   const fallbackReason = FAIL_REASON[bf.failCode ?? 'unknown'] || FAIL_REASON.unknown
-  const reason = guard(bf.failReason?.trim(), fallbackReason)
+  const reason = guard(buildReason(bf.failReason, bf.failCode, kind), fallbackReason)
 
   const tryTranscript = (): void => {
     if (!transcriptUrl) return
@@ -290,7 +286,7 @@ export function BuildFailedCard(): ReactNode {
   }
 
   return (
-    <CardFrame id="err-build-failed" esc title={video ? 'This video could not become a lesson' : 'This lesson could not be built'} body={reason}
+    <CardFrame id="err-build-failed" esc title={buildFailedTitle(kind)} body={reason}
       head={
         src?.title ? (
           <span className="truncate" style={{ fontSize: type2.xs, color: color.label }}>
@@ -321,7 +317,7 @@ export function BuildFailedCard(): ReactNode {
           <Caption>{guard(transcript?.meta?.trim(), 'Builds steps from what the teacher says. Checks may be looser.')}</Caption>
         </div>
       ) : (
-        <PrimaryButton size="lg" block label="Find another video" onClick={findAnother} />
+        <PrimaryButton size="lg" block label={findAnotherLabel(kind)} onClick={findAnother} />
       )}
       {library.length > 0 && (
         <div className="flex flex-col gap-2">

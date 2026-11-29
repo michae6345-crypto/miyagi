@@ -104,7 +104,7 @@ function Offer({ view }: { view: UpdateView }): ReactNode {
         {/* Where it comes from and how big it is, one fact per line, so nothing wraps mid-word beside the buttons. */}
         <span data-upd-source className="mr-auto flex min-w-0 flex-col">
           {failed ? (
-            <Caption>Could not open your browser. Try again.</Caption>
+            <Caption>Couldn't open your browser. Try again.</Caption>
           ) : (
             <>
               {latest.host && <Caption>From {latest.host}</Caption>}

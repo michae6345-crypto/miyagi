@@ -71,8 +71,8 @@
     ],
     "err_editor_closed": [
       { "wait": 0, "goto": "err_lesson" },
-      { "wait": 800, "type": "lesson.paused", "payload": { "reason": "editor_closed", "stepId": "err-3", "body": "Reopen the notebook and pick up at Build the model." } },
-      { "wait": 20, "type": "blocker", "payload": { "kind": "editor_closed", "title": "VS Code closed. Lesson paused." } }
+      { "wait": 800, "type": "lesson.paused", "payload": { "reason": "editor_closed", "stepId": "err-3", "title": "VS Code closed. Lesson paused.", "body": "Your place is saved. Reopen the notebook and pick up at Build the model." } },
+      { "wait": 20, "type": "blocker", "payload": { "kind": "editor_closed", "title": "VS Code closed. Lesson paused.", "body": "Your place is saved. Reopen the notebook and pick up at Build the model.", "action": "open_editor" } }
     ],
     "err_reopened": [
       { "wait": 1400, "type": "blocker", "payload": { "kind": "editor_closed", "clear": true } },

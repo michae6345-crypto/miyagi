@@ -91,7 +91,7 @@ export function CodeLine({ text, style }: { text: string; style?: CSSProperties 
 }
 
 /**
- * The Copy chip on the code box: neutral chrome (never a pastel, never the primary), then "Copied" or "Could not copy"
+ * The Copy chip on the code box: neutral chrome (never a pastel, never the primary), then "Copied" or "Couldn't copy"
  * for a moment. It copies through copyText (main's drawer:copy IPC, execCommand as the last try): the overlay is
  * focusable:false and Chromium refuses navigator.clipboard in an unfocused document, so writeText alone fails silently.
  */
@@ -110,7 +110,7 @@ function CopyChip({ text }: { text: string }): ReactNode {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setResult('idle'), ok ? 1600 : 2400)
   }
-  const label = result === 'yes' ? 'Copied' : result === 'no' ? 'Could not copy' : 'Copy'
+  const label = result === 'yes' ? 'Copied' : result === 'no' ? "Couldn't copy" : 'Copy'
   return (
     <motion.button
       type="button"
@@ -119,7 +119,7 @@ function CopyChip({ text }: { text: string }): ReactNode {
       aria-label={result === 'idle' ? 'Copy the code' : label}
       aria-live="polite"
       className="absolute right-[6px] top-[6px] flex h-[26px] cursor-pointer items-center gap-[4px] whitespace-nowrap px-[8px]"
-      // "Could not copy" is wider than CHIP_ROOM: for its 2.4 s it sits on an opaque sheet so the code never shows through.
+      // "Couldn't copy" is wider than CHIP_ROOM: for its 2.4 s it sits on an opaque sheet so the code never shows through.
       style={{ borderRadius: radius2.control, background: result === 'no' ? surface.sheet : fill.button, color: result === 'idle' ? tone.label : tone.text, fontSize: type2.micro, fontWeight: 500 }}
       whileHover={{ backgroundColor: fill.chipHover, color: tone.text }}
       {...pressMotion()}

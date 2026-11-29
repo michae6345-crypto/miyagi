@@ -157,13 +157,14 @@ function engineRow(i: RowInput): Row {
   if (cloud === 'ok' || i.cloudStatus) {
     switch (i.cloudStatus) {
       case 'paused':
-        return { ...base, state: 'notyet', word: 'Paused', detail: 'miyagi is paused for now. Try again later.' }
+        return { ...base, state: 'notyet', word: 'Paused', detail: 'miyagi is paused. Try again in a few minutes.' }
       case 'quota':
-        return { ...base, state: 'notyet', word: 'Not yet', detail: "Today's free use is used up. Back tomorrow." }
+        return { ...base, state: 'notyet', word: 'Not yet', detail: "Today's free use is used up. It resets tomorrow." }
       case 'unauthorized':
         return { ...base, state: 'notyet', word: 'Not yet', detail: `Access for ${here} was turned off.` }
       case 'offline':
-        return { ...base, state: 'notyet', word: 'Offline', detail: "Can't reach miyagi. Check your connection.", wait: 'connection' }
+        // "Can't reach miyagi" is the pill's line for the engine being down: the cloud out of reach is offline
+        return { ...base, state: 'notyet', word: 'Offline', detail: 'miyagi is offline. Check your connection.', wait: 'connection' }
     }
   }
   return { ...base, state: 'passed', word: 'Running', detail: local === 'external' ? `Running in ${shellName(i.os)}.` : `Running on ${here}.` }

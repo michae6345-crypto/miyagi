@@ -63,7 +63,7 @@ def test_a_typed_question_answers_from_the_lesson_when_claude_hangs(rig, mode):
         assert cards, "no answer at all"
         card = cards[-1]
         assert card["kind"] == "answer" and card["stepId"] == "nn1"
-        assert "reach Claude" not in card["title"] and "retry" not in (card.get("actions") or [])
+        assert "Couldn't reach" not in card["title"] and "retry" not in (card.get("actions") or [])
         assert card["body"]  # the step's own Explain card
         assert not rig.of("error")
     asyncio.run(go())
