@@ -26,6 +26,7 @@ import { copyText, findPrimer, useStepDetail, type OutlineRow } from './plan'
 import { openConcept, useDrawer } from './store'
 import { handBackAfterCheck } from './checkFocus'
 import { fade, prefersReduced } from '../../core/ui/motion'
+import { Prose } from './v2/ui'
 
 const hoverVar = { '--drawer-hover': glass.fieldHover } as CSSProperties
 const thinScroll = { scrollbarWidth: 'thin', scrollbarColor: `${glass.track} transparent` } as CSSProperties
@@ -46,9 +47,7 @@ export function BuildStrip(): ReactNode {
   if (!b.build) return null
   return (
     <div data-part="drawer-build" className="px-[10px] pb-[2px]">
-      <p className="text-[13.5px] leading-[19px]" style={{ color: glass.text }}>
-        {b.build.summary}
-      </p>
+      <Prose text={b.build.summary} gap={6} style={{ fontSize: 13.5, lineHeight: '20px', color: glass.text }} />
       {b.build.outcome && (
         <p className="mt-[3px] text-[12.5px] leading-[17px]" style={{ color: glass.label }}>
           {b.build.outcome}
@@ -134,9 +133,9 @@ export function minutesLeft(steps: StepSummary[], done: string[], rows: OutlineR
 
 export function OverviewText({ text }: { text: string }): ReactNode {
   return (
-    <p data-part="drawer-overview" className="px-[10px] pb-[2px] text-[13.5px] leading-[19px]" style={{ color: glass.text }}>
-      {text}
-    </p>
+    <div data-part="drawer-overview" className="px-[10px] pb-[2px]">
+      <Prose text={text} gap={6} style={{ fontSize: 13.5, lineHeight: '20px', color: glass.text }} />
+    </div>
   )
 }
 
@@ -187,8 +186,8 @@ function PrimerCard({ item }: { item: PrimerItem }): ReactNode {
         {item.title}
       </div>
       {item.body && (
-        <div className="mt-[2px] text-[13px] leading-[18px]" style={{ color: glass.label }}>
-          {item.body}
+        <div className="mt-[2px]">
+          <Prose text={item.body} gap={6} style={{ fontSize: 13, lineHeight: '19px', color: glass.label }} />
         </div>
       )}
       {item.code && (

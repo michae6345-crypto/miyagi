@@ -2,11 +2,12 @@
  * Feature: drawer (v2, A1). The panel's small shared pieces: its text tones (all core/theme tokens), the hairline
  * divider, inline text where `backticks` mark code (React text only, never HTML), and the chrome tooltip.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { color, fill, font, radius2, surface, type2 } from '../../../core/theme'
 import { fade } from '../../../core/ui/motion'
 import { Keycap, type KeyName } from '../../../core/ui/Keycap'
+import { readable } from '../readable'
 
 /**
  * Les-*: titles in white, body copy at white .78, labels at .6. There is no .78 text token in core yet (Core request
@@ -32,6 +33,43 @@ export function Inline({ text, codeColor }: { text: string; codeColor?: string }
     ) : (
       p
     )
+  )
+}
+
+/** Lesson text never runs wider than this: short lines read faster (Eyuel, Nov 28). */
+export const PROSE_MAX = '62ch'
+
+/**
+ * Lesson text in short pieces (readable.ts): the engine's own breaks, lists as lists, a long paragraph split every two
+ * sentences. `style` sets the size, line height and color of every piece; `gap` is the air between them. Inline
+ * `code` spans as Inline does.
+ */
+export function Prose({ text, style, gap = 8, codeColor, part }: { text: string; style?: CSSProperties; gap?: number; codeColor?: string; part?: string }): ReactNode {
+  const blocks = readable(text)
+  if (!blocks.length) return null
+  return (
+    <div data-part={part} data-prose className="flex min-w-0 flex-col" style={{ gap, maxWidth: PROSE_MAX }}>
+      {blocks.map((b, i) =>
+        b.kind === 'p' ? (
+          <p key={i} className="m-0 break-words [text-wrap:pretty]" style={style}>
+            <Inline text={b.text} codeColor={codeColor} />
+          </p>
+        ) : (
+          <ul key={i} data-list={b.ordered ? 'ordered' : 'plain'} className="m-0 flex list-none flex-col p-0" style={{ gap: Math.max(2, gap / 2) }}>
+            {b.items.map((t, j) => (
+              <li key={j} className="flex min-w-0 items-baseline gap-[8px] break-words [text-wrap:pretty]" style={style}>
+                <span aria-hidden className="shrink-0" style={{ minWidth: b.ordered ? '1.4em' : '0.8em', color: tone.label }}>
+                  {b.ordered ? `${j + 1}.` : '\u2022'}
+                </span>
+                <span className="min-w-0">
+                  <Inline text={t} codeColor={codeColor} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </div>
   )
 }
 
