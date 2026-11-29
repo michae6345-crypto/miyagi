@@ -122,11 +122,12 @@ def test_paused_and_quota_lapse(heard, monkeypatch):
     assert not any(e["token_invalid"] for e in heard)
 
 
-def test_no_verdict_for_a_direct_key_or_a_stale_token(heard):
-    config.set_app_keys({"anthropic": "sk-ant-direct"})
+def test_no_verdict_for_a_direct_key_or_a_stale_token(heard, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-direct")  # a dev engine's .env key, no cloud: goes direct
+    config.set_app_keys({})
     assert config.cloud_error(_proxy(401, "authentication_error")) is None
-    config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN, "anthropic": "sk-ant-direct"})
-    config.cloud_error(_proxy(401, "authentication_error"))  # Claude goes direct: Anthropic's 401, not the cloud's
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN})
     assert heard == [] and config.cloud_status() == "ok"
     # a call made with the old token ends after the app sent a new one: not the new token's verdict
     config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN2})

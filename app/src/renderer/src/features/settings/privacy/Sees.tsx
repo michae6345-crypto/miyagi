@@ -3,11 +3,11 @@
  * line and, on the right, "On this Mac" or where it goes. Read only: the switches live in Privacy.tsx. Neutral chrome,
  * no hue on any row (leaving the Mac is not a warning, it is just said plainly).
  */
-import { Bug, ChartColumn, CodeXml, Folder, KeyRound, Link, Monitor, Search, Server, SquareCode, UserRound, Video, type LucideIcon } from 'lucide-react'
+import { Bug, ChartColumn, CodeXml, Folder, Link, Monitor, Search, Server, SquareCode, UserRound, Video, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { here } from '../here'
 import { Group, Note, Plain, Row } from '../ui'
-import { FACTS, KEYS_NO_KEYCHAIN, ROUTE, type FactId } from './facts'
+import { FACTS, ROUTE, type FactId } from './facts'
 
 const ICON: Record<FactId, LucideIcon> = {
   screen: Monitor,
@@ -18,14 +18,12 @@ const ICON: Record<FactId, LucideIcon> = {
   account: UserRound,
   link: Link,
   cloud: Server,
-  keys: KeyRound,
   progress: Folder,
   crash: Bug,
   usage: ChartColumn
 }
 
-/** secure: false when this Mac has no secure storage (the keys then live in memory for this run). */
-export function Sees({ secure }: { secure?: boolean }): ReactNode {
+export function Sees(): ReactNode {
   return (
     <div className="flex flex-col gap-[8px]">
       <Group label="What miyagi sees" inset={64}>
@@ -35,7 +33,7 @@ export function Sees({ secure }: { secure?: boolean }): ReactNode {
             minH={64}
             icon={ICON[f.id]}
             label={f.label}
-            caption={here(f.id === 'keys' && secure === false ? KEYS_NO_KEYCHAIN : f.line)}
+            caption={here(f.line)}
             right={<Plain>{here(f.where)}</Plain>}
           />
         ))}

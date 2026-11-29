@@ -1,19 +1,24 @@
-"""Shared key accessor for every engine module (bring-your-own-key, or the miyagi cloud).
+"""Shared key accessor for every engine module (the miyagi cloud; provider keys from the environment in dev only).
 
-The app sends `config.keys` on connect; the orchestrator stores them here (in memory only,
-never logged). Modules read keys with `get_key("anthropic")` instead of os.environ, so the
-app's keys win over .env:
+No bring-your-own-key (Michael, Nov 29): every model call in the shipped app goes through miyagi-cloud. A provider key
+(anthropic / gemini / elevenlabs) the app sends in config.keys is ignored: never stored, never exported, never used.
+With MIYAGI_CLOUD_ONLY=1 at engine start (the packaged app pins it, app/src/main/localEngine.ts launchPins), provider
+keys in the environment are ignored too and dropped from os.environ, so the cloud is the only path. A dev engine (no
+pin) still reads .env / shell keys for local runs and tests.
+
+The app sends `config.keys` on connect; the orchestrator hands them here (in memory only,
+never logged), and only the install token is kept. Modules read keys with `get_key("anthropic")`
+instead of os.environ:
 
     from server.config import get_key
-    key = get_key("gemini")   # app key > cloud token > env var > None
+    key = get_key("gemini")   # cloud token > env var (dev only) > None
 
 Names match `config.keys` in shared/contracts/events.ts.
 
 miyagi cloud (DISTRIBUTION-PLAN section 1). When the app sends `miyagiCloud` (the proxy URL) and
 `miyagiToken` (the anonymous install token), or the engine runs with MIYAGI_CLOUD_URL and
 MIYAGI_CLOUD_TOKEN, Claude and Gemini calls go through the proxy with the token as the provider
-key. A key the learner typed in Settings (bring-your-own-key) always wins for its provider and
-always goes straight to that provider, never to the proxy. Build every client from
+key. A dev engine's .env key (no cloud) goes straight to that provider, never to the proxy. Build every client from
 `anthropic_kwargs()` / `gemini_kwargs()` so this holds everywhere.
 
 The cloud URL is the proxy's API root, `https://<host>/v1` (not the bare host): the engine appends
@@ -29,8 +34,8 @@ and its terminals), the where-row and live-fresh helpers, screencapture. test_sa
 that passes no env. Four PENDING files still hand children the engine's os.environ, keys included, until their
 lanes fix them: orchestrator/session.py ("run it for me" builds env = dict(os.environ) for the learner's code),
 workspace/setup.py (pip, brew and python -m venv get a copy of os.environ), orchestrator/workspace.py (the
-background editor Popen passes no env) and workspace/core.py (git runs with {**os.environ, ...}). A non-cloud key (Settings
-or .env) always goes to https://api.anthropic.com: ANTHROPIC_BASE_URL is ignored by every engine client.
+background editor Popen passes no env) and workspace/core.py (git runs with {**os.environ, ...}). A non-cloud key (.env, dev
+only) always goes to https://api.anthropic.com: ANTHROPIC_BASE_URL is ignored by every engine client.
 
 Where the cloud may be (claude/eng-keys-ssrf): config.keys.miyagiCloud and MIYAGI_CLOUD_URL are used only when
 their host is miyagi-cloud.onrender.com, one listed in MIYAGI_CLOUD_HOSTS (comma separated), or the host of the
@@ -75,11 +80,25 @@ KEY_ENV = {  # what the app may send in config.keys, and what config.status repo
 # Names the app sends that are not in KEY_ENV (older builds, future ones) are ignored: set_app_keys only reads
 # the names it knows. Full code removal is ROADMAP 3.6.
 RETIRED_KEYS = ("tigerUrl",)
+# Your own key is gone (Michael, Nov 29): the app may no longer supply a provider key. Their names stay in KEY_ENV for
+# config.status (the contract requires them); a value the app sends is ignored, like a retired key.
+APP_PROVIDER_KEYS = ("anthropic", "gemini", "elevenlabs")
+CLOUD_ONLY_ENV = "MIYAGI_CLOUD_ONLY"  # =1 at engine start (the packaged app pins it): environment provider keys are ignored
+PROVIDER_ENV = ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ELEVENLABS_API_KEY")
 CLOUD_URL_ENV = "MIYAGI_CLOUD_URL"  # config.keys.miyagiCloud wins over it
 CLOUD_PROVIDERS = ("anthropic", "gemini")  # what the proxy forwards (Gemini: watching YouTube video only)
 ANTHROPIC_DIRECT_URL = "https://api.anthropic.com"
 
+CLOUD_ONLY: bool = os.environ.get(CLOUD_ONLY_ENV, "") == "1"  # read once, at engine start
+if CLOUD_ONLY:  # nothing in this process (or a child that copies os.environ) can find a provider key
+    # Set to "" rather than popped: every .env loader in the engine (orchestrator/config.py, coach/llm.py, lesson/gemini.py,
+    # finder/env.py, screen/reader.py; packaged TUT_ENV=~/miyagi/engine/engine.env) runs later with override=False, and
+    # an existing empty variable stops each of them from putting a key back.
+    for _var in PROVIDER_ENV:
+        os.environ[_var] = ""
+
 _app_keys: dict[str, str] = {}
+_warned_app_keys = False
 _app_cloud_url: str | None = None
 
 
@@ -172,12 +191,16 @@ def _warn_host(host: str, scheme: str) -> None:
 
 
 def set_app_keys(keys: dict) -> None:
-    """Store keys from the app (empty / placeholder values are ignored), plus the cloud URL."""
-    global _app_cloud_url
+    """Store the install token from the app (empty / placeholder values are ignored), plus the cloud URL. A provider
+    key (APP_PROVIDER_KEYS: an older app's Settings key) is ignored and logged once (never the value)."""
+    global _app_cloud_url, _warned_app_keys
     before = cloud_token()
     for name in KEY_ENV:
-        if name in RETIRED_KEYS:  # the app can no longer supply these (Tiger is gone)
+        if name in RETIRED_KEYS or name in APP_PROVIDER_KEYS:  # the app can no longer supply these
             _app_keys.pop(name, None)
+            if name in APP_PROVIDER_KEYS and usable((keys.get(name) or "").strip()) and not _warned_app_keys:
+                _warned_app_keys = True
+                log.warning("config.keys: ignoring a provider key from the app (own keys are gone; the cloud is the path)")
             continue
         v = (keys.get(name) or "").strip()
         if usable(v):
@@ -198,6 +221,8 @@ def set_app_keys(keys: dict) -> None:
 
 
 def _env_key(name: str) -> str | None:
+    if CLOUD_ONLY and name in APP_PROVIDER_KEYS:  # packaged: only the cloud
+        return None
     v = os.environ.get(KEY_ENV.get(name) or name, "")
     return v if usable(v) else None
 
@@ -220,10 +245,8 @@ def cloud_on() -> bool:
 
 
 def mode(provider: str) -> str:
-    """How calls to `provider` are made: 'byok' (a key from the app's Settings, sent direct) | 'cloud'
-    (the install token, through the proxy) | 'env' (a key from .env, sent direct) | 'missing'."""
-    if provider in _app_keys:
-        return "byok"
+    """How calls to `provider` are made: 'cloud' (the install token, through the proxy) | 'env' (a dev engine's .env
+    key, sent direct; never with MIYAGI_CLOUD_ONLY) | 'missing'. 'byok' is gone (Nov 29): the app can't set a key."""
     if provider in CLOUD_PROVIDERS and cloud_on():
         return "cloud"
     return "env" if _env_key(provider) else "missing"
@@ -241,8 +264,8 @@ def cloud_status() -> str:
 
 
 def get_key(name: str) -> str | None:
-    """The app's key if it sent one, else the cloud token (anthropic / gemini in cloud mode), else
-    the environment (.env), else None. Pass the result to `anthropic_kwargs(key=...)` /
+    """The install token for miyagiToken, the cloud token for anthropic / gemini in cloud mode, else
+    the environment (.env; never with MIYAGI_CLOUD_ONLY), else None. Pass the result to `anthropic_kwargs(key=...)` /
     `gemini_kwargs(key=...)`, which send a cloud token to the proxy and any other key direct."""
     if name in _app_keys:
         return _app_keys[name]
@@ -256,7 +279,8 @@ def is_cloud_token(key: str | None) -> bool:
 
 
 def key_source(name: str) -> str:
-    """'ok' (from the app) | 'cloud' (the miyagi cloud) | 'env' | 'missing': the config.status value (never the key).
+    """'ok' (the install token from the app) | 'cloud' (the miyagi cloud) | 'env' | 'missing': the config.status value
+    (never the key). A provider is never 'ok' now: the app can't set one.
     tigerUrl is always 'missing': the engine no longer reads TIGER_DATABASE_URL (the local store replaced Tiger)."""
     if name == "tigerUrl":
         return "missing"
@@ -272,20 +296,21 @@ def anthropic_kwargs(role: str | None = None, *, key: str | None = None) -> dict
     """Constructor kwargs for anthropic.Anthropic / AsyncAnthropic: `{api_key, base_url[, default_headers]}`.
 
     `key` given: that key (a cloud token goes to the proxy, anything else straight to Anthropic).
-    `key` None: the current mode (bring-your-own-key > cloud > .env); {} when there is no credential,
+    `key` None: the current mode (cloud > .env in dev); {} when there is no credential,
     so the SDK falls back to its own environment lookup. `role` (coach, scene, lesson, finder,
     diagram, workspace) rides along as `x-miyagi-role` on cloud calls for the proxy's usage log."""
     if key is None:
         m = mode("anthropic")
         if m == "missing":
-            return {}
+            # Cloud only: never {} (the SDK would look in os.environ itself). An empty key fails the call, offline.
+            return {"api_key": "", "base_url": ANTHROPIC_DIRECT_URL} if CLOUD_ONLY else {}
         key = cloud_token() if m == "cloud" else get_key("anthropic")
     if is_cloud_token(key):
         kw: dict = {"api_key": key, "base_url": f"{cloud_url()}/anthropic"}
         if role:
             kw["default_headers"] = {"x-miyagi-role": role}
         return kw
-    # an explicit base URL: a Settings or .env key always goes to api.anthropic.com and never follows
+    # an explicit base URL: a .env key always goes to api.anthropic.com and never follows
     # ANTHROPIC_BASE_URL (which the engine ignores, for 'env' mode too) to the proxy or anywhere else
     return {"api_key": key, "base_url": ANTHROPIC_DIRECT_URL}
 
@@ -325,7 +350,7 @@ def gemini_kwargs(role: str | None = None, *, key: str | None = None, **http_ext
 
 def gemini_text_ok() -> bool:
     """May Gemini take a text-only call (finder scoring, the adapt pass)? Not through the cloud."""
-    return mode("gemini") in ("byok", "env")
+    return mode("gemini") == "env"
 
 
 CLOUD_ERRORS = {  # plain card copy for the proxy's own refusals (no em dashes: UI copy)

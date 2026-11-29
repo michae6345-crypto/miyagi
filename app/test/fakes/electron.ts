@@ -11,6 +11,8 @@ export const safeStorage = {
 }
 
 export const powerMonitor = { on: (): void => undefined }
+/** settings.ts listens for display changes; no displays here. */
+export const screen = { on: (): void => undefined }
 
 /** Every URL a feature asked the system browser to open; listeners see each one. Nothing really opens. */
 export const opened: string[] = []

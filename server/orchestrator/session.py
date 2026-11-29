@@ -291,7 +291,7 @@ def human_build_error(e: BaseException) -> str:
     if "only youtube" in low or "youtube sources" in low:
         return "I can only build lessons from YouTube videos for now. Pick a video result."
     if "api key" in low or "api_key" in low or "authentication" in low or "401" in low:
-        return "A model API key is missing or invalid. Add it in Settings and try again."
+        return "miyagi couldn't verify this Mac. Quit and reopen miyagi, then try again."
     if "transcript" in low:
         return "Couldn't get this video's transcript. Try another video."
     log.warning("lesson build failed: %s", raw[:300])
@@ -7027,10 +7027,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             title, why = "Claude couldn't answer", line
         elif "connection" in msg.lower():
             title, why = "Couldn't reach Claude", "Check your connection, then try again."
-        elif re.search(r"\bAPI 40[13]\b", msg):  # a Settings key the API turned down (the cloud's 401 is a line above)
-            title, why = "Claude isn't set up", "Check your Anthropic key in Settings, then try again."
-        elif "ANTHROPIC_API_KEY" in msg:
-            title, why = "Claude isn't set up", "Add your Anthropic key in Settings, then try again."
+        elif re.search(r"\bAPI 40[13]\b", msg) or "ANTHROPIC_API_KEY" in msg:  # no own key: a 401/403 or no credential
+            title, why = "Claude isn't set up", "Quit and reopen miyagi, then try again."
         else:
             title, why = "Claude couldn't answer", "Try again in a moment."
         q = " ".join((text or "").split())

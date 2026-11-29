@@ -3,7 +3,7 @@
  * guessed). Pure apart from `fs`, so wipe.test.ts runs it with node --test in a temp folder.
  *
  * userData (~/Library/Application Support/miyagi), each with its write-then-rename `.tmp`:
- *   keys.bin            the learner's own API keys (features/settings.ts)
+ *   keys.bin            an older build's own API keys (settings.ts also deletes it at launch)
  *   auth.bin            the Supabase session (features/auth.ts)
  *   login.json          the old "made a choice at the login" flag (auth.ts no longer writes it; an old one may stay)
  *   cloud-link.json     the note of the account link (features/cloudLink.ts)

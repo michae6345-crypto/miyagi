@@ -26,7 +26,7 @@
  * from the home window continue could open guided setup as a second window (agents/shell.md, Core requests).
  */
 import { AnimatePresence, LayoutGroup, motion, useIsPresent, type Variants } from 'motion/react'
-import { ChevronRight, KeyRound, LogOut, X } from 'lucide-react'
+import { ChevronRight, LogOut, X } from 'lucide-react'
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react'
 import { bridge, isElectron } from '../../bridge'
 import { color, copy, duration, elevation, fill, focus, highlight, paper, radius2, scrim, spring, stagger, surface, type2 } from '../../core/theme'
@@ -42,7 +42,7 @@ import { LIVE, PROVIDER_LABEL, type Mode, type Provider } from '../auth/model'
 import { cancelSignIn, loadAuth, openLegal, setMode, signInWith, signOut as signOutAuth, useAuth } from '../auth/store'
 import { Ring } from '../library/motion'
 import { backFromSheet, closeSheet, isSheetKind, openSheet, registerSheetHost, useSheet, type SheetKind } from './sheet'
-import { PAGES, setPage, setSettingsSection } from './store'
+import { PAGES } from './store'
 import { thisDevice } from '../onboarding/device'
 
 /** The sidebar chip's avatar and the sheet's are one element (Sidebar.tsx renders it too). */
@@ -140,7 +140,7 @@ function CloseButton({ onPaper }: { onPaper?: boolean }): ReactNode {
 }
 
 /** One row of the account sheet: icon, label, an optional word on the right, a chevron. Neutral chrome. */
-function SheetRow({ icon: I, label, right, onClick, chevron = true }: { icon: typeof KeyRound; label: string; right?: string; onClick: () => void; chevron?: boolean }): ReactNode {
+function SheetRow({ icon: I, label, right, onClick, chevron = true }: { icon: typeof LogOut; label: string; right?: string; onClick: () => void; chevron?: boolean }): ReactNode {
   return (
     <motion.button
       type="button"
@@ -330,16 +330,8 @@ function SignedInBody(): ReactNode {
 
 // ---- account, sign out ------------------------------------------------------------------------------------------------
 
-const toYourKey = (): void => {
-  closeSheet()
-  setSettingsSection('account')
-  setPage('settings')
-}
-
 function AccountBody(): ReactNode {
-  const ownKey = useAccount((s) => s.ownKey)
   const account = useAccount((s) => s.account)
-  const keyWord = ownKey === undefined ? undefined : ownKey ? 'On' : 'Off'
   const help = v2Cloud ? account?.help : undefined
   return (
     <>
@@ -347,8 +339,6 @@ function AccountBody(): ReactNode {
         <motion.div variants={riseItem}>{help ? <MeterGroup help={help} title="Help this month" count={help.used >= help.limit ? 'None left' : `${help.limit - help.used} left`} label="Help requests left this month" /> : <span style={caption}>Checks never count. Only live help does.</span>}</motion.div>
       )}
       <motion.div variants={riseItem} role="group" aria-label="Account actions" className="flex flex-col" style={group}>
-        <SheetRow icon={KeyRound} label="Use your own key" right={keyWord} onClick={toYourKey} />
-        <span aria-hidden className="block" style={{ height: 1, margin: '0 12px', background: fill.rule }} />
         <SheetRow icon={LogOut} label="Sign out" onClick={() => openSheet('signout', 'account')} />
       </motion.div>
       {v2Cloud && account?.signedIn && (
@@ -640,7 +630,7 @@ export function AccountSheetHost({ mainW, mainH }: { mainW: number; mainH: numbe
   useEffect(() => {
     const off = registerSheetHost()
     if (stageSheet) setTimeout(() => openSheet(stageSheet), 300)
-    // Fresh account data for the chip, the rows and the On / Off of "Use your own key".
+    // Fresh account data for the chip and the rows.
     void loadAuth()
     void loadAccount()
     return off
