@@ -34,9 +34,9 @@
  *
  * Handles: cloud:get → CloudView (no token), cloud:retry → CloudView. Broadcasts feat:cloud CloudView.
  */
-import { app, safeStorage } from 'electron'
-import { secureStorageAvailable } from '../secureStore'
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { app } from 'electron'
+import { readSecure, secureReady, writeSecure } from '../secureStore'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineMainFeature } from '../context'
 import { gateView, onGate } from '../gate'
@@ -227,21 +227,23 @@ function setInstall(next: InstallInfo | undefined): void {
   }
 }
 
-/** Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run. */
-const secureStorage = secureStorageAvailable
 
 export default defineMainFeature({
   id: 'cloud',
   setup(ctx) {
     const url = cloudUrl()
-    const secure = secureStorage()
+    /** Secure storage this launch (main/secureStore.ts, asked once, off the main thread); true until it answers. */
+    let secure = true
     const file = join(ctx.app.getPath('userData'), 'install.bin')
     let stored: Stored | undefined
-    let state: CloudPhase = url ? 'failed' : 'off'
+    // 'minting' (Setting up access) while install.bin is read, never a flash of "Couldn't set up access".
+    let state: CloudPhase = url ? 'minting' : 'off'
     let lastTry = 0
     let inFlight: Promise<void> | undefined
     /** The cloud said 451 region_unavailable this launch: no automatic mint or heal until the learner retries. */
     let region = false
+    /** Delete account / sign-out forgot the install this run: a late install.bin read never brings it back. */
+    let forgotten = false
     /** A mint waited for the age step and consent: run it once both are through. */
     let deferred = false
 
@@ -254,28 +256,35 @@ export default defineMainFeature({
       publish()
     }
 
-    if (url && secure && existsSync(file)) {
+    // install.bin, read off the main thread (Nov 29: a Keychain prompt froze the launch). Every mint waits for it, so a
+    // stored token is never replaced by a new one just because the read was still going.
+    const loaded: Promise<void> = (async () => {
+      if (!url) return
+      const text = existsSync(file) ? await readSecure(file) : undefined
+      secure = await secureReady()
+      if (text === undefined || stored || forgotten) {
+        if (existsSync(file) && text === undefined) console.warn('[cloud] install.bin could not be read; a new token will be minted')
+        return
+      }
       try {
-        const raw = JSON.parse(safeStorage.decryptString(readFileSync(file))) as Partial<Stored>
+        const raw = JSON.parse(text) as Partial<Stored>
         // A token belongs to the proxy that minted it: a different URL mints a new one.
         if (typeof raw.token === 'string' && TOKEN_RE.test(raw.token) && raw.url === url) stored = { token: raw.token, tokenId: raw.tokenId, url }
       } catch {
         console.warn('[cloud] install.bin could not be read; a new token will be minted') // never the error: it can quote the input
       }
-    }
+    })().catch(() => undefined)
 
     const persist = (): void => {
       if (!secure || !stored) return
-      try {
-        const tmp = `${file}.tmp`
-        writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(stored)), { mode: 0o600 })
-        renameSync(tmp, file)
-      } catch {
-        console.warn('[cloud] could not save install.bin; kept for this run')
-      }
+      void writeSecure(file, JSON.stringify(stored)).then((ok) => ok || console.warn('[cloud] could not save install.bin; kept for this run'))
     }
 
-    const mint = (): Promise<void> => {
+    const mint = async (): Promise<void> => {
+      await loaded
+      return mintNow()
+    }
+    const mintNow = (): Promise<void> => {
       if (!url || stored) return Promise.resolve()
       if (inFlight) return inFlight
       if (!mintAllowed()) {
@@ -335,11 +344,7 @@ export default defineMainFeature({
       if (inFlight) return inFlight // already getting a token
       console.warn('[cloud] the proxy does not know this install token; getting a new one') // never the token
       stored = undefined
-      try {
-        rmSync(file, { force: true })
-      } catch {
-        console.warn('[cloud] could not remove install.bin')
-      }
+      if (!(await writeSecure(file, undefined))) console.warn('[cloud] could not remove install.bin')
       await mint()
     }
     const healer = createHealer(heal)
@@ -351,14 +356,12 @@ export default defineMainFeature({
     })
 
     forgetRef = () => {
+      forgotten = true
       healer.cancel()
       stored = undefined
       lastTry = Date.now()
-      try {
-        for (const f of [file, `${file}.tmp`]) rmSync(f, { force: true })
-      } catch {
-        console.warn('[cloud] could not remove install.bin') // never the path's error: it names the home folder
-      }
+      // In line with any write still going (writeSecure is one at a time per file), so a late write can't bring it back.
+      void writeSecure(file, undefined).then((ok) => ok || console.warn('[cloud] could not remove install.bin')) // never the path's error
       apply()
     }
 
@@ -369,8 +372,11 @@ export default defineMainFeature({
     onGate(afterGate)
     onAgeChange(afterGate)
 
-    apply()
-    void mint()
+    // The engine gets the stored token once install.bin is read; then a mint if there is none.
+    void loaded.then(() => {
+      apply()
+      void mint()
+    })
     // An engine (re)connect is a good moment to try again, but not more often than RETRY_MS.
     ctx.engine.onOpen(() => {
       if (url && !stored && !region && Date.now() - lastTry > RETRY_MS) void mint()

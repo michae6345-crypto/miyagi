@@ -1,5 +1,6 @@
 /** features/cloudLink.ts, offline: POST /v1/link against a fake miyagi-cloud, wired to the real auth.ts and cloud.ts. */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
@@ -179,6 +180,7 @@ describe('wired to auth.ts and cloud.ts', () => {
     // cloud.ts keeps the token module-wide: wait for THIS test's mint (the fake cloud is new per test).
     await until(() => fake.installs.has(installToken()?.token ?? ''))
     auth.setup(h.ctx)
+    await authRestored()
     cloudSession.setup(h.ctx) // owns the triggers since MIC-30; this fake cloud has no /v1/session (404) → /v1/link
   }
   afterEach(() => {

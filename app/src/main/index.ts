@@ -55,6 +55,7 @@ import { appendRotating, createIslandDiag, type IslandDiag } from './features/is
 import { helperPath } from './features/ptt'
 import { quitFor } from './features/crashLog'
 import { offerMoveToApplications } from './features/location'
+import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
 import { holdSplash, holdUntilPainted, showSplash, skipSplash } from './splash'
 
@@ -921,6 +922,9 @@ app.whenReady().then(async () => {
     openWindow: (route, args) => appWindows?.open(route, args),
     appWindow: (route) => appWindows?.get(route)
   })
+  // auth.bin is read off the main thread (main/secureStore.ts): the splash waits for it (HOLD_MAX_MS at most), so a
+  // stored session opens home signed in, and a Keychain prompt never leaves the screen empty.
+  holdSplash(authRestored())
   setupMenu()
   // A cold launch opens on the splash (main/splash.ts), in home's own frame; home opens and paints underneath it. Not when started at login
   // or for recordings (MIYAGI_QUIET_LAUNCH=1, the same switch features/launch.ts reads), not with MIYAGI_NO_SPLASH=1,
