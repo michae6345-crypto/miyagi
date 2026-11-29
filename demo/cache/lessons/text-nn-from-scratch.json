@@ -570,10 +570,10 @@
    ],
    "hints": [
     "Press Run it for me, or run the command again in VS Code's terminal.",
-    "The first line after the losses is its answer for -π/2, 0 and π/2."
+    "The last line it prints is its answer for -π/2, 0 and π/2."
    ],
    "common_mistakes": [
-    "Reading the loss lines instead of the [-1.0, 0.0, 1.0] line under them."
+    "Reading the loss or weight lines instead of the last line, [-1.0, 0.0, 1.0]."
    ],
    "estMinutes": 1
   }
