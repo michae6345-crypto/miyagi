@@ -123,7 +123,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
             busy={busy}
             disabled={!hero.canStart || (!!starting && !busy)}
             title={hero.canStart ? undefined : 'This engine can’t start saved lessons yet.'}
-            onClick={() => void start(hero.id)}
+            onClick={() => void start(hero.id, hero.kind === 'resume')}
           />
         </Ring>
       )}

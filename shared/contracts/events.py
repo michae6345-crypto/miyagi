@@ -2019,6 +2019,9 @@ class LibraryStart(_Model):
 
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
     plan: PlanLessonRef | None = None  # ui-v4: as Learn.plan
+    # Nov 28 (additive): sent true only by a Continue row (the launcher's Continue rows, Home's Continue): the lesson
+    # continues at the learner's save, files kept. Absent / false: a fresh start at step 1, as before.
+    continue_: bool | None = Field(default=None, alias="continue")
 
 
 class ProgressGet(_Model):

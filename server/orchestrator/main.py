@@ -418,7 +418,7 @@ def _parse_v2(type_: str, payload: Any) -> SimpleNamespace:
         lid = p.get("id")
         if not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid):
             raise ValueError(f"{type_}: not a library id")
-        return SimpleNamespace(id=lid)
+        return SimpleNamespace(id=lid, continue_=p.get("continue") is True)
     if type_ == "review.start":  # {skillId?, label?}: both optional (none = the first review due); bad types read as absent
         def _t(v: Any) -> str:
             return " ".join(v.split())[:80] if isinstance(v, str) else ""
@@ -1138,7 +1138,7 @@ class Engine:
             if getattr(self, "activity", None) is not None and _erases_activity(getattr(p, "what", None)):
                 await self.activity.erase()  # minutes, recent passes and bon's counter are the learner's data too
 
-    async def library_start(self, lid: str) -> None:
+    async def library_start(self, lid: str, cont: bool = False) -> None:
         """library.start: a cached lesson, with no build and no lesson-writing model call. The cached graph's workdir is
         another Mac's path: the lesson gets its own folder here (_library_folder)."""
         s = self.session
@@ -1162,7 +1162,9 @@ class Engine:
         s.query = title
         s.results, s.pending_pick = {}, None
         log.info("library.start: %s (lesson %s)", lid, lesson.get("id"))
-        await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=True))
+        # cont: only a Continue row (library.start continue: true); Start lesson, Up next, Plans and onboarding start
+        # fresh at step 1 (a rehearsal ended with End then Start lesson must never resume on the old code)
+        await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=cont))
 
     async def plan_lesson(self, ref: Any, library_id: str | None = None) -> None:
         """A learn / learn_url / library.start carrying plan {id, index}: that plan lesson is now in progress (every app
@@ -1328,20 +1330,22 @@ class Engine:
                     folder = _saved_folder(graph) or folder
                 elif not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
                     await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
-            if keep and self.resumer is not None:
-                self.resumer.continue_next((graph.get("lesson") or {}).get("id"))
             else:  # a review (review_start): the learner's own files are what its checks look at: never set aside
                 await asyncio.to_thread(Path(folder).mkdir, parents=True, exist_ok=True)
             graph["lesson"]["workdir"] = folder
             s.build_progress = None
             await s.emit("lesson.building", {"message": "Lesson ready", "progress": 1.0})
             await asyncio.sleep(min(s.ready_hold_s, 0.6))
+            if keep and self.resumer is not None:  # armed with no await before the load that takes it, so a cancel
+                self.resumer.continue_next((graph.get("lesson") or {}).get("id"))  # (End, a new learn) can't strand it
             await s.load_graph(graph)
             ok = True
         except Exception:
             log.exception("starting the library lesson failed")
             await s._build_failed(LIBRARY_FAILED)
         finally:
+            if self.resumer is not None:
+                self.resumer.continue_next(None)  # taken by the load, or never armed: never left set for a later start
             if not ok:
                 s.phase = "idle" if s.graph is None else s.phase
 
@@ -1457,7 +1461,7 @@ class Engine:
                 await self.assist.handle(msg.type, p, reply)
         elif msg.type == "library.start":
             await self.plan_lesson(getattr(p, "plan", None), library_id=p.id)
-            await self.library_start(p.id)
+            await self.library_start(p.id, cont=getattr(p, "continue_", None) is True)
         elif msg.type == "review.start":
             self._plan_ref = None
             await self.review_start(p.skillId, p.label)

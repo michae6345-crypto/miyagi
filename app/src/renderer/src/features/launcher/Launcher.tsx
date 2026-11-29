@@ -129,7 +129,7 @@ type Act = 'settings' | 'help' | 'resume' | 'open' | 'start' | 'ask' | 'build' |
 /** One line of the idle list (nothing typed): what ↑↓ walk and ↵ runs. */
 type IdleItem =
   | { kind: 'continue' }
-  | { kind: 'lib'; item: LibraryItem }
+  | { kind: 'lib'; item: LibraryItem; cont?: boolean }
   | { kind: 'plan'; plan: PlanState }
   | { kind: 'question'; text: string }
   | { kind: 'suggest'; text: string }
@@ -674,7 +674,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   const idleItems: IdleItem[] = idleList
     ? [
         ...(resumeRows ? [{ kind: 'continue' } as const] : []),
-        ...keyCont.map((item) => ({ kind: 'lib', item }) as const),
+        ...keyCont.map((item) => ({ kind: 'lib', item, cont: true }) as const),
         ...keyPlans.map((plan) => ({ kind: 'plan', plan }) as const),
         ...keyReady.map((item) => ({ kind: 'lib', item }) as const),
         ...asks.map((text) => ({ kind: mode === 'ask' ? 'question' : 'suggest', text }) as const)
@@ -774,9 +774,10 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
    * Start a cached lesson (Continue / Ready to run): library.start, zero model calls; the engine answers lesson.ready.
    * The panel goes into the pill like Build lesson. A click only during a lesson (no key reaches these rows then).
    */
-  const startCached = (item: LibraryItem | undefined): void => {
+  const startCached = (item: LibraryItem | undefined, cont = false): void => {
     if (!item || phaseRef.current !== 'open') return
-    if (!startLibraryLesson(item.id)) return
+    // cont: a Continue row (Nov 28): the engine continues at the learner's save; Ready to run starts fresh
+    if (!startLibraryLesson(item.id, cont)) return
     lastPick.current = undefined
     topic.current = item.title
     noteLearnMode(undefined)
@@ -879,7 +880,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
   /** Run a line of the idle list (↵ on the active line, or the footer's primary). */
   const runIdle = (item: IdleItem): void => {
     if (item.kind === 'continue') return continueLesson()
-    if (item.kind === 'lib') return startCached(item.item)
+    if (item.kind === 'lib') return startCached(item.item, item.cont)
     if (item.kind === 'plan') return startPlanNext(item.plan)
     if (item.kind === 'question') return ask(item.text)
     suggest(item.text)
@@ -1380,7 +1381,7 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
                           slot={i}
                           active={contSel === i}
                           onHover={() => libKeys && setIdleSel(contBase + i)}
-                          onPick={() => startCached(item)}
+                          onPick={() => startCached(item, true)}
                         />
                       ))}
                     </div>

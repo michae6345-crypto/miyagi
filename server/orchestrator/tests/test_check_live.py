@@ -276,3 +276,68 @@ def test_loading_a_lesson_turns_autosave_on_in_its_folder(tmp_path, monkeypatch)
     assert wsmod.lesson_autosave(folder) is True
     assert _settings(folder)["files.autoSave"] == "afterDelay"
     assert wsmod.lesson_autosave(tmp_path) is False  # never a folder outside the lessons root
+
+
+# ------------------------------------------------------------------------------------- no Save flash (review round 1)
+
+def _save_cards(rig, mark: int) -> list[dict]:
+    return [c for c in _check_cards(rig, mark) if str(c.get("title") or "").startswith("Save")]
+
+
+def test_no_save_card_while_the_autosave_second_runs(tmp_path, monkeypatch):
+    """Without the companion, a passive screen tick with the pasted code ahead of the disk must not flash "Save to
+    finish": the folder's autosave lands within about a second, and that write passes the step."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        mark = rig.mark()
+        screen.text["Code"] = ["nn.py", *after.splitlines()]  # pasted, the autosave not there yet
+        await rig.s.evaluate("screen")
+        await rig.settle()
+        assert _save_cards(rig, mark) == [] and "nn3" not in [p["stepId"] for p in rig.of("step.passed")]
+        rig.clock.t += 0.5  # still inside the autosave's second: still quiet
+        await rig.s.evaluate("screen")
+        await rig.settle()
+        assert _save_cards(rig, mark) == []
+        (rig.workdir / "nn.py").write_text(after, encoding="utf-8")  # the autosave
+        await rig.s.on_file_change([str(rig.workdir / "nn.py")])
+        await rig.settle()
+        assert "nn3" in [p["stepId"] for p in rig.of("step.passed")] and _save_cards(rig, mark) == []
+
+    run(go())
+
+
+def test_save_card_after_the_autosave_window(tmp_path, monkeypatch):
+    """No autosave came (the learner's own setting off in VS Code): after AUTOSAVE_WAIT_S plus a margin, Save."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        mark = rig.mark()
+        screen.text["Code"] = ["nn.py", *after.splitlines()]
+        await rig.s.evaluate("screen")
+        await rig.settle()
+        assert _save_cards(rig, mark) == []
+        rig.clock.t += rig.s.AUTOSAVE_WAIT_S + rig.s.AUTOSAVE_MARGIN_S + 0.1
+        await rig.s.evaluate("screen")
+        await rig.settle()
+        assert [c["title"] for c in _save_cards(rig, mark)] == ["Save to finish"]
+
+    run(go())
+
+
+def test_save_card_at_once_when_the_folder_does_not_autosave(tmp_path, monkeypatch):
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        (rig.workdir / ".vscode").mkdir(exist_ok=True)
+        (rig.workdir / ".vscode" / "settings.json").write_text('{"files.autoSave": "off"}', encoding="utf-8")
+        mark = rig.mark()
+        screen.text["Code"] = ["nn.py", *after.splitlines()]
+        await rig.s.evaluate("screen")
+        await rig.settle()
+        assert [c["title"] for c in _save_cards(rig, mark)] == ["Save to finish"]
+
+    run(go())

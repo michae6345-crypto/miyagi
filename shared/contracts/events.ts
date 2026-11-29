@@ -702,7 +702,7 @@ export interface AppCommands {
   "permission.open": { kind: PermissionKind };       // the engine reports the grant it needs; the APP opens System Settings (main/permissions.ts), never a URL from here
   "library.list": {};                                // -> library
   "library.get": { id: string };                     // -> library.item
-  "library.start": { id: string; plan?: PlanLessonRef };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan
+  "library.start": { id: string; plan?: PlanLessonRef; continue?: boolean };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan   // continue (Nov 28, additive): true only from a Continue row: continue at the learner's save (its step, its files); absent: a fresh start at step 1
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };

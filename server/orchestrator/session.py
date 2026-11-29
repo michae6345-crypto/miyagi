@@ -827,6 +827,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self._unsaved_holds: set[str] = set()  # latched checks held this evaluation that the file on disk lacks
         self._save_file: str | None = None  # every check green, only the save missing: the "Save to finish" file
         self._save_card_sent = False  # that card went out in this unsaved stretch (once per step per dirty episode)
+        self._ahead_since: tuple[tuple, float] | None = None  # (step, gen) and when the screen got ahead of the disk
         self._run_need: dict | None = None  # run step (fixed at its first evaluation): {cmd, expect, baseline, ran}
         self._lesson_win_seen: tuple[float, bool] = (-1e9, False)  # (when, lesson's VS Code window open on any Space)
         self._ext_run_t = 0.0  # wall clock of the last Run it for me typed into VS Code's terminal by the companion
@@ -7987,15 +7988,62 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         its dirty and save events), else ● in the window title. Checks read the file on disk."""
         from .inputs import dirty_files
 
+        known = self._dirty_known(step)
+        if known is not False:
+            return known
+        # Nov 28: no companion and no ● read in the title: the step's code on screen that the disk lacks is unsaved
+        file = self._step_file(step) or step.get("file") or ""
+        ahead = self._screen_ahead(step) if file else None
+        key = (step.get("id"), self.step_gen)
+        if ahead is None:
+            self._ahead_since = None
+        elif (self._ahead_since or (None,))[0] != key:
+            self._ahead_since = (key, self.clock())  # when the screen first got ahead of the disk (this step)
+        return ahead
+
+    def _dirty_known(self, step: dict) -> str | None | bool:
+        """The editor's own word on the step's file: its name when unsaved, None when saved (the companion's dirty
+        flag / events, else ● in the window title). False: no word at all (no companion read, no ● seen)."""
+        from .inputs import dirty_files
+
         file = self._step_file(step) or step.get("file") or ""
         for k in self._buffers.named(file) if file else []:
             if (d := self._buffers.dirty(k)) is not None:
                 return Path(file).name if d else None
-        names = dirty_files(self.last_obs)
-        if file and Path(file).name in names:
+        if file and Path(file).name in dirty_files(self.last_obs):
             return Path(file).name
-        # Nov 28: no companion and no ● read in the title: the step's code on screen that the disk lacks is unsaved
-        return self._screen_ahead(step) if file else None
+        return False
+
+    def _save_card_due(self, step: dict) -> bool:
+        """May a "Save nn.py" card go out on its own (no Check press) now? Always when the editor itself says the
+        file is unsaved. When only the screen is ahead of the disk (no companion, no ● read: Eyuel's setup), the
+        folder's autosave writes about a second later: hold the pass quietly for AUTOSAVE_WAIT_S plus a margin, and
+        say "Save" only after that, or at once when this folder doesn't autosave after a delay."""
+        if self._dirty_known(step) or self._unsaved_holds:
+            return True
+        since = self._ahead_since
+        if since is None or since[0] != (step.get("id"), self.step_gen):
+            return True
+        if not self._folder_autosaves():
+            return True
+        return self.clock() - since[1] >= self.AUTOSAVE_WAIT_S + self.AUTOSAVE_MARGIN_S
+
+    AUTOSAVE_MARGIN_S = 1.0
+
+    def _folder_autosaves(self) -> bool:
+        """Does VS Code save this lesson's files by itself after a delay? The folder's files.autoSave, else the
+        learner's user setting; unknown or unreadable: as Miyagi wrote it (afterDelay, core.ensure_autosave)."""
+        try:
+            from server.workspace import core
+
+            for p in (Path(self.workdir) / ".vscode" / "settings.json", core.vscode_user_settings()):
+                if p.is_file():
+                    m = re.search(r'"files\.autoSave"\s*:\s*"(\w+)"', p.read_text(encoding="utf-8", errors="replace"))
+                    if m:
+                        return m.group(1) == "afterDelay"
+        except Exception:  # noqa: BLE001
+            pass
+        return True
 
     def _other_folder(self, step: dict, any_window: bool = False) -> str | None:
         """VS Code edits the step's file in ANOTHER folder (another lesson's) -> that folder's name. S2's detector
@@ -8124,6 +8172,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if unsaved and self._save_file:
             return True  # every check green, only the save missing: "Save to finish" said it (once per dirty episode)
         dirty = self._dirty_step_file(step) if unsaved else None
+        if dirty and not self._save_card_due(step):
+            return True  # only the screen is ahead of the disk: the autosave lands in a second, nothing to say yet
         if dirty:  # a run step: "Save nn.py (⌘S), then run it." (the run uses the file on disk)
             card = (self._save_then_run(step, dirty)
                     or {"title": f"Save {dirty}", "body": f"Save {dirty} in VS Code (⌘S)."})
@@ -8157,7 +8207,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if (not name or not results or any(r.get("status") != "pass" for r in results) or self._other_folder(step)
                 or self._untitled_editor()):
             return None
-        if not self._save_card_sent:
+        if not self._save_card_sent and self._save_card_due(step):  # only the screen ahead: the autosave first
             self._save_card_sent = True
             self._spawn(self._emit_card(editor_text.save_card(step["id"], name), window_s=60.0))
         return name

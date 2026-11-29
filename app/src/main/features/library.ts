@@ -161,9 +161,10 @@ export default defineMainFeature({
       return got ? (cleanDetail(got.body, id) ?? null) : null
     })
 
-    ctx.handle('library:start', (id: unknown): boolean => {
+    ctx.handle('library:start', (id: unknown, cont?: unknown): boolean => {
       if (!isLibraryId(id) || !engine.connected || !engine.can('library.start')) return false
-      engine.send({ type: 'library.start', payload: { id } })
+      // continue: true only from a Continue button (Nov 28): the engine continues at the save; else a fresh start
+      engine.send({ type: 'library.start', payload: cont === true ? { id, continue: true } : { id } })
       return true
     })
   }
