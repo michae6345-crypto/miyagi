@@ -32,6 +32,8 @@ import { summarize, useRows } from './rows'
 import { markDone, markIntroSeen, refreshCloud, refreshPerms, requestHealth, useOnboarding, watchPerms, type OnbView } from './store'
 
 const HEALTH_MS = 4000
+/** Health while the setup window is on screen but not focused (the learner is in VS Code or System Settings). */
+export const HEALTH_BLUR_MS = 8000
 /** How long the window waits for its open args before it decides from the done flag alone. */
 const ARGS_WAIT_MS = 250
 
@@ -64,9 +66,11 @@ export function useLive(): void {
     const blur = (): void => {
       // The stage is one page: it never "leaves" the window.
       if (!isElectron) return
-      // Permissions stay watched (System Settings has the focus now); only the engine asks stop.
+      // Permissions stay watched (System Settings has the focus now). Health goes on, slower, while the window is on
+      // screen (Nov 28 checkoff): the learner is in VS Code while the companion installs or connects, and the row must
+      // turn green there and then, not only after they click back.
       clearInterval(timer)
-      timer = undefined
+      timer = shown() ? setInterval(requestHealth, HEALTH_BLUR_MS) : undefined
     }
     void refreshPerms()
     watch()

@@ -32,6 +32,7 @@ import { canSend, notify, useLesson } from '../../core/lesson'
 import { closeWindow, openLibrary } from '../../core/surfaces'
 import { setPrefs } from '../../core/prefs'
 import { sendAction } from '../../core/shortcuts'
+import { lessonWatching } from './lessonWatch'
 
 export type PermissionState = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown'
 /**
@@ -165,6 +166,23 @@ export function watchPerms(who: string, on: boolean): void {
 }
 
 bridge.onFeature('permissions', applyPerms)
+
+/**
+ * Nov 28 checkoff: during a lesson the overlay watches permissions, so main keeps its slow fresh read going
+ * (permissions.ts GUARD_MS) and a grant switched off mid-lesson opens the recovery card. Without a watcher main never
+ * reads again (its own Screen Recording answer stays "granted" until it restarts).
+ */
+if (hostsRecovery()) {
+  let on = false
+  const sync = (s: { lesson?: unknown; stepId?: unknown }): void => {
+    const next = lessonWatching(s)
+    if (next === on) return
+    on = next
+    watchPerms('lesson', on)
+  }
+  sync(useLesson.getState())
+  useLesson.subscribe(sync)
+}
 bridge.onFeature('cloud', (c) => c && typeof c === 'object' && set({ cloud: c as CloudView }))
 bridge.onFeature('onboarding:companion', (p) => {
   const st = (p as { state?: string } | undefined)?.state
