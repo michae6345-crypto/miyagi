@@ -1764,9 +1764,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 rows = missing_lines(step.get("code"), have)
                 if rows:
                     payload["missingLines"] = rows
-                    known = {_norm_line(ln) for st in self.steps for ln in code_lines(st.get("code"))}
-                    mine = None if have is None else "\n".join(
-                        x for x in have.splitlines() if _norm_line(x) not in known)
+                    mine = None  # "Fix" for a line written another way: the curated lesson only (a generated
+                    if have is not None and curated.active(self):  # lesson's caption says "Add", as before)
+                        known = {_norm_line(ln) for st in self.steps for ln in code_lines(st.get("code"))}
+                        mine = "\n".join(x for x in have.splitlines() if _norm_line(x) not in known)
                     if cap := fix_caption(rows, notebook=bool(self.notebook_lesson), have=mine):
                         payload.setdefault("fixCaption", cap)
             if "kernel" in self.blockers and payload.get("kind") in ("step", "hint", "where") \
@@ -6457,12 +6458,16 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                                 "The next part is still being built." if self.waiting_more else
                                                 "Moving on to the next step.")
         elif kind == "check_step" and step is not None:  # replaces the off-track card in the app: keep its buttons
-            # the off-track card may have been covered. Nov 29: its title AND body (the title alone, "All weights start
-            # at zero", was the whole Not yet: what's wrong without the fix)
+            # the off-track card may have been covered. Nov 29: the curated lesson's says its title AND body (the title
+            # alone, "All weights start at zero", was the whole Not yet: what's wrong without the fix); a generated
+            # lesson's says its title, as before
             off = self.last_offtrack or {}
-            said = [str(off.get(k) or "").strip() for k in ("title", "body")
-                    if off.get("stepId") in (None, step.get("id"))]
-            body = "\n".join(x if x[-1] in ".!?" else x + "." for x in said if x) or body
+            if curated.active(self):
+                said = [str(off.get(k) or "").strip() for k in ("title", "body")
+                        if off.get("stepId") in (None, step.get("id"))]
+                body = "\n".join(x if x[-1] in ".!?" else x + "." for x in said if x) or body
+            else:
+                body = off.get("title") or body
             actions = ((["run_command"] if self._run_command(step) else ["apply_fix"]) if self.lesson_mode else [])
             actions += ["hint", "show_me", "explain", "skip_step"]  # t10 / Nov 25: every Not yet keeps its teach buttons
         log.info("action %s: nothing to do; notice %r", kind, title)

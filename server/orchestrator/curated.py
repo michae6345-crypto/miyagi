@@ -658,9 +658,11 @@ def _back(grad: str, src: str, w: str, h: str) -> dict:
     takes every spelling the real check passes, (d_out @ W3.T) and np.dot(d_out, W3.T) too: a right line 25 is never
     named over a real mistake on line 26."""
     ok = rf"{grad}\s*=\s*\(?\s*(?:{src}\s*(?:@\s*{w}\.T\b|\.dot\(\s*{w}\.T\s*\))|np\.dot\(\s*{src}\s*,\s*{w}\.T\s*\))"
+    # focus never stops before a call's bracket: "d_out @ W2.transpose" -> "d_out @ W3.T" would leave W3.T() (the
+    # whole line instead); why: W3.transpose() is W3.T, never "uses W3"
     return _part(rf"{grad}\s*=(?!=)", ok, f"{src} @ {w}.T",
-                 f"{grad} = {src} @ {w}.T * (1 - {h} ** 2)", focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)",
-                 why=((rf"(?:@\s*|\.dot\(\s*){w}\b(?!\.T)",
+                 f"{grad} = {src} @ {w}.T * (1 - {h} ** 2)", focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)(?![\w.(])",
+                 why=((rf"(?:@\s*|\.dot\(\s*){w}\b(?!\.T\b|\.transpose\b)",
                        f"Line {{n}} uses {w}; the error flows back through {w}.T."),))
 
 
@@ -736,6 +738,25 @@ def _quote(text: str) -> str:
     return t[:QUOTE_CHARS].rsplit(" ", 1)[0] + " …"
 
 
+def _canon(line: str) -> str | None:
+    """The line in py_canon's one spelling, the one the real check also reads (np.matmul(d_out, W3.T) and
+    d_out @ np.transpose(W3) are d_out @ W3.T, W3 -= dW3 * lr is W3 -= lr * dW3, np.round(out, decimals=1) is
+    np.round(out, 1)); None when it doesn't parse on its own. A `for ...:` line parses with a body."""
+    from server.checks import py_canon
+
+    s = line.strip()
+    return py_canon.canonical(f"{s} pass" if s.endswith(":") else s) if s else None
+
+
+def _reads_right(part: dict, line: str) -> bool:
+    """The part's right math is on `line` as typed, or in its canonical spelling: a right line the real check passes
+    in another spelling is never named over the real mistake on another line."""
+    if part["ok"].search(line):
+        return True
+    canon = _canon(line)
+    return canon is not None and bool(part["ok"].search(canon))
+
+
 def _why(part: dict, line: str, n: int) -> str | None:
     """What's wrong on `line` (line n), from the part's known mistakes; None: not a known one."""
     for rx, say in part["why"]:
@@ -764,7 +785,7 @@ def math_finding(check_id: str | None, lines: list[str]) -> dict | None:
             after = next((h[0][0] for h in found[k + 1:] if h), None)
             where = f" below line {before}" if before else f" above line {after}" if after else ""
             return {"detail": f"still needs {part['name']}", "why": part["gone"], "fix": f"Add {part['name']}{where}."}
-        if any(part["ok"].search(ln) for _, ln in hits):
+        if any(_reads_right(part, ln) for _, ln in hits):
             continue
         n, ln = hits[0]
         why = _why(part, ln, n)
@@ -936,7 +957,7 @@ def _stuck_reason(session: Any, step: dict, lines: list[str]) -> dict | None:
     start = (("start" if many else "starts") + " at zero" if len(zeros) == len(flat)
              else ("don't" if many else "doesn't") + " start random")
     return {"why": f"{names} {start}, so the loss is stuck.",  # <= 12 words, like every reason line
-            "fix": f"Start {'them' if len(flat) > 1 else 'it'} random with np.random.randn, as in step 1."}
+            "fix": f"Start {'them' if len(flat) > 1 else 'it'} with np.random.randn, as in step 1."}  # <= 12 words
 
 
 def _with_frames(d: dict, frames: list[dict], mode: str | None = None, caption: str | None = None) -> dict:

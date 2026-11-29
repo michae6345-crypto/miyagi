@@ -12,6 +12,7 @@ Offline: no model, no screen capture, no companion, no editor. Run:
 
 from __future__ import annotations
 
+import ast
 import re
 import time
 
@@ -69,7 +70,7 @@ def _line(text: str, needle: str) -> int:
 def _apply(text: str, fix: str) -> str:
     """The Not yet's fix line done to the file, as the learner would."""
     lines = text.splitlines(keepends=True)
-    if m := re.fullmatch(r"Change (.+) to (.+)\.", fix):
+    if m := re.fullmatch(r"(?:On line \d+, change|Change) (.+) to (.+)\.", fix):
         assert text.count(m.group(1)) == 1, fix  # names one place in the file
         return text.replace(m.group(1), m.group(2), 1)
     if m := re.fullmatch(r"Make line (\d+) read (.+)\.", fix):
@@ -164,24 +165,91 @@ def test_check_over_the_instant_sign_card_says_it_whole_and_keeps_do_it_for_me(t
     assert "apply_fix" in card["actions"]
 
 
-@pytest.mark.parametrize("d_h2", ["(d_out @ W3.T) * (1 - h2 ** 2)", "np.dot(d_out, W3.T) * (1 - h2 ** 2)"])
-def test_a_right_line_25_in_another_spelling_never_hides_the_sign_bug_on_line_26(tmp_path, monkeypatch, d_h2):
-    """The real check passes d_h2 = (d_out @ W3.T) * ... and np.dot(d_out, W3.T) * ...; the transpose part read only
-    d_out @ W3.T, so it named that right line 25 ("On line 25, change ...") over the sign bug on line 26."""
-    rig, screen = _nn_rig(tmp_path, monkeypatch)
-    wrong = (nn_py("nn2").replace("d_out @ W3.T * (1 - h2 ** 2)", d_h2, 1)
-             .replace("(1 - h1 ** 2)", "(1 + h1 ** 2)", 1))
-    assert d_h2 in wrong and "(1 + h1 ** 2)" in wrong
+# A right line in another spelling the real check passes (py_canon, #323), beside a known mistake on another line of
+# the same row: (step, the right line: (the lesson's, the learner's), the mistake: (right, wrong), the Not yet's two
+# lines, {n} = the mistake's line). The row's parts read the raw text, so each spelling was named ("On line 25,
+# change ...") over the real mistake.
+_SIGN_H1 = (("(1 - h1 ** 2)", "(1 + h1 ** 2)"),
+            ["Line {n} has the wrong sign in tanh's slope.", "Change 1 + h1 ** 2 to 1 - h1 ** 2."])  # nn2c4
+_NO_W2T = (("d_h2 @ W2.T", "d_h2 @ W2"),
+           ["Line {n} uses W2; the error flows back through W2.T.", "Change d_h2 @ W2 to d_h2 @ W2.T."])  # nn2c2 + nn2c4
+_TANH_OUT = (("return h1, h2, h2 @ W3 + b3", "return h1, h2, np.tanh(h2 @ W3 + b3)"),
+             ["Line {n} puts tanh on the output; only hidden layers use it.",
+              "Change np.tanh(h2 @ W3 + b3) to h2 @ W3 + b3."])  # nn1c4
+_B3_UPHILL = (("b3 -= lr * db3", "b3 += lr * db3"),
+              ["Line {n} adds the gradient, so b3 moves uphill.", "Change b3 += lr * db3 to b3 -= lr * db3."])  # nn3c2
+D_H2_SPELLINGS = ("(d_out @ W3.T)", "np.dot(d_out, W3.T)", "np.matmul(d_out, W3.T)", "d_out @ np.transpose(W3)",
+                  "d_out @ (W3.T)", "d_out @ W3.transpose()")
+RIGHT_ELSEWHERE = {
+    **{f"nn2c4 {s}": ("nn2", ("d_out @ W3.T", s), *_SIGN_H1) for s in D_H2_SPELLINGS},
+    **{f"nn2c2 {s}": ("nn2", ("d_out @ W3.T", s), *_NO_W2T) for s in D_H2_SPELLINGS},
+    "nn1c4 np.dot": ("nn1", ("h1 = np.tanh(X @ W1 + b1)", "h1 = np.tanh(np.dot(X, W1) + b1)"), *_TANH_OUT),
+    "nn1c4 np.matmul": ("nn1", ("h2 = np.tanh(h1 @ W2 + b2)", "h2 = np.tanh(np.matmul(h1, W2) + b2)"), *_TANH_OUT),
+    "nn3c2 -= dW3 * lr": ("nn3", ("W3 -= lr * dW3", "W3 -= dW3 * lr"), *_B3_UPHILL),
+    "nn3c2 = W3 - dW3 * lr": ("nn3", ("W3 -= lr * dW3", "W3 = W3 - dW3 * lr"), *_B3_UPHILL),
+}
+
+
+@pytest.mark.parametrize("name", list(RIGHT_ELSEWHERE))
+def test_a_right_line_in_another_spelling_never_hides_the_real_mistake(tmp_path, monkeypatch, name):
+    """The real check passes d_h2 = np.matmul(d_out, W3.T) * ..., W3 -= dW3 * lr, ...: a right line in any of those
+    spellings is never named over the real mistake on another line, and the fix alone passes the step."""
+    sid, (lesson, mine), (right, bad), said = RIGHT_ELSEWHERE[name]
+    text = nn_py(sid)
+    assert text.count(lesson) == 1 and text.count(right) == 1
+    wrong = text.replace(lesson, mine, 1).replace(right, bad, 1)
+    out: dict = {}
 
     async def go():
-        await _to_step(rig, screen, "nn2")
-        return await _check(rig, screen, wrong)
+        await _to_step(rig, screen, sid)
+        out["card"] = [c for c in await _check(rig, screen, wrong) if c.get("title") == "Not yet"][-1]
+        await _check(rig, screen, _apply(wrong, out["card"]["body"].split("\n")[-1]))
+        out["passed"] = [p["stepId"] for p in rig.of("step.passed")]
 
-    card = [c for c in run(go()) if c.get("title") == "Not yet"][-1]
-    n = _line(wrong, "(1 + h1 ** 2)")
-    assert n == _line(wrong, d_h2) + 1
-    assert card["body"].split("\n") == [f"Line {n} has the wrong sign in tanh's slope.",
-                                        "Change 1 + h1 ** 2 to 1 - h1 ** 2."]
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    run(go())
+    n = _line(wrong, bad)
+    assert n != _line(wrong, mine)
+    assert out["card"]["body"].split("\n") == [s.format(n=n) for s in said]
+    assert sid in out["passed"], out["passed"]  # the right line stays in its spelling: the real check passes it
+
+
+@pytest.mark.parametrize("cid", ["nn2c2", "nn2c4"])
+@pytest.mark.parametrize("d_h2", D_H2_SPELLINGS)
+def test_every_transpose_spelling_reads_right_and_w3_alone_never_does(cid, d_h2):
+    """W3.transpose() is W3.T: never "uses W3" (the lookahead let .transpose through) and never a fix that leaves
+    W3.T() behind. d_out @ W3 still fails, and a wrong matrix's fix is code that runs."""
+    assert curated.math_finding(cid, NN.replace("d_out @ W3.T", d_h2, 1).splitlines()) is None
+    assert curated.math_finding(cid, NN.replace("d_out @ W3.T", "d_out @ W3", 1).splitlines())["why"].endswith(
+        "uses W3; the error flows back through W3.T.")
+    wrong = NN.replace("d_out @ W3.T", "d_out @ W2.transpose()", 1)
+    got = curated.math_finding(cid, wrong.splitlines())
+    assert got["why"] is None and "T()" not in got["fix"]
+    fixed = _apply(wrong, got["fix"])
+    ast.parse(fixed)
+    assert curated.math_finding(cid, fixed.splitlines()) is None
+
+
+@pytest.mark.parametrize("cid,old,new", [
+    ("nn1c4", "h1 = np.tanh(X @ W1 + b1)", "h1 = np.tanh(np.dot(X, W1) + b1)"),
+    ("nn1c4", "h2 = np.tanh(h1 @ W2 + b2)", "h2 = np.tanh(np.matmul(h1, W2) + b2)"),
+    ("nn3c2", "W3 -= lr * dW3", "W3 -= dW3 * lr"),
+    ("nn3c2", "W3 -= lr * dW3", "W3 = W3 - dW3 * lr"),
+    ("nn6c1", "np.round(out, 1)", "np.round(out, decimals=1)"),
+    ("nn5c1", "np.round(out, 1)", "np.round(out, decimals=1)"),
+])
+def test_a_right_line_in_another_spelling_reads_right(cid, old, new):
+    """nn6c1 (It answers -1, 0, 1) fails for its output; np.round(out, decimals=1) is never named as the cause."""
+    text = nn_py("nn5")
+    assert text.count(old) == 1
+    assert curated.math_finding(cid, text.replace(old, new, 1).splitlines()) is None
+
+
+def test_printing_h2_with_decimals_still_names_h2():
+    text = nn_py("nn5").replace("np.round(out, 1)", "np.round(h2, decimals=1)", 1)
+    got = curated.math_finding("nn6c1", text.splitlines())
+    assert got["why"] == f"Line {_line(text, 'np.round(h2')} prints h2, a hidden layer; the answers are in out."
+    assert got["fix"] == "Change np.round(h2, decimals=1) to np.round(out, 1)."
 
 
 def test_hint_after_the_not_yet_names_the_same_line_and_fix(tmp_path, monkeypatch):
@@ -249,8 +317,8 @@ def test_zero_weights_at_step_4_name_the_weights_and_the_fix(tmp_path, monkeypat
     assert off[-1]["body"] == "Every hidden neuron starts the same, so the loss can't move. Start W1, W2 and W3 random."
     body = [c for c in cards if c.get("title") == "Not yet"][-1]["body"]
     assert body == ("W1, W2 and W3 start at zero, so the loss is stuck.\n"
-                    "Start them random with np.random.randn, as in step 1. Then run it again.")
-    assert len(body.split("\n")[0].split()) <= 12
+                    "Start them with np.random.randn, as in step 1. Then run it again.")
+    assert all(len(x.split()) <= 12 for x in body.replace(" Then run it again.", "").split("\n"))
 
 
 def test_printing_h2_at_the_last_run_says_the_line_not_run_it_again(tmp_path, monkeypatch):
@@ -377,6 +445,37 @@ def test_check_over_an_off_track_card_repeats_its_reason_and_its_fix(tmp_path, m
     card = run(go())[-1]
     assert card["title"] == "Not yet"
     assert card["body"] == "Shapes don't line up.\nd_out is 50x1 and W3 is 4x1. Use W3.T on line 25."
+
+
+def test_a_generated_lessons_not_yet_is_unchanged(tmp_path, monkeypatch):
+    """Fix vs Add and the off-track card's body are the curated lesson's (curated.active): a generated lesson's Not
+    yet says "Add the third line" for a line written another way, and a Check over its off-track card says the
+    card's title alone, as before."""
+    from server.orchestrator.tests.test_check_verdicts import DICE, _rig
+
+    rig, _screen = _rig(tmp_path, monkeypatch)
+    near = DICE.replace('print("You rolled:", roll)', 'print("You rolled", roll)')  # the third line, another way
+    out: dict = {}
+
+    async def go():
+        await rig.s.learn("dice", mode="lesson")
+        await rig.settle()
+        assert rig.s.step["id"] == "s1" and not curated.active(rig.s)
+        (rig.workdir / "main.py").write_text(near, encoding="utf-8")
+        out["not_yet"] = await rig.s._v2_shape("card", {"stepId": "s1", "kind": "answer", "title": "Not yet",
+                                                        "body": "Still to do: Prints the roll."})
+        rig.s.last_offtrack = {"stepId": "s1", "title": "The label has no colon",
+                               "body": "Print You rolled: with its colon."}
+        mark = rig.mark()
+        await rig.s._notice("check_step")
+        out["notice"] = _check_cards(rig, mark)[-1]
+
+    run(go())
+    rows = out["not_yet"]["missingLines"]
+    assert [r["state"] for r in rows] == ["ok", "ok", "missing"]
+    assert out["not_yet"]["fixCaption"] == "Add the third line, then check again"
+    assert fix_caption(rows, have=near) == "Fix the third line, then check again"  # what the curated lesson says
+    assert out["notice"]["title"] == "Not yet" and out["notice"]["body"] == "The label has no colon"
 
 
 def test_the_lessons_common_mistakes_cover_the_known_wrong_answers():
