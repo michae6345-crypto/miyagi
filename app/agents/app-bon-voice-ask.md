@@ -1,6 +1,6 @@
 # app-bon-voice-ask
 
-**Status:** claimed Nov 28, in progress · **Port:** 5265 (ports.json `app-bon-voice-ask`) · **Branch:** `michael/app-bon-voice-ask`, stacked on `michael/app-bon-explain` (#324, the right-side panel it reuses). Engine part: `claude/eng-voice-ask` (merged in here). **Merge:** after the Dec 1 interview, after #324.
+**Status:** built Nov 28, in review (PR #350, draft until review passes) · **Port:** 5265 (ports.json `app-bon-voice-ask`) · **Branch:** `michael/app-bon-voice-ask`, stacked on `michael/app-bon-explain` (#324, the right-side panel it reuses). Engine part: `claude/eng-voice-ask` (merged in here). **Merge:** after the Dec 1 interview, after #324.
 
 ## Goal
 Michael, Nov 28: let the learner talk to bon. Hold push to talk (Fn+Control), ask "bon, what does this part mean?". Beside bon a voice bubble shows while they speak: a pill with a waveform that moves with their voice and the words appearing as they talk. On release the bubble says Thinking, then bon answers in the right-side panel (text only; voice output stays off).
@@ -21,5 +21,24 @@ Small edits outside the folder (Michael's features unless noted):
 - bon's listening and thinking poses while the pill shows.
 - `PTT_ENABLED` is false for launch (R05/R06, Nov 21). The "Talk to bon" toggle is the learner's explicit opt-in. The site and policy line ("miyagi never uses the microphone", #188) must change before this ships.
 
-## Core requests
-(none yet)
+## How it works
+- Settings > "Talk to bon" (off by default) calls main `ptt:voice-ask`, kept in `<userData>/voice-ask.json`. While `PTT_ENABLED` is false the helper runs only with it on, and is parked (stopped, no respawn) when it goes off. Turning it on raises the mic prompt (and keyboard access) once, on that click.
+- A hold: bon comes to the pointer and its bubble is the voice pill (`voice-ask/Bubble.tsx`): seven bars from the helper's `level` lines (fallback: a beat per partial), the words on one line (newest in view, "bon," dropped). Release: Thinking. A 600 ms grace covers main's state-then-final order.
+- The words (ptt `claimFinals`, order 10, after circle): in a lesson or with a held highlight -> `bon.ask` (selId from Explain what I highlight's last selection). Neither -> push to talk's own route (launcher prefill). Engine link down -> "miyagi isn't connected yet." An engine without `bon.ask` -> the typed ask.
+- `bon.answer` -> the right-side panel (`explain-select/PanelView.tsx`, one slot with highlight answers, `slot.ts`): title, the question quoted, 1-4 lines, Simpler / More, Try again. The bubble says "My answer is on the right" for 2.6 s. Errors: nothing heard, no mic, failed, cap, offline.
+- Esc (where the key arrives): stops a pending answer (its late answer is dropped) or closes the panel; a field keeps its Esc.
+- Speech to text is pluggable (`main/stt.ts`): on-device only in this build. Cloud plan: `cloud/STT-RELAY.md` (PR #354, docs only).
+
+## How to see it (stage, port 5265)
+- `?scenario=voice-ask&voice=1&ptt=talk` (listening), `ptt=talk-send` (thinking), `ptt=talk-happy` (answer + panel), `ptt=talk-empty`, `ptt=talk-nomic`, `ptt=talk-happy&va-answer=failed`. Shots: `app/agents/shots/app-bon-voice-ask-*.jpg` (headless, `~/miyagi/tools/playwright/voice-ask-shots.mjs`).
+
+## Checks
+- App: typecheck; `test/voiceAsk.test.ts` (27) + the ptt, circle, explain-select, buddy, bon and reconnect files (436 pass).
+- Engine: `server/orchestrator/tests/test_bon_ask.py` (19, offline, fake coach + the real socket with stubs).
+- Helper: `native/listen/test-protocol.py` (levels off by default; on: this hold's id, 0..1).
+
+## Core requests (done here, flagged for Adrian)
+1. `common/wire.ts`: `bon.answer` in KNOWN, `bon.ask` in V2_COMMANDS (like #324's selection.*).
+2. `main/engine.ts`: `bon.answer` in NOT_REPLAYED (the learner's spoken question is not replayed to a reloaded window).
+3. `features/buddy/Companion.tsx`: a `voice` bubble model that renders `VoiceBubble` while voice ask owns a hold; `features/buddy/wire.ts`: bon's thinking ends with the voice bubble's (bon.answer sends no engine status).
+4. `features/settings` (General and v4 Panels): the Talk to bon row after Explain what I highlight.

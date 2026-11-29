@@ -1,5 +1,5 @@
 /**
- * Speech to text, pluggable (Nov 28, talk to bon). Pure: no electron, no I/O, tested offline (test/voiceAskStt.test.ts).
+ * Speech to text, pluggable (Nov 28, talk to bon). Pure: no electron, no I/O, tested offline (test/voiceAsk.test.ts).
  *
  * Today there is ONE provider, on-device: the miyagi-listen helper holds the mic and turns speech into text on the Mac
  * (SpeechAnalyzer, SFSpeechRecognizer on older macOS). Free, private, no network: the default, and the only one this

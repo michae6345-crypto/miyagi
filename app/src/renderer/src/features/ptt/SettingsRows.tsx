@@ -54,16 +54,21 @@ export function PushToTalk(): ReactNode {
     { value: 'control+option', label: keyLabel('ptt_alt') ?? '' }
   ]
   const allow = (which: 'mic' | 'input' | 'both'): void => void bridge.invoke('ptt:allow', which).catch(() => undefined)
+  // Talk to bon (features/voice-ask) needs the keys: while it is on, it is the switch (main listens for the chord
+  // whatever prefs.ptt.enabled says), so this toggle is not shown and the shortcut and permission rows stay.
+  const keysOn = ptt.enabled || voiceAsk
   return (
     <Group label="Push to talk">
-      <Row
-        tight
-        icon={Mic}
-        label="Push to talk"
-        caption="Hold to ask. Speech stays on this Mac."
-        right={<Toggle label="Push to talk" on={ptt.enabled} onChange={(v) => setPrefs({ ptt: { ...ptt, enabled: v } })} />}
-      />
-      {ptt.enabled && (
+      {!voiceAsk && (
+        <Row
+          tight
+          icon={Mic}
+          label="Push to talk"
+          caption="Hold to ask. Speech stays on this Mac."
+          right={<Toggle label="Push to talk" on={ptt.enabled} onChange={(v) => setPrefs({ ptt: { ...ptt, enabled: v } })} />}
+        />
+      )}
+      {keysOn && (
         <Row
           icon={Keyboard}
           label="Shortcut"
@@ -71,12 +76,12 @@ export function PushToTalk(): ReactNode {
           right={<Segmented label="Push to talk shortcut" options={chords} value={ptt.chord} onChange={(chord) => setPrefs({ ptt: { ...ptt, chord } })} />}
         />
       )}
-      {ptt.enabled && ptt.chord === 'fn+control' && (
+      {keysOn && ptt.chord === 'fn+control' && (
         <Row label="Fn key" caption="If Fn opens emoji or dictation, set the Globe key to Do Nothing in System Settings, Keyboard." right={null} />
       )}
-      {ptt.enabled && !available && perms.input === 'unknown' && <Row label="Listener" caption="Not running. Quit and reopen miyagi to start it." right={null} />}
-      {ptt.enabled && <Row label="Microphone" caption="To hear your question." right={<PermWord pane="mic" state={perms.mic} onAllow={() => allow(perms.input === 'granted' ? 'mic' : 'both')} />} />}
-      {ptt.enabled && <Row label="Input monitoring" caption="To notice the shortcut in any app." right={<PermWord pane="input" state={perms.input} onAllow={() => allow('input')} />} />}
+      {keysOn && !available && perms.input === 'unknown' && <Row label="Listener" caption="Not running. Quit and reopen miyagi to start it." right={null} />}
+      {keysOn && <Row label="Microphone" caption="To hear your question." right={<PermWord pane="mic" state={perms.mic} onAllow={() => allow(perms.input === 'granted' ? 'mic' : 'both')} />} />}
+      {keysOn && <Row label="Input monitoring" caption="To notice the shortcut in any app." right={<PermWord pane="input" state={perms.input} onAllow={() => allow('input')} />} />}
     </Group>
   )
 }

@@ -80,6 +80,13 @@ import {
 import { openPttSettings } from '../safeOpen'
 import { CLOUD_STT_BUILD, pickStt } from '../stt'
 
+/** What setup touches outside itself, swappable for the offline gate test (test/voiceAskMain.test.ts). */
+export const pttDeps = {
+  platform: (): string => process.platform,
+  spawn: spawn as (cmd: string, args: string[], opts: object) => ChildProcessWithoutNullStreams,
+  exists: (p: string): boolean => existsSync(p)
+}
+
 /** Where the helper is: shipped in the app's resources, in dev under app/build/helpers (the other lane builds it there). */
 export function helperPath(): string {
   return app.isPackaged ? join(process.resourcesPath, 'helpers', 'miyagi-listen') : join(app.getAppPath(), 'build', 'helpers', 'miyagi-listen')
@@ -127,7 +134,7 @@ const PREFILL_TTL_MS = 15_000
 export default defineMainFeature({
   id: 'ptt',
   setup(ctx) {
-    if (ctx.platform.os !== 'mac' || process.platform !== 'darwin') return
+    if (ctx.platform.os !== 'mac' || pttDeps.platform() !== 'darwin') return
     // Talk to bon's opt-in (the header): read before anything starts, so the helper never runs without it.
     const optInFile = join(app.getPath('userData'), 'voice-ask.json')
     let optIn = false
@@ -165,7 +172,7 @@ export default defineMainFeature({
       // of its own. The lock is already held by the first copy, so asking again is a no-op there.
       if (!app.requestSingleInstanceLock()) return undefined
       const bin = helperPath()
-      if (!existsSync(bin)) {
+      if (!pttDeps.exists(bin)) {
         console.log('[ptt] no miyagi-listen helper at', bin, '(push to talk stays off)')
         pttLog(`no helper at ${bin}: push to talk stays off`)
         return undefined
@@ -206,6 +213,10 @@ export default defineMainFeature({
        * tap ('short') or Fn+Control+arrow (window tiling, 'keypress') never asks. Capture and TLS still get a head start.
        */
       const warm = (id: string): void => {
+        // Only with push to talk built in (circle to ask and the typed ask read the warmed fast-ask prompt). A listener
+        // that runs by Talk to bon's opt-in alone sends its words to bon.ask, which that cache never serves: no paid
+        // cache write for it (cost freeze).
+        if (!PTT_ENABLED) return
         if (!ctx.engine.connected || !ctx.engine.can('ask.warm')) return
         ctx.engine.send(cmd('ask.warm', { pttId: id }))
       }
@@ -247,7 +258,7 @@ export default defineMainFeature({
         const buf = lineBuffer()
         let p: ChildProcessWithoutNullStreams
         try {
-          p = spawn(bin, [], { stdio: ['pipe', 'pipe', 'pipe'], detached: false })
+          p = pttDeps.spawn(bin, [], { stdio: ['pipe', 'pipe', 'pipe'], detached: false })
         } catch (err) {
           console.warn('[ptt] could not start the helper', err)
           return again()

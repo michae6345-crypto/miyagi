@@ -7,12 +7,13 @@
  *   listening   a hold is open: the waveform moves with the mic level, the words appear as they are said
  *   thinking    the keys are up and bon is working on it
  *   answered    the answer is in the right-side panel: one short line, then rest
- *   error       one calm line: nothing heard, the microphone is off, Claude couldn't answer, too many asks, not connected
+ *   error       one calm line: nothing heard, Claude couldn't answer, too many asks, not connected. (The microphone being
+ *               off is push to talk's own island card, with its Allow / Open settings: one surface, the one with buttons.)
  */
 import { create } from 'zustand'
 
 export type BubblePhase = 'idle' | 'listening' | 'thinking' | 'answered' | 'error'
-export type BubbleError = 'empty' | 'mic' | 'failed' | 'cap' | 'offline'
+export type BubbleError = 'empty' | 'failed' | 'cap' | 'offline'
 
 export type BubbleState = {
   phase: BubblePhase
@@ -23,6 +24,9 @@ export type BubbleState = {
   error?: BubbleError
   /** The push-to-talk hold this is about. */
   holdId?: string
+  /** At rest because the words went another way that may still think (circle to ask, an engine without bon.ask):
+   *  bon's own thinking is left to that path (features/buddy wire.ts). */
+  handedOff?: boolean
 }
 
 /** Bars in the waveform. */
@@ -52,7 +56,6 @@ export function barHeights(levels: readonly number[], min = 3, max = 16): number
 
 const ERROR_LINE: Record<BubbleError, string> = {
   empty: "I didn't catch that.",
-  mic: 'The microphone is off for miyagi.',
   failed: "Couldn't reach Claude just now.",
   cap: "That's a lot of questions. Try again soon.",
   offline: "miyagi isn't connected yet."

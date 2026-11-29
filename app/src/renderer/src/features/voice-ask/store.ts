@@ -17,7 +17,7 @@ import { create } from 'zustand'
 import { cmd } from '../../../../common/wire'
 import type { BonAnswer } from '../../../../../../shared/contracts/events'
 import { bridge } from '../../bridge'
-import { onMessage } from '../../core/bus'
+import { onMessage, onUi } from '../../core/bus'
 import { canSend, useLesson } from '../../core/lesson'
 import { useExplainSelect } from '../explain-select/store'
 import { claimPanel, releasePanel, usePanelSlot } from '../explain-select/slot'
@@ -88,13 +88,13 @@ function startDecay(): void {
   }, TICK_MS)
 }
 
-/** Back to rest: nothing in bon's bubble from here. */
-export function restBubble(): void {
+/** Back to rest: nothing in bon's bubble from here. `handedOff`: the words went another way that may still think. */
+export function restBubble(handedOff = false): void {
   clearTimeout(restTimer)
   clearTimeout(graceTimer)
   restTimer = graceTimer = undefined
   stopDecay()
-  if (bubble().phase !== 'idle') useVoiceBubble.setState({ ...BUBBLE_REST, levels: [...QUIET] })
+  if (bubble().phase !== 'idle') useVoiceBubble.setState({ ...BUBBLE_REST, levels: [...QUIET], handedOff: handedOff || undefined })
 }
 
 function briefly(phase: 'answered' | 'error', error?: BubbleError): void {
@@ -118,7 +118,7 @@ usePtt.subscribe((s, prev) => {
       restTimer = graceTimer = undefined
       claimedHold = undefined
       lastLevelAt = 0
-      setBubble({ phase: 'listening', words: '', levels: [...QUIET], error: undefined, holdId: now.id })
+      setBubble({ phase: 'listening', words: '', levels: [...QUIET], error: undefined, holdId: now.id, handedOff: undefined })
     }
     setBubble({ words: stripCall(stripWake(now.text)) })
     if (now.phase === 'listening') startDecay()
@@ -130,8 +130,9 @@ usePtt.subscribe((s, prev) => {
     return
   }
   if (now.phase === 'error' && was.phase !== 'error') {
-    if (now.code === 'mic_denied' || now.code === 'mic_undetermined') briefly('error', 'mic')
-    else if (bubble().phase === 'listening' || bubble().phase === 'thinking') restBubble()
+    // The microphone (or speech) isn't ready: push to talk's island card says so, with its own buttons (Allow, Open
+    // settings). The bubble steps back, so bon never covers that card with a second copy of the line.
+    if (bubble().phase === 'listening' || bubble().phase === 'thinking') restBubble()
     return
   }
   if (now.phase === 'idle' && (was.phase === 'arming' || was.phase === 'listening' || was.phase === 'sending')) {
@@ -143,7 +144,8 @@ usePtt.subscribe((s, prev) => {
     clearTimeout(graceTimer)
     graceTimer = setTimeout(() => {
       graceTimer = undefined
-      if (claimedHold !== hold && bubble().phase === 'thinking') restBubble()
+      // Nobody gave the words to bon: another claimer (circle to ask) took them, or they never came.
+      if (claimedHold !== hold && bubble().phase === 'thinking') restBubble(true)
     }, GRACE_MS)
   }
 })
@@ -182,7 +184,8 @@ claimFinals((f) => {
   const selId = heldSelection()
   const where = voiceRoute(question, { on: true, inLesson: !!l.lesson && !!l.stepId, hasSelection: !!selId, connected: l.connected, canAsk: canSend('bon.ask') })
   if (where === 'pass') {
-    if (bubble().holdId === f.id) restBubble()
+    // An engine without bon.ask: the typed ask goes, and the engine's own thinking is bon's. Else the launcher opens.
+    if (bubble().holdId === f.id) restBubble(!!l.lesson && !!l.stepId && l.connected && !canSend('bon.ask'))
     return false
   }
   claimedHold = f.id
@@ -269,6 +272,20 @@ usePanelSlot.subscribe((s) => {
 
 let promptAfterOn = false
 
+/**
+ * The one first-use prompt, right after the learner turned it on (an explicit click, never a bare key press): the
+ * microphone first, then keyboard access to hear the shortcut (main spaces the two dialogs). Only once the listener is
+ * up and has said where the permissions stand (after a park and resume, the old answers are still in the state, but a
+ * request sent before the helper is back would be lost).
+ */
+function maybePrompt(s = usePtt.getState()): void {
+  if (!promptAfterOn || !s.voiceAsk || !s.ptt.available || s.ptt.perms.mic === 'unknown') return
+  promptAfterOn = false
+  const { mic, input } = s.ptt.perms
+  if (mic === 'undetermined') void bridge.invoke('ptt:allow', input === 'granted' ? 'mic' : 'both').catch(() => undefined)
+  else if (input !== 'granted') void bridge.invoke('ptt:allow', 'input').catch(() => undefined)
+}
+
 /** Settings > Talk to bon. On: the listener starts, and the first-use permission prompt (once). Off: everything stops. */
 export function setOn(on: boolean): void {
   if (on) promptAfterOn = true
@@ -290,14 +307,7 @@ usePtt.subscribe((s, prev) => {
     setLevels(s.voiceAsk)
     if (!s.voiceAsk) off()
   }
-  // The one first-use prompt, right after the learner turned it on (an explicit click, never a bare key press): the
-  // microphone first, then keyboard access to hear the shortcut (main spaces the two dialogs).
-  if (promptAfterOn && s.voiceAsk && s.ptt.perms.mic !== 'unknown') {
-    promptAfterOn = false
-    const { mic, input } = s.ptt.perms
-    if (mic === 'undetermined') void bridge.invoke('ptt:allow', input === 'granted' ? 'mic' : 'both').catch(() => undefined)
-    else if (input !== 'granted') void bridge.invoke('ptt:allow', 'input').catch(() => undefined)
-  }
+  maybePrompt(s)
 })
 // Already on at launch (main read voice-ask.json): ask for the levels.
 if (isOn()) setLevels(true)
@@ -315,6 +325,16 @@ function onKey(e: KeyboardEvent): void {
   } else if (a?.shown) closeAnswer()
   else if (bubble().phase === 'answered' || bubble().phase === 'error') restBubble()
 }
+// Esc as the app's dismiss (core shortcuts, where the overlay can't take the key): bon stops thinking about it. Only a
+// pending, not yet shown answer; an open panel closes on its own X (another card's close must not close it).
+onUi('dismiss', () => {
+  const a = get().ask
+  if (a && !a.shown && a.pending) {
+    closeAnswer()
+    restBubble()
+  }
+})
+
 let listening = false
 function listen(on: boolean): void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function' || on === listening) return

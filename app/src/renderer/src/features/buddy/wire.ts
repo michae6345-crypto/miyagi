@@ -52,6 +52,8 @@ if (typeof window !== 'undefined') {
       useVoiceBubble.subscribe((s, prev) => {
         if (s.phase === prev.phase) return
         if (s.phase === 'thinking') setActivity('thinking')
+        // The words went another way that may still think (circle, an older engine's ask): that path drives bon.
+        else if (s.phase === 'idle' && s.handedOff) return
         else if (prev.phase === 'thinking' || prev.phase === 'listening') setActivity('idle')
       })
     })

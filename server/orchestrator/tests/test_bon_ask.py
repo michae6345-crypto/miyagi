@@ -172,6 +172,19 @@ def test_a_double_send_of_one_ask_shares_one_call():
     assert sum(1 for _, p in out if p.get("lines")) == 2  # both sends get the answer
 
 
+def test_the_same_ask_id_on_another_connection_is_another_question():
+    s = session(STEP, delay=0.05)
+    b = ba.BonAsk(s)
+    out, reply = replies()
+
+    async def both():  # a window reloaded and started its ids again while the old ask was still in flight
+        await asyncio.gather(b.ask("ws-old", "bon-1", "why", None, "plain", "voice", reply),
+                             b.ask("ws-new", "bon-1", "what is x", None, "plain", "voice", reply))
+
+    run(both())
+    assert [c["question"] for c in s.m.calls] == ["why", "what is x"]
+
+
 def test_too_slow_is_failed(monkeypatch):
     monkeypatch.setattr(ba, "ANSWER_TIMEOUT_S", 0.01)
     s = session(STEP, delay=0.2)

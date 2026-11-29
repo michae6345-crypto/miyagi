@@ -17,7 +17,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, test } from 'node:test'
+import { beforeEach, describe, mock, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 
 const dir = mkdtempSync(join(tmpdir(), 'voice-ask-'))
@@ -169,13 +169,12 @@ describe('bubble: the pure rules', () => {
     assert.deepEqual(B.bubbleLine({ phase: 'listening', words: 'what does this' }), { text: 'what does this', quiet: false })
     assert.deepEqual(B.bubbleLine({ phase: 'thinking', words: 'x' }), { text: 'Thinking', quiet: true })
     assert.equal(B.bubbleLine({ phase: 'answered', words: '' }).text, 'My answer is on the right')
-    for (const e of ['empty', 'mic', 'failed', 'cap', 'offline'] as const) {
+    for (const e of ['empty', 'failed', 'cap', 'offline'] as const) {
       const t = B.bubbleLine({ phase: 'error', words: '', error: e }).text
       assert.ok(t && t.split(' ').length <= 12, e)
       assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(t), 'no emoji')
     }
     assert.equal(B.bubbleLine({ phase: 'error', words: '', error: 'empty' }).text, "I didn't catch that.")
-    assert.equal(B.bubbleLine({ phase: 'error', words: '', error: 'mic' }).text, 'The microphone is off for miyagi.')
   })
   test('the call to bon is not part of the question', () => {
     assert.equal(B.stripCall('bon, what does this part mean?'), 'What does this part mean?')
@@ -298,9 +297,10 @@ describe('on', () => {
     assert.ok(invoked.some(([c, a]) => c === 'ptt:prefill' && a === 'teach me pandas'))
     await new Promise((r) => setTimeout(r, V.GRACE_MS + 50))
     assert.equal(bubble().phase, 'idle')
+    assert.ok(!bubble().handedOff, 'nothing will think about it: bon rests')
   })
 
-  test('nothing heard, only "bon", no microphone, not connected: one calm line, nothing sent', async () => {
+  test('nothing heard, only "bon", not connected: one calm line, nothing sent; no microphone: only the island card', async () => {
     await turnOn()
     // nothing heard (the helper's empty final ends the hold with cancel "empty")
     const id = `h${++holdN}`
@@ -312,11 +312,14 @@ describe('on', () => {
     // only the call
     hold(['Bon.'], 'Bon.')
     assert.equal(bubble().error, 'empty')
-    // the microphone is off
+    // the microphone is off: push to talk's island card (with Allow / Open settings) is the one surface; the bubble steps back
     const id2 = `h${++holdN}`
     P.receive(st({ phase: 'arming', id: id2 }))
+    assert.equal(bubble().phase, 'listening')
     P.receive(st({ phase: 'error', code: 'mic_denied', perms: { mic: 'denied', input: 'granted' } }))
-    assert.equal(bubble().error, 'mic')
+    assert.equal(bubble().phase, 'idle')
+    assert.equal(P.usePtt.getState().card, 'mic-denied')
+    P.closeCard()
     // the engine link is down
     lesson.useLesson.setState({ connected: false })
     hold(['why'], 'why')
@@ -325,12 +328,14 @@ describe('on', () => {
     assert.equal(of('action').length, 0)
   })
 
-  test('an older engine without bon.ask: the words take the typed-ask path', async () => {
+  test("an older engine without bon.ask: the words take the typed-ask path, and that path's thinking is bon's", async () => {
     await turnOn()
     lesson.useLesson.setState({ hello: { version: 't', contract: '2026-11-20', capabilities: [] } as never })
     hold(['why'], 'why')
     assert.equal(asks().length, 0)
     assert.equal(of('action').length, 1)
+    assert.equal(bubble().phase, 'idle')
+    assert.equal(bubble().handedOff, true, 'buddy/wire.ts leaves bon thinking for the engine')
   })
 
   test('errors: failed shows Try again in the panel; cap says so; a stale answer changes nothing', async () => {
@@ -381,6 +386,100 @@ describe('on', () => {
     msg('bon.answer', { askId: String(asks()[1].payload.askId), question: 'And this', title: 'T', lines: ['b'] })
     assert.equal(slot.usePanelSlot.getState().owner, 'voice')
     assert.equal(X.useExplainSelect.getState().ask, undefined, 'the explanation closed')
+  })
+})
+
+describe('permissions, timing, the waveform', () => {
+  test('a bare hold with the microphone never asked raises no prompt (only the explicit toggle does)', async () => {
+    await turnOn() // the helper said granted: the turn-on prompt has nothing to ask
+    invoked.length = 0
+    const id = `h${++holdN}`
+    P.receive(st({ phase: 'arming', id, perms: { mic: 'undetermined', input: 'granted' } }))
+    P.receive(st({ phase: 'error', code: 'mic_undetermined', perms: { mic: 'undetermined', input: 'granted' } }))
+    assert.ok(!invoked.some(([c]) => c === 'ptt:allow'), 'no system prompt from a key press')
+    assert.equal(P.usePtt.getState().card, 'mic', 'the island card asks, with its Allow button')
+    P.closeCard()
+  })
+
+  test('the first-use prompt waits for the listener to be up (a park and resume keeps old answers in the state)', async () => {
+    P.usePtt.setState({ ptt: { ...st({}), available: false, perms: { mic: 'undetermined', input: 'granted' } } })
+    await turnOn()
+    assert.ok(!invoked.some(([c]) => c === 'ptt:allow'), 'not while the helper is not back yet')
+    P.receive({ ...st({}), perms: { mic: 'undetermined', input: 'granted' } })
+    assert.deepEqual(invoked.filter(([c]) => c === 'ptt:allow'), [['ptt:allow', 'mic']])
+  })
+
+  test('no answer in ASK_MAX_MS: Thinking ends in "Couldn\'t reach Claude" and the panel offers Try again', async () => {
+    await turnOn()
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    try {
+      hold(['why'], 'why')
+      assert.equal(bubble().phase, 'thinking')
+      mock.timers.tick(V.ASK_MAX_MS - 1)
+      assert.equal(bubble().phase, 'thinking')
+      mock.timers.tick(2)
+      assert.equal(bubble().phase, 'error')
+      assert.equal(bubble().error, 'failed')
+      assert.equal(answer()?.error, 'failed')
+      assert.equal(answer()?.shown, true)
+      mock.timers.tick(V.ERROR_MS + 1)
+      assert.equal(bubble().phase, 'idle', 'the error line goes by itself')
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('answered goes back to rest by itself', async () => {
+    await turnOn()
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    try {
+      hold(['why'], 'why')
+      msg('bon.answer', { askId: String(asks()[0].payload.askId), question: 'why', title: 'T', lines: ['a'] })
+      assert.equal(bubble().phase, 'answered')
+      mock.timers.tick(V.ANSWERED_MS + 1)
+      assert.equal(bubble().phase, 'idle')
+      assert.ok(answer()?.shown, 'the panel stays')
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('the waveform: real levels move the bars; with none (an older helper) each new partial is a beat; silence falls back', async () => {
+    await turnOn()
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 })
+    try {
+      const id = `h${++holdN}`
+      P.receive(st({ phase: 'arming', id }))
+      P.receive(st({ phase: 'listening', id }))
+      P.receivePartial({ id, text: 'what' })
+      const beat = bubble().levels[B.LEVELS - 1]
+      assert.ok(beat >= 0.45 && beat <= 0.85, `a beat (${beat})`)
+      mock.timers.tick(V.DECAY_MS + 120)
+      const fell = bubble().levels[B.LEVELS - 1]
+      assert.ok(fell < beat, 'no new sound: the bars fall back')
+      P.receiveLevel({ id, v: 0.9 })
+      assert.equal(bubble().levels[B.LEVELS - 1], 0.9)
+      P.receivePartial({ id, text: 'what does' })
+      assert.equal(bubble().levels[B.LEVELS - 1], 0.9, 'real levels win over beats')
+      P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
+      assert.equal(bubble().phase, 'idle')
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test("Esc as the app's dismiss stops bon thinking; it leaves an open answer alone", async () => {
+    await turnOn()
+    hold(['why'], 'why')
+    const askId = String(asks()[0].payload.askId)
+    bus.emitUi('dismiss')
+    assert.equal(bubble().phase, 'idle')
+    msg('bon.answer', { askId, question: 'why', title: 'T', lines: ['late'] })
+    assert.equal(answer(), undefined)
+    hold(['and this'], 'and this')
+    msg('bon.answer', { askId: String(asks()[1].payload.askId), question: 'and this', title: 'T', lines: ['a'] })
+    bus.emitUi('dismiss')
+    assert.ok(answer()?.shown, "another card's close does not close this panel")
   })
 })
 
