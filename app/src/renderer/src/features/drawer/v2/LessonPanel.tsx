@@ -55,6 +55,8 @@ import { useCheckStuck, usePanelModel, type PanelModel } from './view'
 import { clampOffset, dragClickGuard, isDrag, HOME, movedRect, ownsPress, setPanelOffset, usePanelOffset, type Offset } from './drag'
 import { handBackAfterCheck } from '../checkFocus'
 import { openPermission } from '../../settings/permissions'
+import { CompleteBody } from '../../complete/Panel'
+import { useComplete } from '../../complete/store'
 
 export type PanelVia = 'edge' | 'pill'
 
@@ -280,7 +282,10 @@ type Swap = { kind: 'rise' } | { kind: 'slide'; dir: 1 | -1 }
  */
 function Screens({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
   const reduced = useReducedMotion()
-  const screen = `${m.step.id ?? 'none'}:${m.view === 'passed' ? 'passed' : 'work'}`
+  // The lesson-complete card (features/complete) shows HERE while the panel is open, in place of "Step done.", so the
+  // learner sees one finished state beside their code (Michael, Nov 28; the island card is only the no-panel fallback).
+  const complete = useComplete((c) => !!c.card)
+  const screen = complete ? 'complete' : `${m.step.id ?? 'none'}:${m.view === 'passed' ? 'passed' : 'work'}`
   const last = useRef({ screen, step: m.step.id, index: m.step.index, swap: { kind: 'rise' } as Swap })
   if (last.current.screen !== screen) {
     const stepChanged = last.current.step !== m.step.id
@@ -300,7 +305,7 @@ function Screens({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode
   return (
     <AnimatePresence initial={false} mode="popLayout" custom={swap}>
       <motion.div key={screen} data-screen={screen} custom={swap} variants={variants} initial="enter" animate="center" exit="leave" style={{ width: '100%' }}>
-        {m.view === 'passed' ? <Passed m={m} /> : <Work m={m} blocked={blocked} />}
+        {complete ? <CompleteBody where="panel" /> : m.view === 'passed' ? <Passed m={m} /> : <Work m={m} blocked={blocked} />}
       </motion.div>
     </AnimatePresence>
   )
