@@ -36,6 +36,7 @@ describe('lesson focus: app windows hide during a lesson', () => {
     assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.googlecode.iterm2' }), 'com.googlecode.iterm2')
     assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.google.Chrome' }), undefined)
     assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.apple.finder' }), undefined)
+    assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.todesktop.230313mzl4w4u92' }), undefined)
   })
 
   function rig(gate = true, previous = 'com.microsoft.VSCode') {
