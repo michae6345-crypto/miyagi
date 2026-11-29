@@ -9,12 +9,13 @@
  *   PR 348            a body with "## What's new", six lines, "## Install" ... gives exactly those six lines
  *   main            the file, the broadcasts, the handles, offline-safe, the real onReleaseRead feed from updates
  *   gating, words   the island card's pure gate; copy length; the brand grep over this lane's files
+ *   renderer        Got it and Esc mark it seen, See all's invoke order, only the #/settings window opens the page
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, test } from 'node:test'
+import { afterEach, before, beforeEach, describe, test } from 'node:test'
 import type { MainContext } from '../src/main/context'
 import { createUpdates } from '../src/main/features/updates'
 import { emitRelease, type ReleaseNotes } from '../src/main/features/updates/live'
@@ -566,5 +567,133 @@ describe('the brand grep over this lane', () => {
     }
     assert.equal(read('renderer/src/features/whatsnew/Card.tsx').match(/<PrimaryButton\b/g)?.length, 1)
     assert.equal(read('renderer/src/features/whatsnew/Page.tsx').includes('PrimaryButton'), false, 'Settings has no primary')
+  })
+})
+
+// ---- the renderer: Esc, See all and the page broadcast ----------------------------------------------------------------
+
+/**
+ * The renderer stores in node with a fake window.tut (as test/calmStore.test.ts does), loaded only here so the main
+ * tests above never see a window. invoke records each channel; onFeature keeps each handler by channel.
+ */
+describe('the renderer: Got it, Esc, See all, the page broadcast', () => {
+  const g = globalThis as unknown as Record<string, unknown>
+  const calls: string[] = []
+  const feature = new Map<string, ((p?: unknown) => void)[]>()
+  let log: WnLog = { entries: [] }
+  const reset = (): void => {
+    log = { lastSeen: '0.1.4', entries: [entry('0.1.6', N2)] }
+    calls.length = 0
+  }
+  const answer = (c: string): unknown => {
+    if (c === 'whatsnew:get') return viewOf(log, '0.1.6')
+    if (c === 'whatsnew:seen') return viewOf((log = markSeen(log, '0.1.6') ?? log), '0.1.6')
+    if (c === 'whatsnew:page') return true
+    return undefined
+  }
+  const noop = (): (() => void) => () => undefined
+  const tut = {
+    platform: { os: 'darwin', keys: {}, pillTop: 0 },
+    onEvent: noop,
+    onStatus: noop,
+    on: noop,
+    onFeature: (c: string, fn: (p?: unknown) => void) => {
+      feature.set(c, [...(feature.get(c) ?? []), fn])
+      return () => undefined
+    },
+    emit: () => undefined,
+    ready: () => undefined,
+    send: () => undefined,
+    invoke: (c: string) => {
+      calls.push(c)
+      return Promise.resolve(answer(c))
+    }
+  }
+  const loc = { hash: '#/settings', search: '' }
+  const broadcast = (c: string, p: unknown = {}): void => {
+    const fns = feature.get(c)
+    assert.ok(fns?.length, `nothing listens to ${c}`)
+    for (const fn of fns) fn(p)
+  }
+
+  type Store = typeof import('../src/renderer/src/features/whatsnew/store')
+  let wn: Store
+  let bus: typeof import('../src/renderer/src/core/bus')
+  let page: typeof import('../src/renderer/src/features/whatsnew/pageOpen')
+  let settings: typeof import('../src/renderer/src/features/settings/store')
+  let licenses: typeof import('../src/renderer/src/features/settings/licenses')
+
+  before(async () => {
+    reset()
+    g.window = { tut, addEventListener: () => undefined, removeEventListener: () => undefined, matchMedia: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }) }
+    g.location = loc
+    bus = require('../src/renderer/src/core/bus') as typeof bus
+    wn = require('../src/renderer/src/features/whatsnew/store') as Store
+    page = require('../src/renderer/src/features/whatsnew/pageOpen') as typeof page
+    settings = require('../src/renderer/src/features/settings/store') as typeof settings
+    licenses = require('../src/renderer/src/features/settings/licenses') as typeof licenses
+    await until(() => !!wn.useWhatsNew.getState().view, 1000)
+    assert.ok(wn.useWhatsNew.getState().view?.card, 'whatsnew:get at load: the card is wanted')
+  })
+
+  beforeEach(() => {
+    reset()
+    wn.useWhatsNew.setState({ view: viewOf(log, '0.1.6'), visible: false, busy: undefined })
+    page.useWhatsNewPage.setState({ open: false })
+    loc.hash = '#/settings'
+  })
+
+  test('Esc with the card shut: not claimed, nothing asked', () => {
+    wn.setVisible(false)
+    assert.equal(bus.emitUi('dismiss'), false)
+    assert.deepEqual(calls, [])
+  })
+
+  test('Esc with the card up: claimed, and it is marked seen (Got it)', async () => {
+    wn.setVisible(true)
+    assert.equal(bus.emitUi('dismiss'), true)
+    assert.deepEqual(calls, ['whatsnew:seen'])
+    await until(() => !wn.useWhatsNew.getState().busy, 1000)
+    assert.equal(wn.wantsCard(wn.useWhatsNew.getState()), false, 'the answer has no card')
+  })
+
+  test('Got it: whatsnew:seen once, a second press while busy asks nothing more', async () => {
+    const a = wn.gotIt()
+    const b = wn.gotIt()
+    await Promise.all([a, b])
+    assert.deepEqual(calls, ['whatsnew:seen'])
+    assert.equal(wn.useWhatsNew.getState().view?.card, undefined)
+  })
+
+  test('See all: seen, then the page broadcast, then Settings; busy clears', async () => {
+    const p = wn.seeAll()
+    assert.equal(wn.useWhatsNew.getState().busy, 'all')
+    await p
+    assert.deepEqual(calls, ['whatsnew:seen', 'whatsnew:page', 'settings:open'])
+    assert.equal(wn.useWhatsNew.getState().busy, undefined)
+    assert.equal(wn.useWhatsNew.getState().view?.card, undefined)
+  })
+
+  test('the page broadcast in the #/settings window: the page opens, the sheet goes to About, licenses close', () => {
+    settings.useSettings.setState({ section: 'general' })
+    licenses.openLicenses()
+    const jump = page.useWhatsNewPage.getState().jump
+    broadcast('whatsnew:page')
+    assert.equal(page.useWhatsNewPage.getState().open, true)
+    assert.equal(page.useWhatsNewPage.getState().jump, jump + 1)
+    assert.equal(settings.useSettings.getState().section, 'about')
+    assert.equal(licenses.useLicenses.getState().open, false)
+  })
+
+  test('the same broadcast in any other window (#/overlay): nothing opens, the section stays', () => {
+    loc.hash = '#/overlay'
+    settings.useSettings.setState({ section: 'general' })
+    licenses.openLicenses()
+    const jump = page.useWhatsNewPage.getState().jump
+    broadcast('whatsnew:page')
+    assert.equal(page.useWhatsNewPage.getState().open, false)
+    assert.equal(page.useWhatsNewPage.getState().jump, jump)
+    assert.equal(settings.useSettings.getState().section, 'general')
+    assert.equal(licenses.useLicenses.getState().open, true)
   })
 })
