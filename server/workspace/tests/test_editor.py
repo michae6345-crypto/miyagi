@@ -586,3 +586,55 @@ def test_lesson_start_never_reopens_an_editor_without_a_window(tmp_path, fresh, 
     assert rep["opened"] and code.done() == [["open", "-a", "Visual Studio Code"]] and code.bad == []
     assert [c for c in code.calls if c[0] == VSC["cli"]] == [
         [VSC["cli"], str(tmp_path.resolve()), "-g", str((tmp_path / "main.py").resolve())]]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_delayed_activation_waits_while_the_learner_types(tmp_path, fresh):
+    """Review of #337: on a cold start the activation comes seconds after the open, so it keeps the automatic open's
+    busy() hold (test_typing_still_holds_the_open): never mid-keystroke, then once the typing stops."""
+    code = FakeCode(VSC["cli"])
+    typing = {"left": 3, "at_front": None}  # the learner types while VS Code's window comes up: 3 checks
+
+    def busy():
+        if code.up and typing["left"] > 0:
+            typing["left"] -= 1
+            return True
+        return False
+
+    def run(argv):
+        if argv[:2] == ["open", "-a"]:
+            typing["at_front"] = typing["left"]
+        return code.run(argv)
+
+    rep = E.open_lesson_editor(tmp_path, lesson_id="T", runner=run, focus=lambda: CODE, busy=busy, background=False,
+                               trusted=lambda: False, previous=None, windows=lambda: [], arrange_windows=False,
+                               wait=True, **code.checks_kw())
+    assert rep["opened"] and rep["frontmost"] is True and code.fronts() == [["open", "-a", "Visual Studio Code"]]
+    assert typing["at_front"] == 0 and code.bad == []  # only after the last busy check, never while typing
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_delayed_activation_dropped_when_the_lesson_changes(tmp_path, fresh):
+    """Review of #337: the lesson ended (or a newer one started) while VS Code was still starting: the activation
+    is dropped, nothing is brought to the front for a lesson that's gone."""
+    code = FakeCode(VSC["cli"], delay=5)
+    gone = {"v": False}
+
+    def window_up(ed):
+        if code.launched:
+            gone["v"] = True  # the learner ends the lesson right after the open, before the window is up
+        return code.window_up(ed)
+
+    rep = E.open_lesson_editor(tmp_path, lesson_id="C", runner=code.run, focus=lambda: CODE, busy=lambda: False,
+                               cancelled=lambda: gone["v"], background=False, trusted=lambda: False, previous=None,
+                               windows=lambda: [], arrange_windows=False, wait=True,
+                               **{**code.checks_kw(), "window_up": window_up})
+    assert rep["opened"] and rep["frontmost"] is False and code.fronts() == [] and code.bad == []
+    assert [c for c in code.calls if c[0] == VSC["cli"]] == [[VSC["cli"], str(tmp_path.resolve())]]
+
+
+def test_busy_to_the_deadline_activates_nothing(tmp_path):
+    calls, rep = [], {}
+    ok = E.bring_to_front(VSCODE, tmp_path, rep, runner=lambda a: calls.append(a) or True, window_up=lambda ed: True,
+                          folder_window=lambda f: False, busy=lambda: True, wait_s=0.01, sleep=lambda s: None)
+    assert ok is False and rep == {"frontmost": False} and calls == []

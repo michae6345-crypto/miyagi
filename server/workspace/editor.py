@@ -995,18 +995,31 @@ def _front_argv(ed: dict, folder: Path, *, window_up: Callable[[dict], bool],
 
 def bring_to_front(ed: dict, folder: Path, report: dict, *, runner: Runner | None = None,
                    window_up: Callable[[dict], bool] | None = None, folder_window: Callable[[Path], bool] | None = None,
-                   wait_s: float | None = None, sleep=time.sleep) -> bool:
+                   wait_s: float | None = None, busy: Callable[[], bool] | None = None,
+                   cancelled: Callable[[], bool] | None = None, sleep=time.sleep) -> bool:
     """Wait (up to wait_s) until the editor shows a window, then make it the active app (_front_argv). No window by
     then: nothing is activated (the CLI's window still comes up; a bare `open -a` would add an empty one).
-    report["frontmost"] = whether the activation ran. Blocking: open_editor_report runs it in a thread unless wait."""
+    The same holds as the automatic open (open_lesson_editor, L5): while busy() (the learner typing) it keeps waiting,
+    so the activation never lands mid-keystroke; cancelled() (the lesson ended, a newer one): it stops, activating
+    nothing. report["frontmost"] = whether the activation ran. Blocking: open_editor_report runs it in a thread unless
+    wait."""
     run = runner or _run
     up, has = window_up or editor_window_up, folder_window or lesson_window_open
-    deadline = time.monotonic() + (FRONT_WAIT_S if wait_s is None else wait_s)
-    while (argv := _front_argv(ed, folder, window_up=up, folder_window=has)) is None:
+    limit = FRONT_WAIT_S if wait_s is None else wait_s
+    deadline = time.monotonic() + limit
+    while True:
+        if cancelled is not None and cancelled():
+            report["frontmost"] = False
+            log.info("frontmost: the lesson changed while %s came up: not activated", folder.name)
+            return False
+        argv = _front_argv(ed, folder, window_up=up, folder_window=has)
+        typing = argv is not None and busy is not None and busy()  # asked last: right before the activation
+        if argv is not None and not typing:
+            break
         if time.monotonic() >= deadline:
             report["frontmost"] = False
-            log.info("frontmost: no %s window for %s within %.0fs: not activated", ed["label"], folder.name,
-                     FRONT_WAIT_S if wait_s is None else wait_s)
+            log.info("frontmost: %s for %s within %.0fs: not activated", "the learner kept typing" if typing else
+                     f"no {ed['label']} window", folder.name, limit)
             return False
         sleep(0.3)
     report["frontmost"] = bool(run(argv))
@@ -1018,7 +1031,8 @@ def open_editor_report(path: Path | str, file: str | None = None, *, runner: Run
                        trusted: Callable[[], bool] = ax_trusted, previous: dict | None = None,
                        fullscreen: bool = False, reuse_window: bool = False,
                        window_up: Callable[[dict], bool] | None = None,
-                       folder_window: Callable[[Path], bool] | None = None, front_wait_s: float | None = None) -> dict:
+                       folder_window: Callable[[Path], bool] | None = None, front_wait_s: float | None = None,
+                       busy: Callable[[], bool] | None = None, cancelled: Callable[[], bool] | None = None) -> dict:
     """Open the folder in the preferred editor and bring it frontmost; arrange windows when allowed.
 
     fullscreen=True ("Just teach me" mode): the lesson's window fills the screen (maximized; MIYAGI_FULLSCREEN=native:
@@ -1026,7 +1040,8 @@ def open_editor_report(path: Path | str, file: str | None = None, *, runner: Run
     `fullscreen` says why and the editor stays a normal frontmost window).
     frontmost (macOS): bring_to_front, never a bare `open -a <App>` while the editor has no window (window_up /
     folder_window / front_wait_s: its checks and wait, injectable). Not up yet: it waits in a background thread
-    ("scheduled") unless wait=True.
+    ("scheduled") unless wait=True, and that delayed activation keeps the automatic open's holds: busy() (typing)
+    holds it, cancelled() (the lesson changed) drops it.
     Returns {opened, editor, label, command, frontmost, ax_trusted, arrange, fullscreen?, unfullscreened?,
     arranged?, frame?}. The Accessibility part runs in a background thread unless wait=True."""
     run = runner or _run
@@ -1067,7 +1082,8 @@ def open_editor_report(path: Path | str, file: str | None = None, *, runner: Run
         if (argv := _front_argv(ed, folder, window_up=up, folder_window=has)) is not None:
             report["frontmost"] = run(argv)  # a window is up already (VS Code was running): as before
         else:
-            front = {"runner": run, "window_up": up, "folder_window": has, "wait_s": front_wait_s}
+            front = {"runner": run, "window_up": up, "folder_window": has, "wait_s": front_wait_s, "busy": busy,
+                     "cancelled": cancelled}
             if wait:
                 bring_to_front(ed, folder, report, **front)
             else:
@@ -1462,8 +1478,10 @@ def open_lesson_editor(folder: str | Path, file: str | None = None, *, lesson_id
     def go() -> dict:
         st["state"] = "opening"
         use_r = reuse_lesson_window(key[1], windows=windows) if reuse is None else reuse
+        # the delayed activation (bring_to_front, a cold start) keeps this open's holds; an explicit open (the
+        # learner's button) never waited for busy(), so neither does its activation
         rep = open_editor_report(key[1], st.get("file") or file, runner=runner, fullscreen=fullscreen,
-                                 reuse_window=use_r, **kw)
+                                 reuse_window=use_r, busy=None if explicit else busy, cancelled=cancelled, **kw)
         rep["reused_window"] = use_r
         with _open_lock:
             if rep.get("opened"):
