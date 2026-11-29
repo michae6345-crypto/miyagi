@@ -2012,6 +2012,20 @@ class LibraryStart(_Model):
     plan: PlanLessonRef | None = None  # ui-v4: as Learn.plan
 
 
+class LibraryReset(_Model):
+    """Nov 28 (lesson menu): start one lesson over (library id and/or engine lesson id; at least one). Its save, its
+    Continue row and the learner's files (set aside, never deleted) go; skills, bon and history stay. -> library"""
+
+    id: str | None = Field(default=None, pattern=LIBRARY_ID_PATTERN)
+    lessonId: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class LibraryRemove(_Model):
+    """Nov 28 (lesson menu): move a cached lesson out of the library (recoverable); the lesson folder stays. -> library"""
+
+    id: str = Field(pattern=LIBRARY_ID_PATTERN)
+
+
 class ProgressGet(_Model):
     pass
 
@@ -2189,6 +2203,8 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "library.list": LibraryList,
     "library.get": LibraryGet,
     "library.start": LibraryStart,
+    "library.reset": LibraryReset,
+    "library.remove": LibraryRemove,
     "progress.get": ProgressGet,
     "panel.state": PanelState,
     "set_goal": SetGoal,
@@ -2221,6 +2237,7 @@ APP_COMMANDS: dict[str, type[_Model]] = {
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
                          "card.shown", "card.closed",
                          "health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
+                         "library.reset", "library.remove",
                          "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
@@ -2228,7 +2245,8 @@ AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
-                                    "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete")
+                                    "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete",
+                                    "library.reset", "library.remove")  # Nov 28: the lesson menu
 # ui-v4 (Nov 24): the commands an engine lists in engine.hello.capabilities once it answers them.
 UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get",
                                        "plan.propose", "link.get", "proof.get", "data.get")

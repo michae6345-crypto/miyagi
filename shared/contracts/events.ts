@@ -700,6 +700,14 @@ export interface AppCommands {
   "library.list": {};                                // -> library
   "library.get": { id: string };                     // -> library.item
   "library.start": { id: string; plan?: PlanLessonRef };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan
+  /** Nov 28 (lesson menu): start one lesson over. id: its library id; lessonId: the engine's lesson id (a Continue row with no
+   *  library id). At least one. Running: it ends first (lesson.ended reason "reset"). Its save and Continue row go, so the next
+   *  start is step 1 with no resume card; the learner's files in its lesson folder are set aside (moved, never deleted).
+   *  Skills, bon and finished-lesson history stay. -> library (and plans when a plan lesson links it); unknown: error. */
+  "library.reset": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu): take a cached lesson off the library. The cache file moves to a sibling removed folder
+   *  (recoverable); its Continue rows go; the lesson folder is never touched. -> library; unknown id: error. */
+  "library.remove": { id: string };
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };
