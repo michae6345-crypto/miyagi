@@ -1419,7 +1419,7 @@ class Engine:
     def save_progress(self) -> None:
         if self.resumer is not None and self.session.graph is not None and not self.session.awaiting_resume:
             try:
-                self.resumer.save_now()
+                self.resumer.save_now(interrupted=True)  # an app quit / engine stop / deploy end: marked (done_for)
             except Exception:  # noqa: BLE001
                 log.exception("saving lesson progress failed")
 

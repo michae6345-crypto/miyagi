@@ -39,9 +39,11 @@ import { authOn } from '../auth/model'
 import { loadAuth, useAuth } from '../auth/store'
 import { useBoot } from '../errors/startup'
 import { StatusArea } from '../library/Status'
+import { useDash } from '../dashboard/store'
 import { SharedAvatar } from './AccountSheet'
 import { SidebarBrand } from './flow/SidebarBrand'
 import { openSheet, useSheet } from './sheet'
+import { libraryRecent } from './recent'
 import { PAGES, setPage, useShell, type PageId } from './store'
 import { PassedMark, ProgressRing, SideLabel, SideRow, useSidebarFeed, useSidebarList, type SidebarList, type SidebarRecent } from './ui'
 
@@ -127,14 +129,8 @@ function Apps({ compact }: { compact: boolean }): ReactNode {
 function useRecent(): SidebarRecent[] {
   const fed = useSidebarFeed((s) => s.recent)
   const items = useLibrary((s) => s.items)
-  return useMemo(() => {
-    if (fed) return fed.slice(0, 3)
-    return items
-      .filter((i) => i.progress)
-      .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-      .slice(0, 3)
-      .map((i) => ({ id: i.id, title: i.title, passed: !!i.progress && i.progress.total > 0 && i.progress.stepIndex >= i.progress.total }))
-  }, [fed, items])
+  const done = useDash((s) => s.data?.completed)
+  return useMemo(() => (fed ? fed.slice(0, 3) : libraryRecent(items, done)), [fed, items, done])
 }
 
 function openRecent(r: SidebarRecent): void {

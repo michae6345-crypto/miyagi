@@ -78,6 +78,18 @@ def resume_offer(state: dict, now: float | None = None) -> dict:
             "actions": ["resume", "end_lesson"]}
 
 
+def _without_mark(saved: dict) -> dict:
+    """A copy of a save without the `interrupted` mark (only main.save_progress's own write carries it)."""
+    return {k: v for k, v in saved.items() if k != "interrupted"}
+
+
+def _unmark_interrupted() -> None:
+    """lesson.ended for any reason but "interrupted": the save on disk (if any) loses the mark."""
+    saved = store.load()
+    if saved is not None and saved.get("interrupted"):
+        store.save(_without_mark(saved))
+
+
 def _source_url(graph: dict) -> str | None:
     srcs = [s for s in graph.get("sources", []) if isinstance(s, dict) and s.get("url")]
     vids = [s for s in srcs if s.get("kind") == "video"]
@@ -140,7 +152,10 @@ class Resumer:
             "startedAt": self._started_at[lid], "lastActiveAt": self._last_activity or self.clock(),
         }
 
-    def save_now(self, step_index: int | None = None, with_graph: bool = False) -> dict | None:
+    def save_now(self, step_index: int | None = None, with_graph: bool = False,
+                 interrupted: bool = False) -> dict | None:
+        """interrupted: the app quit / the engine stops (main.save_progress): the save is marked, so a replay of a
+        finished lesson cut off this way is still continued (store.done_for)."""
         if self._pending or getattr(self.s, "awaiting_resume", False):
             return None  # the save on disk is the learner's place until they answer the resume card
         if getattr(self.s, "phase", None) == "done":
@@ -150,6 +165,8 @@ class Resumer:
         st = self.capture(step_index)
         if st is None:
             return None
+        if interrupted:
+            st["interrupted"] = True
         graph = self.s.graph if with_graph or self._graph_saved_for != st["lessonId"] else None
         try:
             out = store.save(st, graph)
@@ -188,23 +205,25 @@ class Resumer:
                     if rev is not None:  # never a "finished lesson" of its own: a pass moves the skill up a box
                         if not skipped:
                             review.record_result_safely(rev["key"], True)
-                    else:
+                    elif not is_demo(self.s.graph):  # a Demo take never marks the real lesson finished
                         store.record_completed(self.s.graph or {}, skipped)  # evidence for later lessons' prerequisites
             elif type_ == "lesson.ended":
-                if (payload or {}).get("reason") == INTERRUPTED:  # a deploy's end: the place stays (POST /end saved it
+                if (payload or {}).get("reason") == INTERRUPTED:  # a deploy's end: the place stays (POST /end saved it,
+                    # marked interrupted by main.save_progress)
                     self._pending = self._pending or store.load() is not None  # just before), resumed after the restart
                     return
+                _unmark_interrupted()  # any other end: a later save is the learner's own place, never a quit's
                 if self._pending and (payload or {}).get("reason") not in EXPLICIT_END:
                     return
                 if (payload or {}).get("reason") in KEEP_END:  # protected until Continue / another lesson / POST /end
                     saved = store.load()
                     if saved is not None:  # marked: only Continue restores it, never a rebuild (also after a restart)
-                        store.save({**saved, "stopped": True})
+                        store.save({**_without_mark(saved), "stopped": True})
                     self._pending = saved is not None
                     return
                 self._pending = False
                 if (payload or {}).get("reason") == "new lesson" and (saved := store.load()) is not None:
-                    store.remember(saved)  # E11: a new learn / "Learn X first" replaced it: on the recent list
+                    store.remember(_without_mark(saved))  # E11: a new learn / "Learn X first" replaced it: recent list
                 store.clear()
                 self._graph_saved_for = None
         except Exception:  # noqa: BLE001 - saving must never break the lesson
@@ -242,6 +261,8 @@ class Resumer:
         state = store.load()
         if state is None or state.get("stopped") or store.load_graph(state) is None:
             return None
+        if store.done_for(state):  # Nov 28 (G1): done everywhere, never "Continue?" (an interrupted replay still is)
+            return None
         return resume_offer(state, self.clock())
 
     def resume_card(self) -> dict:
@@ -266,7 +287,9 @@ class Resumer:
             saved = store.load()
             self._pending = False
             if (saved is not None and lid and lid == saved.get("lessonId") and not saved.get("stopped")
-                    and not is_demo(graph)):  # a Demo start is always step 1, never a save's step
+                    and not is_demo(graph)  # a Demo start is always step 1, never a save's step
+                    and not store.finished_before(lid)):  # Nov 28 (G2): a finished lesson's goal again is step 1,
+                # also over an interrupted save (only the Continue row and the resume card bring that one back)
                 old = store.load_graph(saved)
                 if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
                     graph = old  # a partial rebuild: keep the full saved graph (later parts merge by id)

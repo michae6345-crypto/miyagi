@@ -77,8 +77,9 @@ def test_only_counted_passes_are_recent():
     a.pass_step("l:s1", _row(), NOON)
     a.pass_step("l:s1", _row(), NOON + 1)
     a.pass_step("l:s2", _row("s2"), NOON + 2)
-    a.pass_step("l:s1", _row(), NOON + 3)  # replayed later (a review): not counted, not listed again
-    assert [r["stepId"] for r in a.recent] == ["s1", "s2"] and a.count == 2
+    a.pass_step("l:s1", _row(), NOON + 3)  # replayed later (a review): not counted, not listed twice
+    # Nov 28 (demo test 1, G4): its one row moves to the newest place, so Recently passed shows the later run
+    assert [r["stepId"] for r in a.recent] == ["s2", "s1"] and a.count == 2
 
 
 def test_bon_import_keeps_the_larger_count_and_the_seen_keys():
