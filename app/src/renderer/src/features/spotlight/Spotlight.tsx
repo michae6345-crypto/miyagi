@@ -39,6 +39,7 @@ import { toggleVoice, useVoice } from '../voice/store'
 import { CodeText } from '../../core/ui/atoms'
 import { closeTicks, missingLines, plain } from './code'
 import { EDGE_MARGIN, hole, holeRadius, placeCaption, rightLane, type Side } from './place'
+import { targetMarks } from './single'
 import type { SpotlightMode, SpotlightTarget } from './store'
 import { HideButton } from '../drawer/hideOverlays'
 import { ease, fade } from '../../core/ui/motion'
@@ -80,6 +81,13 @@ type Props = {
    * spotlight, A10): the caption only reads them to start past the longest line beside the box.
    */
   text: Rect[]
+  /**
+   * bon's mark on this target (window coordinates), when bon circles it (single.ts bonCircleFor). Then the ring is
+   * not drawn (one mark per target, Michael's live test Nov 28) and the caption sits beside bon's loop instead.
+   */
+  circle?: Rect
+  /** The whole window (window coordinates): bon's loop is pulled in at its edges (buddy/Reach.tsx), so its box is too. */
+  screen?: Rect
 }
 
 export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
@@ -91,7 +99,7 @@ export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
  * latest spotlight message and nothing else. A new message springs that same hole to its new place (one set of
  * motion values, the scene never remounts), so two boxes are never on screen at once.
  */
-function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
+function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text, circle, screen }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
   const reduced = useReducedMotion() ?? false
   const cut = hole(rect)
   const register = useAnimatedHole(cut, reduced)
@@ -102,6 +110,8 @@ function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: P
   // Fallback (cut order): the same hairline, no dim.
   const outline = mode === 'outline'
   const asking = useLauncherOpen()
+  // bon circles this target: no ring, and the caption goes beside bon's loop (single.ts). Else as before.
+  const marks = targetMarks(rect, circle, screen ?? bounds)
 
   return (
     <motion.div
@@ -141,13 +151,13 @@ function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: P
               transition={{ duration: DIM.fade, ease: ease.out }}
             />
           ))}
-        <motion.g style={{ opacity: pulse }} data-part="ring">
+        <motion.g style={{ opacity: marks.ring ? pulse : 0 }} data-part="ring" data-ring={marks.ring ? 'on' : 'bon'}>
           <rect ref={register} data-part="keyline" fill="none" style={{ stroke: color.onAccent }} strokeOpacity={RING.keylineOpacity} strokeWidth={RING.keyline} />
           <rect ref={register} data-part="hairline" data-status={status} fill="none" style={{ stroke: color.text }} strokeWidth={RING.width} />
         </motion.g>
       </svg>
       <motion.div className="absolute inset-0" initial={false} animate={{ opacity: asking ? ASKING_OPACITY : 1 }} transition={fade.in}>
-        {showCaption && <Caption target={target} hole={cut} bounds={bounds} avoid={avoid} text={text} reduced={reduced} />}
+        {showCaption && <Caption target={target} hole={marks.around} bounds={bounds} avoid={avoid} text={text} reduced={reduced} />}
       </motion.div>
     </motion.div>
   )
