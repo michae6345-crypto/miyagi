@@ -1,6 +1,6 @@
 # build-version
 
-**Status:** fix round 1 done (Nov 28, docs only: the #249 notes), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
+**Status:** fix round 2 done (Nov 28, docs only: the tag rule needs a paused hourly ship), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
 **Do not merge before the Dec 1 interview:** it changes the version every hourly ship publishes and installs.
 
 ## Goal
@@ -48,17 +48,30 @@ update.
     there would always fail the tag check;
   - its last step (publish-github-public, not a draft or a beta) sets the rolling `mac` release title to
     `miyagi <package.json version>`, the same title the hourly ship writes.
-  - So once both land, a tagged release bumps major.minor in package.json (0.2.0, 0.3.0), never only the patch. Then
-    the tag sorts above every hourly 0.1.N, and the hourly 0.2.N builds after it sort above the tag. A patch tag
-    (v0.1.2) would title `mac` "miyagi 0.1.2" after hourly "miyagi 0.1.47x": the title goes backwards, nobody on an
-    hourly build is offered the notarized build, and the next hourly ship replaces it. Even with the bump, the next
-    hourly ship replaces the tagged build on `mac` (with a higher version). The other way out is that the hourly ship
-    stops publishing to `mac` once tagged releases start. Adrian and Michael pick one.
-  - It also edits ship-mac.sh, SHIP.md and agents/updates.md. Its ship-mac.sh publish block re-adds
-    `VERSION="$(node -p "require('./package.json').version")"`, and its SHIP.md says to bump package.json for every
-    build you publish. Whoever merges second drops that line and keeps build-version.sh's `$VERSION` (and the Versions
-    section). test/buildVersion.test.ts ("VERSION comes from build-version.sh once": 'VERSION is set in one place',
-    'not package.json version') fails if it stays.
+  - So once both land, a tagged release bumps major.minor in package.json (0.2.0, 0.3.0), never only the patch. The
+    bump keeps the tag above every hourly 0.1.N. A patch tag (v0.1.2) would title `mac` "miyagi 0.1.2" after hourly
+    "miyagi 0.1.47x": the title goes backwards and nobody on an hourly build is offered the notarized build.
+  - The bump alone is not enough. #249's flow (RELEASING.md lines 7-12 and 30) merges the bump to main first and tags
+    after; the tag push makes a draft, you test that dmg, and a second run by hand publishes to `mac`. Every hourly
+    ship of origin/main from the bump merge on already says 0.2.N (N about 470), which is above 0.2.0. Say the bump
+    merges at 10:05: the 11:00 hourly ship publishes "miyagi 0.2.475" and installs it on Michael's Mac, and the 11:30
+    public run retitles `mac` "miyagi 0.2.0". The title goes backwards, and Michael's Mac and anyone who updated in
+    that window are not offered the notarized build. No version choice fixes it (any stamped 0.2.N is above 0.2.0),
+    only timing or the publish target:
+    - pause the hourly ship (`~/miyagi/tools/hourly-ship.sh`) from the moment the bump merges until the tag's public
+      run has published. Even then the next hourly ship replaces the tagged build on `mac` (with a higher version);
+    - or the hourly ship stops publishing to `mac` once tagged releases start.
+    Adrian and Michael pick one.
+  - It also edits ship-mac.sh and SHIP.md, adds RELEASING.md, and touches agents/updates.md. Whoever merges second
+    keeps build-version.sh's `$VERSION` (and the Versions section) and rewrites these lines (line numbers at e159d426):
+    - ship-mac.sh publish block line 108, `VERSION="$(node -p "require('./package.json').version")"`: drop it.
+      test/buildVersion.test.ts ("VERSION comes from build-version.sh once": 'VERSION is set in one place', 'not
+      package.json version') fails if it stays.
+    - the same block's closing echo, line 115, "bump version in package.json for every build you publish": drop that
+      clause, the version is stamped per build.
+    - RELEASING.md line 46, "bump `version` in `app/package.json` for every build you publish": every build gets its
+      own version (SHIP.md, Versions); only a tagged release bumps major.minor.
+    - #249's SHIP.md Publish paragraph (line 98), "so bump `version` in `package.json` first": same fix.
 
 ## Effects to write down (PR body, SHIP.md)
 - hourly-ship.sh builds from a full worktree of origin/main and runs `npm run ship:mac -- --publish`, so after this
@@ -78,10 +91,13 @@ update.
 
 ## Core requests
 None in core files. For Adrian and Michael, about #249 (see Not touched):
-- Tagged releases bump major.minor in package.json (0.2.0, 0.3.0), never only the patch, so the `mac` title never goes
-  backwards. Or the hourly ship stops publishing to `mac` once tagged releases start. Pick one.
-- #249 keeps release-mac.sh and package.json's version (its tag check needs it). Whoever merges second drops #249's
-  `VERSION="$(node -p ...)"` line in ship-mac.sh's publish block and keeps build-version.sh's `$VERSION`.
+- Tagged releases bump major.minor in package.json (0.2.0, 0.3.0), never only the patch, so the tag sorts above every
+  hourly 0.1.N. The bump alone does not stop the `mac` title going backwards: every hourly ship after the bump merges
+  says 0.2.N, above 0.2.0, and #249 publishes to `mac` only on a later run by hand. So bump major.minor and pause the
+  hourly ship until the tagged run has published, or stop the hourly ship publishing to `mac`; pick one.
+- #249 keeps release-mac.sh and package.json's version (its tag check needs it). Whoever merges second keeps
+  build-version.sh's `$VERSION` and rewrites #249's four lines listed under Not touched: the `VERSION="$(node -p ...)"`
+  line in ship-mac.sh's publish block, that block's closing echo, RELEASING.md line 46 and its SHIP.md "bump first".
 
 ## Notes (first pass, Nov 28)
 - `app/scripts/build-version.sh`: prints `<major>.<minor>.<N>` and a newline, nothing else on stdout and nothing on
@@ -131,3 +147,19 @@ None in core files. For Adrian and Michael, about #249 (see Not touched):
 - Rewrote "Not touched" (#249 bullet) and Core requests with those facts and the rule (tags bump major.minor, or the
   hourly ship stops publishing to `mac`). Added the same rule as the last bullet of SHIP.md's "What this changes".
 - No code changed, so no new tests. Checks: see the final report of this round.
+
+## Notes (fix round 2, Nov 28)
+- The review was right: the bump alone does not keep the `mac` title from going backwards. Checked offline at
+  origin/adrian/release-pipeline e159d426 (not fetched): RELEASING.md lines 7-12 (merge the bump, then tag) and line 30
+  (the tag push makes a draft; a second run by hand publishes to `mac`). Every hourly ship of main after the bump
+  stamps 0.2.N with N about 470, above 0.2.0, so the public run retitles `mac` down to "miyagi 0.2.0". No version
+  choice fixes it, only timing (pause the hourly ship from the bump merge until the public run) or the publish target
+  (the hourly ship stops publishing to `mac`).
+- SHIP.md: the tag bullet is now two bullets: the bump keeps the tag above every 0.1.N, then the window and the two
+  ways out. Brief: same in Not touched and the first Core requests bullet.
+- Corrected where #249 says to bump for every build: RELEASING.md line 46 and the closing echo of its ship-mac.sh
+  publish block (line 115). Its SHIP.md (line 98) says to bump first. All three, plus the `VERSION="$(node -p ...)"`
+  line (108), are listed as lines the second merger rewrites.
+- No code changed. Checks (keys unset, offline): `npm run typecheck` passes; `test/buildVersion.test.ts` 20/20;
+  `npm test` 2019 pass, 0 fail. Brand grep on the diff: no hex colors, keycaps, "Cursor", dangerouslySetInnerHTML or
+  em dashes; "Miyagi" only in the asset name `Miyagi-Mac.dmg`.
