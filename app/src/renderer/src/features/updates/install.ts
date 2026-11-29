@@ -240,8 +240,10 @@ if ver_ge "$HAVE" "$VERSION"; then drop_staging; say "removed $VERSION: $HAVE is
 # Never move a running app: leave everything for the next quit.
 if running; then say "kept $VERSION: miyagi is running again"; exit 0; fi
 
-# 4. Swap: the old one aside, the new one in its place (a rename on one volume, a copy across volumes).
+# 4. Swap: the old one aside, the new one in its place (a rename on one volume, a copy across volumes). A logout or
+# shutdown signal between the two moves would leave no miyagi.app, so they are ignored until the swap is settled.
 OLD="$BUNDLE.old.$$"
+trap '' HUP INT TERM
 if ! mv "$BUNDLE" "$OLD"; then drop_staging; say "removed $VERSION: could not move $HAVE aside"; relaunch; exit 0; fi
 if [ "$(stat -f %d "$(dirname "$BUNDLE")")" = "$(stat -f %d "$STAGE_DIR")" ]; then
   mv "$STAGED" "$BUNDLE"
@@ -253,6 +255,7 @@ if [ $? -ne 0 ] || [ ! -d "$BUNDLE" ]; then
   if mv "$OLD" "$BUNDLE"; then say "kept $HAVE: the swap to $VERSION failed"; else say "the swap to $VERSION failed; the old app is at $OLD"; fi
   drop_staging; relaunch; exit 0
 fi
+trap - HUP INT TERM
 
 # 5. Tidy up, one log line. 6. Open it again only when the learner pressed Restart.
 rm -rf "$OLD"

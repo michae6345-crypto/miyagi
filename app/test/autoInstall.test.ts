@@ -465,6 +465,7 @@ describe('the verify chain', () => {
     })
   }
 
+
   for (const [name, o, step] of [
     ['the dmg download fails', { dmgStatus: 503 }, 'download'],
     ['the hash does not match', { digest: `sha256:${'0'.repeat(64)}` }, 'hash'],
@@ -480,13 +481,20 @@ describe('the verify chain', () => {
     })
   }
 
-  test('the next check tries again (once per check)', async () => {
+  test('the next check tries once more, then that version waits for the next launch', async () => {
     const a = makeApp({ fail: ['dmg-notarized'] })
+    const dmgs = (): number => a.fetched.filter((u) => u === DMG_URL).length
     await a.invoke('updates:check')
     await until(() => a.view().phase === 'available')
     await a.invoke('updates:check')
-    await until(() => a.fetched.filter((u) => u === DMG_URL).length === 2 && a.view().phase === 'available')
-    assert.equal(a.fetched.filter((u) => u === DMG_URL).length, 2)
+    await until(() => dmgs() === 2 && a.view().phase === 'available')
+    await a.invoke('updates:check')
+    await tick(30)
+    assert.equal(a.view().phase, 'available', 'still the check-only offer')
+    assert.equal(dmgs(), 2, 'a third check does not pull the same version again')
+    a.setRelease('0.2.1')
+    await a.invoke('updates:check')
+    await until(() => dmgs() === 3) // a newer version is tried
   })
 
   test('this copy fails its own signature check (a local dev build): check-only, nothing downloaded', async () => {
