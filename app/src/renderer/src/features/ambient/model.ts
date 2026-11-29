@@ -25,7 +25,11 @@ export const MUTED_MAX = 50
 export const ASK_MAX = 300
 
 export type AmbientPrefs = { errors: boolean; mutedApps: string[] }
-export const DEFAULT_AMBIENT: AmbientPrefs = { errors: true, mutedApps: [] }
+/**
+ * Off by default (Nov 28, the Screen Recording nag): spotting errors reads the screen outside any lesson, and miyagi
+ * reads the screen only for a lesson or something the learner turned on. Settings > "Offer help with errors" turns it on.
+ */
+export const DEFAULT_AMBIENT: AmbientPrefs = { errors: false, mutedApps: [] }
 
 const norm = (s: string | undefined | null): string => (s ?? '').trim().toLowerCase()
 

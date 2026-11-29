@@ -23,6 +23,27 @@ from .config import env_flag
 log = logging.getLogger("orchestrator.screen")
 
 MetricCb = Callable[[str, str, int, float], None]  # (run_id, name, step, value), called on the loop
+
+
+def _gate_hold() -> None:
+    try:
+        from server.screen import gate as screen_gate
+
+        screen_gate.release_all("reader")  # one hold, however many resumes
+        screen_gate.hold("reader")
+    except Exception:  # noqa: BLE001 - no screen package: nothing to gate
+        pass
+
+
+def _gate_release() -> None:
+    try:
+        from server.screen import gate as screen_gate
+
+        screen_gate.release_all("reader")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 LOOP_REGION_MAX_AGE_S = 1e9  # on the event loop: any latest frame (the reader thread keeps it current)
 
 
@@ -71,7 +92,13 @@ class ScreenBridge:
             # ~1 frame/s (OCR still runs only when the screen changed) so a check flips within ~2 s
             reader.interval = float(os.environ.get("ORCH_SCREEN_INTERVAL_S", "1.0"))
             eager = env_flag("ORCH_SCREEN_EAGER", False)  # dev escape hatch: capture from boot, as before Nov 21
+            # Nov 28 (the Screen Recording nag): in the engine nothing captures unless a hold says so: resume() holds
+            # "reader" until pause(), circle to ask holds "ask" for its one capture (server/screen/gate.py)
+            from server.screen import gate as screen_gate
+
+            screen_gate.enforce(True)
             if eager:
+                screen_gate.hold("reader")
                 reader.start()
             self._loop = loop or asyncio.get_running_loop()
             # The engine's loop, always: start() runs in a worker thread (Engine._start_screen), which has no running
@@ -111,6 +138,7 @@ class ScreenBridge:
         if r is None or self.paused:
             return
         self.paused = True  # reads answer "nothing" from now on, before the thread has even stopped
+        _gate_release()  # and nothing captures, even a read that was already on its way (server/screen/gate.py)
         with self._pause_lock:
             try:  # metric watchers stay (they're only fed by captures): a resumed step reads its terminal again
                 if getattr(self, "_front_unsub", None):
@@ -131,12 +159,14 @@ class ScreenBridge:
             if not self.paused:  # another resume() got here first
                 return
             self._fresh_after = time.time()
+            _gate_hold()  # a lesson step / "Spot errors" needs the screen from now until pause()
             if not self.started:  # launch-quiet: the first lesson step starts the reader (taps, AX, capture) once
                 try:
                     r.start()
                     self.started = True
                 except Exception:  # noqa: BLE001
                     log.exception("screen start failed")
+                    _gate_release()  # still paused: still nothing needs the screen
                     return  # stays paused: the next step / tick tries again
                 self.paused = False
                 if self._on_front is not None:
@@ -154,6 +184,7 @@ class ScreenBridge:
                 stop = getattr(r, "_stop", None)
                 if stop is not None and stop.is_set():  # still stopping: stay paused, the next tick tries again
                     log.warning("screen reader still stopping; resume retried (%s)", why or "lesson step")
+                    _gate_release()  # still paused: still nothing needs the screen
                     return
                 if ax is not None and hasattr(ax, "start"):
                     ax.start()  # the AX reader restarts in place (its change listeners are kept)
@@ -161,6 +192,7 @@ class ScreenBridge:
                 log.exception("screen resume failed")
             if not getattr(r, "thread_alive", True):  # start() raised or the thread died: stay paused (retried next tick)
                 log.warning("screen reader did not start on resume (%s); staying paused", why or "lesson step")
+                _gate_release()  # still paused: still nothing needs the screen
                 return
             self.paused = False
             if self._on_front is not None:

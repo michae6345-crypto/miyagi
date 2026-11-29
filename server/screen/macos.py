@@ -48,10 +48,16 @@ def has_permission() -> bool:
 
 
 def request_permission() -> bool:
-    try:
-        return bool(Quartz.CGRequestScreenCaptureAccess())
-    except Exception:  # noqa: BLE001
-        return False
+    """At most ONE CGRequestScreenCaptureAccess per process, and never while preflight already says yes (gate.py):
+    every request while not granted shows macOS's prompt again. The app owns the prompt; this is for the CLI."""
+    from . import gate
+    return gate.request_once(has_permission, Quartz.CGRequestScreenCaptureAccess)
+
+
+def _require_permission() -> None:
+    """Before any capture attempt: an attempt without the grant makes macOS prompt, a preflight never does."""
+    if not has_permission():
+        raise ScreenPermissionError(PERMISSION_HELP)
 
 
 def main_display_bounds() -> Rect:
@@ -132,6 +138,7 @@ def capture_main_display(display_id: int | None = None) -> Frame:
     t = time.time()
     if display_asleep():
         raise ScreenUnavailableError("display asleep")
+    _require_permission()
     did = display_id or Quartz.CGMainDisplayID()
     img = Quartz.CGDisplayCreateImage(did)
     if img is None:
@@ -162,6 +169,7 @@ def capture_main_display_cli(timeout: float = 4.0, display_id: int | None = None
     t = time.time()
     if display_asleep():
         raise ScreenUnavailableError("display asleep")
+    _require_permission()  # `screencapture` asks macOS on EVERY run without the grant: never run it then
     fd, path = tempfile.mkstemp(prefix="miyagi-screen-", suffix=".png")
     os.close(fd)
     try:
@@ -371,5 +379,6 @@ def cgimage_to_pil(image):
 
 def capture_window_image(window_id: int):
     """Just one window (used to build privacy-safe fixtures)."""
+    _require_permission()
     return Quartz.CGWindowListCreateImage(Quartz.CGRectNull, Quartz.kCGWindowListOptionIncludingWindow,
                                           window_id, Quartz.kCGWindowImageBoundsIgnoreFraming)

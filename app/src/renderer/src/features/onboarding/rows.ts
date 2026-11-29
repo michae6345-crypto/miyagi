@@ -61,7 +61,7 @@ export type RowInput = {
 }
 
 /** The restart offer for a grant macOS applies only to a new miyagi (main/permissions.ts `relaunch`, Nov 25). */
-const RESTART = { state: 'watching', word: 'Restart needed', detail: 'On in System Settings. Restart miyagi to use it.', action: { id: 'relaunch', label: 'Restart miyagi' }, restart: true } as const
+const RESTART = { state: 'watching', word: 'Restart needed', detail: 'Quit and reopen miyagi to finish.', action: { id: 'relaunch', label: 'Restart miyagi' }, restart: true } as const
 const needsRestart = (i: RowInput, k: 'screen' | 'accessibility'): boolean => !!i.perms?.relaunch?.includes(k)
 
 /**

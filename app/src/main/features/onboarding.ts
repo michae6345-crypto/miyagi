@@ -72,6 +72,7 @@ import { join } from 'node:path'
 import { CONSENT_VERSION, consentCurrent, makeConsent } from '../../common/consent'
 import { cleanGate } from '../../common/gate'
 import { defineMainFeature } from '../context'
+import { createPromptGate, setPromptGate } from '../promptGate'
 import { gateIsOpen, gateView, onGate, setGatePart } from '../gate'
 import { getPrefs, onPrefsChange, patchPrefs } from '../prefs'
 import { needsLogin, onLoginDone } from './auth'
@@ -401,6 +402,15 @@ export default defineMainFeature({
       return true
     })
 
+    const prompts = createPromptGate({
+      granted: (k) => (k === 'screen' ? systemPreferences.getMediaAccessStatus('screen') === 'granted' : systemPreferences.isTrustedAccessibilityClient(false)),
+      request: async (k) => {
+        if (k === 'accessibility') return systemPreferences.isTrustedAccessibilityClient(true)
+        // The smallest capture there is: it exists to make macOS ask (and list miyagi in the pane).
+        return desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
+      }
+    })
+    setPromptGate(prompts)
     // Only on the learner's click (the renderer calls this from a button handler, never from a poll), and only once
     // the learner has agreed (R05): before that nothing is asked and nothing is captured, not even the 1x1 thumbnail.
     ctx.handle('onboarding:prompt', async (kind: unknown) => {
@@ -409,24 +419,13 @@ export default defineMainFeature({
         return false
       }
       if (process.platform !== 'darwin') return false
-      if (kind === 'accessibility') {
-        try {
-          return systemPreferences.isTrustedAccessibilityClient(true)
-        } catch {
-          return false
-        }
-      }
-      if (kind === 'screen') {
-        if (systemPreferences.getMediaAccessStatus('screen') === 'granted') return true
-        try {
-          // The smallest capture there is: it exists to make macOS ask (and list miyagi in the pane).
-          await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } })
-        } catch {
-          /* the prompt is the point; a refusal is fine */
-        }
-        return true
-      }
-      return false
+      if (kind !== 'screen' && kind !== 'accessibility') return false
+      // Nov 28 (the nag): one request per kind per launch (main/promptGate.ts). After it, this process can't see a
+      // grant until it restarts, so a second capture would only make macOS ask again: the windows offer
+      // "Quit and reopen miyagi to finish" instead (permissions.ts relaunch).
+      const out = await prompts.ask(kind)
+      if (out === 'waiting') console.log(`[onboarding] ${kind} was asked once this launch; not asking macOS again`)
+      return out === 'granted' || (kind === 'screen' && out === 'asked')
     })
 
     ctx.handle('onboarding:relaunch', () => {

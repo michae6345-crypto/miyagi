@@ -1,5 +1,5 @@
 /**
- * Feature: ambient. Settings > General, "Help outside lessons": the "Offer help with errors" switch (on by default) and
+ * Feature: ambient. Settings > General, "Help outside lessons": the "Offer help with errors" switch (off by default since Nov 28: it reads the screen outside lessons) and
  * the apps miyagi never watches (muted from an error card's "Not in <app>", unmuted here). Spotting is local: the
  * caption says nothing leaves the Mac until Explain. Drawn with the settings feature's own Group / Row, so it matches.
  */

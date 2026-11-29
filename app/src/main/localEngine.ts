@@ -355,12 +355,17 @@ export function pidFileName(packaged: boolean): string {
  * `npm run dev` keeps an explicit value. MIYAGI_STATE_DIR is explicit, so the installed engine's saves stay in
  * ~/miyagi/state and a dev app's engine never writes there (~/miyagi/state-dev, as for dev engines).
  */
-export function enginePins(env: NodeJS.ProcessEnv, packaged: boolean): Record<string, string> {
+export function enginePins(env: NodeJS.ProcessEnv, packaged: boolean, platform: NodeJS.Platform = process.platform, appPid: number = process.pid): Record<string, string> {
   return {
     ORCH_AUTO_RESUME: packaged ? '0' : env.ORCH_AUTO_RESUME || '0',
     ORCH_AUTOSTART: packaged ? '0' : env.ORCH_AUTOSTART || '0',
     MIYAGI_STATE_DIR: env.MIYAGI_STATE_DIR || join(homedir(), 'miyagi', packaged ? 'state' : 'state-dev'),
     ...(packaged ? launchPins(env) : {}),
+    // Nov 28 (the Screen Recording nag): the engine is spawned detached (its own group, so a quit can stop it all) and
+    // gets no SIGHUP when this app dies. With this pid it watches us and stops when we are gone, crash and force-quit
+    // included, instead of reading the screen in miyagi's name (server/screen/parent_watch.py). Not on Windows: not
+    // detached there, and the engine's check would be a console Ctrl+C.
+    ...(platform === 'win32' ? {} : { MIYAGI_PARENT_PID: String(appPid) }),
   }
 }
 

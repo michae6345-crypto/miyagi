@@ -99,7 +99,8 @@ function fresh(): void {
   S.resetAmbient()
   sent.length = 0
   lesson.useLesson.setState({ lesson: undefined, building: false, stepId: undefined, connected: true })
-  P.useAmbientPrefs.setState({ ...M.DEFAULT_AMBIENT })
+  // The learner turned "Offer help with errors" on (off by default since Nov 28): these suites test it switched on.
+  P.useAmbientPrefs.setState({ ...M.DEFAULT_AMBIENT, errors: true })
   hello()
   sent.length = 0
 }
@@ -157,19 +158,20 @@ describe('model', () => {
     assert.equal(M.rowDetail({ why: 'reads data', from: 'requirements.txt:3' }), 'reads data · requirements.txt:3')
     assert.match(M.scanError('no_project') ?? '', /Open a project folder/)
   })
-  test('muted apps: trimmed, no case-duplicates, at most 50; junk prefs fall back to on', () => {
+  test('muted apps: trimmed, no case-duplicates, at most 50; junk prefs fall back to off', () => {
     assert.deepEqual(M.cleanMuted([' Terminal ', 'terminal', '', 3, '1Password']), ['Terminal', '1Password'])
     assert.equal(M.cleanMuted(Array.from({ length: 80 }, (_, i) => `app${i}`)).length, M.MUTED_MAX)
-    assert.deepEqual(M.cleanPrefs('junk'), { errors: true, mutedApps: [] })
+    assert.deepEqual(M.cleanPrefs('junk'), { errors: false, mutedApps: [] })
     assert.deepEqual(M.cleanPrefs({ errors: false, mutedApps: ['A'] }), { errors: false, mutedApps: ['A'] })
   })
 })
 
 describe('prefs: ambient.set', () => {
   beforeEach(fresh)
-  test('every hello that lists it gets the setting (on by default); one that does not, nothing', () => {
+  test('every hello that lists it gets the setting (off by default: no screen reading outside lessons); one that does not, nothing', () => {
+    P.useAmbientPrefs.setState({ ...M.DEFAULT_AMBIENT })
     hello()
-    assert.deepEqual(of('ambient.set').at(-1)?.payload, { errors: true, mutedApps: [] })
+    assert.deepEqual(of('ambient.set').at(-1)?.payload, { errors: false, mutedApps: [] })
     sent.length = 0
     hello(['health.get'])
     assert.equal(of('ambient.set').length, 0)

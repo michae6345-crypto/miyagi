@@ -43,6 +43,17 @@ def _no_live_web(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _open_screen_gate():
+    """server/screen/gate.py is process-wide: a test whose ScreenBridge enforced it (or closed it) never gates the next
+    test's capture."""
+    from server.screen import gate
+
+    gate._reset_for_tests()
+    yield
+    gate._reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _no_lesson_regex_budget():
     """A LessonSession makes its lesson the regex worker's fallback budget (regex_worker.set_fallback): a later
     test's searches outside any budget() never count against (or are stopped by) an earlier test's session."""
