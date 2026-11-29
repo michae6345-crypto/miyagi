@@ -1,6 +1,6 @@
 # whats-new
 
-**Status:** claimed (Nov 28, Michael's side) · **Branch:** `michael/app-whats-new` (stacked on `michael/app-auto-install`) · **Stage port:** 5612 · **Owner after review:** Adrian (UI/UX)
+**Status:** first pass done, not run in Electron (Nov 29, Michael's side) · **Branch:** `michael/app-whats-new` (stacked on `michael/app-auto-install`) · **Stage port:** 5612 · **Owner after review:** Adrian (UI/UX)
 **Do not merge before the Dec 1 interview.** Merge after `michael/app-auto-install`, and after #348 (MIC-94) so the
 first entries are news, not install steps.
 
@@ -47,4 +47,67 @@ release-notes.sh stays the one source; this lane does not edit it.
 - the card's gating pure function and copy length; brand grep.
 
 ## Core requests
-None expected. If the page needs a Help entry outside Settings, write it here.
+1. `core/surfaces.ts` `SettingsSection` (and `settings/keys.ts` SECTIONS, which must match it): add `'about'`, so
+   `openSettings('about')` reaches main's `settings:open`. Then See all can open the sheet on About directly, and the
+   `useWhatsNewPage.subscribe` jump in `settings/store.ts` can go. Today main takes only the five core sections, so See
+   all goes `whatsnew:seen` → `whatsnew:page` (main broadcasts; only the window at `#/settings` opens the page and the
+   sheet switches to About) → `openSettings()`.
+2. Delete my data (`features/accountDelete/wipe.ts`, not this lane's): add `whats-new.json` to `USER_DATA_FILES` next
+   to `updates.json`. It holds versions and release lines only, no personal data, but with both gone the next launch is a
+   clean fresh install (no card).
+3. `test/errorCopy.test.ts` CATALOGS (shared): add `renderer/src/features/whatsnew/log.ts` (WN_COPY). This lane's own test
+   checks the same words and the brand grep (`test/whatsNew.test.ts`).
+4. Seen while shooting, not this lane's: in the browser stage the Settings sheet stays light with `appearance=dark`
+   (the same with `?settings=general`, no whats-new involved). The home window's v4 page follows dark.
+No Help entry outside Settings is needed: the About row and the Settings search (changelog, release notes, news,
+version) reach the page.
+
+## Notes (first pass, Nov 29)
+**Built**
+- Pure rules: `renderer/src/features/whatsnew/log.ts` (`readLog`, `startLog`, `addRelease`, `markSeen`, `cardPick`,
+  `viewOf`, `pageEntries`, `shortDate`, `cardActive` / `cardReady`, `WN_COPY`). No Electron, no fs.
+- Main: `main/features/whatsnew.ts` (`createWhatsNew(ctx, deps)`, the default export passes the real ones). Feeds from
+  `updates/live.ts` `onReleaseRead` (the same function `updates.ts` re-exports; importing live.ts avoids loading
+  updates.ts and launch.ts). **`features/updates.ts` is not edited.** Handles `whatsnew:get`, `whatsnew:seen`,
+  `whatsnew:page`; broadcasts `feat:whatsnew` on change only (a repeat read every 6 h says nothing).
+- Renderer: `index.tsx` (island mode `wn-card`, priority 44), `Card.tsx`, `Page.tsx` (the page and its "‹ About"),
+  `store.ts`, `pageOpen.ts` (the page's open state; named so because `page.ts` and `Page.tsx` clash on a
+  case-insensitive Mac disk), `web.ts`, and `mock/scenarios/whatsnew.json`.
+- Settings (the settings feature's files, kept small): `rows.tsx` a "What's new" row in About's miyagi group (caption
+  "What changed in each version.", View, the search keywords); `LicensesView.tsx` About shows the page in place of the
+  rows; `Content.tsx` the v4 big header names it and goes back to About; `store.ts` follows See all's jump to About.
+
+**Choices beyond the brief**
+- Each entry also keeps `since`, the lowest version that carried its notes (absent = `version`). Hourly builds share
+  notes, and the check reads the newest release: on 0.1.5 it may read 0.1.6 with the same notes. With only the higher
+  version, the entry is 0.1.6 > current and the card would never show for 0.1.5. With `since`, "an entry for a version
+  <= current" means `since <= current`, and the card wants `since > lastSeen` (notes the learner already had are not
+  new). The card head and the page never show a version above the one running.
+- The page lists only versions this copy has run (`since <= current`). A newer release's notes (staged, or read ahead)
+  stay in the log and show once that version runs.
+- The same version with other notes (a release body edited without a new build) is ignored, as "older" is.
+- See all marks it seen too (it was seen). Seen never lowers `lastSeen` (an older DMG dragged in by hand).
+- The card also waits while an update card wants the island (`upd-card`, `upd-ready`), then the 4 s quiet again: one
+  card at a time, never two in a row.
+- An upgrade from a build before this lane writes no file until something changes, so a run where no notes arrive
+  keeps the upgrade state for the next launch. A bad file is an empty log without `lastSeen` (the card may show once).
+- Offline-safe also writes no fresh-install file (nothing on disk on the demo Mac).
+- Dates are the day the notes were first read ("Nov 28"; another year adds it).
+- About closes the page only on a real leave: See all opens it before About mounts, and StrictMode (dev) runs a new
+  component's cleanup once right after it mounts (`useClosesOnLeave` in `pageOpen.ts`).
+
+**Tests** (offline, `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY node --import tsx --import ./test/setup.mjs --test
+--test-force-exit test/whatsNew.test.ts`): 33 tests. Log rules (merge to the higher version with `since`, new entry,
+older ignored, cap 30, bad file), lastSeen (fresh install, upgrade once, seen, newer version again, same notes on a
+newer build), card pick (newest this copy has run, read-ahead range, none without notes, never offline-safe, 3 lines),
+the page and dates, a PR 348 body through `readRelease` (exactly the six lines), the main feature over a temp userData
+(file, broadcasts, handles, offline-safe writes nothing, the real `onReleaseRead` feed), the real update check with a
+fake fetch feeding the log, the card's gate, words, the brand grep.
+Whole suite (`npm test`, paid keys unset): 2109 tests, 2109 pass, 0 fail. `npm run typecheck` passes.
+
+**Not checked** (no Electron run, per the lane rules): the `whatsnew:page` broadcast reaching the Settings window and
+its `#/settings` route guard, the sheet growing out of the island on About > What's new, the card on a real notch.
+
+Shots: `app/agents/shots/whats-new-*.png` (card, See all → the sheet on What's new, the page, empty, About's row, the
+v4 page; light and dark), from `?size=1440x900&scenario=whatsnew&wn=card|page|empty` on port 5612, and
+`&wn=page&window=library&page=settings` then About > View for the v4 page.
