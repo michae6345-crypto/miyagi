@@ -29,7 +29,7 @@ export type Release = {
   version: string
   /** Up to MAX_NOTES short plain lines ("What's new"). */
   notes: string[]
-  /** The installer (.dmg / .exe): opened in the browser, never downloaded or run by the app. */
+  /** The installer (.dmg / .exe): opened in the browser, or (auto-install, a notarized Mac copy) downloaded and verified by main. */
   url: string
   sha256?: string
   /** Bytes, when the source says. */
@@ -39,7 +39,14 @@ export type Release = {
   prerelease?: boolean
 }
 
-export type UpdatePhase = 'off' | 'idle' | 'checking' | 'current' | 'available' | 'failed'
+/**
+ * 'downloading' and 'ready' are the auto-install path only (agents/auto-install.md): a newer release coming down and
+ * being verified, then staged and installed when miyagi quits. A copy that can't update itself never sees them.
+ */
+export type UpdatePhase = 'off' | 'idle' | 'checking' | 'current' | 'available' | 'failed' | 'downloading' | 'ready'
+
+/** "Install updates automatically": the learner's choice (`on`, absent = on) and whether this copy can (`able`, `why`). */
+export type UpdateAuto = { on: boolean; able: boolean; why?: string }
 
 /** What a renderer sees (updates:get, updates:check, feat:updates). Never a raw response. */
 export type UpdateView = {
@@ -55,6 +62,11 @@ export type UpdateView = {
   /** The last finished check (ms). */
   checkedAt?: number
   os: UpdateOs
+  auto: UpdateAuto
+  /** Phase 'ready': the staged update that goes in when miyagi quits (or on Restart). */
+  ready?: { version: string; notes: string[] }
+  /** The newest release any check read, newer than this app or not (the whats-new lane reads its notes). */
+  release?: { version: string; notes: string[] }
 }
 
 /** The repo ship-mac.sh publishes to (MIYAGI_RELEASE_REPO overrides both). Its "mac" release holds Miyagi-Mac.dmg. */

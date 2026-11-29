@@ -1,9 +1,11 @@
 /**
- * Feature: updates. The card that grows out of the island when a newer miyagi is out (never mid-lesson):
+ * Feature: updates. The cards that grow out of the island when a newer miyagi is out (never mid-lesson):
  *
  *   offer   "A new miyagi is ready."  What's new (folds open) · Later · Download (the ONE primary)
- *   steps   after Download: how to install (quit, open the download, replace, Open Anyway) · Not now · Quit miyagi
+ *   steps   after Download: how to install (quit, open the download, replace, open) · Not now · Quit miyagi
+ *   ready   auto-install staged it: "miyagi updated. Restart to finish." · Later · Restart (the ONE primary)
  *
+ * The offer and steps are the check-only path (a copy that can't update itself, or an auto-install that fell back).
  * No status hue: nothing here passed or failed. The bonsai and the version head the card; Esc means Later.
  */
 import { useEffect, type ReactNode } from 'react'
@@ -13,8 +15,9 @@ import { color, copy, fill, font, radius2, spring, surface, type2 } from '../../
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { Keycap } from '../../core/ui/Keycap'
 import { MiyagiMark } from '../../core/ui/Mark'
+import { READY_COPY } from './install'
 import { formatSize, type UpdateView } from './manifest'
-import { download, later, quitToInstall, setVisible, toggleNotes, useUpdates } from './store'
+import { download, later, quitToInstall, restart, setVisible, toggleNotes, useUpdates } from './store'
 
 export const CARD_WIDTH = 400
 
@@ -126,7 +129,8 @@ function stepsFor(view: UpdateView): string[] {
   return [
     `Quit ${copy.name}.`,
     `Open ${file ?? 'the download'}, then drag ${copy.name} to Applications. Choose Replace.`,
-    `Open ${copy.name}. If macOS stops it, choose Open Anyway in Privacy & Security.`
+    // Notarized since Nov 28: macOS opens it without the Privacy & Security detour.
+    `Open ${copy.name}.`
   ]
 }
 
@@ -169,6 +173,28 @@ export function UpdateCard(): ReactNode {
   return (
     <div data-upd-card={steps ? 'steps' : 'offer'} role="dialog" aria-labelledby="upd-title" className="flex flex-col" style={{ padding: 20, gap: 16, color: color.text }}>
       {steps ? <Steps view={view} /> : <Offer view={view} />}
+    </div>
+  )
+}
+
+/** The update is staged (auto-install): Restart puts it in now and opens miyagi again; Later leaves it for the quit. */
+export function ReadyCard(): ReactNode {
+  const ready = useUpdates((s) => s.view?.ready)
+  const busy = useUpdates((s) => s.busy)
+  const failed = useUpdates((s) => s.restartFailed)
+  useEffect(() => {
+    setVisible(true)
+    return () => setVisible(false)
+  }, [])
+  if (!ready) return null
+  return (
+    <div data-upd-card="ready" role="dialog" aria-labelledby="upd-title" className="flex flex-col" style={{ padding: 20, gap: 16, color: color.text }}>
+      <Head version={ready.version} />
+      <Title id="upd-title" title={READY_COPY.title} body={failed ? READY_COPY.failed : READY_COPY.body} />
+      <div className="flex items-center justify-end gap-2">
+        <QuietButton size="lg" label={READY_COPY.later} disabled={busy === 'restart'} onClick={() => void later()} />
+        <PrimaryButton size="lg" label={READY_COPY.restart} busy={busy === 'restart'} onClick={() => void restart()} />
+      </div>
     </div>
   )
 }

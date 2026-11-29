@@ -1,6 +1,6 @@
 # auto-install
 
-**Status:** claimed (Nov 28, Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
+**Status:** first pass done, not run in Electron (Nov 28, Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
 **Do not merge before the Dec 1 interview:** it can replace /Applications/miyagi.app on quit.
 Supersedes the electron-updater design in #245 (`michael/app-auto-update`, draft, never merged).
 
@@ -123,7 +123,69 @@ roots so tests use fakes.
 
 ## Core requests (Adrian)
 1. On a real Developer ID build: confirm install-on-quit runs on R44's will-quit → `app.exit(0)` path, and that no
-   window `close` handler cancels a quit while the helper waits.
+   window `close` handler cancels a quit while the helper waits. (A quit that is called off is safe: the helper waits
+   60 s for the pid, gives up, keeps the staging; the next quit starts it again.)
 2. If settings move into `prefs.ts` later, move `auto` with them.
 3. Michael's Mac runs `~/miyagi/tools/hourly-ship.sh`, which also installs into /Applications after miyagi quits. The
    helper's version check (step 3) makes the two safe together; turn auto-install off there while it runs if in doubt.
+4. macOS App Management (13+): on a real build, check that the helper (bash, started by miyagi, so miyagi is its
+   responsible process, same team as the bundle) can move /Applications/miyagi.app without a prompt. If macOS blocks
+   it, the move fails, the helper puts nothing in place and logs "could not move ... aside", and miyagi stays as it
+   was. The fix then is an `NSUpdateSecurityPolicy` key in Info.plist (electron-builder.yml `extendInfo`, core).
+5. Delete my data (`features/accountDelete/wipe.ts`, not this lane's): add `updates` to `USER_DATA_DIRS`, so a staged
+   update (about 500 MB, no personal data) and `swap.log` go too.
+6. `test/errorCopy.test.ts` CATALOGS (shared): add `renderer/src/features/updates/install.ts`, `Settings.tsx` and
+   `HomeNotice.tsx`. This lane's own test runs the same checks over them (`test/autoInstall.test.ts`, words and brand).
+
+## Notes (first pass, Nov 28)
+**Built**
+- Pure rules: `renderer/src/features/updates/install.ts` (DRs, `selfUpdateAbility`, `notarized` / `readInfo`,
+  `stagedAtLaunch`, `swapScript` / `swapArgs`, `cardWanted` / `readyWanted`, the copy, `updatesLine`).
+- Main helpers (not registered): `main/features/updates/` `exec.ts` (execFile with argv, timeouts, SAFE_PATH; the
+  detached spawn), `download.ts`, `stage.ts` (the verify chain), `host.ts` (bundle, writability, tidy), `live.ts`
+  (`updateReady`, `restartToUpdate`, `onUpdateChange`, `onReleaseRead`; launch.ts reads this file, not updates.ts,
+  because updates.ts imports `createLessonOn` from launch.ts and that would be a cycle).
+- `main/features/updates.ts`: `createUpdates(ctx, deps)` (exec, spawn, fetch, clock, pid, paths, platform injected;
+  the default export passes the real ones), phases `downloading` / `ready`, handles `updates:auto` /
+  `updates:restart`, install on quit, the next-launch rules. It re-exports `onReleaseRead`, `updateReady`,
+  `onUpdateChange`, `restartToUpdate`. Most of its diff is re-indentation (the setup body moved into
+  `createUpdates`): `git diff -w` shows the real change. The check-only path is unchanged.
+- `UpdateView` gains `auto {on, able, why?}`, `ready?`, `release?`.
+- Renderer: `upd-ready` island card (`Card.tsx ReadyCard`, gating as `upd-card`), `HomeNotice.tsx` (drawn by
+  `features/shell/Sidebar.tsx` at the sidebar's foot, above Settings: a feature folder, so no core request),
+  `Settings.tsx UpdatesGroup` (About panel through `settings/rows.tsx` PanelRows, and the v4 General page), the
+  menu bar item in `launch.ts`. The check-only steps' last line is now "Open miyagi." (no Open Anyway).
+- Stage: `web.ts` `&upd=ready | downloading | auto-off` (auto on in the stage pretends to download for 1.5 s).
+
+**Choices beyond the brief**
+- Ready card body: "Takes a few seconds. Your lessons stay." (title + body = 12 words; "It takes..." made 13).
+- The deep codesign of a staged app gets 60 s (a plain one 30 s). ditto gets 300 s. The dmg is mounted at a fresh
+  `mkdtemp` folder in the system temp dir and removed after detach (rmdir only, never a recursive delete there). The
+  dmg is deleted once the app is copied out.
+- Allowed places are compared after resolving their folders, never the bundle itself: a miyagi.app that is a link to
+  a copy elsewhere is not "in Applications".
+- The helper also: refuses bad argv (exit 2, nothing touched); checks the installed bundle's CFBundleIdentifier
+  before replacing it; gives up after 15 s if something keeps running from `<bundle>/Contents/` (the engine runs its
+  python from there too); opens the old miyagi again when Restart was pressed and the swap could not happen; uses a
+  copy (ditto) only when the staging and /Applications are on different volumes. It runs with PATH=SAFE_PATH and no
+  other environment. Waits: SWAP_* env (tests only, main never passes them).
+- Turning auto off aborts a download and deletes the stage; turning it on with an offer starts the download.
+- Settings: Restart and Download are QuietButtons (Settings has no primary). A copy that can't update itself shows
+  the toggle off and greyed, with the reason ("Needs miyagi in Applications.", "Can't replace miyagi in its folder.",
+  "This copy of miyagi can't update itself.", "Only on a Mac for now."; offline-safe: "Updates are off for now.").
+
+**Tests** (offline, `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY node --import tsx --import ./test/setup.mjs --test
+--test-force-exit <file>`)
+- `test/autoInstall.test.ts`: 65 tests (rules matrix, spctl / codesign / plist parsing, download, the verify chain
+  step by step, the state machine, the next launch, the menu bar, the card gating, words, brand grep).
+- `test/swapScript.test.ts`: 12 tests, the real bash in a temp folder with fake codesign, pgrep, open, PlistBuddy,
+  and logging mv / rm / ditto that refuse any path outside the temp folder.
+- Whole suite (`npm test`, paid keys unset): 2076 tests, 2076 pass, 0 fail. `npm run typecheck` passes.
+
+**Not checked** (no Electron run, no real dmg, per the lane rules): real codesign / spctl / hdiutil output on a
+notarized build, Apple's online notarization check for the staged app, the GitHub redirect to its asset host, App
+Management (Core request 4), the R44 quit path (Core request 1), `open` relaunching the new version.
+
+Shots: `app/agents/shots/auto-install-*.png` (ready card, check-only offer and steps, Settings downloading / auto
+off / ready / About, home notice; light and dark), from `?size=1440x900&scenario=updates&upd=...` on port 5611, with
+`&window=library&page=settings` for Settings and `&window=library` for the home notice.
