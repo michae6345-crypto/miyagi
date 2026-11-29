@@ -52,12 +52,13 @@ describe('readRelease on ship-mac.sh output', () => {
 
   test('the notes say how to install, with the version and build', () => {
     const body = notes()
-    assert.match(body, /Open the DMG and drag miyagi to Applications\./)
-    assert.match(body, /Privacy & Security, Open Anyway/)
-    assert.match(body, /No setup needed/)
+    assert.match(body, /^2\. Open it and drag miyagi to Applications\.$/m)
+    assert.match(body, /Screen Recording and Accessibility/)
+    assert.match(body, /support@miyagi\.study/)
     assert.match(body, new RegExp(`^Version: ${VERSION.replace(/\./g, '\\.')}$`, 'm'))
     assert.match(body, new RegExp(`^Build ${BUILD}$`, 'm'))
-    assert.ok(!/unzip|right-click|needs internet/i.test(body), 'none of the old release text')
+    assert.ok(!/unzip|right-click|needs internet|Open Anyway|own key/i.test(body), 'none of the old release text')
+    assert.ok(!/github\.com\/michae|raw\.githubusercontent/i.test(body), 'no links into the soon-private repo')
     assert.ok(!body.includes(String.fromCharCode(0x2014)), 'no em dash')
     assert.ok(!/M(?=iyagi)/.test(body), 'lowercase miyagi')
   })
@@ -75,7 +76,15 @@ describe('readRelease on ship-mac.sh output', () => {
     assert.equal(r.file, 'Miyagi-Mac.dmg')
     assert.equal(r.sha256, DIGEST)
     assert.equal(r.size, 182_000_000)
-    assert.deepEqual(r.notes, ['Open the DMG and drag miyagi to Applications.', 'If macOS stops it: System Settings, Privacy & Security, Open Anyway.', 'No setup needed. The engine is inside the app.'])
+    // The card's "What's new" is exactly the six lines under the heading, nothing from Install.
+    assert.deepEqual(r.notes, [
+      'Notarized by Apple, so it opens like any other Mac app.',
+      "No API key to set up. AI help runs on miyagi's cloud.",
+      'Setup turns each permission green as soon as you allow it.',
+      'A Keychain password prompt no longer stops miyagi from opening.',
+      'Check my work reads the code you have, and Continue picks up where you left off.',
+      'End a lesson from the lesson menu or the menu bar.'
+    ])
     assert.equal(isNewer(r, '0.1.0'), true, '0.1.0 is offered the update')
     assert.equal(isNewer(r, VERSION), false)
   })
