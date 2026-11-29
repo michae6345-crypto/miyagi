@@ -355,6 +355,8 @@ async def structured_call(
         raise CoachLLMError(f"{purpose}: API {e.status_code}: {e.message}") from e
     except anthropic.APIConnectionError as e:
         raise CoachLLMError(f"{purpose}: connection error", "connection") from e
+    except _transport_errors() as e:  # a drop mid-stream: the SDK wraps only the opening request, not the stream
+        raise CoachLLMError(f"{purpose}: connection error ({type(e).__name__})", "connection") from e
     latency = time.monotonic() - t0
 
     u = getattr(resp, "usage", None)
@@ -384,6 +386,20 @@ async def structured_call(
     if record_dir:
         _record(Path(record_dir), purpose, model, user_text, text, res)
     return res
+
+
+def _transport_errors() -> tuple[type[BaseException], ...]:
+    """Network failures that reach us unwrapped: httpx / httpx2 transport errors raised while a streamed reply is
+    read (Wi-Fi drop, proxy reset, read timeout), a socket error, or an asyncio timeout. All count as "connection"."""
+    out: list[type[BaseException]] = [OSError, asyncio.TimeoutError, TimeoutError]
+    for name in ("httpx", "httpx2"):
+        try:
+            mod = __import__(name)
+        except ImportError:
+            continue
+        if isinstance(t := getattr(mod, "TransportError", None), type) and issubclass(t, BaseException):
+            out.append(t)
+    return tuple(out)
 
 
 RETRY_DELAYS_S = (0.5, 1.5, 3.0)  # QA 11-14: a 2 s network blip (VPN rebuild) killed a question (one 0.5 s retry)
