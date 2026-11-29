@@ -215,3 +215,219 @@ def test_remove_keeps_the_curated_demo_lesson(menu_env, tmp_path):
     assert got == [("error", {"message": lesson_menu.KEPT})]
     assert LID in _ids(library.listing())
     assert (tmp_path / "library" / f"{LID}.json").is_file()
+
+
+# ================================================================================ lesson menu v2 (Nov 28)
+# library.restore (the Undo after a remove), library.open_folder (VS Code, patched: never a real window) and
+# library.mark (the learner's own done / not done: never a counted pass).
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """server.workspace.editor.open_editor patched: records the folders, never opens VS Code. A model-written scaffold
+    (workspace.prepare) fails the test."""
+    from server.orchestrator import workspace as wsmod
+    from server.workspace import editor
+
+    seen: list[tuple[str, dict]] = []
+
+    def fake_open(path, file=None, **kw):
+        seen.append((str(path), kw))
+        return True
+
+    def no_model(*a, **k):
+        raise AssertionError("open_folder must never scaffold with a model call")
+
+    monkeypatch.setattr(editor, "open_editor", fake_open)
+    monkeypatch.setattr(wsmod, "prepare", no_model)
+    return seen
+
+
+def test_engine_lists_the_v2_commands(menu_env):
+    from shared.contracts.events import APP_COMMANDS, V2_CAPABILITIES
+
+    eng, _ = _engine()
+    caps = eng.capabilities()
+    for t in ("library.restore", "library.open_folder", "library.mark"):
+        assert t in caps and t in V2_CAPABILITIES and t in APP_COMMANDS, t
+
+
+def test_restore_round_trip(menu_env, tmp_path):
+    from server.lesson import library
+
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.remove", "payload": {"id": OTHER_LID}})
+    assert [t for t, _ in got] == ["library"] and OTHER_LID not in _ids(got[0][1])
+    got = _dispatch(eng, {"type": "library.restore", "payload": {"id": OTHER_LID}})
+    assert [t for t, _ in got] == ["library"]
+    assert OTHER_LID in _ids(got[0][1]) and OTHER_LID in _ids(library.listing())
+    assert (tmp_path / "library" / f"{OTHER_LID}.json").is_file()
+    assert not (tmp_path / "library-removed" / f"{OTHER_LID}.json").exists()
+    # a second Undo of a lesson already back just answers
+    got = _dispatch(eng, {"type": "library.restore", "payload": {"id": OTHER_LID}})
+    assert [t for t, _ in got] == ["library"]
+
+
+def test_restore_brings_back_the_newest_copy(menu_env, tmp_path):
+    from server.lesson import library
+
+    removed = tmp_path / "library-removed"
+    removed.mkdir()
+    older = _other_graph()
+    older["lesson"]["title"] = "Older copy"
+    (removed / f"{OTHER_LID}.json").write_text(json.dumps(older), encoding="utf-8")
+    eng, _ = _engine()
+    _dispatch(eng, {"type": "library.remove", "payload": {"id": OTHER_LID}})  # lands as <id>.1.json
+    assert (removed / f"{OTHER_LID}.1.json").is_file()
+    assert library.restore(OTHER_LID) is not None
+    assert json.loads((tmp_path / "library" / f"{OTHER_LID}.json").read_text())["lesson"]["title"] == "Menu test lesson"
+    assert (removed / f"{OTHER_LID}.json").is_file()  # the older copy stays aside
+
+
+def test_restore_unknown_answers_an_error(menu_env):
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.restore", "payload": {"id": "never-removed"}})
+    assert [t for t, _ in got] == ["error"]
+    with pytest.raises(Exception):
+        _dispatch(eng, {"type": "library.restore", "payload": {"id": "../etc"}})
+
+
+def test_open_folder_opens_the_library_folder_in_vscode(menu_env, opened):
+    from server.orchestrator import workspace as wsmod
+
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.open_folder", "payload": {"id": OTHER_LID}})
+    assert [t for t, _ in got] == ["library"]
+    want = Path(wsmod.lesson_folder(_other_graph())).resolve()
+    assert [Path(p).resolve() for p, _ in opened] == [want]
+    assert want.is_dir()  # made, as library.start makes it
+    assert opened[0][1].get("arrange_windows") is False  # no windows moved from the menu
+
+
+def test_open_folder_of_the_curated_lesson_never_resets_its_file(menu_env, opened):
+    _, folder = menu_env
+    folder.mkdir(parents=True, exist_ok=True)
+    mine = _solved_step1() + "\n# mine\n"
+    (folder / "nn.py").write_text(mine, encoding="utf-8")
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.open_folder", "payload": {"id": LID}})
+    assert [t for t, _ in got] == ["library"]
+    assert [Path(p).resolve() for p, _ in opened] == [folder]
+    assert (folder / "nn.py").read_text(encoding="utf-8") == mine
+
+
+def test_open_folder_prefers_the_learners_saved_folder(menu_env, opened, tmp_path):
+    from server.sessions import store
+
+    mine = tmp_path / "elsewhere"
+    mine.mkdir()
+    store.remember({"lessonId": OTHER_LESSON, "title": "Menu test lesson", "stepIndex": 1, "workdir": str(mine)})
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.open_folder", "payload": {"lessonId": OTHER_LESSON}})
+    assert [t for t, _ in got] == ["library"]
+    assert [Path(p).resolve() for p, _ in opened] == [mine.resolve()]
+
+
+def test_open_folder_unknown_and_a_failed_open_answer_errors(menu_env, opened, monkeypatch):
+    from server.orchestrator import lesson_menu
+
+    eng, _ = _engine()
+    assert [t for t, _ in _dispatch(eng, {"type": "library.open_folder", "payload": {"id": "no-such-lesson"}})] == ["error"]
+    assert [t for t, _ in _dispatch(eng, {"type": "library.open_folder", "payload": {}})] == ["error"]
+    assert opened == []
+    monkeypatch.setattr(lesson_menu, "open_in_vscode", lambda folder: False)
+    got = _dispatch(eng, {"type": "library.open_folder", "payload": {"id": OTHER_LID}})
+    assert got == [("error", {"message": lesson_menu.NOT_OPENED})]
+
+
+def _skills_and_review():
+    """What a manual mark must never change: the skill maps the history carries and the review schedule's input."""
+    from server.sessions import store
+
+    return [e.get("skillMap") for e in store.completed() if e.get("skillMap")], \
+        [e.get("covered") for e in store.completed() if e.get("covered")]
+
+
+def test_mark_done_and_not_done_round_trip(menu_env):
+    from server.sessions import progress, store
+
+    eng, _ = _engine()
+    before = _skills_and_review()
+    got = _dispatch(eng, {"type": "library.mark", "payload": {"id": OTHER_LID, "done": True}})
+    assert [t for t, _ in got] == ["library", "progress"]
+    done = [r for r in got[1][1].get("completed") or [] if r.get("lessonId") == OTHER_LESSON]
+    assert len(done) == 1 and done[0].get("libraryId") == OTHER_LID
+    entry = next(e for e in store.completed() if e["lessonId"] == OTHER_LESSON)
+    assert entry.get("manual") is True and not entry.get("skillMap") and entry.get("covered") == []
+    assert _skills_and_review() == before  # never a counted pass
+
+    got = _dispatch(eng, {"type": "library.mark", "payload": {"id": OTHER_LID, "done": False}})
+    assert [t for t, _ in got] == ["library", "progress"]
+    assert not any(r.get("lessonId") == OTHER_LESSON for r in got[1][1].get("completed") or [])
+    assert not any(e["lessonId"] == OTHER_LESSON for e in store.completed())  # a manual mark leaves nothing behind
+    assert not any(r.get("lessonId") == OTHER_LESSON for r in (progress.progress() or {}).get("completed") or [])
+
+
+def test_unmark_of_a_real_finish_keeps_its_skill_map(menu_env):
+    from server.sessions import progress, store
+
+    store.record_completed(_other_graph())
+    real = next(e for e in store.completed() if e["lessonId"] == OTHER_LESSON)
+    eng, _ = _engine()
+    _dispatch(eng, {"type": "library.mark", "payload": {"lessonId": OTHER_LESSON, "done": False}})
+    kept = next(e for e in store.completed() if e["lessonId"] == OTHER_LESSON)
+    assert kept.get("unmarked") is True and kept.get("skillMap") == real.get("skillMap")
+    assert not any(r.get("lessonId") == OTHER_LESSON for r in (progress.progress() or {}).get("completed") or [])
+    _dispatch(eng, {"type": "library.mark", "payload": {"lessonId": OTHER_LESSON, "done": True}})
+    back = next(e for e in store.completed() if e["lessonId"] == OTHER_LESSON)
+    assert "unmarked" not in back and not back.get("manual") and back.get("skillMap") == real.get("skillMap")
+    assert len([e for e in store.completed() if e["lessonId"] == OTHER_LESSON]) == 1
+
+
+def test_mark_marks_a_linked_plan_lesson_and_pushes_plans(menu_env, monkeypatch):
+    from server.orchestrator import lesson_menu
+
+    calls: list[tuple] = []
+    monkeypatch.setattr(lesson_menu, "mark_plans", lambda lid, les, done: calls.append((lid, les, done)) or True)
+    eng, _ = _engine()
+    pushed: list[int] = []
+
+    async def push_plans() -> None:
+        pushed.append(1)
+
+    eng.push_plans = push_plans
+    _dispatch(eng, {"type": "library.mark", "payload": {"id": OTHER_LID, "done": True}})
+    assert calls == [(OTHER_LID, OTHER_LESSON, True)] and pushed == [1]
+
+
+def test_mark_plans_uses_the_plan_cards_own_mark(menu_env, monkeypatch):
+    from server.orchestrator import lesson_menu
+    from server.plans import progress as plans_progress
+
+    data = {"plans": {"intro-python": {"started": {"1": {"at": 1.0, "libraryId": OTHER_LID}}}}}
+    monkeypatch.setattr(plans_progress, "_load", lambda: data)
+    marks: list[tuple] = []
+    monkeypatch.setattr(plans_progress, "mark_done", lambda key, i, done=True: marks.append((key, i, done)) or {})
+    assert lesson_menu.mark_plans(OTHER_LID, None, True) is True
+    assert marks == [("intro-python", 1, True)]
+    assert lesson_menu.mark_plans("other-id", "other-lesson", True) is False
+
+
+def test_mark_unknown_answers_an_error(menu_env):
+    eng, _ = _engine()
+    assert [t for t, _ in _dispatch(eng, {"type": "library.mark", "payload": {"id": "no-such-lesson", "done": True}})] == ["error"]
+    assert [t for t, _ in _dispatch(eng, {"type": "library.mark", "payload": {"lessonId": "never-seen", "done": True}})] == ["error"]
+    with pytest.raises(Exception):  # done is required
+        _dispatch(eng, {"type": "library.mark", "payload": {"id": OTHER_LID}})
+
+
+def test_curated_demo_lesson_still_cannot_be_removed_and_restore_leaves_it(menu_env, tmp_path):
+    from server.lesson import library
+    from server.orchestrator import lesson_menu
+
+    eng, _ = _engine()
+    assert _dispatch(eng, {"type": "library.remove", "payload": {"id": LID}}) == [("error", {"message": lesson_menu.KEPT})]
+    got = _dispatch(eng, {"type": "library.restore", "payload": {"id": LID}})  # already in the library: just answers
+    assert [t for t, _ in got] == ["library"]
+    assert LID in _ids(library.listing())
+    assert not (tmp_path / "library-removed" / f"{LID}.json").exists()

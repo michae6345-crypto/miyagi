@@ -545,7 +545,7 @@ def _week(ordered: list[_Skill], state: dict[str, str], activity: list[float], h
         d = (datetime.fromtimestamp(n, tz).date() - monday).days
         return d if 0 <= d < 7 else None
 
-    for t in [*activity, *lasts, *cap_done, *[e.get("finishedAt") for e in history if isinstance(e, dict)],
+    for t in [*activity, *lasts, *cap_done, *[e.get("finishedAt") for e in history if isinstance(e, dict) and not e.get("manual")],
               *[r.get("lastAt") for r in review_rows if isinstance(r, dict)]]:
         if (d := day_of(t)) is not None:
             days[d] = True

@@ -135,7 +135,8 @@ CONTRACT_VERSION = getattr(contract, "CONTRACT_VERSION", None) or "2026-11-20"  
 V2_COMMANDS = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
                "panel.state", "layout.fit", "review.start", "data.delete", "set_goal", "skills.ack",
                "activity.get", "bon.get", "bon.import",  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
-               "library.reset", "library.remove")  # Nov 28: the lesson menu (orchestrator/lesson_menu.py)
+               "library.reset", "library.remove",  # Nov 28: the lesson menu (orchestrator/lesson_menu.py)
+               "library.restore", "library.open_folder", "library.mark")  # Nov 28: lesson menu v2
 # answered at once, beside the command queue (reads, a layout note); library.start / review.start change the lesson, so
 # they queue, and so does library.reset (it may end the running lesson: never beside a start of it)
 V2_INSTANT = frozenset(V2_COMMANDS) - {"library.start", "review.start", "library.reset"}
@@ -416,17 +417,21 @@ def _parse_v2(type_: str, payload: Any) -> SimpleNamespace:
         if p.get("kind") not in PERMISSION_KINDS:
             raise ValueError("permission.open: unknown kind")
         return SimpleNamespace(kind=p["kind"])
-    if type_ in ("library.get", "library.start", "library.remove"):
+    if type_ in ("library.get", "library.start", "library.remove", "library.restore"):
         lid = p.get("id")
         if not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid):
             raise ValueError(f"{type_}: not a library id")
         return SimpleNamespace(id=lid, continue_=p.get("continue") is True)
-    if type_ == "library.reset":  # {id?, lessonId?}: at least one (checked in library_reset)
+    if type_ in ("library.reset", "library.open_folder", "library.mark"):  # {id?, lessonId?}: at least one (checked later)
         lid, les = p.get("id"), p.get("lessonId")
         if lid is not None and (not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid)):
-            raise ValueError("library.reset: not a library id")
+            raise ValueError(f"{type_}: not a library id")
         if les is not None and (not isinstance(les, str) or not les or len(les) > 200):
-            raise ValueError("library.reset: not a lesson id")
+            raise ValueError(f"{type_}: not a lesson id")
+        if type_ == "library.mark":
+            if not isinstance(p.get("done"), bool):
+                raise ValueError("library.mark: done must be true or false")
+            return SimpleNamespace(id=lid, lessonId=les, done=p["done"])
         return SimpleNamespace(id=lid, lessonId=les)
     if type_ == "review.start":  # {skillId?, label?}: both optional (none = the first review due); bad types read as absent
         def _t(v: Any) -> str:
@@ -628,6 +633,16 @@ def _library_folder(graph: dict) -> str:
     path = Path(folder) if folder else config.lesson_workdir("", str(lesson.get("title") or lesson.get("id") or ""))
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
+
+
+def _finished_known(lesson_id: str) -> bool:
+    """A lesson in the finished history (Progress's Finished rows), library or not. Blocking."""
+    try:
+        from server.sessions import store
+
+        return any(e.get("lessonId") == lesson_id for e in store.completed())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _saved_folder(graph: dict) -> str | None:
@@ -934,7 +949,8 @@ class Engine:
         if health_mod is not None:
             caps += ["health.get", "permission.open"]
         if library_mod is not None:
-            caps += ["library.list", "library.get", "library.start", "library.reset", "library.remove"]
+            caps += ["library.list", "library.get", "library.start", "library.reset", "library.remove",
+                     "library.restore", "library.open_folder", "library.mark"]
         if progress_mod is not None:
             caps.append("progress.get")
             if skills_mod is not None:  # Nov 22: the Skills page's two commands; its graph rides on progress
@@ -1144,6 +1160,12 @@ class Engine:
                 await reply("bon", await feed.import_bon(p.steps, getattr(p, "seen", None)))
         elif type_ == "library.remove":  # Nov 28 (lesson menu): off the list, kept on disk
             await self.library_remove(p.id, reply)
+        elif type_ == "library.restore":  # Nov 28 (lesson menu v2): the Undo after a remove
+            await self.library_restore(p.id, reply)
+        elif type_ == "library.open_folder":  # Nov 28 (lesson menu v2): the lesson's folder in VS Code
+            await self.library_open_folder(getattr(p, "id", None), getattr(p, "lessonId", None), reply)
+        elif type_ == "library.mark":  # Nov 28 (lesson menu v2): the learner's own done / not done
+            await self.library_mark(getattr(p, "id", None), getattr(p, "lessonId", None), p.done is True, reply)
         elif type_ == "data.delete":  # Settings > Privacy > Delete my data: the engine's local lesson notes go too
             await asyncio.to_thread(_wipe_context_memory, s)  # no reply: the app's sheet already says what it erased
             what = getattr(p, "what", None)
@@ -1232,6 +1254,75 @@ class Engine:
             await asyncio.to_thread(lesson_menu.forget_place, les, keep_current=running)
         self.forget_reads()
         await reply("library", await self.library_payload())
+
+    async def library_restore(self, lid: str, reply: Any) -> None:
+        """library.restore {id} (Nov 28, lesson menu v2: the Undo after a remove): the newest removed copy moves back
+        into the library (library.restore). -> library; nothing removed under that id: error."""
+        if library_mod is None or not hasattr(library_mod, "restore"):
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        back = await asyncio.to_thread(library_mod.restore, lid)
+        if back is None:
+            log.info("library.restore: nothing removed under %s", lid)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        log.info("library.restore: %s is back", lid)
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+
+    async def library_open_folder(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
+        """library.open_folder {id?, lessonId?} (Nov 28, lesson menu v2): that lesson's folder in VS Code. The running
+        lesson: its own folder. Else the learner's save's folder, else the folder library.start uses (_library_folder,
+        made if missing; the curated lesson's by its own rule, nn.py never reset). Never a model call, never Cursor.
+        -> library; unknown: error."""
+        s = self.session
+        s.note_app_v2("library.open_folder")
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        folder: str | None = None
+        if running and s.workdir and Path(s.workdir).is_dir():
+            folder = str(s.workdir)
+        if folder is None and lesson_id:
+            folder = await asyncio.to_thread(lesson_menu.saved_folder, lesson_id)
+        if folder is None and isinstance(graph, dict):
+            graph = {**graph, "lesson": {k: v for k, v in (graph.get("lesson") or {}).items() if k != "workdir"}}
+            if curated_mod.is_curated(graph):
+                folder = await asyncio.to_thread(lesson_menu.curated_folder, graph)
+            else:
+                folder = await asyncio.to_thread(_library_folder, graph)
+        if not folder:
+            log.info("library.open_folder: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if not await asyncio.to_thread(lesson_menu.open_in_vscode, folder):
+            await reply("error", {"message": lesson_menu.NOT_OPENED})
+            return
+        log.info("library.open_folder: %s opened in VS Code", lesson_id or lid)
+        await reply("library", await self.library_payload())
+
+    async def library_mark(self, lid: str | None, lesson_id: str | None, done: bool, reply: Any) -> None:
+        """library.mark {id?, lessonId?, done} (Nov 28, lesson menu v2): the learner's own done / not done on that
+        lesson (sessions.store.mark_finished: never a counted pass; skills, bon and reviews stay). A plan lesson started
+        as it gets the same mark (then `plans`). -> library and progress; unknown: error."""
+        s = self.session
+        s.note_app_v2("library.mark")
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        if not lesson_id or (graph is None and not running
+                             and not await asyncio.to_thread(lesson_menu.known, lesson_id)
+                             and not await asyncio.to_thread(_finished_known, lesson_id)):
+            log.info("library.mark: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if graph is None:
+            graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
+        await asyncio.to_thread(lesson_menu.mark, lesson_id, lesson_menu.lesson_title(graph), done)
+        log.info("library.mark: %s marked %s", lesson_id, "done" if done else "not done")
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+        await reply("progress", await self.progress_payload() or {})
+        if await asyncio.to_thread(lesson_menu.mark_plans, lid, lesson_id, done):
+            await self.push_plans()
 
     async def plan_lesson(self, ref: Any, library_id: str | None = None) -> None:
         """A learn / learn_url / library.start carrying plan {id, index}: that plan lesson is now in progress (every app

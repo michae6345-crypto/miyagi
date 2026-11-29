@@ -180,7 +180,7 @@ def saved_for(lesson_id: str | None) -> dict | None:
     replaced it). None when there is neither. The recent entry has no graph: the library's copy is used."""
     if not lesson_id:
         return None
-    done = [e.get("finishedAt") for e in completed() if e.get("lessonId") == lesson_id
+    done = [e.get("finishedAt") for e in finished_rows() if e.get("lessonId") == lesson_id
             and isinstance(e.get("finishedAt"), (int, float))]
 
     def finished_since(row: dict) -> bool:  # finished after this save was last active: nothing to continue
@@ -266,6 +266,49 @@ def record_completed(graph: dict, skipped: set[str] | frozenset[str] = frozenset
     entry["result"] = _clean_result(result) or lesson_result(graph, skipped)
     _write_atomic(_history(), ([e for e in completed() if e["lessonId"] != entry["lessonId"]] + [entry])[-HISTORY_MAX:])
     return entry
+
+
+def finished_rows() -> list[dict]:
+    """completed() without the entries the learner un-marked (lesson menu "Mark as not done"): what Library, Progress and
+    plans show as finished. The skill tree, reviews and prerequisites keep reading completed(): a mark never changes them."""
+    return [e for e in completed() if not e.get("unmarked")]
+
+
+def mark_finished(lesson_id: str, title: str, done: bool) -> bool:
+    """Nov 28 (lesson menu v2): the learner's own done / not done on a lesson. Never a counted pass: a manual entry has no
+    skillMap, no result and covers nothing, so skills, reviews, prerequisites and bon stay as they were.
+    done: an un-marked real finish comes back as it was; a lesson never finished gets a manual entry ({manual: true}).
+    not done: a manual entry goes; a real finish stays in the history (its skill map is the learner's) with unmarked: true.
+    A real finish later (record_completed) replaces either. True when the history changed."""
+    if not isinstance(lesson_id, str) or not lesson_id:
+        return False
+    rows = completed()
+    mine = [e for e in rows if e.get("lessonId") == lesson_id]
+    changed = False
+    if done:
+        for e in mine:
+            if e.pop("unmarked", None) is not None:
+                changed = True
+        if not mine:
+            rows.append({"lessonId": lesson_id, "title": (title or "a lesson")[:200], "covered": [],
+                         "finishedAt": time.time(), "manual": True})
+            changed = True
+    else:
+        keep = []
+        for e in rows:
+            if e.get("lessonId") != lesson_id:
+                keep.append(e)
+            elif e.get("manual"):
+                changed = True
+            else:
+                if not e.get("unmarked"):
+                    e["unmarked"] = True
+                    changed = True
+                keep.append(e)
+        rows = keep
+    if changed:
+        _write_atomic(_history(), rows[-HISTORY_MAX:])
+    return changed
 
 
 def _clean_result(result: Any) -> dict | None:

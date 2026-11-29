@@ -121,6 +121,8 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
     """lessonId -> its latest finishedAt (None when no history entry for it has one), from store.completed()."""
     out: dict[str, float | None] = {}
     for e in history or []:
+        if isinstance(e, dict) and e.get("unmarked"):  # the learner marked it not done (lesson menu v2)
+            continue
         lid = e.get("lessonId") if isinstance(e, dict) else None
         if not isinstance(lid, str) or not lid:
             continue
@@ -148,7 +150,7 @@ def superseded(row: dict, finished: dict[str, float | None], is_current: bool = 
 
 def _finished_row(e: dict, index: dict[str, str]) -> dict | None:
     lid = e.get("lessonId")
-    if not isinstance(lid, str) or not lid:
+    if not isinstance(lid, str) or not lid or e.get("unmarked"):  # un-marked (lesson menu v2): not listed as finished
         return None
     row: dict[str, Any] = {"lessonId": lid, "title": _text(e.get("title")) or "Lesson"}
     if (t := _num(e.get("finishedAt"))) is not None:
