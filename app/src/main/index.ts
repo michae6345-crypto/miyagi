@@ -12,6 +12,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, s
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { V2_COMMANDS } from '../common/wire'
+import { islandFacts } from '../common/notch'
 import { setupIdentity } from './identity'
 import { EngineLink } from './engine'
 import { setShortcutCheck, setupPrefs, trackWindowBackground, windowBackground } from './prefs'
@@ -337,7 +338,7 @@ function layoutFor(win: BrowserWindow): Layout {
   const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
   // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
   const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
-  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
+  const notch = { ...own, island: islandFacts(isl, display.id === displayNow().id) }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 

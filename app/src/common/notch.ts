@@ -17,7 +17,20 @@ export type NotchGeom = { hasNotch: boolean; x: number; width: number; height: n
  * known: the notch helper has read this display, so hasNotch is a fact (false before that, or if the helper fails, is a
  * guess). island: the same two facts for the display the island lives on (the overlay's), whatever window this is.
  */
-export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; known?: boolean; island?: { hasNotch: boolean; known: boolean } }
+export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; known?: boolean; island?: IslandFacts }
+
+/**
+ * The island's display (the overlay's, the primary) as any window sees it (Settings > Island): its two notch facts, where
+ * the island really is there (`place`, absent from an older main), and `here`: this window is on that display too. A
+ * home window on a notchless external display must not judge the notched built-in one by its own layout, and the other
+ * way round (an external set as main: "this display" would be the notched laptop the window is on).
+ */
+export type IslandFacts = { hasNotch: boolean; known: boolean; place?: IslandPlace; here?: boolean }
+
+/** layout.notch.island from the notch service's layout for the island's display (undefined: no service yet). */
+export function islandFacts(isl: Pick<NotchLayout, 'hasNotch' | 'known' | 'place'> | undefined, here: boolean): IslandFacts {
+  return { hasNotch: !!isl?.hasNotch, known: !!isl?.known, ...(isl ? { place: isl.place } : {}), here }
+}
 
 type R = { x: number; y: number; w: number; h: number }
 /** One entry of `miyagi-listen --screens` (native/listen/Screens.swift). */
