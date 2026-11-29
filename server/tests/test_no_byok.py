@@ -57,7 +57,7 @@ def test_packaged_engine_ignores_environment_keys_and_app_keys():
     assert r["cloud_only"] is True
     assert r["before"] == {"anthropic": "missing", "gemini": "missing", "elevenlabs": "missing"}
     assert r["app_only"] == {"anthropic": "missing", "gemini": "missing"}
-    assert r["env_left"] == []  # dropped from os.environ, so no child process inherits one either
+    assert r["env_left"] == []  # emptied in os.environ, so no child process inherits one either
     assert r["with_cloud"] == "cloud" and r["base_url"] == f"{CLOUD}/anthropic" and r["key_is_token"]
     assert r["status"]["anthropic"] == "cloud" and r["status"]["elevenlabs"] == "missing"
 
@@ -76,3 +76,45 @@ def test_app_provider_keys_are_never_stored(caplog):
     assert set(config._app_keys) == {"miyagiToken"}
     assert all("sk-ant-x" not in r.getMessage() for r in caplog.records)  # logged without the value
     config.set_app_keys({})
+
+
+DOTENV_PROBE = r"""
+import json, os
+from server import config
+from server.orchestrator import main  # imports orchestrator/config.py, which loads TUT_ENV with load_dotenv
+from server.lesson import gemini
+main.apply_keys({"anthropic": "sk-ant-from-app"})
+print(json.dumps({
+    "env_left": [v for v in config.PROVIDER_ENV if os.environ.get(v)],
+    "kwargs_key": config.anthropic_kwargs().get("api_key"),
+    "gemini_has_key": gemini.has_key(),
+    "mode": config.mode("anthropic"),
+}))
+"""
+
+
+def test_packaged_engine_a_dotenv_loaded_later_brings_no_key_back(tmp_path):
+    """The packaged engine sets TUT_ENV=~/miyagi/engine/engine.env, and orchestrator/config.py loads it AFTER
+    server.config ran. Every loader uses override=False, so the empty variables set under MIYAGI_CLOUD_ONLY win."""
+    env_file = tmp_path / "engine.env"
+    env_file.write_text("ANTHROPIC_API_KEY=sk-ant-fake-dotenv\nGEMINI_API_KEY=g-fake-dotenv\nGOOGLE_API_KEY=g2-fake\n")
+    env = {k: v for k, v in os.environ.items() if k not in config.PROVIDER_ENV and k != config.CLOUD_ONLY_ENV}
+    env.update({"MIYAGI_CLOUD_ONLY": "1", "TUT_ENV": str(env_file), "MIYAGI_STATE_DIR": str(tmp_path / "state")})
+    out = subprocess.run([sys.executable, "-c", DOTENV_PROBE], cwd=ROOT, env=env, capture_output=True, text=True,
+                         timeout=120, check=True)
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    assert r["env_left"] == []
+    assert r["kwargs_key"] == ""  # never {} (the SDK would look in os.environ), never the .env key
+    assert r["gemini_has_key"] is False
+    assert r["mode"] == "missing"
+
+
+def test_the_same_dotenv_in_a_dev_engine_still_works(tmp_path):
+    env_file = tmp_path / "engine.env"
+    env_file.write_text("ANTHROPIC_API_KEY=sk-ant-fake-dotenv\n")
+    env = {k: v for k, v in os.environ.items() if k not in config.PROVIDER_ENV and k != config.CLOUD_ONLY_ENV}
+    env.update({"TUT_ENV": str(env_file), "MIYAGI_STATE_DIR": str(tmp_path / "state")})
+    out = subprocess.run([sys.executable, "-c", DOTENV_PROBE], cwd=ROOT, env=env, capture_output=True, text=True,
+                         timeout=120, check=True)
+    r = json.loads(out.stdout.strip().splitlines()[-1])
+    assert r["mode"] == "env" and r["kwargs_key"] == "sk-ant-fake-dotenv"

@@ -924,7 +924,7 @@ class Engine:
             caps.append("panel.state")
         if getattr(self, "activity", None) is not None:
             caps += ["activity.get", "bon.get", "bon.import"]  # ui-v4 Activity + bon (activity_feed.py)
-        caps.append("data.delete")  # Delete my data, engine part (the lesson notes); app follow-up: settings:delete
+        caps.append("data.delete")  # Delete my data, engine part (the lesson notes); the app's settings:delete sends it
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
@@ -1470,13 +1470,8 @@ class Engine:
         elif msg.type == "end_lesson":  # the bar's / launcher's End: stop for now, the saved progress stays resumable
             await s.end_lesson("stopped")  # (the resume card's "Start a new lesson", action end_lesson, keeps it too)
         elif msg.type == "config.keys":
-            keys = p.model_dump()
-            erased = is_delete_my_data(keys)  # read before apply_keys forgets the keys the app held
-            await self.hub.emit("config.status", apply_keys(keys))
-            if erased:
-                await asyncio.to_thread(_wipe_context_memory, s)
-                if getattr(self, "activity", None) is not None:
-                    await self.activity.erase()
+            # Delete my data is data.delete (the app's settings:delete sends it); config.keys never wipes anything.
+            await self.hub.emit("config.status", apply_keys(p.model_dump()))
             if server_config.token_invalid_pending():  # the same dead token again (e.g. after a reconnect): say it again
                 await self.hub.emit("cloud.token_invalid", {"reason": "unknown_token"})
         elif msg.type in ("card.shown", "card.closed"):  # E14: what the learner really has on screen
@@ -1503,7 +1498,9 @@ _ENV_AT_START = {name: os.environ.get(var, "") for name, var in KEY_ENV.items()}
 
 
 def apply_keys(keys: dict) -> dict:
-    """Use the app's keys over .env (bring-your-own-key), or the miyagi cloud token; answer with presence only.
+    """Take the miyagi cloud token from the app (provider keys from the app are ignored: no own key since Nov 29) and
+    answer with presence only. A dev engine keeps its start-time .env keys in os.environ; with MIYAGI_CLOUD_ONLY they stay
+    empty (server_config set them to "").
 
     The install token (config.keys.miyagiToken) and the cloud URL stay in server_config's memory: they are
     never exported to os.environ (not as ANTHROPIC_API_KEY / GEMINI_API_KEY / MIYAGI_CLOUD_TOKEN, and no
@@ -1516,28 +1513,15 @@ def apply_keys(keys: dict) -> dict:
         if name == "miyagiToken":
             continue  # memory only (server_config.cloud_token()); never exported
         app_key = server_config._app_keys.get(name)
-        if app_key:
+        if server_config.CLOUD_ONLY and name in server_config.APP_PROVIDER_KEYS:
+            os.environ[var] = ""  # packaged: no provider key, whatever was captured at start
+        elif app_key:
             os.environ[var] = app_key
         elif _ENV_AT_START[name]:
             os.environ[var] = _ENV_AT_START[name]
         else:
             os.environ.pop(var, None)
     return key_status()
-
-
-# The bring-your-own keys the app's Settings holds and sends (app settings/keys.ts KEY_NAMES). Not miyagiToken /
-# miyagiCloud: engine.ts folds the install token into every config.keys, and Delete my data keeps it (erase.test.ts).
-BYOK_NAMES = ("anthropic", "gemini", "elevenlabs")
-
-
-def is_delete_my_data(keys: dict) -> bool:
-    """Settings > Privacy > Delete my data (the app's settings:delete) as a config.keys: every BYOK key empty while the
-    engine still held one of them. The install token and cloud URL riding along (they stay) do not count. A learner
-    clearing their only key in Settings reads the same; then only the local lesson notes go, which is harmless.
-    A learner with no BYOK key (the cloud only) sends the same all-empty keys on every connect, so that case needs the
-    explicit command: data.delete (app follow-up: settings:delete sends it when engine.hello lists it)."""
-    held = any(server_config._app_keys.get(name) for name in BYOK_NAMES)
-    return held and not any(server_config.usable((keys.get(name) or "").strip()) for name in BYOK_NAMES)
 
 
 def _wipe_context_memory(session: Any = None) -> None:

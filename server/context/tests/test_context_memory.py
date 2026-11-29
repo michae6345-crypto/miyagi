@@ -336,7 +336,6 @@ def test_observe_never_raises(tmp_path):
 
 
 def test_delete_my_data_wipes_every_note(monkeypatch, tmp_path):
-    from server import config as server_config
     from server.orchestrator import main
 
     st = store.ContextStore("L1")
@@ -346,12 +345,6 @@ def test_delete_my_data_wipes_every_note(monkeypatch, tmp_path):
     (scan_dir / "a.py").write_text("import os\n")
     scan.FileScanner("L1").scan(scan_dir)
     assert any(store.root().iterdir())
-    monkeypatch.setattr(server_config, "_app_keys", {"anthropic": "sk-ant-api03-held"})
-    empty = {name: "" for name in main.KEY_ENV}
-    assert main.is_delete_my_data(empty)
-    assert not main.is_delete_my_data({**empty, "anthropic": "sk-ant-api03-new"})  # a save with a key: not a delete
-    monkeypatch.setattr(server_config, "_app_keys", {})
-    assert not main.is_delete_my_data(empty)  # a first connect with no keys: nothing was deleted
     main._wipe_context_memory()
     assert not [p for p in store.root().iterdir() if p.is_file()]
 
@@ -368,17 +361,13 @@ def _app_delete_payload(cloud: bool = True) -> dict:
     return parse_app_message({"type": "config.keys", "payload": payload}).payload.model_dump()
 
 
-def test_delete_my_data_with_the_real_app_payload(monkeypatch):
-    from server import config as server_config
+def test_config_keys_never_wipes_notes_delete_is_data_delete():
+    """No own key (Nov 29): the old guess (an all-empty config.keys after a held key = Delete my data) is gone. The app's
+    settings:delete sends data.delete; a config.keys, whatever it carries, never wipes anything."""
     from server.orchestrator import main
 
-    held = {"anthropic": "sk-ant-api03-held", "miyagiToken": "mi_" + "Z9y8X7w6" * 4}
-    monkeypatch.setattr(server_config, "_app_keys", dict(held))
-    assert main.is_delete_my_data(_app_delete_payload(cloud=True))  # BYOK + cloud: the token riding along is ignored
-    assert main.is_delete_my_data(_app_delete_payload(cloud=False))
-    # a cloud-only learner's connect looks the same as their delete: only data.delete can say it (next test)
-    monkeypatch.setattr(server_config, "_app_keys", {"miyagiToken": held["miyagiToken"]})
-    assert not main.is_delete_my_data(_app_delete_payload(cloud=True))
+    assert not hasattr(main, "is_delete_my_data")
+    assert _app_delete_payload(cloud=True)["anthropic"] in ("", None)
 
 
 def test_data_delete_command_wipes_every_note():

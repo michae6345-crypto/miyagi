@@ -91,8 +91,11 @@ ANTHROPIC_DIRECT_URL = "https://api.anthropic.com"
 
 CLOUD_ONLY: bool = os.environ.get(CLOUD_ONLY_ENV, "") == "1"  # read once, at engine start
 if CLOUD_ONLY:  # nothing in this process (or a child that copies os.environ) can find a provider key
+    # Set to "" rather than popped: every .env loader in the engine (orchestrator/config.py, coach/llm.py, lesson/gemini.py,
+    # finder/env.py, screen/reader.py; packaged TUT_ENV=~/miyagi/engine/engine.env) runs later with override=False, and
+    # an existing empty variable stops each of them from putting a key back.
     for _var in PROVIDER_ENV:
-        os.environ.pop(_var, None)
+        os.environ[_var] = ""
 
 _app_keys: dict[str, str] = {}
 _warned_app_keys = False
@@ -299,7 +302,8 @@ def anthropic_kwargs(role: str | None = None, *, key: str | None = None) -> dict
     if key is None:
         m = mode("anthropic")
         if m == "missing":
-            return {}
+            # Cloud only: never {} (the SDK would look in os.environ itself). An empty key fails the call, offline.
+            return {"api_key": "", "base_url": ANTHROPIC_DIRECT_URL} if CLOUD_ONLY else {}
         key = cloud_token() if m == "cloud" else get_key("anthropic")
     if is_cloud_token(key):
         kw: dict = {"api_key": key, "base_url": f"{cloud_url()}/anthropic"}

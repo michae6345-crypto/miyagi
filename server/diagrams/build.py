@@ -385,7 +385,7 @@ def _get_client():
         try:
             _client = anthropic.AsyncAnthropic(**kw)
         except anthropic.AnthropicError as e:
-            raise DiagramError("No Anthropic key: add one in Settings or set ANTHROPIC_API_KEY") from e
+            raise DiagramError("No Anthropic credential: the miyagi cloud is not set up (dev: set ANTHROPIC_API_KEY)") from e
         _client_key = key
     return _client
 
