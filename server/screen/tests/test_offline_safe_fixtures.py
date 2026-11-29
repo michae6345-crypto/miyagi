@@ -3,10 +3,15 @@ screenshot (`fixture:` source). Without the flag, DEMO=1 still replays. No OS ca
 load_fixture are fakes."""
 from __future__ import annotations
 
+import sys
+
 import pytest
 
-from server.screen import macos, reader
-from server.screen.types import Rect
+if sys.platform != "darwin":  # reader imports pyobjc (objc/Quartz), which only exists on macOS
+    pytest.skip("pyobjc screen reader is macOS-only", allow_module_level=True)
+
+from server.screen import macos, reader  # noqa: E402
+from server.screen.types import Rect  # noqa: E402
 
 
 @pytest.fixture
