@@ -18,7 +18,7 @@
  */
 import { join } from 'node:path'
 import { defineMainFeature } from '../context'
-import { accessToken, isSignedIn, loginEnabled, onSignedIn, onSignedOut, refreshedAccessToken } from './auth'
+import { accessToken, isSignedIn, loginEnabled, onSessionRestored, onSignedIn, onSignedOut, refreshedAccessToken } from './auth'
 import { healInstall, installToken, onInstallToken } from './cloud'
 import { createLinker } from './cloudLink'
 import { cleanCaps, createSessionClient, signinModeOf, type Caps, type Plan, type SessionRecord, type SigninMode } from './cloudSession/client'
@@ -65,6 +65,8 @@ export default defineMainFeature({
     }
 
     onSignedIn(() => void client.sync({ force: true }))
+    // auth.bin is read off the main thread (main/secureStore.ts): a restore after the launch look below still syncs.
+    onSessionRestored(() => check(true))
     onSignedOut(() => {
       client.signedOut()
       publish()

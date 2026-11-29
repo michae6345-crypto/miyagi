@@ -289,6 +289,11 @@ const PAGE_HEADERS = {
 
 let signedIn = false
 let restoredRef: Promise<void> = Promise.resolve()
+let restoredHook: (() => void) | undefined
+/** features/cloudSession.ts: runs once a stored session was restored (off the main thread, maybe after a Keychain prompt). */
+export function onSessionRestored(fn: () => void): void {
+  restoredHook = fn
+}
 /** Settles once this launch's auth.bin read is done (tests; anything that must know the stored session). */
 export const authRestored = (): Promise<void> => restoredRef
 /** "Continue without an account" (or Continue after a sign-in) in THIS run. Memory only: never saved. */
@@ -361,6 +366,8 @@ export default defineMainFeature({
     // auth.bin is read off the main thread (main/secureStore.ts, Nov 29): a Keychain prompt never freezes the launch.
     // Until it is read the login part stays closed, and the splash waits for it (restore, below).
     let restoring = true
+    /** A sign-in or sign-out happened this run: it wins over whatever the restore reads, and may remove auth.bin. */
+    let touched = false
     signedIn = false
     report()
     // age-delete lane: the step done (or wiped by Delete account) changes whether the login is still needed.
@@ -368,8 +375,8 @@ export default defineMainFeature({
 
     const persist = (): void => {
       if (!session) {
-        // Still reading auth.bin: nothing to remove yet (no session was ever set this run).
-        if (!restoring) void writeSecure(file, undefined)
+        // Still reading auth.bin and nothing happened this run: nothing to remove yet (never delete it unread).
+        if (!restoring || touched) void writeSecure(file, undefined)
         return
       }
       const raw = { access_token: session.access, refresh_token: session.refresh, expires_at: Math.floor(session.expiresAt / 1000), project: session.project, user: { email: session.user.email, user_metadata: { full_name: session.user.name } } }
@@ -401,6 +408,7 @@ export default defineMainFeature({
     const setSession = (s: Session | undefined): void => {
       const before = session ? JSON.stringify(publicUser(session.user)) : ''
       const ended = !!session && !s
+      if (s || ended) touched = true
       session = s
       signedIn = !!s
       failures = 0
@@ -487,14 +495,16 @@ export default defineMainFeature({
       // A session made for another Supabase project (or saved without one) is never sent anywhere: dropped, unsent.
       if (s && s.project !== config()?.url) {
         console.warn('[auth] saved session is for another project; signed out')
-        await writeSecure(file, undefined)
+        // Only when nothing was set this run: a sign-in meanwhile wrote its own auth.bin.
+        if (!touched) await writeSecure(file, undefined)
         return
       }
-      if (!s || session) return
+      if (!s || touched) return
       session = s
       signedIn = true
       schedule(s.expiresAt - Date.now() < REFRESH_EARLY_MS ? 0 : undefined)
       announce()
+      restoredHook?.() // cloudSession.ts: the launch sync, for a restore that took longer than its first look
     })()
       .catch(() => undefined)
       .finally(() => {

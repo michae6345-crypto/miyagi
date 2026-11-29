@@ -40,9 +40,11 @@ export async function readSecure(file: string, api: Api = safeStorage): Promise<
   try {
     if (!existsSync(file)) return undefined
     if (!(await secureReady(api))) return undefined
+    const before = chains.get(file)
     const out = await api.decryptStringAsync(readFileSync(file))
-    // The key was rotated: write it again under the current one (best effort, in the background).
-    if (out.shouldReEncrypt) void writeSecure(file, out.result, api)
+    // The key was rotated: write it again under the current one (best effort), only if nothing wrote or removed the
+    // file while it was read (a newer write must never be overwritten with the old text).
+    if (out.shouldReEncrypt && chains.get(file) === before) void writeSecure(file, out.result, api)
     return out.result
   } catch {
     return undefined // never the error: it can quote the input

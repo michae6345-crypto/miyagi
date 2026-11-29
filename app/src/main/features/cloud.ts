@@ -242,6 +242,8 @@ export default defineMainFeature({
     let inFlight: Promise<void> | undefined
     /** The cloud said 451 region_unavailable this launch: no automatic mint or heal until the learner retries. */
     let region = false
+    /** Delete account / sign-out forgot the install this run: a late install.bin read never brings it back. */
+    let forgotten = false
     /** A mint waited for the age step and consent: run it once both are through. */
     let deferred = false
 
@@ -260,7 +262,7 @@ export default defineMainFeature({
       if (!url) return
       const text = existsSync(file) ? await readSecure(file) : undefined
       secure = await secureReady()
-      if (text === undefined || stored) {
+      if (text === undefined || stored || forgotten) {
         if (existsSync(file) && text === undefined) console.warn('[cloud] install.bin could not be read; a new token will be minted')
         return
       }
@@ -354,6 +356,7 @@ export default defineMainFeature({
     })
 
     forgetRef = () => {
+      forgotten = true
       healer.cancel()
       stored = undefined
       lastTry = Date.now()
