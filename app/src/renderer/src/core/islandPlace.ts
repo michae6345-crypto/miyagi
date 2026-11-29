@@ -82,12 +82,11 @@ const AVOID_TTL_MS = 45_000
 const AVOID_MAX = 8
 
 /**
- * `screen.avoid` (Michael, Sun 6:36 AM; additive, landing in shared/contracts/events.ts on integration/live):
+ * `screen.avoid` (Michael, Sun 6:36 AM; in shared/contracts/events.ts):
  *   "screen.avoid": { rects: { kind: "quickpick"; x: number; y: number; w: number; h: number }[] }
  * Screen points, top-left origin, like spotlight.rect. Sent only when something changes; [] = the picker closed. Only
  * while a lesson is active; cleared on lesson.ended / reset too. Any kind is treated the same way.
- * TODO(contract): once adrian/shell's events.ts has "screen.avoid", drop AvoidEvent and the cast in onRaw below and
- * subscribe with onMessage('screen.avoid', ...) (common/wire.ts already lets the type through).
+ * Subscribed with onMessage('screen.avoid') (MIC-88); readAvoid still checks every rect, the payload is the engine's.
  * Browser stage: window.__miyagiAvoid([{ kind: 'quickpick', x: 456, y: 44, w: 600, h: 240 }]) opens one,
  * __miyagiAvoid([]) closes it; ?scenario=quickpick plays it on a "Not yet" card and the step pill.
  */
@@ -113,9 +112,7 @@ export function setAvoid(rects: Rect[]): void {
   useAvoid.setState({ rects: rects.length ? rects : NONE })
 }
 
-/** onMessage for a type the contract on this branch doesn't have yet (see the TODO above). */
-const onRaw = onMessage as unknown as (type: string, fn: (payload: unknown) => void) => () => void
-onRaw('screen.avoid', (p) => setAvoid(readAvoid(p)))
+onMessage('screen.avoid', (p) => setAvoid(readAvoid(p)))
 onMessage('lesson.ended', () => setAvoid(NONE))
 onUi('reset', () => void setAvoid(NONE))
 if (typeof window !== 'undefined') {

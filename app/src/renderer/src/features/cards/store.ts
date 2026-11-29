@@ -257,7 +257,7 @@ onMessage('setup.progress', (p) => {
 // ---------------------------------------------------------------------------------------------------------------
 
 type SetupItem = NonNullable<Payload<'card'>['setup']>['items'][number]
-/** The engine's own install-all action, once it exists (not in shared/contracts yet): sent instead of the local chain. */
+/** The engine's own install-all action (contract action install_all): sent instead of the local chain when the card offers it. */
 export const INSTALL_ALL = 'install_all'
 /** Install methods that go through `install {text: tool}` (download / open open a page instead; none has nothing). */
 const INSTALLS = new Set<SetupItem['install']['method']>(['pip', 'brew', 'brew_cask', 'vscode_ext'])
@@ -282,7 +282,7 @@ export function installAll(): void {
     // A Retry left over from before must not read as this run's failure.
     for (const t of tools) if (!s.installs[t]?.running) setInstall(t, { error: undefined })
     set({ queue: { tools, started: [], engine: true } })
-    sendAction(INSTALL_ALL as ActionKind)
+    sendAction('install_all')
     return
   }
   set({ queue: { tools, started: [], engine: false } })
