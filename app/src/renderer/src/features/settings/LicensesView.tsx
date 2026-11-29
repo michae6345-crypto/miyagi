@@ -12,7 +12,7 @@ import { bridge } from '../../bridge'
 import { color, fill, radius2, type2 } from '../../core/theme'
 import { QuietButton } from '../../core/ui/atoms'
 import bricolageOfl from '../../assets/fonts/BricolageGrotesque-OFL.txt?raw'
-import { closeWhatsNewPage, useWhatsNewPage } from '../whatsnew/pageOpen'
+import { useClosesOnLeave, useWhatsNewPage } from '../whatsnew/pageOpen'
 import { WhatsNewPage } from '../whatsnew/Page'
 import { closeLicenses, FONT_LICENSES, LICENSE_WORDS, licenseText, useLicenses } from './licenses'
 import { PanelRows } from './rows'
@@ -98,12 +98,7 @@ export function Licenses(): ReactNode {
 export function About(): ReactNode {
   const open = useLicenses((s) => s.open)
   const news = useWhatsNewPage((s) => s.open)
-  useEffect(
-    () => () => {
-      closeLicenses()
-      closeWhatsNewPage()
-    },
-    []
-  )
+  useEffect(() => closeLicenses, [])
+  useClosesOnLeave()
   return news ? <WhatsNewPage /> : open ? <Licenses /> : <PanelRows panel="about" />
 }
