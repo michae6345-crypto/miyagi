@@ -164,10 +164,40 @@ def test_blender_lessons_keep_scene_dump_checks_and_strip_other_file_checks():
     g = app_lesson.adapt(_with_scene_checks(blender_donut()))
     assert g["lesson"]["app"] == {"tool": "blender", "label": "Blender"}
     s3 = g["steps"][2]
-    assert [c["id"] for c in s3["checks"]] == ["s3c1", "s3c2"]  # screen + scene dump; file_exists / command / output gone
+    # the scene dump check stays; file_exists / command / output go, and (Nov 28) the screen check s3c1 goes too: the
+    # scene proves the modifier, OCR on the stack could only hold the step back
+    assert [c["id"] for c in s3["checks"]] == ["s3c2"]
     assert [c["id"] for c in s3["precision_checks"]] == ["s3p1"]
-    assert "app" not in s3["checks"][1]  # a file check is never pinned to a window
+    assert "app" not in s3["checks"][0]  # a file check is never pinned to a window
     assert all(c["app"] == "Blender" for s in g["steps"] for c in s["checks"] if c["type"] == "screen_contains")
+    # the UI-only steps keep their screen checks: they are their only proof
+    assert [c["id"] for c in g["steps"][1]["checks"]] == ["s2c1"]
+
+
+def test_simplify_blender_step_dedupes_and_is_idempotent():
+    scene = {"type": "file_contains", "label": "Subsurf", "file": "donut.scene.json", "pattern": r'"type":\s*"SUBSURF"'}
+    screen = {"type": "screen_contains", "label": "Panel", "app": "Blender", "pattern": "Subdivision"}
+    st = {"checks": [dict(scene), dict(scene, label="Again"), dict(screen)],
+          "precision_checks": [dict(scene), dict(scene)], "targets": [dict(screen)]}
+    app_lesson.simplify_blender_step(st)
+    assert st["checks"] == [scene] and st["precision_checks"] == [scene]
+    assert st["targets"] == [screen]  # targets point, they never gate: untouched
+    before = copy.deepcopy(st)
+    assert app_lesson.simplify_blender_step(st) == before
+    ui_only = {"checks": [dict(screen), dict(screen)]}
+    assert app_lesson.simplify_blender_step(ui_only)["checks"] == [screen]
+    # checks that differ in anything but id / label are different checks (another window, another metric)
+    other_window = dict(screen, app="Blender 2")
+    both = {"checks": [dict(screen, id="a"), dict(other_window, id="b"), dict(screen, id="c", label="x")]}
+    assert [c["id"] for c in app_lesson.simplify_blender_step(both)["checks"]] == ["a", "b"]
+
+
+def test_simplify_only_runs_for_blender():
+    plain = app_lesson.adapt(autocad())
+    g = autocad()
+    g["steps"][0]["checks"].append(dict(g["steps"][0]["checks"][0]))  # a screen check, twice
+    g = app_lesson.adapt(g)
+    assert len(g["steps"][0]["checks"]) == len(plain["steps"][0]["checks"]) + 1  # AutoCAD's are not deduped
 
 
 def test_blender_donut_screen_checks_still_get_the_blender_window():
@@ -207,8 +237,10 @@ def test_scene_guide_only_for_blender_titles():
     assert ".scene.json" in text and r'"type":\s*"SUBSURF"' in text and "screen_contains" in text
     assert "precision_checks" in text and r"BLENDER_EEVEE\w*" in text and "radians" in text
     assert "EEVEE_NEXT" not in text
-    # the dump is made only from <stem>.blend in the lesson folder: the first scene step must say to save there
-    assert "FIRST step that" in text and "File > Save As" in text and '"<stem>.blend" in the lesson folder' in text
-    assert "same name" in text
+    # miyagi opens <stem>.blend and reads the live scene: one stem per lesson, no save chore (Nov 28)
+    assert '"<stem>.blend" from the lesson folder' in text and "Never make" in text and "saving a step" in text
+    assert "FIRST step that" not in text
+    # a scene-checked step carries no screen check; a menu is part of the step that uses it
+    assert "gets no screen_contains" in text and "Opening a menu is part of the step" in text
     assert app_lesson.scene_guide("Python pandas basics") == ""
     assert app_lesson.scene_guide("") == ""

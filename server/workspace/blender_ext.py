@@ -142,22 +142,41 @@ def pick(found: list[dict], blend_path: str | Path | None = None) -> dict | None
 
 # ------------------------------------------------------------------ routes
 
-def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S) -> dict | None:
-    """The full /state of the Blender that has blend_path open (any Blender when None), or None."""
-    h = pick(instances(), blend_path)
+def _lesson_scene(open_file, blend_path) -> bool:
+    """Is the scene a lone Blender has open the lesson's? Untitled (""), or the lesson's own file name elsewhere."""
+    name = str(open_file or "").strip()
+    return not name or Path(name).name.lower() == Path(blend_path).name.lower()
+
+
+def state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S, *, lone: bool = False) -> dict | None:
+    """The full /state of the Blender that has blend_path open (any Blender when None), or None.
+
+    lone=True (the lesson's scene, live_state): when no Blender has blend_path open but exactly ONE Blender with the
+    bridge runs and its scene is untitled or carries the lesson's file name (donut.blend saved with Save As in another
+    folder), that one is read: it is still the learner's scene, and the checks still grade the scene itself. Any
+    other file (an old project, last lesson's mug.blend) is never graded, and two or more Blenders without the file
+    give None (which one is the lesson's is a guess)."""
+    found = instances()
+    h = pick(found, blend_path)
+    any_file = blend_path is None
+    if h is None and lone and blend_path is not None and len(found) == 1 and _lesson_scene(found[0].get("file"), blend_path):
+        h, any_file = found[0], True
     if h is None:
         return None
     st = _call(int(h["port"]), "/state", timeout)
     if not st or st.get("app") != "blender":
         return None
-    if blend_path is not None and not same_file(st.get("file"), blend_path):
+    if not any_file and not same_file(st.get("file"), blend_path):
         return None  # it opened another file between /health and /state
+    if any_file and blend_path is not None and not _lesson_scene(st.get("file"), blend_path):
+        return None  # the lone Blender opened another project between /health and /state
     return st
 
 
 def live_state(blend_path: str | Path | None = None, timeout: float = STATE_TIMEOUT_S) -> dict | None:
-    """Just the scene dump of state(): a "dump_scene.py 1" dict, the format X.scene.json holds. None otherwise."""
-    doc = (state(blend_path, timeout) or {}).get("dump")
+    """Just the scene dump of state(blend_path, lone=True): a "dump_scene.py 1" dict, the format X.scene.json holds.
+    None otherwise."""
+    doc = (state(blend_path, timeout, lone=True) or {}).get("dump")
     return doc if isinstance(doc, dict) and doc.get("dump") == DUMP_FORMAT else None
 
 

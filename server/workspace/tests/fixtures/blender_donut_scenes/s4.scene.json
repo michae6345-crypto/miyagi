@@ -1,0 +1,339 @@
+{
+ "dump": "dump_scene.py 1",
+ "blender": "recorded",
+ "file": "",
+ "is_dirty": false,
+ "scene": {
+  "name": "Scene",
+  "unit_system": "METRIC",
+  "frame_start": 1,
+  "frame_end": 250,
+  "fps": 24,
+  "render": {
+   "engine": "BLENDER_EEVEE",
+   "resolution": [
+    1920,
+    1080
+   ],
+   "file_format": "PNG",
+   "filepath": "/tmp/",
+   "ffmpeg": {
+    "format": "MPEG1",
+    "codec": "NONE"
+   },
+   "media_type": "IMAGE"
+  },
+  "fps_base": 1.0,
+  "frame_current": 1,
+  "camera": "Camera"
+ },
+ "objects": [
+  {
+   "name": "Torus.001",
+   "type": "MESH",
+   "location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dimensions": [
+    2.8,
+    2.8,
+    0.4
+   ],
+   "parent": null,
+   "hide_viewport": false,
+   "mesh": {
+    "verts": 336,
+    "edges": 624,
+    "faces": 288,
+    "smooth": true,
+    "islands": 1,
+    "seams": 0,
+    "uv_layers": [
+     "UVMap"
+    ],
+    "uv": {
+     "layer": "UVMap",
+     "islands": 1,
+     "overlapping_islands": 0,
+     "coverage": 0.5
+    }
+   },
+   "modifiers": [
+    {
+     "name": "Subdivision",
+     "type": "SUBSURF",
+     "levels": 2,
+     "render_levels": 2,
+     "show_viewport": true,
+     "show_render": true
+    },
+    {
+     "name": "Solidify",
+     "type": "SOLIDIFY",
+     "thickness": 0.02,
+     "show_viewport": true,
+     "show_render": true
+    }
+   ],
+   "materials": []
+  },
+  {
+   "name": "Light",
+   "type": "LIGHT",
+   "location": [
+    4.076245,
+    1.005454,
+    5.903862
+   ],
+   "rotation_deg": [
+    37.261049,
+    3.163708,
+    106.936317
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dimensions": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "parent": null,
+   "hide_viewport": false,
+   "modifiers": [],
+   "materials": []
+  },
+  {
+   "name": "Camera",
+   "type": "CAMERA",
+   "location": [
+    7.358891,
+    -6.925791,
+    4.958309
+   ],
+   "rotation_deg": [
+    63.559295,
+    0.0,
+    46.691945
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dimensions": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "parent": null,
+   "hide_viewport": false,
+   "modifiers": [],
+   "materials": []
+  },
+  {
+   "name": "Torus",
+   "type": "MESH",
+   "location": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "rotation_deg": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "scale": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "dimensions": [
+    2.8,
+    2.8,
+    0.8
+   ],
+   "parent": null,
+   "hide_viewport": false,
+   "mesh": {
+    "verts": 576,
+    "edges": 1152,
+    "faces": 576,
+    "smooth": true,
+    "islands": 1,
+    "seams": 0,
+    "uv_layers": [
+     "UVMap"
+    ],
+    "uv": {
+     "layer": "UVMap",
+     "islands": 1,
+     "overlapping_islands": 0,
+     "coverage": 1.0
+    }
+   },
+   "modifiers": [
+    {
+     "name": "Subdivision",
+     "type": "SUBSURF",
+     "levels": 2,
+     "render_levels": 2,
+     "show_viewport": true,
+     "show_render": true
+    }
+   ],
+   "materials": []
+  }
+ ],
+ "materials": [
+  {
+   "name": "Material",
+   "users": [],
+   "principled": {
+    "base_color": [
+     0.8,
+     0.8,
+     0.8,
+     1.0
+    ],
+    "roughness": 0.5,
+    "metallic": 0.0,
+    "ior": 1.5,
+    "transmission_weight": 0.0,
+    "emission_color": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "emission_strength": 0.0
+   },
+   "use_nodes": true,
+   "nodes": [
+    {
+     "name": "Material Output",
+     "type": "OUTPUT_MATERIAL"
+    },
+    {
+     "name": "Principled BSDF",
+     "type": "BSDF_PRINCIPLED"
+    }
+   ],
+   "links": [
+    {
+     "from": "Principled BSDF",
+     "from_socket": "BSDF",
+     "to": "Material Output",
+     "to_socket": "Surface"
+    }
+   ]
+  }
+ ],
+ "lights": [
+  {
+   "name": "Light",
+   "type": "POINT",
+   "energy": 1000.0
+  }
+ ],
+ "camera": {
+  "name": "Camera",
+  "lens": 50.0,
+  "in_view": [
+   "Torus.001",
+   "Torus"
+  ],
+  "framing": [
+   {
+    "object": "Torus.001",
+    "in_frame": 1.0,
+    "bbox_ndc": [
+     [
+      0.25,
+      0.29
+     ],
+     [
+      0.75,
+      0.75
+     ]
+    ],
+    "clipped_edges": []
+   },
+   {
+    "object": "Torus",
+    "in_frame": 1.0,
+    "bbox_ndc": [
+     [
+      0.25,
+      0.2
+     ],
+     [
+      0.75,
+      0.75
+     ]
+    ],
+    "clipped_edges": []
+   }
+  ]
+ },
+ "cameras": [
+  {
+   "name": "Camera",
+   "lens": 50.0,
+   "dof": {
+    "use_dof": false,
+    "focus_object": null,
+    "focus_distance": 10.0,
+    "aperture_fstop": 2.8
+   }
+  }
+ ],
+ "world": {
+  "name": "World",
+  "use_nodes": true,
+  "nodes": [
+   {
+    "name": "World Output",
+    "type": "OUTPUT_WORLD"
+   },
+   {
+    "name": "Background",
+    "type": "BACKGROUND",
+    "inputs": {
+     "Color": [
+      0.050876,
+      0.050876,
+      0.050876,
+      1.0
+     ],
+     "Strength": 1.0
+    }
+   }
+  ],
+  "links": [
+   {
+    "from": "Background",
+    "from_socket": "Background",
+    "to": "World Output",
+    "to_socket": "Surface"
+   }
+  ]
+ },
+ "images": [],
+ "mode": "OBJECT"
+}

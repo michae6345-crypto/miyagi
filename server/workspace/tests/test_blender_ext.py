@@ -180,6 +180,46 @@ def test_state_picks_the_instance_with_the_file(make_bridges, tmp_path):
     assert bx.live_state(tmp_path / "c.blend") is None
 
 
+def test_live_state_reads_the_only_blender_when_the_file_moved(make_bridges, tmp_path):
+    # Nov 28: the learner pressed Save As and kept the name in another folder: still their scene
+    (b,) = make_bridges({"file": str(tmp_path / "Desktop" / "Donut.blend"), "dump": {**DUMP, "file": "Donut.blend"}})
+    lesson = tmp_path / "lesson" / "donut.blend"
+    assert bx.live_state(lesson)["file"] == "Donut.blend"
+    assert bx.state(lesson) is None  # the exact lookup (Open in Blender's "already open") stays exact
+    assert bx.state(lesson, lone=True)["port"] == b.port
+
+
+def test_live_state_never_grades_another_project(make_bridges, tmp_path):
+    # the only Blender has an old project (or last lesson's mug.blend) open: never the lesson's scene
+    make_bridges({"file": str(tmp_path / "old" / "mug.blend")})
+    assert bx.live_state(tmp_path / "lesson" / "donut.blend") is None
+
+
+def test_live_state_untitled_scene_when_it_is_the_only_blender(make_bridges, tmp_path):
+    make_bridges({"file": ""})
+    assert bx.live_state(tmp_path / "donut.blend") == DUMP
+
+
+def test_live_state_two_blenders_without_the_file_is_none(make_bridges, tmp_path):
+    a, b = tmp_path / "a.blend", tmp_path / "b.blend"
+    make_bridges({"file": str(a)}, {"file": str(b)})
+    assert bx.live_state(tmp_path / "donut.blend") is None  # which one is the lesson's is a guess
+    assert bx.live_state(b) is not None  # an exact match still wins
+
+
+def test_reconnect_after_the_bridge_goes_away(make_bridges, tmp_path):
+    # Blender quits (or crashes) mid-lesson, then the learner opens it again: None while it is gone, the scene again
+    # once a bridge answers, with no state carried over in the client
+    blend = tmp_path / "donut.blend"
+    (first,) = make_bridges({"file": str(blend)})
+    assert bx.live_state(blend) == DUMP
+    first.close()
+    assert bx.live_state(blend) is None and bx.health() is None and bx.instances() == []
+    (second,) = make_bridges({"file": str(blend), "dump": {**DUMP, "objects": {"Torus": {}}}})
+    assert bx.live_state(blend)["objects"] == {"Torus": {}}
+    assert bx.health()["port"] == second.port
+
+
 def test_state_matches_through_symlinks(make_bridges, tmp_path):
     real = tmp_path / "real.blend"
     real.write_bytes(b"")

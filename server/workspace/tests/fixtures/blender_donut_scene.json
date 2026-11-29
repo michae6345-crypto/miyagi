@@ -1,0 +1,61 @@
+{
+ "lesson": {
+  "id": "lesson-blender-donut-scene",
+  "title": "Blender donut for beginners",
+  "goal": "model a donut with icing in Blender and render it",
+  "libraries": {"blender": "5.3"}
+ },
+ "sources": [{"title": "Blender Beginner Donut Tutorial"}],
+ "steps": [
+  {"id": "s1", "title": "Add a torus", "file": "donut.blend",
+   "instructions": "Delete the default Cube with X, then press Shift+A > Mesh > Torus.",
+   "checks": [
+    {"id": "s1c1", "type": "screen_contains", "label": "Torus in outliner", "app": "Blender", "pattern": "Torus"},
+    {"id": "s1c2", "type": "file_contains", "label": "Torus added", "file": "donut.scene.json", "pattern": "\"name\":\\s*\"Torus\""}
+   ]},
+  {"id": "s2", "title": "Shape the donut", "file": "donut.blend",
+   "instructions": "In the Adjust Last Operation panel set Minor Radius to 0.4 so the torus looks like a donut.",
+   "checks": [
+    {"id": "s2c1", "type": "screen_contains", "label": "Add Torus panel", "app": "Blender", "pattern": "Minor\\s+Radius"},
+    {"id": "s2c2", "type": "file_contains", "label": "Fatter donut", "file": "donut.scene.json", "pattern": "\"dimensions\":\\s*\\[\\s*2\\.8,\\s*2\\.8,\\s*0\\.8\\s*\\]"}
+   ]},
+  {"id": "s3", "title": "Smooth it", "file": "donut.blend",
+   "instructions": "Add a Subdivision Surface modifier with Ctrl+2, then right-click > Shade Smooth.",
+   "checks": [
+    {"id": "s3c1", "type": "screen_contains", "label": "Modifier added", "app": "Blender", "pattern": "Subdivision"},
+    {"id": "s3c2", "type": "file_contains", "label": "Subdivision added", "file": "donut.scene.json", "pattern": "\"type\":\\s*\"SUBSURF\""},
+    {"id": "s3c3", "type": "file_contains", "label": "Level 2", "file": "donut.scene.json", "pattern": "\"levels\":\\s*2\\b"},
+    {"id": "s3c4", "type": "file_contains", "label": "Shaded smooth", "file": "donut.scene.json", "pattern": "\"smooth\":\\s*true"},
+    {"id": "s3c5", "type": "file_contains", "label": "Subdivision added", "file": "donut.scene.json", "pattern": "\"type\":\\s*\"SUBSURF\""}
+   ]},
+  {"id": "s4", "title": "Open the Modifier tab",
+   "instructions": "Click the blue wrench in the Properties editor to see the modifier stack.",
+   "checks": [
+    {"id": "s4c1", "type": "screen_contains", "label": "Modifier tab open", "app": "Blender", "pattern": "Add\\s+Modifier"}
+   ]},
+  {"id": "s5", "title": "Make the icing", "file": "donut.blend",
+   "instructions": "In Edit mode select the top half, Shift+D to duplicate, P > Selection to separate, then add a Solidify modifier.",
+   "checks": [
+    {"id": "s5c1", "type": "screen_contains", "label": "Solidify added", "app": "Blender", "pattern": "Solidify"},
+    {"id": "s5c2", "type": "file_contains", "label": "Solidify added", "file": "donut.scene.json", "pattern": "\"type\":\\s*\"SOLIDIFY\""}
+   ],
+   "precision_checks": [
+    {"id": "s5p1", "type": "file_contains", "label": "Icing is Torus.001", "file": "donut.scene.json", "pattern": "\"name\":\\s*\"Torus\\.001\""}
+   ]},
+  {"id": "s6", "title": "Color the icing", "file": "donut.blend",
+   "instructions": "With the icing selected, open the Material tab, press New and pick a pink Base Color.",
+   "checks": [
+    {"id": "s6c1", "type": "screen_contains", "label": "Material tab", "app": "Blender", "pattern": "Base\\s+Color"},
+    {"id": "s6c2", "type": "file_contains", "label": "Icing has a material", "file": "donut.scene.json", "pattern": "\"material_slots\":\\s*\\[\\s*\\{"}
+   ],
+   "precision_checks": [
+    {"id": "s6p1", "type": "file_contains", "label": "Demo pink", "file": "donut.scene.json", "pattern": "\"base_color\":\\s*\\[\\s*0\\.9,\\s*0\\.35,\\s*0\\.55"}
+   ]},
+  {"id": "s7", "title": "Render with Cycles", "file": "donut.blend",
+   "instructions": "In the Render tab switch Render Engine to Cycles.",
+   "checks": [
+    {"id": "s7c1", "type": "screen_contains", "label": "Cycles picked", "app": "Blender", "pattern": "Cycles"},
+    {"id": "s7c2", "type": "file_contains", "label": "Render engine Cycles", "file": "donut.scene.json", "pattern": "\"engine\":\\s*\"CYCLES\""}
+   ]}
+ ]
+}
