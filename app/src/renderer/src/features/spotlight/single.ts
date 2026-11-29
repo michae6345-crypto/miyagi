@@ -9,6 +9,10 @@
  *   - the spotlight draws no ring (bon's loop is the mark),
  *   - the caption sits beside the loop's outer box, not the ring (placeCaption with that box: right, then below,
  *     above, left when there is no room on screen).
+ * Only bon's circle (Michael, Nov 28): once bon has circled a target, the ring stays off for the rest of that step
+ * on that target, even after bon's own mark goes (its 10 s hold, or the pointer resting on the target), and the caption
+ * stays beside where the loop was (keepCircle). The ring comes back only when bon is off or hidden, or a new target
+ * (or a new step) comes with no bon mark.
  * Otherwise the ring and the caption are exactly as before (the fallback).
  */
 import { overlapArea, type Rect } from '../../core/geometry'
@@ -47,6 +51,30 @@ export function sameTarget(a: Rect, b: Rect): boolean {
 export function bonCircleFor(target: Rect | undefined, bon: { inBuild: boolean; hidden: boolean; marks: readonly Rect[] }): Rect | undefined {
   if (!target || !bon.inBuild || bon.hidden) return undefined
   return bon.marks.find((m) => sameTarget(m, target))
+}
+
+/** bon's circle remembered for the spotlight target it was drawn on (screen points), and the step it was drawn in. */
+export type KeptCircle = { target: Rect; step?: string; circle: Rect }
+
+/**
+ * The circle the spotlight treats as bon's for this target, kept past bon's own mark:
+ *   - bon not in the build, or no target: nothing (the ring as on main)
+ *   - bon has a mark on the target now (`live`, bonCircleFor with hidden false): that mark, remembered
+ *   - no mark now, but the same target in the same step as the remembered one: the remembered circle (its mark
+ *     expired or was reached; the ring stays off)
+ *   - anything else (a new target or step with no bon mark): nothing
+ * Hiding the overlay does not drop it (nothing is drawn while hidden anyway): drawnCircle says what is drawn.
+ */
+export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; step?: string; live?: Rect; inBuild: boolean }): KeptCircle | undefined {
+  if (!now.inBuild || !now.target) return undefined
+  if (now.live) return { target: now.target, step: now.step, circle: now.live }
+  if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) return { ...prev, target: now.target }
+  return undefined
+}
+
+/** The kept circle, unless the overlay is hidden (then bon is hidden too, and the ring is the fallback). */
+export function drawnCircle(kept: KeptCircle | undefined, hidden: boolean): Rect | undefined {
+  return hidden ? undefined : kept?.circle
 }
 
 /**

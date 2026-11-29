@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { intersects, type Rect } from '../src/renderer/src/core/geometry'
 import { reach, ringBox } from '../src/renderer/src/features/buddy/marks'
 import { CAPTION_GAP, hole, placeCaption } from '../src/renderer/src/features/spotlight/place'
-import { bonCircleFor, bonInBuild, circleBox, sameTarget, targetMarks } from '../src/renderer/src/features/spotlight/single'
+import { bonCircleFor, bonInBuild, circleBox, drawnCircle, keepCircle, sameTarget, targetMarks } from '../src/renderer/src/features/spotlight/single'
 
 const SCREEN: Rect = { x: 0, y: 0, w: 1512, h: 982 }
 const WORK: Rect = { x: 0, y: 38, w: 1512, h: 944 }
@@ -117,5 +117,48 @@ describe('bon off: the ring and the caption as on main', () => {
   test('bon hidden: the same fallback', () => {
     const circle = bonCircleFor(LINE, { inBuild: true, hidden: true, marks: [LINE] })
     assert.deepEqual(targetMarks(LINE, circle, SCREEN), { ring: true, around: hole(LINE) })
+  })
+})
+
+describe("only bon's circle: kept for the rest of the step", () => {
+  const on = { inBuild: true, step: 's2' }
+  const drawn = keepCircle(undefined, { ...on, target: LINE, live: LINE })
+  test('bon circles it: remembered', () => {
+    assert.deepEqual(drawn, { target: LINE, step: 's2', circle: LINE })
+    assert.deepEqual(drawnCircle(drawn, false), LINE)
+  })
+  test('bon mark expired (10 s hold) or reached, same target: still no box, label beside where the loop was', () => {
+    const moved = { ...LINE, x: LINE.x + 2 }
+    const after = keepCircle(drawn, { ...on, target: moved, live: undefined })
+    assert.deepEqual(after?.circle, LINE)
+    const marks = targetMarks(moved, drawnCircle(after, false), SCREEN)
+    assert.equal(marks.ring, false)
+    assert.deepEqual(marks.around, circleBox(LINE, SCREEN))
+    // And on the next render too: it does not wear off.
+    assert.deepEqual(keepCircle(after, { ...on, target: moved })?.circle, LINE)
+  })
+  test('a new target with no bon mark: the box returns', () => {
+    const other = { ...LINE, y: LINE.y + 80 }
+    const next = keepCircle(drawn, { ...on, target: other })
+    assert.equal(next, undefined)
+    assert.equal(targetMarks(other, drawnCircle(next, false), SCREEN).ring, true)
+  })
+  test('a new target that bon circles: that circle', () => {
+    const other = { ...LINE, y: LINE.y + 80 }
+    assert.deepEqual(keepCircle(drawn, { ...on, target: other, live: other })?.circle, other)
+  })
+  test('a new step on the same line with no bon mark: the box returns', () => {
+    assert.equal(keepCircle(drawn, { inBuild: true, step: 's3', target: LINE }), undefined)
+  })
+  test('the spotlight cleared: forgotten', () => {
+    assert.equal(keepCircle(drawn, { ...on, target: undefined }), undefined)
+  })
+  test('bon off: the box', () => {
+    assert.equal(keepCircle(drawn, { inBuild: false, step: 's2', target: LINE, live: LINE }), undefined)
+  })
+  test('overlay hidden: no circle drawn (the box is the fallback), and it is back after showing again', () => {
+    const during = keepCircle(drawn, { ...on, target: LINE })
+    assert.equal(drawnCircle(during, true), undefined)
+    assert.deepEqual(drawnCircle(keepCircle(during, { ...on, target: LINE }), false), LINE)
   })
 })
