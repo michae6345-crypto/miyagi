@@ -8,10 +8,10 @@
  * check's answer stays in the overlay.
  *
  * The fix: right after the press, activate the lesson's app once (`open -b <bundle>`, the same Launch Services call as
- * returnFocus), which puts its windows back above the home window. Which app: pickTarget (the last front app when
- * it was one of the lesson's apps, never an app the learner chose over it; the renderer's lesson app only when nothing
- * else was in front), and only when it is running (open -b would relaunch a quit app). One activation per press, at
- * most every ONCE_MS: never a loop (front-app.ts's handBack loop went in PR #281 and must not come back here).
+ * returnFocus), which puts its windows back above the home window. Which app: pickTarget (the last non-miyagi front
+ * app, whatever it is; the renderer's lesson app only when nothing else was in front), and only when it is running
+ * (open -b would relaunch a quit app). One activation per press, at most every ONCE_MS: never a loop (front-app.ts's
+ * handBack loop went in PR #281 and must not come back here).
  *
  *   bridge.invoke('check:handback', {lesson?, last?: {bundle, lesson}})  -> the bundle activated, or null
  */
@@ -50,16 +50,15 @@ function hintOf(h: unknown): HandBackHint {
 }
 
 /**
- * Which app gets the keyboard back, or undefined: never pull the lesson's app over an app the learner chose.
- *   the last app in front (previousApp) was a lesson app (VS Code, Blender, a terminal...)  -> that app
- *   it was another app (Safari with the docs, Notes)                                          -> nothing
- *   nothing else was in front since miyagi started                                            -> the renderer's lesson app
+ * Which app gets the keyboard back, or undefined. The app in front before the press is the one the learner chose, so
+ * giving it back never puts another app over their choice (never VS Code over the Safari they were reading).
+ *   the last non-miyagi app in front (previousApp: miyagi's own bundle, the home window included, is never it)
+ *       -> that app, lesson app or not (tester Eyuel, Nov 25: Blender and CAD apps the engine never named lost to
+ *          the dashboard, because only "lesson" apps were handed back)
+ *   nothing else was in front since miyagi started  -> the renderer's lesson app, else its last non-miyagi app
  */
 export function pickTarget(previous: string | undefined, hint: HandBackHint): string | undefined {
-  const prev = validBundle(previous)
-  if (!prev) return hint.lesson
-  if (hint.last?.bundle === prev) return hint.last.lesson ? prev : undefined
-  return hint.lesson === prev ? prev : undefined
+  return validBundle(previous) ?? hint.lesson ?? validBundle(hint.last?.bundle)
 }
 
 export type HandBackDeps = {

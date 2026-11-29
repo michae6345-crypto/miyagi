@@ -12,6 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { MiyagiMark } from '../../core/ui/Mark'
+import { HideButton } from '../drawer/hideOverlays'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { color, fill, font, radius2, spring, type2 } from '../../core/theme'
 import { actions, clock, elapsedS, headline, rowFraction, rowText, subline } from './machine'
@@ -54,6 +55,8 @@ export function SetupGatePanel(): ReactNode {
         <span className="shrink-0 tabular-nums" style={{ fontSize: type2.xs, color: color.label }} title="Time so far">
           {clock(elapsedS(s, now))}
         </span>
+        {/* The install keeps going while hidden (tester Eyuel, Nov 25: every overlay can hide). */}
+        <HideButton size={24} part="setup-gate-hide" />
       </div>
 
       <ul className="mt-[16px] flex flex-col gap-[10px]" aria-label="What's being set up">

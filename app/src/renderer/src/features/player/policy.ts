@@ -19,6 +19,10 @@
  *      used, since the #287 layout can put windows over it.) A step's end still holds for its checks ('gate').
  *   7. The setup gate (setup.gate holds): the lesson's environment is still installing; the video waits as 'setup' and
  *      starts when the gate lets go, unless the screen locked or the Mac slept meanwhile (then the learner starts it).
+ *   8. A player window moved off every display (dragged past an edge, its monitor unplugged) is off screen, like a
+ *      hidden one (rule 1): it pauses as 'hidden'. Display sleep without a lock (the screens dim, the Mac stays awake)
+ *      and a switch to another macOS user count as 'away' too (rule 6). Tester Eyuel, Nov 25: "the lesson video keeps
+ *      playing at times when the user cannot watch it".
  */
 
 /** Who asked for playback. 'jump' = core seekVideo (a card's video link), in this window or relayed from another. */
@@ -134,4 +138,21 @@ export function setupHolds(o: { cardWaiting: boolean; gateHolds: boolean }): boo
  */
 export function releasePlays(o: { pausedBy?: PausedBy; awayDuringHold: boolean }): boolean {
   return o.pausedBy === 'setup' && !o.awayDuringHold
+}
+
+/** A rectangle in screen points (Electron's Rectangle). */
+export type Rect = { x: number; y: number; width: number; height: number }
+
+/** Rule 8: at least this much of the player (each way) must be on some display for anyone to watch it. */
+export const MIN_ON_SCREEN_PX = 80
+
+/** Rule 8: is enough of the player window on some display? No displays known (a test, a headless start) counts as on. */
+export function onSomeDisplay(win: Rect, displays: readonly Rect[], min = MIN_ON_SCREEN_PX): boolean {
+  if (displays.length === 0) return true
+  const need = (size: number): number => Math.min(min, Math.max(1, size))
+  return displays.some((d) => {
+    const ix = Math.min(win.x + win.width, d.x + d.width) - Math.max(win.x, d.x)
+    const iy = Math.min(win.y + win.height, d.y + d.height) - Math.max(win.y, d.y)
+    return ix >= need(win.width) && iy >= need(win.height)
+  })
 }
