@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { capsFrom, MENU_COPY, menuOptions, resetPayload, type MenuTarget } from '../src/renderer/src/features/library/menuOptions'
+import { capsFrom, CONFIRM_MIN_MS, MENU_COPY, menuOptions, resetPayload, tapOutcome, TWO_TAP, type MenuTarget } from '../src/renderer/src/features/library/menuOptions'
 import { V2_COMMANDS } from '../src/common/wire'
 
 const ALL = { reset: true, remove: true }
@@ -22,22 +22,58 @@ describe('lesson menu options', () => {
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', where: 'progress' }), ALL), ['reset'])
   })
 
-  it('the running lesson offers Reset and Change, never Remove', () => {
-    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'lesson' }), ALL), ['reset', 'change'])
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', lessonId: 'lesson-x', running: true, where: 'home' }), ALL), ['reset', 'change'])
+  it('the running lesson offers Reset, Change and End, never Remove', () => {
+    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'lesson' }), ALL), ['reset', 'change', 'end'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', lessonId: 'lesson-x', running: true, where: 'home' }), ALL), ['reset', 'change', 'end'])
+    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'progress' }), ALL), ['reset', 'change', 'end'])
+  })
+
+  it('End lesson is only for the running lesson', () => {
+    for (const where of ['library', 'detail', 'home', 'progress'] as const) assert.ok(!menuOptions(card({ libraryId: 'abc_1', where }), ALL).includes('end'), where)
   })
 
   it('hides what the engine does not list; a card with nothing to offer has no menu', () => {
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), NONE), [])
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), { reset: true, remove: false }), ['reset'])
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), { reset: false, remove: true }), ['remove'])
-    // Change lesson needs no new command (end_lesson): it stays for the running lesson on an older engine
-    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'lesson' }), NONE), ['change'])
+    // Change and End lesson need no new command (end_lesson): they stay for the running lesson on an older engine
+    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'lesson' }), NONE), ['change', 'end'])
   })
 
   it('never offers a lesson it cannot name', () => {
     assert.deepEqual(menuOptions(card({ libraryId: '../etc' }), ALL), [])
     assert.deepEqual(menuOptions(card({}), ALL), [])
+  })
+})
+
+describe('two-tap rows', () => {
+  const T0 = 1_000_000
+  it('End, Reset and Remove arm on the first tap and act on the second; Change acts at once', () => {
+    for (const o of ['end', 'reset', 'remove'] as const) {
+      assert.equal(tapOutcome(o, undefined, 0, T0, 1), 'arm', o)
+      assert.equal(tapOutcome(o, o, T0, T0 + 1000, 1), 'confirm', o)
+    }
+    assert.equal(tapOutcome('change', undefined, 0, T0, 1), 'run')
+  })
+
+  it('one double-click is not two decisions: it arms, never ends', () => {
+    assert.equal(tapOutcome('end', undefined, 0, T0, 1), 'arm')
+    assert.equal(tapOutcome('end', 'end', T0, T0 + 80, 2), 'ignore')
+    // a lone second click of a double-click that armed nothing never arms by itself
+    assert.equal(tapOutcome('end', undefined, 0, T0, 2), 'ignore')
+    // a second tap faster than a real decision (Enter held, a bounce) waits too
+    assert.equal(tapOutcome('end', 'end', T0, T0 + CONFIRM_MIN_MS - 1, 0), 'ignore')
+    assert.equal(tapOutcome('end', 'end', T0, T0 + CONFIRM_MIN_MS, 0), 'confirm')
+  })
+
+  it('another row armed does not confirm this one: the tap arms it instead', () => {
+    assert.equal(tapOutcome('end', 'reset', T0, T0 + 1000, 1), 'arm')
+    assert.ok(TWO_TAP.has('end') && !TWO_TAP.has('change'))
+  })
+
+  it('End lesson reads as the rest of the app: "End lesson", then "Tap to end"', () => {
+    assert.equal(MENU_COPY.end, 'End lesson')
+    assert.equal(MENU_COPY.endArmed, 'Tap to end')
   })
 })
 
