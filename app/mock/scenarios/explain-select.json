@@ -1,0 +1,43 @@
+{
+  "name": "explain-select",
+  "on": {
+    "connect": "highlight",
+    "selection.explain": "answer"
+  },
+  "segments": {
+    "highlight": [
+      {
+        "wait": 800,
+        "type": "selection.seen",
+        "payload": {
+          "selId": "sel-1",
+          "source": "vscode",
+          "title": "About `def forward(self, x):…`",
+          "text": "def forward(self, x):\n    return self.net(x)",
+          "chars": 44,
+          "relPath": "net.py",
+          "startLine": 12,
+          "endLine": 13,
+          "rect": { "x": 260, "y": 380, "w": 620, "h": 40 }
+        }
+      }
+    ],
+    "answer": [
+      { "wait": 50, "type": "selection.explanation", "payload": { "askId": "sel-ask-1", "selId": "sel-1", "pending": true } },
+      {
+        "wait": 900,
+        "type": "selection.explanation",
+        "payload": {
+          "askId": "sel-ask-1",
+          "selId": "sel-1",
+          "title": "About `def forward(self, x):…`",
+          "lines": [
+            "forward says what the network does with one input x.",
+            "It hands x to self.net, the layers you stacked in __init__.",
+            "PyTorch calls it for you when you write model(x)."
+          ]
+        }
+      }
+    ]
+  }
+}
