@@ -164,6 +164,26 @@ def test_check_over_the_instant_sign_card_says_it_whole_and_keeps_do_it_for_me(t
     assert "apply_fix" in card["actions"]
 
 
+@pytest.mark.parametrize("d_h2", ["(d_out @ W3.T) * (1 - h2 ** 2)", "np.dot(d_out, W3.T) * (1 - h2 ** 2)"])
+def test_a_right_line_25_in_another_spelling_never_hides_the_sign_bug_on_line_26(tmp_path, monkeypatch, d_h2):
+    """The real check passes d_h2 = (d_out @ W3.T) * ... and np.dot(d_out, W3.T) * ...; the transpose part read only
+    d_out @ W3.T, so it named that right line 25 ("On line 25, change ...") over the sign bug on line 26."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    wrong = (nn_py("nn2").replace("d_out @ W3.T * (1 - h2 ** 2)", d_h2, 1)
+             .replace("(1 - h1 ** 2)", "(1 + h1 ** 2)", 1))
+    assert d_h2 in wrong and "(1 + h1 ** 2)" in wrong
+
+    async def go():
+        await _to_step(rig, screen, "nn2")
+        return await _check(rig, screen, wrong)
+
+    card = [c for c in run(go()) if c.get("title") == "Not yet"][-1]
+    n = _line(wrong, "(1 + h1 ** 2)")
+    assert n == _line(wrong, d_h2) + 1
+    assert card["body"].split("\n") == [f"Line {n} has the wrong sign in tanh's slope.",
+                                        "Change 1 + h1 ** 2 to 1 - h1 ** 2."]
+
+
 def test_hint_after_the_not_yet_names_the_same_line_and_fix(tmp_path, monkeypatch):
     """Hint starts from the Not yet's "Change A to B" (card_copy.focus); a pair CHANGE cuts at a comma inside the
     code ("np.round(out" from "np.round(out, 1)") is never used: the hint gives the whole change."""
@@ -228,8 +248,9 @@ def test_zero_weights_at_step_4_name_the_weights_and_the_fix(tmp_path, monkeypat
     assert off and off[-1]["title"] == "All weights start at zero"
     assert off[-1]["body"] == "Every hidden neuron starts the same, so the loss can't move. Start W1, W2 and W3 random."
     body = [c for c in cards if c.get("title") == "Not yet"][-1]["body"]
-    assert body == ("W1, W2 and W3 start at zero, so the loss is stuck at 0.49.\n"
+    assert body == ("W1, W2 and W3 start at zero, so the loss is stuck.\n"
                     "Start them random with np.random.randn, as in step 1. Then run it again.")
+    assert len(body.split("\n")[0].split()) <= 12
 
 
 def test_printing_h2_at_the_last_run_says_the_line_not_run_it_again(tmp_path, monkeypatch):
@@ -296,6 +317,12 @@ def test_a_dot_spelling_with_a_wrong_sign_names_the_sign_not_the_transpose():
     n = _line(text, "d_out.dot(W3)")
     assert got["why"] == f"Line {n} uses W3; the error flows back through W3.T."
     assert got["fix"] == f"Make line {n} read d_h2 = d_out @ W3.T * (1 - h2 ** 2)."
+
+
+def test_one_epoch_is_singular():
+    got = _found("nn3c1", "range(20000)", "range(1)")
+    assert got["why"] == f"Line {_line(NN, 'range(20000)')} runs 1 epoch, not 20,000."
+    assert _found("nn3c1", "range(20000)", "range(2_000)")["why"].endswith("runs 2,000 epochs, not 20,000.")
 
 
 def test_a_missing_slope_and_a_missing_line_say_where():

@@ -654,8 +654,11 @@ def _slope(h: str, grad: str, w: str) -> dict:
 
 
 def _back(grad: str, src: str, w: str, h: str) -> dict:
-    """d_h2 = d_out @ W3.T ...: the error flows back through the transpose (nn2c2, and nn2c4 whose row needs it)."""
-    return _part(rf"{grad}\s*=(?!=)", rf"{grad}\s*=\s*{src}\s*(?:@\s*{w}\.T\b|\.dot\(\s*{w}\.T\s*\))", f"{src} @ {w}.T",
+    """d_h2 = d_out @ W3.T ...: the error flows back through the transpose (nn2c2, and nn2c4 whose row needs it). ok
+    takes every spelling the real check passes, (d_out @ W3.T) and np.dot(d_out, W3.T) too: a right line 25 is never
+    named over a real mistake on line 26."""
+    ok = rf"{grad}\s*=\s*\(?\s*(?:{src}\s*(?:@\s*{w}\.T\b|\.dot\(\s*{w}\.T\s*\))|np\.dot\(\s*{src}\s*,\s*{w}\.T\s*\))"
+    return _part(rf"{grad}\s*=(?!=)", ok, f"{src} @ {w}.T",
                  f"{grad} = {src} @ {w}.T * (1 - {h} ** 2)", focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)",
                  why=((rf"(?:@\s*|\.dot\(\s*){w}\b(?!\.T)",
                        f"Line {{n}} uses {w}; the error flows back through {w}.T."),))
@@ -664,10 +667,16 @@ def _back(grad: str, src: str, w: str, h: str) -> dict:
 _D_H2, _D_H1 = _back("d_h2", "d_out", "W3", "h2"), _back("d_h1", "d_h2", "W2", "h1")
 _SLOPE2 = _slope("h2", "d_h2", "d_out @ W3.T * (1 - h2 ** 2)")
 _SLOPE1 = _slope("h1", "d_h1", "d_h2 @ W2.T * (1 - h1 ** 2)")
+
+
+def _epochs_why(m: re.Match, n: int) -> str:
+    k = int(m.group(1).replace("_", ""))
+    return f"Line {n} runs {k:,} epoch{'' if k == 1 else 's'}, not 20,000."  # range(1): "1 epoch"
+
+
 _EPOCHS = _part(r"for\s+\w+\s+in\s+range\(", r"range\(\s*(?:0\s*,\s*)?(?:20_?000|[A-Za-z_]\w*)\s*\)", "range(20000)",
                 "for epoch in range(20000):", focus=r"(range\([^()]*\))",
-                why=((r"range\(\s*(\d[\d_]*)\s*\)",
-                      lambda m, n: f"Line {n} runs {int(m.group(1).replace('_', '')):,} epochs, not 20,000."),))
+                why=((r"range\(\s*(\d[\d_]*)\s*\)", _epochs_why),))
 _ANSWERS = _part(r"print\(\s*\(?\s*np\.round\(", r"np\.round\(\s*out\s*,\s*1\s*\)", "np.round(out, 1)",
                  "print((np.round(out, 1) + 0.0).ravel().tolist())", focus=r"(np\.round\([^()]*\))",
                  why=((r"np\.round\(\s*(h[12])\b",
@@ -926,7 +935,7 @@ def _stuck_reason(session: Any, step: dict, lines: list[str]) -> dict | None:
     many = len(flat) > 1
     start = (("start" if many else "starts") + " at zero" if len(zeros) == len(flat)
              else ("don't" if many else "doesn't") + " start random")
-    return {"why": f"{names} {start}, so the loss is stuck at {STUCK_LOSS:.2f}.",
+    return {"why": f"{names} {start}, so the loss is stuck.",  # <= 12 words, like every reason line
             "fix": f"Start {'them' if len(flat) > 1 else 'it'} random with np.random.randn, as in step 1."}
 
 
