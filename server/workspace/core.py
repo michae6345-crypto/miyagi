@@ -310,6 +310,7 @@ def _write_vscode_settings(folder: Path) -> None:
                 excl.write_text(text + ("\n" if text and not text.endswith("\n") else "") + ".vscode/\n", encoding="utf-8")
     except OSError as e:
         log.warning("could not write VS Code settings for %s: %s", folder.name, e)
+    ensure_autosave(folder)  # the disk matches the screen within about a second (the learner's own setting wins)
 
 
 # A Python lesson's terminals use its .venv without anything typed into them. t5 (Nov 15): the Python extension's
@@ -380,6 +381,37 @@ def ensure_python_terminal(folder: Path | str) -> bool:
     except (OSError, ValueError) as e:
         log.warning("could not merge terminal settings for %s: %s", folder.name, e)
         return False
+
+
+def vscode_user_settings() -> Path:
+    """VS Code's user settings.json on this Mac (MIYAGI_VSCODE_USER_SETTINGS overrides it: tests)."""
+    if env := os.environ.get("MIYAGI_VSCODE_USER_SETTINGS"):
+        return Path(env)
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Code" / "User" / "settings.json"
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA") or Path.home()) / "Code" / "User" / "settings.json"
+    return Path.home() / ".config" / "Code" / "User" / "settings.json"
+
+
+def _user_sets_autosave() -> bool:
+    """The learner chose files.autoSave in VS Code's user settings (any value, even "off"). A raw text search: the
+    file may hold comments (JSONC), and an unreadable file reads as "not set"."""
+    try:
+        return '"files.autoSave"' in vscode_user_settings().read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def ensure_autosave(folder: Path | str) -> bool:
+    """Nov 28 (tester: "Check my work" failed on code pasted from the panel, passed after Do it for me): every lesson
+    folder saves by itself (files.autoSave afterDelay, about 1 s), so the file on disk, which the checks read when VS
+    Code's live text is not at hand, matches the screen. The learner's own choice wins: a files.autoSave already in
+    the folder's settings or in VS Code's user settings is left as it is. A file that isn't plain JSON is left alone.
+    True when the file changed (VS Code picks workspace settings up live)."""
+    if _user_sets_autosave():
+        return False
+    return ensure_notebook_autosave(folder)
 
 
 def ensure_notebook_autosave(folder: Path | str) -> bool:

@@ -172,6 +172,7 @@ export interface EngineEvents {
             waiting?: string;              // v2 (Err-KernelInContext): the footer while the engine waits ("Watching for a kernel to start")
             checkIssue?: CheckIssue;       // Nov 25 (Check again): what a manual Check couldn't see (Screen Recording off, the checks failed, the cloud, the VS Code extension). blocking: the card is "Couldn't check" (title/body/next say why and what to do), never "Not yet"; else a note on the "Not yet"
             checkedAt?: number;            // Nov 25: epoch ms of the manual Check this card answers (a "Not yet" / "Couldn't check"): each press is a new answer, even with the same words
+            readFrom?: CheckReadFrom;      // Nov 28 (additive): a "Not yet": what the check read, in plain words ("Read nn.py in VS Code"); the app may show text under the reason
             result?: LessonResult };       // v2: kind "complete": what the lesson counted (never invented)
   "diagram": {
     kind: "network" | "gradients" | "heatmap" | "graph";
@@ -295,6 +296,8 @@ export type BuildFailCode = "unreadable_code" | "no_steps" | "too_long" | "no_ca
 /** A way out of a failed build: transcript only (learn_url {url, transcriptOnly: true}) or a cached library lesson (library.start {id}). */
 export interface BuildAlternative { kind: "transcript" | "library"; title: string; meta?: string; id?: string; url?: string }
 export interface MissingLine { text: string; state: "ok" | "missing" }
+/** Nov 28: what a manual Check read. editor: VS Code's live text of the step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (not saved yet). */
+export interface CheckReadFrom { source: "editor" | "disk" | "screen"; file?: string; folder?: string; text: string }   // folder (Nov 29): the full folder it read
 /** Nov 25: the engine's self-check on a manual Check (server/orchestrator/check_health.py; GET /health selfCheck, GET /selfcheck).
  *  No paid call: cloud is GET <cloud>/healthz. screen: is capture returning frames; ocr: does the frame have text; vscode: is the companion extension connected. */
 export interface SelfCheck {
@@ -704,7 +707,7 @@ export interface AppCommands {
   "permission.open": { kind: PermissionKind };       // the engine reports the grant it needs; the APP opens System Settings (main/permissions.ts), never a URL from here
   "library.list": {};                                // -> library
   "library.get": { id: string };                     // -> library.item
-  "library.start": { id: string; plan?: PlanLessonRef };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan
+  "library.start": { id: string; plan?: PlanLessonRef; continue?: boolean };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan   // continue (Nov 28, additive): true only from a Continue row: continue at the learner's save (its step, its files); absent: a fresh start at step 1
   /** Nov 28 (lesson menu): start one lesson over. id: its library id; lessonId: the engine's lesson id (a Continue row with no
    *  library id). At least one. Running: it ends first (lesson.ended reason "reset"). Its save and Continue row go, so the next
    *  start is step 1 with no resume card; the learner's files in its lesson folder are set aside (moved, never deleted).

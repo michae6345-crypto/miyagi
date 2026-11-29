@@ -420,7 +420,7 @@ def _parse_v2(type_: str, payload: Any) -> SimpleNamespace:
         lid = p.get("id")
         if not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid):
             raise ValueError(f"{type_}: not a library id")
-        return SimpleNamespace(id=lid)
+        return SimpleNamespace(id=lid, continue_=p.get("continue") is True)
     if type_ == "library.reset":  # {id?, lessonId?}: at least one (checked in library_reset)
         lid, les = p.get("id"), p.get("lessonId")
         if lid is not None and (not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid)):
@@ -628,6 +628,18 @@ def _library_folder(graph: dict) -> str:
     path = Path(folder) if folder else config.lesson_workdir("", str(lesson.get("title") or lesson.get("id") or ""))
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
+
+
+def _saved_folder(graph: dict) -> str | None:
+    """The folder of the learner's save of this lesson (store.saved_for), when it still exists. Blocking."""
+    try:
+        from server.sessions import store
+
+        saved = store.saved_for((graph.get("lesson") or {}).get("id"))
+        folder = (saved or {}).get("workdir")
+        return str(folder) if folder and Path(folder).is_dir() else None
+    except Exception:  # noqa: BLE001 - the library's folder then
+        return None
 
 
 READ_TTL_S = 1.0  # library.list / progress.get repeats inside this window share one disk read
@@ -1142,7 +1154,7 @@ class Engine:
             if getattr(self, "activity", None) is not None and _erases_activity(getattr(p, "what", None)):
                 await self.activity.erase()  # minutes, recent passes and bon's counter are the learner's data too
 
-    async def library_start(self, lid: str) -> None:
+    async def library_start(self, lid: str, cont: bool = False) -> None:
         """library.start: a cached lesson, with no build and no lesson-writing model call. The cached graph's workdir is
         another Mac's path: the lesson gets its own folder here (_library_folder)."""
         s = self.session
@@ -1166,7 +1178,9 @@ class Engine:
         s.query = title
         s.results, s.pending_pick = {}, None
         log.info("library.start: %s (lesson %s)", lid, lesson.get("id"))
-        await s._run_build("", title, factory=lambda: self._load_library(graph, title))
+        # cont: only a Continue row (library.start continue: true); Start lesson, Up next, Plans and onboarding start
+        # fresh at step 1 (a rehearsal ended with End then Start lesson must never resume on the old code)
+        await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=cont))
 
     async def library_reset(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
         """library.reset {id?, lessonId?} (Nov 28, the lesson menu's Reset): that lesson starts over. Running: it ends
@@ -1351,9 +1365,13 @@ class Engine:
             graph["lesson"].pop("workdir", None)
         return graph
 
-    async def _load_library(self, graph: dict, title: str, folder: str | None = None) -> None:
+    async def _load_library(self, graph: dict, title: str, folder: str | None = None, cont: bool = False) -> None:
         """Mirrors the curated start (session._load_curated): the folder, the last run's files set aside on a fresh
-        start, "Lesson ready", then the lesson."""
+        start, "Lesson ready", then the lesson.
+        cont (library.start, Nov 28): the launcher's Continue row starts a lesson the learner has a save of (left with
+        End, replaced by another lesson, or an engine restart): it continues at the saved step in its folder, the
+        learner's files kept, its passed steps passed (sessions.Resumer.continue_next). It used to start over at step
+        1 with nn.py reset whenever the save was `stopped`, so a passed step showed as unfinished."""
         from . import workspace as wsmod
 
         s = self.session
@@ -1366,15 +1384,18 @@ class Engine:
         try:
             s.build_progress = {"message": "Setting up your project folder", "progress": 0.5}
             await s.emit("lesson.building", s.build_progress)
+            keep = cont and folder is None and await asyncio.to_thread(s._continues_save, graph, True)
             if folder is None and curated_mod.is_curated(graph):
                 # Nov 24 (the 1517 demo): the library's copy of the curated lesson starts as "Just teach me" does: a
                 # fresh start puts the clean nn.py back (step 1 passed at once on the last run's code), a save the
                 # learner never ended past step 1 continues in its folder with its nn.py kept
                 graph["lesson"]["builtBy"] = curated_mod.BUILT_BY  # hand-written, never "Claude wrote this lesson"
-                folder = await s._curated_folder(graph) or await asyncio.to_thread(_library_folder, graph)
+                folder = await s._curated_folder(graph, cont=keep) or await asyncio.to_thread(_library_folder, graph)
             elif folder is None:
                 folder = await asyncio.to_thread(_library_folder, graph)
-                if not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
+                if keep:  # Continue: the saved place's own folder when it is still there
+                    folder = _saved_folder(graph) or folder
+                elif not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
                     await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
             else:  # a review (review_start): the learner's own files are what its checks look at: never set aside
                 await asyncio.to_thread(Path(folder).mkdir, parents=True, exist_ok=True)
@@ -1382,12 +1403,16 @@ class Engine:
             s.build_progress = None
             await s.emit("lesson.building", {"message": "Lesson ready", "progress": 1.0})
             await asyncio.sleep(min(s.ready_hold_s, 0.6))
+            if keep and self.resumer is not None:  # armed with no await before the load that takes it, so a cancel
+                self.resumer.continue_next((graph.get("lesson") or {}).get("id"))  # (End, a new learn) can't strand it
             await s.load_graph(graph)
             ok = True
         except Exception:
             log.exception("starting the library lesson failed")
             await s._build_failed(LIBRARY_FAILED)
         finally:
+            if self.resumer is not None:
+                self.resumer.continue_next(None)  # taken by the load, or never armed: never left set for a later start
             if not ok:
                 s.phase = "idle" if s.graph is None else s.phase
 
@@ -1503,7 +1528,7 @@ class Engine:
                 await self.assist.handle(msg.type, p, reply)
         elif msg.type == "library.start":
             await self.plan_lesson(getattr(p, "plan", None), library_id=p.id)
-            await self.library_start(p.id)
+            await self.library_start(p.id, cont=getattr(p, "continue_", None) is True)
         elif msg.type == "library.reset":  # Nov 28 (lesson menu): queued, as a start is
             await self.library_reset(getattr(p, "id", None), getattr(p, "lessonId", None), reply)
         elif msg.type == "review.start":

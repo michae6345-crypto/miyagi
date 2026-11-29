@@ -174,6 +174,29 @@ def recent() -> list[dict]:
     return [e for e in data if isinstance(e, dict) and e.get("lessonId")] if isinstance(data, list) else []
 
 
+def saved_for(lesson_id: str | None) -> dict | None:
+    """The learner's place in `lesson_id`, for the library's Continue row (library.start): the active save
+    (current.json, also one the bar's End kept `stopped`), else that lesson's entry on the recent list (another lesson
+    replaced it). None when there is neither. The recent entry has no graph: the library's copy is used."""
+    if not lesson_id:
+        return None
+    done = [e.get("finishedAt") for e in completed() if e.get("lessonId") == lesson_id
+            and isinstance(e.get("finishedAt"), (int, float))]
+
+    def finished_since(row: dict) -> bool:  # finished after this save was last active: nothing to continue
+        t = row.get("lastActiveAt")
+        return bool(done) and (not isinstance(t, (int, float)) or max(done) >= t)
+
+    cur = load()
+    if cur is not None and cur.get("lessonId") == lesson_id:
+        return None if finished_since(cur) else cur
+    row = next((e for e in recent() if e.get("lessonId") == lesson_id), None)
+    if (row is None or not isinstance(row.get("stepIndex"), int) or isinstance(row.get("stepIndex"), bool)
+            or finished_since(row)):
+        return None
+    return dict(row)
+
+
 def remember(state: dict) -> None:
     """Put an unfinished lesson's save on the recent list (newest first, one entry per lesson)."""
     entry = {k: state.get(k) for k in RECENT_FIELDS if state.get(k) is not None}

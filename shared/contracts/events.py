@@ -228,6 +228,15 @@ class MissingLine(_Model):
     state: Literal["ok", "missing"]
 
 
+class CheckReadFrom(_Model):
+    """Nov 28: what a manual Check read, in plain words ("Read nn.py in VS Code"). editor: VS Code's live text of the
+    step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (the file isn't saved yet)."""
+    source: Literal["editor", "disk", "screen"]
+    file: str | None = None
+    folder: str | None = None  # Nov 29: the lesson folder it read, in full (~/miyagi/lessons/a-neural-net-...)
+    text: str
+
+
 class SelfCheck(_Model):
     """Nov 25: the engine's self-check on a manual Check (orchestrator/check_health.py); cloud = GET /healthz, free."""
     screen: Literal["ok", "off", "error", "paused", "asleep", "stale", "none"] | None = None
@@ -1011,6 +1020,7 @@ class Card(_Model):
     result: LessonResult | None = None  # kind "complete"
     checkIssue: CheckIssue | None = None  # Nov 25: what a manual Check couldn't see (blocking: "Couldn't check")
     checkedAt: int | None = None  # Nov 25: epoch ms of the manual Check this card answers
+    readFrom: CheckReadFrom | None = None  # Nov 28: a "Not yet": what the check read ("Read nn.py in VS Code")
 
 
 class NetworkDiagram(_Model):
@@ -2019,6 +2029,9 @@ class LibraryStart(_Model):
 
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
     plan: PlanLessonRef | None = None  # ui-v4: as Learn.plan
+    # Nov 28 (additive): sent true only by a Continue row (the launcher's Continue rows, Home's Continue): the lesson
+    # continues at the learner's save, files kept. Absent / false: a fresh start at step 1, as before.
+    continue_: bool | None = Field(default=None, alias="continue")
 
 
 class LibraryReset(_Model):

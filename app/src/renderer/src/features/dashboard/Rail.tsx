@@ -107,7 +107,7 @@ export function Continue({ items, route }: { items: Cont[]; route: AppRoute }): 
                 </span>
                 <span style={caption}>{contLine(c)}</span>
               </div>
-              <Btn label="Continue" icon={Play} busy={starting === c.libraryId} disabled={!!starting && starting !== c.libraryId} onClick={() => void startSaved(c.libraryId, route)} />
+              <Btn label="Continue" icon={Play} busy={starting === c.libraryId} disabled={!!starting && starting !== c.libraryId} onClick={() => void startSaved(c.libraryId, route, true)} />
               <StartError k={c.libraryId} />
             </li>
           )
@@ -242,7 +242,7 @@ export function SkillCard({ data, now, route }: { data?: DashData; now: number; 
                 busy={!!l.libraryId && starting === l.libraryId}
                 disabled={!l.libraryId || !!starting}
                 title={l.libraryId ? undefined : `Not saved on ${thisDevice()}`}
-                onClick={() => l.libraryId && void startSaved(l.libraryId, route)}
+                onClick={() => l.libraryId && void startSaved(l.libraryId, route, !!l.inProgress)}
               />
             </div>
           ))}
