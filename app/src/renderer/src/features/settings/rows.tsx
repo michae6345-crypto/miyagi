@@ -8,8 +8,8 @@
  * Real today: theme (core prefs), text size, density, reduce motion, sidebar, code samples, confirm skip and time left
  * (local.ts, applied by apply.ts or read where used), video speed and volume (the player's own saved record), tips, the start page
  * (apply.ts), sounds and the primary-press tap (features/sound), reminders (features/reminders), export progress,
- * reset tips, check for updates and install them automatically (features/updates Settings.tsx), open-source licenses
- * (LicensesView.tsx), send feedback.
+ * reset tips, check for updates and install them automatically (features/updates Settings.tsx), what's new
+ * (features/whatsnew Page.tsx), open-source licenses (LicensesView.tsx), send feedback.
  */
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -25,6 +25,8 @@ import { resetTips, turnTipsOff, turnTipsOn, useTips } from '../tips/store'
 import { AUTO_COPY } from '../updates/install'
 import { UpdatesGroup } from '../updates/Settings'
 import { checkNow, setAuto, useUpdates } from '../updates/store'
+import { WN_COPY, WN_KEYWORDS } from '../whatsnew/log'
+import { openWhatsNewPage } from '../whatsnew/pageOpen'
 import { openLicenses } from './licenses'
 import { CODE_SIZES, DENSITIES, MOTIONS, START_PAGES, TEXT_SIZES, progressJson, resetLocal, setLocal, useLocal, type Findable } from './local'
 import { RATE_OPTIONS, VOLUMES, useVideoPref } from './videoPrefs'
@@ -277,6 +279,16 @@ export const SETTINGS: readonly Setting[] = [
     caption: 'The build you are running.',
     keywords: 'build release',
     control: { kind: 'value', text: () => useUpdates.getState().view?.current ?? '' }
+  },
+  // What's new (features/whatsnew): View opens its page in place of About's rows, like the licenses below.
+  {
+    id: 'whats-new',
+    panel: 'about',
+    group: 'miyagi',
+    label: WN_COPY.row,
+    caption: WN_COPY.caption,
+    keywords: WN_KEYWORDS,
+    control: { kind: 'button', label: 'View', run: openWhatsNewPage }
   },
   // The Updates group draws as features/updates UpdatesGroup (PanelRows below); these two keep it findable.
   {

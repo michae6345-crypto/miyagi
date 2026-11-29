@@ -12,6 +12,8 @@ import { bridge } from '../../bridge'
 import { color, fill, radius2, type2 } from '../../core/theme'
 import { QuietButton } from '../../core/ui/atoms'
 import bricolageOfl from '../../assets/fonts/BricolageGrotesque-OFL.txt?raw'
+import { closeWhatsNewPage, useWhatsNewPage } from '../whatsnew/pageOpen'
+import { WhatsNewPage } from '../whatsnew/Page'
 import { closeLicenses, FONT_LICENSES, LICENSE_WORDS, licenseText, useLicenses } from './licenses'
 import { PanelRows } from './rows'
 import { Flat, Group, Note, Row } from './ui'
@@ -92,9 +94,16 @@ export function Licenses(): ReactNode {
   )
 }
 
-/** The About panel: its rows, or the licenses in their place while open. */
+/** The About panel: its rows, or the licenses or What's new (features/whatsnew) in their place while open. */
 export function About(): ReactNode {
   const open = useLicenses((s) => s.open)
-  useEffect(() => closeLicenses, [])
-  return open ? <Licenses /> : <PanelRows panel="about" />
+  const news = useWhatsNewPage((s) => s.open)
+  useEffect(
+    () => () => {
+      closeLicenses()
+      closeWhatsNewPage()
+    },
+    []
+  )
+  return news ? <WhatsNewPage /> : open ? <Licenses /> : <PanelRows panel="about" />
 }
