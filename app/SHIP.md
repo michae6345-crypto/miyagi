@@ -94,7 +94,24 @@ Also worth checking in the built app, since it has never run on our side:
 npm run ship:mac -- --publish
 ```
 
-This uploads `dist/Miyagi-Mac.dmg` to the **`mac`** release on `adrian-erlikhman/miyagi`. It needs `gh auth login` and write access there; otherwise send the dmg to Adrian, or set `MIYAGI_RELEASE_REPO`. miyagi.study's "Download for Mac" should link to `…/releases/download/mac/Miyagi-Mac.dmg`. Michael's `install.sh --app` still downloads `Miyagi-Mac.zip`, so add `--zip` (`npm run ship:mac -- --zip --publish`) to refresh that one too.
+This uploads `dist/Miyagi-Mac.dmg` to the **`mac`** release on `adrian-erlikhman/miyagi`. It needs `gh auth login` and write access there; otherwise send the dmg to Adrian, or set `MIYAGI_RELEASE_REPO`. miyagi.study's "Download for Mac" should link to `…/releases/download/mac/Miyagi-Mac.dmg`. Michael's `install.sh --app` still downloads `Miyagi-Mac.zip`, so add `--zip` (`npm run ship:mac -- --zip --publish`) to refresh that one too. It titles the release `miyagi <version>` with this build's version (next section), which is how the update card tells it is newer.
+
+## Versions
+
+Every build gets its own version, `<major>.<minor>.<N>`, from `scripts/build-version.sh` (`ship:mac` runs it first, before the build):
+- `major.minor` comes from `package.json` (`0.1.1` gives `0.1`). Bump it there (`0.2.0`) and every later build sorts above every `0.1.N`.
+- `N` is `git rev-list --count --first-parent HEAD` (469 at main `a17b5d07`). Every merge into main adds at least one first-parent commit and main can't be force-pushed, so N only grows on main.
+- `MIYAGI_BUILD_NUMBER=<1 to 6 digits>` replaces N, for a CI run with its own counter.
+- It stops before the build on a shallow clone (`git fetch --unshallow`, or `fetch-depth: 0` in CI), outside a git checkout, or when N isn't above package.json's patch (the first stamped build must beat 0.1.1).
+
+`ship:mac` stamps it with `-c.extraMetadata.version` on both electron-builder calls: the app's Info.plist, About and `app.getVersion()` say it, and so does the release title (`miyagi 0.1.469`). `package.json` on disk stays as it is. After the build it checks that Info.plist and the package.json inside app.asar say the same, or it stops.
+
+What this changes:
+- Each hourly ship of main publishes `miyagi 0.1.<N>` and installs that same version on Michael's Mac, so that Mac is offered nothing.
+- Apps still on 0.1.1 see "A new miyagi is ready." and its Download.
+- `install:local` runs `ship:mac`, so a local build of main HEAD gets main's number. A branch build counts the branch's own commits and can be ahead of main for a while (30 commits past main says 0.1.499 while main's next build is 0.1.470); that copy is offered nothing until main passes it.
+- Someone who said Not now to "Move to Applications" is asked once more after each new version (`main/features/location.ts`).
+- `npm run dev` and `npm run dist:mac` still say package.json's 0.1.1. The engine's own `engine/VERSION` is unchanged.
 
 ## Signed release (Developer ID + notarization)
 

@@ -1,6 +1,6 @@
 # build-version
 
-**Status:** claimed (Nov 28, Michael's side) · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
+**Status:** first pass done (Nov 28), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
 **Do not merge before the Dec 1 interview:** it changes the version every hourly ship publishes and installs.
 
 ## Goal
@@ -60,3 +60,40 @@ update.
 
 ## Core requests
 None. (Adrian: the release pipeline in #249 should call ship-mac.sh or build-version.sh, with full history.)
+
+## Notes (first pass, Nov 28)
+- `app/scripts/build-version.sh`: prints `<major>.<minor>.<N>` and a newline, nothing else on stdout and nothing on
+  stderr when it works. Every failure is one `[version] ...` line on stderr and exit 1. Plain bash 3.2 (macOS `/bin/bash`)
+  plus `node` (to read package.json) and `git`. Parts are `0` or 1 to 6 digits with no leading 0, so the result is valid
+  semver and fits `SEMVER_RE`. `MIYAGI_BUILD_NUMBER` set to an empty string counts as set, so it fails.
+  On this branch it prints `0.1.470` (469 at a17b5d07, plus the claim commit).
+- `app/scripts/ship-mac.sh`: `VERSION` comes from build-version.sh right after the options, before the Developer ID
+  check and the engine bundle, and is printed (`[ship] version 0.1.N`). Both electron-builder calls pass
+  `-c.extraMetadata.version="$VERSION"`. After the `--dir` build it reads `CFBundleShortVersionString` with PlistBuddy
+  and, when `@electron/asar` resolves (it does: 3.4.1 in the shared node_modules), the package.json inside app.asar;
+  either one off stops the ship. The publish step no longer reads package.json; the `release-notes.sh` and
+  `gh release edit` lines are unchanged (test/shipRelease.test.ts pins them). The comment cites
+  app-builder-lib 26.18 `packager.js:284`, `macPackager.js:426-427` and `fileTransformer.js modifyMainPackageJson`.
+- How the flag was checked without a build: electron-builder's own CLI parser (`configureBuildCommand` +
+  `normalizeOptions`, parse only) turns both command lines into `config: {extraMetadata: {version: "0.1.469"}}` (a
+  string), and `getConfig` deep-assigns that over electron-builder.yml (still loaded). The asar read was tried on a
+  throwaway asar made with `@electron/asar` in the scratchpad. CFBundleVersion follows too (AppInfo.buildVersion falls
+  back to the version), with `.<BUILD_NUMBER>` added if a CI sets `BUILD_NUMBER`.
+- `app/test/buildVersion.test.ts` (20 tests): temp repos under `os.tmpdir()`, git isolated (clean env with HOME = temp,
+  `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, a ceiling dir, no `GIT_*` from the caller, `-c user.*`,
+  no signing, no hooks). Linear and merge counts, the override, 14 bad overrides, shallow clone (`--depth 1 file://`),
+  no git, N not above the patch, bad package.json versions, the parser round trip, readRelease/isNewer on
+  "miyagi 0.1.469", and ship-mac.sh as text plus `bash -n`. A mutation run (count without `--first-parent`, shallow
+  guard off) fails 3 of them, so the checks can fail.
+- Checks (keys unset, offline): `npm run typecheck` passes; `test/buildVersion.test.ts` 20/20; `npm test` 2019 pass,
+  0 fail.
+- Not run on purpose: ship-mac.sh, electron-builder, the DMG, the app, any publish. The first real hourly ship after this
+  merges is the end-to-end check: its log should show `[ship] version 0.1.N` and `version 0.1.N in Info.plist and
+  app.asar`, and the release title `miyagi 0.1.N`.
+- Open points for review:
+  - A branch build counts the branch's own commits, so `install:local` from a lane branch can say a higher N than
+    main's next build (written in SHIP.md). Counting from the merge base with origin/main would fix it but needs
+    fresh refs; left as is.
+  - "Move to Applications" asks again once per new version for someone who said Not now (location.ts keys the Not now
+    to the version). Fine for hourly testers on Michael's Mac (miyagi is in /Applications there), noted in SHIP.md.
+  - `npm run dist:mac` (package.json, core) still builds 0.1.1; it is never published.
