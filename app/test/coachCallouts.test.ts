@@ -38,7 +38,7 @@ describe('G6: the caption goes with bon\'s loop', () => {
     const kept = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })
     assert.equal(captionWithCircle(kept, loop, false), true)
   })
-  test('the loop faded (hold over or reached), same target and step: hidden, no lone label', () => {
+  test('the loop faded (hold over or reached), same target and step: the whole scene is gone (no dim, no ring, no label)', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })
     const k2 = keepCircle(k1, { target: T, step: 's1', inBuild: true })
     assert.ok(k2, 'the circle is still kept, so the ring stays off')
@@ -95,10 +95,14 @@ describe('G6: the caption goes with bon\'s loop', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })
     assert.equal(captionWithCircle(k1, undefined, true), true)
   })
-  test('Spotlight fades the caption out (AnimatePresence + exit) and index passes the rule', () => {
+  test('Spotlight fades the caption out (AnimatePresence + exit); index gates the whole scene on the rule (drawn)', () => {
     const src = join(__dirname, '..', 'src', 'renderer', 'src', 'features', 'spotlight')
     assert.match(readFileSync(join(src, 'Spotlight.tsx'), 'utf8'), /exit=\{\{ opacity: 0, transition: fade\.out \}\}/)
-    assert.match(readFileSync(join(src, 'index.tsx'), 'utf8'), /showCaption=\{!!here && label\}/)
+    const index = readFileSync(join(src, 'index.tsx'), 'utf8')
+    assert.match(index, /const drawn = !!here && label/)
+    assert.match(index, /target=\{drawn \? t : undefined\}/)
+    assert.match(index, /rect=\{drawn \? here : undefined\}/)
+    assert.match(index, /showCaption=\{drawn\}/)
   })
 })
 

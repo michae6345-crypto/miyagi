@@ -72,16 +72,19 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   const playerOn = useLesson((s) => !!s.lesson && s.lesson.mode !== 'lesson')
   const dock = playerOn ? dockRect(wa) : undefined
   const avoid = dock ? [{ x: dock.x, y: dock.y, w: dock.width, h: dock.height }] : []
+  // Suppressed with bon's faded loop: no scene at all, so the dim fades with the loop and the caption (no dimmed
+  // screen with an empty hole for the rest of the step). A new caption, bon off, hidden or never circled: drawn as on main.
+  const drawn = !!here && label
   return (
     <Spotlight
-      target={here && t}
-      rect={here}
+      target={drawn ? t : undefined}
+      rect={drawn ? here : undefined}
       text={text}
       bounds={{ x: wa.x, y: wa.y, w: wa.width, h: wa.height }}
       avoid={avoid}
       mode={mode}
       soft={textLesson && !showMe}
-      showCaption={!!here && label}
+      showCaption={drawn}
       panel={panel}
       circle={circle}
       screen={screen}
