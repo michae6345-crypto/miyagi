@@ -678,3 +678,32 @@ def test_card_keeps_the_fix_and_drops_the_question(monkeypatch):
     card = run(coach.diagnose(NOTES_RUN, [{"checkId": "n2a", "status": "fail"}], None, "notes = {}", active_file=win))
     assert "?" not in card["body"] and "Change it to notes = []" in card["body"]
     assert "ACTIVE FILE (from the editor window, authoritative): notes.py" in seen["diagnose"]
+
+
+def test_offline_judge_on_the_nn_demo_lesson_is_deterministic(monkeypatch):
+    """offline-safe (DEMO=1): the curated NN lesson's judge makes no model call and never passes on cue; only the
+    local screen-reading checks decide."""
+    import json
+    from pathlib import Path
+
+    monkeypatch.setenv("DEMO", "1")
+    monkeypatch.delenv("MIYAGI_STAGE", raising=False)
+
+    def no_call(*a, **kw):
+        raise AssertionError("the judge made a model call in offline mode")
+
+    monkeypatch.setattr(llm, "structured_call", no_call)
+    monkeypatch.setattr(llm, "get_client", no_call)
+    lesson = json.loads((Path(__file__).resolve().parents[3] / "demo/cache/lessons/text-nn-from-scratch.json").read_text())
+    step = lesson["steps"][0]
+    ids = [c["id"] for c in step["checks"]]
+
+    def judge(statuses):
+        return run(coach.judge_step(step, SCREEN, check_results=[{"checkId": i, "status": s} for i, s in zip(ids, statuses)]))
+
+    none = judge(["pending"] * len(ids))
+    assert none["offline"] is True and none["done"] is False
+    assert all(v["verdict"] == "unsure" for v in none["checks"].values())
+    assert judge(["pass"] * (len(ids) - 1) + ["fail"])["done"] is False
+    assert judge(["pass"] * len(ids))["done"] is True
+    assert judge(["pending"] * len(ids)) == none  # same input, same answer

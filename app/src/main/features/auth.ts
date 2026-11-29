@@ -76,6 +76,7 @@ import { LOGIN_ENABLED } from '../../common/flags'
 import { color } from '../../renderer/src/core/theme'
 import { defineMainFeature } from '../context'
 import { setGatePart } from '../gate'
+import { offlineSafe } from '../offlineSafe'
 import { ageStepCleared, onAgeChange } from './agegate'
 import { supabaseConfig } from '../publicConfig'
 import { isAllowedUrl, openLinkInBrowser, safeOpenExternal } from '../safeOpen'
@@ -116,7 +117,7 @@ type Result = { ok: true; user: PublicUser } | { ok: false; reason: string; mess
 /** First-run login is on (the build flag, and not switched off for this run). */
 export const loginEnabled = (): boolean => LOGIN_ENABLED && process.env.MIYAGI_LOGIN !== '0'
 /** Dev and tests: the login is skipped (the gate's login part is open). */
-const skipLogin = (): boolean => process.env.MIYAGI_SKIP_LOGIN === '1'
+const skipLogin = (): boolean => process.env.MIYAGI_SKIP_LOGIN === '1' || offlineSafe()
 
 function config(): Config | undefined {
   const { url, key } = supabaseConfig()
