@@ -1,6 +1,6 @@
 /**
  * Main: is Electron's safeStorage usable this launch? Asked ONCE per launch and shared by auth.bin (features/auth.ts),
- * install.bin (features/cloud.ts) and keys.bin (features/settings.ts). Never throws.
+ * install.bin (features/cloud.ts). (settings.ts no longer stores a key, so it never asks.) Never throws.
  *
  * Why once (Nov 29, Eyuel: the Keychain asked for the login password about three times on every launch): on macOS
  * safeStorage.isEncryptionAvailable() reads the "miyagi Safe Storage" Keychain item, and when the learner presses Deny

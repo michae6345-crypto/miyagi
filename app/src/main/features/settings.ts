@@ -19,14 +19,13 @@
  *                     SIGN_IN_FILES: auth.bin, login.json, cloud-link.json) → {ok, keys: KeysView, signIn}. signIn
  *                     false: a sign-in file stayed. The renderer then resets the prefs and calls auth:sign-out (auth.ts
  *                     owns the session in memory and revokes it).
- *   settings:get      → KeysView: every key unset, plus whether this Mac has secure storage
+ *   settings:get      → KeysView: every key unset (secure is always true: nothing is stored, so no Keychain read)
  *   settings:island   → the island's current size (the sheet collapses onto it)
  *   settings:hidden   the sheet finished collapsing: hide the window, hand focus back
  * No settings:save / settings:test any more: an older renderer calling them gets a rejected invoke.
  * Broadcasts: settings:open {from, section}, settings:section {section}, settings:close (blur).
  */
 import { screen, type BrowserWindow } from 'electron'
-import { secureStorageAvailable } from '../secureStore'
 import { cmd } from '../../common/wire'
 import { defineMainFeature } from '../context'
 import { focusPanel, holdKeyboard, returnFocus } from '../platform'
@@ -37,14 +36,13 @@ import { OWN_KEY_FILES, removeFiles, SIGN_IN_FILES } from './settings/erase'
 const CATCH_MS = 400
 import { emptyView, fullPayload, isSection, type AboutView, type DeleteResult, type KeyStatus, type KeysView, type Section } from '../../renderer/src/features/settings/keys'
 
-/** Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run. */
-const secureStorage = secureStorageAvailable
 
 export default defineMainFeature({
   id: 'settings',
   setup(ctx) {
     const userData = ctx.app.getPath('userData')
-    const secure = secureStorage()
+    // No Keychain read here at all (no key is stored any more): `secure` only fills KeysView, and nothing reads it.
+    const secure = true
     let lastStatus: KeyStatus | undefined
 
     // An upgrade from a build with Your own key: delete the stored key, unread, no prompt (every launch: cheap, idempotent).
