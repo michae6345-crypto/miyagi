@@ -28,7 +28,7 @@ export function stepRail(row: Pick<Row, 'id' | 'action'>): RailCopy | undefined 
     return {
       title: 'To turn on Accessibility',
       lines: [
-        ['Open System Settings', 'The button on the left opens it.'],
+        ['Open System Settings', 'Use the button in the Accessibility row.'],
         ['Switch miyagi on', 'Privacy & Security, then Accessibility.'],
         ['Come back here', 'This turns green by itself.']
       ]

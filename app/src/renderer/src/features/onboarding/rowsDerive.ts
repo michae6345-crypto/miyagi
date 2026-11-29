@@ -6,7 +6,8 @@
  *   Accessibility      main/permissions.ts (accessibility)
  *   VS Code companion  the engine's health (companion, vscode). Hidden when the engine reports no companion probe.
  *   miyagi engine      the link (connected), main/localEngine.ts, and the cloud install token (DISTRIBUTION-PLAN 4):
- *                      cloud:get's phase and config.status.cloud. Paused, over quota and offline are plain text.
+ *                      cloud:get's phase and config.status.cloud. Paused, used up and access off are gray and never
+ *                      block setup (MIC-108: nothing in setup can change them); offline waits for a connection.
  *
  * States map onto the shared status glyphs (core/ui/status.tsx): passed is the only green; notyet is the white ring;
  * watching is the gray dashed ring (miyagi waits for the learner's switch); unknown is gray too and never blocks the
@@ -43,6 +44,13 @@ export type Row = {
   restart?: boolean
   /** Nothing to click, and it ends by itself: what the guided step waits on (setupRail.ts waitLabel). */
   wait?: 'engine' | 'connection'
+  /**
+   * MIC-108: the cloud won't build lessons right now (paused, today's free use used up, this install's access off).
+   * Nothing in setup can change that, so the row is gray (unknown) and never blocks the start. The reason, in one
+   * sentence: the Review lede says it after "Setup is done.", You're ready before the row's `detail` (what it means for
+   * lessons), so no page says the same sentence twice.
+   */
+  limited?: string
 }
 
 /** main/localEngine.ts ENGINE_FAILED_LINE: the one line for an engine that didn't come up. */
@@ -155,13 +163,14 @@ function engineRow(i: RowInput): Row {
   if (cloud === 'failed' && i.cloud?.region) return { ...base, state: 'notyet', word: 'Not available', detail: REGION_LINE }
   if (cloud === 'failed') return { ...base, state: 'notyet', word: 'Not yet', detail: "Couldn't set up access. Check your connection.", action: { id: 'retry-cloud', label: 'Try again' } }
   if (cloud === 'ok' || i.cloudStatus) {
+    // MIC-108: paused, used up and access off are gray (unknown) and never block setup; lessons say why they wait.
     switch (i.cloudStatus) {
       case 'paused':
-        return { ...base, state: 'notyet', word: 'Paused', detail: 'miyagi is paused for now. Try again later.' }
+        return { ...base, state: 'unknown', word: 'Paused', detail: 'Lessons wait until miyagi is back.', limited: 'miyagi is paused for now.' }
       case 'quota':
-        return { ...base, state: 'notyet', word: 'Not yet', detail: "Today's free use is used up. Back tomorrow." }
+        return { ...base, state: 'unknown', word: 'Used up', detail: 'Lessons are back tomorrow.', limited: "Today's free use is used up." }
       case 'unauthorized':
-        return { ...base, state: 'notyet', word: 'Not yet', detail: `Access for ${here} was turned off.` }
+        return { ...base, state: 'unknown', word: 'Access off', detail: "Lessons can't start for now.", limited: `Access for ${here} was turned off.` }
       case 'offline':
         return { ...base, state: 'notyet', word: 'Offline', detail: "Can't reach miyagi. Check your connection.", wait: 'connection' }
     }
@@ -188,21 +197,38 @@ export type Summary = {
 }
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
-const SHORT: Record<RowId, string> = { screen: 'Screen Recording', accessibility: 'Accessibility', companion: 'VS Code', engine: 'the engine' }
+
+/**
+ * What is left, as the learner would do it (MIC-108: "Turn on VS Code" and "Turn on the engine" read oddly; only the
+ * macOS grants are turned on). The engine starts by itself, so it is named only when nothing else is left.
+ */
+function leftLine(left: Row[]): string {
+  const grants = left.filter((r) => r.id === 'screen' || r.id === 'accessibility').map((r) => r.label)
+  const parts = [...(grants.length ? [`turn on ${grants.join(' and ')}`] : []), ...(left.some((r) => r.id === 'companion') ? ['connect VS Code'] : [])]
+  if (parts.length) {
+    const s = `${parts.join(' and ')} to start.`
+    return s[0].toUpperCase() + s.slice(1)
+  }
+  const engine = left.find((r) => r.id === 'engine')
+  return engine && (engine.state === 'watching' || engine.state === 'checking') ? 'Waiting for the engine.' : "The engine isn't ready yet."
+}
 
 export function summarize(rows: Row[]): Summary {
   const ready = rows.filter((r) => r.state === 'passed').length
   const left = rows.filter((r) => r.state !== 'passed' && r.state !== 'unknown')
   const unknown = rows.some((r) => r.state === 'unknown')
+  const limited = rows.find((r) => r.limited)
   const hint =
     left.length > 0 && left.every((r) => r.restart)
       ? 'Restart miyagi to finish.'
       : left.length === 0
-      ? unknown
-        ? "miyagi can't check everything from here. You can start."
-        : 'All set.'
+      ? limited
+        ? `Setup is done. ${limited.limited}`
+        : unknown
+          ? "miyagi can't check everything from here. You can start."
+          : 'All set.'
       : left.length <= 2
-        ? `Turn on ${left.map((r) => SHORT[r.id]).join(' and ')} to start.`
+        ? leftLine(left)
         : `${WORDS[left.length] ?? left.length} more, then you can start.`
   return { ready, total: rows.length, allOk: rows.length > 0 && ready === rows.length, canStart: left.length === 0, hint }
 }
