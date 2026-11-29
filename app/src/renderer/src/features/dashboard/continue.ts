@@ -28,7 +28,8 @@ const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
  * replay of it left a save part way ("Step 3 of 6 · Continue" on a finished lesson). Starting it again is a fresh start.
  */
 export function isFinished(data: DashData | undefined, c: Pick<Cont, 'libraryId' | 'title'>): boolean {
-  return (data?.completed ?? []).some((d) => d.libraryId === c.libraryId || norm(d.title) === norm(c.title))
+  // The title only for a finished row with no library id: two saved lessons may share a title.
+  return (data?.completed ?? []).some((d) => (d.libraryId ? d.libraryId === c.libraryId : norm(d.title) === norm(c.title)))
 }
 
 export function continueList(data: DashData | undefined, items: LibraryItem[]): Cont[] {

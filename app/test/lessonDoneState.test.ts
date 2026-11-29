@@ -16,8 +16,8 @@ const dash = (completed: DashData['completed'], inProgress: DashData['inProgress
 
 test('a finished lesson is never a Continue row, also when a replay of it is newer', () => {
   const items = [item('nn', { progress: { stepIndex: 2, stepTitle: 'Train', total: 6 } })]
-  const data = dash([{ lessonId: 'L', title: 'Lesson nn', finishedAt: 100, libraryId: 'nn' }],
-    [{ lessonId: 'L', title: 'Lesson nn', stepIndex: 2, stepCount: 6, lastActiveAt: 500, libraryId: 'nn' }] as DashData['inProgress'])
+  const data = dash([{ lessonId: 'L', title: 'Lesson nn', finishedAt: 100_000, libraryId: 'nn' }],
+    [{ lessonId: 'L', title: 'Lesson nn', stepIndex: 2, stepCount: 6, lastActiveAt: 500_000, libraryId: 'nn' }] as DashData['inProgress'])
   assert.deepEqual(continueList(data, items), [])
   assert.equal(isFinished(data, { libraryId: 'nn', title: 'x' }), true)
 })
@@ -35,10 +35,24 @@ test('Recent keeps a finished lesson with the tick, newest first', () => {
     item('git', { updatedAt: '2026-11-28T11:00:00Z', progress: { stepIndex: 1, stepTitle: 'x', total: 10 } }),
     item('fresh', { updatedAt: '2026-11-28T12:00:00Z' })
   ]
-  const done = [{ libraryId: 'nn', finishedAt: Date.parse('2026-11-28T13:00:00Z') / 1000 }]
+  const done = [{ libraryId: 'nn', finishedAt: Date.parse('2026-11-28T13:00:00Z') }] // ms, as DashDone has it
   assert.deepEqual(libraryRecent(items, done), [
     { id: 'nn', title: 'Lesson nn', passed: true },
     { id: 'git', title: 'Lesson git', passed: false }
   ])
   assert.deepEqual(libraryRecent(items).map((r) => r.id), ['git'])
+})
+
+test('Recent orders a finish (ms) against updatedAt (ms): an older finish stays below a newer lesson', () => {
+  const items = [item('nn', { updatedAt: '2026-11-28T10:00:00Z' }), item('git', { updatedAt: '2026-11-28T11:00:00Z', progress: { stepIndex: 1, stepTitle: 'x', total: 10 } })]
+  const done = [{ libraryId: 'nn', finishedAt: Date.parse('2026-11-28T10:30:00Z') }]
+  assert.deepEqual(libraryRecent(items, done).map((r) => r.id), ['git', 'nn'])
+})
+
+test('isFinished matches the title only when the finished row has no library id', () => {
+  const two = dash([{ lessonId: 'L1', title: 'Lesson a', finishedAt: 1, libraryId: 'a' }])
+  assert.equal(isFinished(two, { libraryId: 'b', title: 'Lesson a' }), false) // same title, another saved lesson
+  assert.equal(isFinished(two, { libraryId: 'a', title: 'Renamed' }), true)
+  const noId = dash([{ lessonId: 'L1', title: 'Lesson a', finishedAt: 1 }])
+  assert.equal(isFinished(noId, { libraryId: 'b', title: 'lesson  A' }), true)
 })

@@ -28,7 +28,9 @@ log = logging.getLogger("sessions")
 VERSION = 1
 STATE_FIELDS = ("lessonId", "sourceUrl", "title", "mode", "stepIndex", "stepCount", "stepId", "stepTitle", "passedSteps",
                 "skippedSteps", "checks", "videoT", "workdir", "editorOpen", "startedAt", "lastActiveAt",
-                "stopped")  # stopped: kept by the bar's End (sessions/resume.py KEEP_END): restored only by Continue
+                "stopped",  # stopped: kept by the bar's End (sessions/resume.py KEEP_END): restored only by Continue
+                "interrupted")  # interrupted: written as the app quit / the engine stopped (main.save_progress): a
+# replay of a finished lesson cut off that way still continues (done_for); the next ordinary save drops the mark
 
 
 def state_dir() -> Path:
@@ -260,7 +262,8 @@ def record_completed(graph: dict, skipped: set[str] | frozenset[str] = frozenset
     covered += [st.get(k) for st in passed for k in ("title", "what")]
     entry = {"lessonId": les["id"], "title": les.get("title") or "a lesson",
              "covered": [c.strip() for c in covered if isinstance(c, str) and c.strip()], "finishedAt": time.time()}
-    smap = skill_map if isinstance(skill_map, dict) else _skill_map_for(graph, skipped)
+    provisional = not isinstance(skill_map, dict)  # built from the steps (assisted ones count as passed) until the
+    smap = skill_map if not provisional else _skill_map_for(graph, skipped)  # completion card attaches its own map
     rows = completed()
     before = next((e for e in reversed(rows) if e["lessonId"] == entry["lessonId"]), None)
     if before is not None:  # finished again (after a Reset, or a replay): one entry, the runs counted
@@ -272,6 +275,8 @@ def record_completed(graph: dict, skipped: set[str] | frozenset[str] = frozenset
     smap = best_map(prior, smap)
     if smap:
         entry["skillMap"] = smap
+        if provisional:
+            entry["provisional"] = True  # never a later run's evidence on its own (_prior_map): the card clears it
     entry["result"] = _clean_result(result) or lesson_result(graph, skipped)
     _write_atomic(_history(), ([e for e in rows if e["lessonId"] != entry["lessonId"]] + [entry])[-HISTORY_MAX:])
     return entry
@@ -284,8 +289,10 @@ def _prior_map(entry: dict | None) -> dict | None:
     """The best skill map an earlier finish of this lesson showed (its own merged map), or None."""
     if not isinstance(entry, dict):
         return None
-    return best_map(entry.get("priorSkillMap") if isinstance(entry.get("priorSkillMap"), dict) else None,
-                    entry.get("skillMap") if isinstance(entry.get("skillMap"), dict) else None)
+    prior = entry.get("priorSkillMap") if isinstance(entry.get("priorSkillMap"), dict) else None
+    if entry.get("provisional"):  # the card never attached (quit, error, > 1 h): its step-built map counts assisted
+        return prior  # steps as mastered, so it never carries into a later run
+    return best_map(prior, entry.get("skillMap") if isinstance(entry.get("skillMap"), dict) else None)
 
 
 def best_map(old: dict | None, new: dict | None) -> dict | None:
@@ -315,15 +322,54 @@ def best_map(old: dict | None, new: dict | None) -> dict | None:
                 n.pop("detail", None)
         nodes.append(n)
     nodes += [n for k, n in olds.items() if k not in seen]
-    return {**new, "nodes": nodes}
+    out = {**new, "nodes": nodes}
+    if isinstance(new.get("headline"), str):
+        out["headline"] = _retally(new["headline"], nodes)
+    return out
+
+
+_TALLY = re.compile(r"(?:\d+ (?:mastered|learning|up next)(?:, )?)+(?: in [^.]+)?\.$")
+
+
+def _retally(headline: str, nodes: list[dict]) -> str:
+    """The headline's closing counts ("8 learning, 5 up next in Neural networks.") redone from the merged nodes."""
+    m = _TALLY.search(headline)
+    if not m:
+        return headline
+    counts = [(sum(n.get("state") == s for n in nodes), w)
+              for s, w in (("mastered", "mastered"), ("learning", "learning"), ("next", "up next"))]
+    tally = ", ".join(f"{c} {w}" for c, w in counts if c)
+    where = re.search(r" in [^.]+\.$", m.group(0))
+    return (headline[:m.start()] + (tally + (where.group(0) if where else ".") if tally else "")).strip()
 
 
 def finished_before(lesson_id: str | None) -> bool:
     """This lesson was finished on this Mac (history.json; not one the learner marked not done). Then it is done
     everywhere: no Continue row, no resume card, and typing its goal starts it fresh at step 1 (demo test 1, G1/G2)."""
+    return finished_at(lesson_id) is not None
+
+
+def finished_at(lesson_id: str | None) -> float | None:
+    """The newest real finish of this lesson (epoch s), or None. Left out: entries the learner marked not done
+    (`unmarked`) or done by hand (`manual`, lesson menu v2: a hand-marked lesson keeps its Continue row) and Demo takes
+    (`stage`: never the real lesson's finish). An entry with no time reads as 0."""
     if not lesson_id or (os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("MIYAGI_STATE_DIR")):
-        return False  # a test never reads the learner's real history.json (activity.disk_ok's rule)
-    return any(e.get("lessonId") == lesson_id and not e.get("unmarked") for e in completed())
+        return None  # a test never reads the learner's real history.json (activity.disk_ok's rule)
+    times = [float(e["finishedAt"]) if isinstance(e.get("finishedAt"), (int, float)) else 0.0 for e in completed()
+             if e.get("lessonId") == lesson_id and not (e.get("unmarked") or e.get("manual") or e.get("stage"))]
+    return max(times) if times else None
+
+
+def done_for(saved: dict | None) -> bool:
+    """A save of a lesson that counts as done (finished_before), unless the save is a replay cut off by an app quit or
+    an engine restart (`interrupted`) newer than the last finish: that one continues (no stranded learner)."""
+    if not isinstance(saved, dict):
+        return False
+    t = finished_at(saved.get("lessonId"))
+    if t is None:
+        return False
+    active = saved.get("lastActiveAt")
+    return not (saved.get("interrupted") and isinstance(active, (int, float)) and active > t)
 
 
 def _clean_result(result: Any) -> dict | None:
@@ -356,6 +402,8 @@ def attach_completion(lesson_id: str | None, skill_map: dict | None = None, resu
                                      skill_map)
         if (r := _clean_result(result)) is not None:
             e["result"] = r
+        if isinstance(skill_map, dict) and skill_map:
+            e.pop("provisional", None)  # the card's own map (assisted steps drawn as learning) replaced the step-built one
         _write_atomic(_history(), rows)
         return True
     return False

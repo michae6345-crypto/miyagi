@@ -257,7 +257,7 @@ def resumable_save(graph: dict, cont: bool = False) -> str | None:
         folder = saved.get("workdir")
         if not folder or not (Path(folder) / "nn.py").is_file() or int(saved.get("stepIndex") or 0) < 1:
             return None
-        if not cont and store.finished_before(lid):  # Nov 28 (demo test 1, G2): typing the goal of a lesson the
+        if not cont and store.done_for(saved):  # Nov 28 (demo test 1, G2): typing the goal of a lesson the
             log.info("curated lesson: finished before: a fresh start, not the save at step %s",  # learner finished
                      int(saved["stepIndex"]) + 1)  # is step 1 on a clean nn.py, never a replay's old step
             return None

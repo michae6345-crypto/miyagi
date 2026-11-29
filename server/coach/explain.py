@@ -134,7 +134,6 @@ async def _point_and_notify(step, screen, about, last, on_targets, label: str | 
 LESSON_STATUS = {
     "done": "LESSON STATUS: finished. The learner passed every step of this lesson. Answer as a review of what they "
             "built; never say a step is still to do.",
-    "done_before": "LESSON STATUS: the learner finished this lesson before and is going through it again.",
 }
 
 

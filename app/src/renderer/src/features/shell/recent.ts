@@ -6,13 +6,14 @@
  */
 import type { LibraryItem } from '../../../../../../shared/contracts/events'
 
+/** finishedAt in ms (dashboard/types.ts readDashboard: toMs), as DashDone has it. */
 export type RecentDone = { libraryId?: string; finishedAt?: number }
 export type RecentRow = { id: string; title: string; passed: boolean }
 
-/** Seconds since 1970 of an ISO time, or 0. */
-const secs = (iso?: string): number => {
+/** Milliseconds since 1970 of an ISO time, or 0. */
+const ms = (iso?: string): number => {
   const t = iso ? Date.parse(iso) : NaN
-  return Number.isFinite(t) ? t / 1000 : 0
+  return Number.isFinite(t) ? t : 0
 }
 
 export function libraryRecent(items: LibraryItem[], done: RecentDone[] = [], max = 3): RecentRow[] {
@@ -20,7 +21,7 @@ export function libraryRecent(items: LibraryItem[], done: RecentDone[] = [], max
   for (const d of done) if (d.libraryId) fin.set(d.libraryId, Math.max(fin.get(d.libraryId) ?? 0, d.finishedAt ?? 0))
   return items
     .filter((i) => i.progress || fin.has(i.id))
-    .map((i) => ({ i, at: Math.max(secs(i.updatedAt), fin.get(i.id) ?? 0) }))
+    .map((i) => ({ i, at: Math.max(ms(i.updatedAt), fin.get(i.id) ?? 0) }))
     .sort((a, b) => b.at - a.at)
     .slice(0, max)
     .map(({ i }) => ({ id: i.id, title: i.title, passed: fin.has(i.id) && !(i.progress && i.progress.stepIndex < i.progress.total) }))

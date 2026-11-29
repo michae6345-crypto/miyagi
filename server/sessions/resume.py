@@ -140,7 +140,10 @@ class Resumer:
             "startedAt": self._started_at[lid], "lastActiveAt": self._last_activity or self.clock(),
         }
 
-    def save_now(self, step_index: int | None = None, with_graph: bool = False) -> dict | None:
+    def save_now(self, step_index: int | None = None, with_graph: bool = False,
+                 interrupted: bool = False) -> dict | None:
+        """interrupted: the app quit / the engine stops (main.save_progress): the save is marked, so a replay of a
+        finished lesson cut off this way is still continued (store.done_for)."""
         if self._pending or getattr(self.s, "awaiting_resume", False):
             return None  # the save on disk is the learner's place until they answer the resume card
         if getattr(self.s, "phase", None) == "done":
@@ -150,6 +153,8 @@ class Resumer:
         st = self.capture(step_index)
         if st is None:
             return None
+        if interrupted:
+            st["interrupted"] = True
         graph = self.s.graph if with_graph or self._graph_saved_for != st["lessonId"] else None
         try:
             out = store.save(st, graph)
@@ -188,10 +193,11 @@ class Resumer:
                     if rev is not None:  # never a "finished lesson" of its own: a pass moves the skill up a box
                         if not skipped:
                             review.record_result_safely(rev["key"], True)
-                    else:
+                    elif not is_demo(self.s.graph):  # a Demo take never marks the real lesson finished
                         store.record_completed(self.s.graph or {}, skipped)  # evidence for later lessons' prerequisites
             elif type_ == "lesson.ended":
-                if (payload or {}).get("reason") == INTERRUPTED:  # a deploy's end: the place stays (POST /end saved it
+                if (payload or {}).get("reason") == INTERRUPTED:  # a deploy's end: the place stays (POST /end saved it,
+                    # marked interrupted by main.save_progress)
                     self._pending = self._pending or store.load() is not None  # just before), resumed after the restart
                     return
                 if self._pending and (payload or {}).get("reason") not in EXPLICIT_END:
@@ -242,7 +248,7 @@ class Resumer:
         state = store.load()
         if state is None or state.get("stopped") or store.load_graph(state) is None:
             return None
-        if store.finished_before(state.get("lessonId")):  # Nov 28 (G1): done everywhere, never "Continue?"
+        if store.done_for(state):  # Nov 28 (G1): done everywhere, never "Continue?" (an interrupted replay still is)
             return None
         return resume_offer(state, self.clock())
 
@@ -269,7 +275,7 @@ class Resumer:
             self._pending = False
             if (saved is not None and lid and lid == saved.get("lessonId") and not saved.get("stopped")
                     and not is_demo(graph)  # a Demo start is always step 1, never a save's step
-                    and not store.finished_before(lid)):  # Nov 28 (G2): a finished lesson's goal again is step 1
+                    and not store.done_for(saved)):  # Nov 28 (G2): a finished lesson's goal again is step 1
                 old = store.load_graph(saved)
                 if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
                     graph = old  # a partial rebuild: keep the full saved graph (later parts merge by id)

@@ -206,3 +206,153 @@ def test_eyuel_the_ask_knows_the_lesson_is_done(monkeypatch):
     assert "LESSON STATUS: finished" in calls[-1]["user_text"]
     asyncio.run(ex.explain(step, "what next?", {}))
     assert "LESSON STATUS" not in calls[-1]["user_text"]  # unchanged when the lesson is still going
+
+
+# ------------------------------------------------------------------------------------------------ review round 1
+
+def test_an_unfinished_lessons_ask_has_no_status_line(lib_env):  # noqa: F811
+    import importlib
+
+    from server.orchestrator.session import LessonSession
+    from server.sessions import store
+
+    _, folder = lib_env
+    store.record_completed(_graph(folder))  # finished on an earlier run (a rehearsal)
+
+    class Going:
+        phase, passed, waiting_more = "active", False, False
+        graph = {"lesson": {"id": LESSON_ID}}
+
+    assert LessonSession._lesson_status(Going()) is None  # an earlier finish never shows
+    assert "done_before" not in importlib.import_module("server.coach.explain").LESSON_STATUS
+
+
+def test_a_hand_marked_lesson_keeps_its_continue_row(lib_env):  # noqa: F811
+    from server.lesson import library
+    from server.sessions import store
+
+    _, folder = lib_env
+    _old_demo_folder(folder)
+    store._write_atomic(store._history(), [{"lessonId": LESSON_ID, "title": "A neural net", "covered": [],
+                                            "finishedAt": time.time() - 60, "manual": True}])
+    store.save({"lessonId": LESSON_ID, "stepIndex": 2, "stepCount": 6, "workdir": str(folder),
+                "lastActiveAt": time.time()}, graph=_graph(folder))
+    assert not store.finished_before(LESSON_ID)
+    assert [r for r in library.listing()["continue"] if r["lessonId"] == LESSON_ID]
+
+
+class _S:
+    """The session bits Resumer reads: a one-step lesson whose last step passes."""
+
+    def __init__(self, graph):
+        self.graph, self.steps = graph, graph["steps"]
+        self.idx, self.phase, self.step, self.passed, self.workdir, self.check_state = 0, "active", None, True, "/tmp", {}
+
+    async def emit(self, t, p=None):
+        return None
+
+    async def load_graph(self, g):
+        return None
+
+    async def video_state(self, t, playing):
+        return None
+
+    def snapshot(self, **kw):
+        return []
+
+    async def resume(self):
+        return None
+
+    def resume_card(self):
+        return {}
+
+
+def test_a_finished_demo_take_never_marks_the_real_lesson_finished(tmp_path, monkeypatch):
+    monkeypatch.setenv("MIYAGI_STATE_DIR", str(tmp_path / "state"))
+    from server.sessions import progress, store
+    from server.sessions.resume import Resumer
+
+    g = {"lesson": {"id": LESSON_ID, "title": "A neural net", "stage": {"take": 1}}, "steps": [{"id": "nn1", "title": "x"}]}
+    s = _S(g)
+    Resumer(s)
+    asyncio.run(s.emit("step.passed", {"stepId": "nn1"}))
+    assert store.completed() == [] and not store.finished_before(LESSON_ID)
+    s2 = _S({"lesson": {"id": LESSON_ID, "title": "A neural net"}, "steps": [{"id": "nn1", "title": "x"}]})
+    Resumer(s2)
+    asyncio.run(s2.emit("step.passed", {"stepId": "nn1"}))  # the real lesson still records
+    assert store.finished_before(LESSON_ID)
+    # an entry tagged stage never counts as a finish either
+    store._write_atomic(store._history(), [{"lessonId": "L2", "title": "t", "covered": [], "finishedAt": 5.0, "stage": True}])
+    assert not store.finished_before("L2") and "L2" not in progress.finished_at(store.completed())
+
+
+def test_a_step_built_map_never_carries_over_without_the_card(lib_env):  # noqa: F811
+    """The card never attached (quit before it, an error, > 1 h): the step-built map (assisted steps as mastered) is
+    provisional and a later run does not inherit it."""
+    from server.sessions import store
+
+    _, folder = lib_env
+    g = _graph(folder)
+    first = store.record_completed(g)  # no card: the map comes from the steps
+    assert first["provisional"] is True and any(n["state"] == "mastered" for n in first["skillMap"]["nodes"])
+    second = store.record_completed(g, skill_map=_map("learning"))
+    assert "priorSkillMap" not in second and "provisional" not in second
+    assert {n["state"] for n in second["skillMap"]["nodes"]} == {"learning"}
+    # the card attached: the mark goes, and the next run keeps that card's mastery
+    store.record_completed(g)
+    assert store.attach_completion(LESSON_ID, _map("mastered"))
+    [e] = [e for e in store.completed() if e["lessonId"] == LESSON_ID]
+    assert "provisional" not in e
+    third = store.record_completed(g, skill_map=_map("learning"))
+    assert {n["state"] for n in third["skillMap"]["nodes"]} == {"mastered"}
+
+
+def test_the_merged_headline_counts_the_merged_nodes():
+    from server.sessions.store import best_map
+
+    new = {**_map("learning"), "headline": "A net. Loss 0.8 → 0.001 in your last run. 3 learning in Neural networks."}
+    out = best_map(_map("mastered"), new)
+    assert out["headline"] == "A net. Loss 0.8 → 0.001 in your last run. 3 mastered in Neural networks."
+    assert best_map(None, new)["headline"] == new["headline"]
+
+
+def test_a_replay_cut_off_by_a_quit_still_continues(lib_env):  # noqa: F811
+    """Mid-replay engine restart (a deploy's /end "interrupted", an app quit): the save is marked, and the learner gets
+    the Continue row, the resume card and the typed goal back at that step. Unmarked, the lesson stays done."""
+    from server.lesson import library
+    from server.sessions import store
+
+    _, folder = lib_env
+    _finished_then_replayed(folder)
+    assert store.done_for(store.load())
+    store.save({**store.load(), "interrupted": True})
+    assert not store.done_for(store.load())
+    assert [r for r in library.listing()["continue"] if r["lessonId"] == LESSON_ID]
+    eng, _ = _engine()
+    assert eng.resumer.pending_offer() is not None
+    assert curated.resumable_save(_graph(folder)) == str(folder)
+
+    async def go():
+        await eng.session.learn_text("build a neural network")
+        await asyncio.sleep(0.05)
+        await eng.session.drain()
+    asyncio.run(go())
+    assert eng.session.idx == 2  # back at the replay's step 3
+
+
+def test_save_progress_marks_the_save_interrupted(lib_env):  # noqa: F811
+    from server.sessions import store
+
+    _, folder = lib_env
+    _old_demo_folder(folder)
+    eng, _ = _engine()
+
+    async def go():
+        await eng.library_start("text-nn-from-scratch")
+        await asyncio.sleep(0.05)
+        await eng.session.drain()
+    asyncio.run(go())
+    eng.save_progress()  # the app left / the engine stops
+    assert store.load().get("interrupted") is True
+    eng.resumer.save_now()  # the learner goes on: an ordinary save drops the mark
+    assert not store.load().get("interrupted")

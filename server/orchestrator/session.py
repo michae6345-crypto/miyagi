@@ -2591,7 +2591,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 return bool(saved and int(saved.get("stepIndex") or 0) >= 1 and not is_demo(graph))
             saved = store.load()
             return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph)
-                        and not store.finished_before(lid))  # Nov 28: a finished lesson starts fresh (Resumer agrees)
+                        and not store.done_for(saved))  # Nov 28: a finished lesson starts fresh (Resumer agrees)
         except Exception:  # noqa: BLE001
             log.exception("reading the lesson save failed: keeping the lesson's files")
             return True
@@ -6998,18 +6998,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         }
 
     def _lesson_status(self) -> str | None:
-        """"done": every step passed in this run; "done_before": the learner finished this lesson on an earlier run
-        (history.json). None: neither (the ask's context is unchanged)."""
+        """"done": every step of this run passed. None otherwise (the ask's context is unchanged; an earlier finish
+        never shows, or every ask after a rehearsal would say the learner is redoing the lesson)."""
         from . import lesson_end
 
-        if lesson_end.finished(self):
-            return "done"
-        try:
-            from server.sessions import store
-
-            return "done_before" if store.finished_before(self._lesson_id_of(self.graph or {})) else None
-        except Exception:  # noqa: BLE001 - context is an extra: the ask still goes
-            return None
+        return "done" if lesson_end.finished(self) else None
 
     def _memory_kw(self, step: dict | None, purpose: str, files: Any = None) -> dict:
         """{"memory": block} for a coach call, or {} when memory is off or knows nothing (fakes in tests never see

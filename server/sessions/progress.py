@@ -122,8 +122,8 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
     out: dict[str, float | None] = {}
     for e in history or []:
         lid = e.get("lessonId") if isinstance(e, dict) else None
-        if not isinstance(lid, str) or not lid:
-            continue
+        if not isinstance(lid, str) or not lid or e.get("stage") or e.get("manual"):  # a Demo take / a hand mark
+            continue  # is never a finish that ends Continue (store.finished_at's rule)
         t = _num(e.get("finishedAt"))
         prev = out.get(lid)
         out[lid] = t if prev is None else (prev if t is None else max(prev, t))
@@ -139,7 +139,11 @@ def superseded(row: dict, finished: dict[str, float | None], is_current: bool = 
     finished): it shows as finished, and starting it again is a fresh start at step 1. is_current is kept for callers."""
     del is_current
     lid = row.get("lessonId")
-    return isinstance(lid, str) and lid in finished
+    if not isinstance(lid, str) or lid not in finished:
+        return False
+    done, active = finished[lid], _num(row.get("lastActiveAt"))
+    # a replay cut off by an app quit / engine restart (store.done_for) stays: never a stranded learner
+    return not (row.get("interrupted") and active is not None and (done is None or active > done))
 
 
 def _finished_row(e: dict, index: dict[str, str]) -> dict | None:
