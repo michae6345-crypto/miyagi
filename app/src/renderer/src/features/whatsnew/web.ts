@@ -6,6 +6,7 @@
  *                                   card: lastSeen is an older version, so the one-time card is wanted
  *                                   page: seen already; Settings opens on About > What's new once the island painted
  *                                   empty: no entries yet; the same page says so
+ *                                   (with &window=library&page=settings the sheet stays shut: About > View opens it there)
  *
  * Every other scenario answers an empty, seen log: no card, and About > What's new says "Nothing yet".
  * The log runs through the same pure rules main uses (log.ts), so the stage exercises them too.
@@ -64,7 +65,7 @@ function setupWeb(): void {
   })
 
   // The page shots: Settings on About > What's new once the island has painted (like ?settings=<section>).
-  if (mode === 'page' || mode === 'empty')
+  if ((mode === 'page' || mode === 'empty') && !params.has('window'))
     setTimeout(() => {
       jumpToWhatsNew()
       void openSettings()
