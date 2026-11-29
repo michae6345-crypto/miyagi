@@ -1,0 +1,496 @@
+{
+ "name": "lesson-card",
+ "on": {
+  "plans.list": "lc_plans",
+  "library.list": "lc_library",
+  "library.get:lc_c_strings": "lc_detail",
+  "library.reset": "lc_reset"
+ },
+ "segments": {
+  "lc_plans": [
+   {
+    "wait": 120,
+    "type": "plans",
+    "payload": {
+     "items": [
+      {
+       "id": "intro-c",
+       "title": "Intro to C",
+       "source": "preset",
+       "catalogId": "intro-c",
+       "track": "c",
+       "tool": {
+        "id": "vscode",
+        "label": "VS Code"
+       },
+       "lessons": [
+        {
+         "index": 0,
+         "title": "Compile and run your first program",
+         "goal": "Teach a complete beginner to write hello.c in VS Code with main and printf, compile it in the terminal with cc hello.c -o hello and run ./hello.",
+         "minutes": 15,
+         "stepCount": 5,
+         "check": "run",
+         "passes": "The hello program exists, prints one line and exits with code 0.",
+         "skillIds": [
+          "c.compile"
+         ],
+         "state": "done",
+         "doneAt": "2026-11-20T17:10:00Z",
+         "libraryId": "lc_c_0",
+         "lessonId": "lc-c-0"
+        },
+        {
+         "index": 1,
+         "title": "Types and printf",
+         "goal": "Teach C int, double and char variables and printf format specifiers by building a paint calculator that prints the litres needed for a wall to two decimals.",
+         "minutes": 15,
+         "stepCount": 5,
+         "check": "run",
+         "passes": "A 5 by 3 metre wall at 10 square metres a litre prints 1.50 litres.",
+         "skillIds": [
+          "c.types"
+         ],
+         "state": "done",
+         "doneAt": "2026-11-21T18:02:00Z",
+         "libraryId": "lc_c_1",
+         "lessonId": "lc-c-1"
+        },
+        {
+         "index": 2,
+         "title": "If, for and while",
+         "goal": "Teach C if, else, for and while with the remainder operator by writing a prime finder that prints every prime below 50.",
+         "minutes": 20,
+         "stepCount": 6,
+         "check": "run",
+         "passes": "The program prints the 15 primes below 50 and nothing else.",
+         "skillIds": [
+          "c.control"
+         ],
+         "state": "done",
+         "doneAt": "2026-11-22T16:40:00Z",
+         "libraryId": "lc_c_2",
+         "lessonId": "lc-c-2"
+        },
+        {
+         "index": 3,
+         "title": "Functions",
+         "goal": "Teach C functions with prototypes, parameters and return values by writing a leap year checker with an is_leap function tested on four years.",
+         "minutes": 20,
+         "stepCount": 5,
+         "check": "run",
+         "passes": "1900 and 2023 print not leap, 2000 and 2024 print leap.",
+         "skillIds": [
+          "c.functions"
+         ],
+         "state": "done",
+         "doneAt": "2026-11-24T19:15:00Z",
+         "libraryId": "lc_c_3",
+         "lessonId": "lc-c-3"
+        },
+        {
+         "index": 4,
+         "title": "Arrays",
+         "goal": "Teach C arrays, indexing and looping with a length by storing the weights of seven parcels and printing the lightest, the heaviest and the average.",
+         "minutes": 20,
+         "stepCount": 6,
+         "check": "run",
+         "passes": "The lightest, heaviest and average match the seven values in the array.",
+         "skillIds": [
+          "c.arrays"
+         ],
+         "state": "done",
+         "doneAt": "2026-11-26T20:30:00Z",
+         "libraryId": "lc_c_4",
+         "lessonId": "lc-c-4"
+        },
+        {
+         "index": 5,
+         "title": "Strings",
+         "goal": "Teach C strings as char arrays that end in a zero byte, with strlen from string.h, by writing a palindrome checker.",
+         "minutes": 20,
+         "stepCount": 6,
+         "check": "run",
+         "passes": "level and racecar print yes, and hello prints no.",
+         "skillIds": [
+          "c.strings"
+         ],
+         "state": "in_progress",
+         "steps": {
+          "done": 2,
+          "total": 6
+         },
+         "libraryId": "lc_c_strings",
+         "lessonId": "lc-c-strings",
+         "openedAt": "2026-11-28T21:05:00Z"
+        },
+        {
+         "index": 6,
+         "title": "Pointers",
+         "goal": "Teach C pointers, with the address-of and dereference operators and passing by pointer, by writing a swap function that trades two ints.",
+         "minutes": 25,
+         "stepCount": 6,
+         "check": "run",
+         "passes": "After the swap call, the two printed values have traded places.",
+         "skillIds": [
+          "c.pointers"
+         ],
+         "state": "todo"
+        },
+        {
+         "index": 7,
+         "title": "Structs",
+         "goal": "Teach C structs, typedef and the arrow operator by building a product inventory of three items and a function that prints one through a pointer.",
+         "minutes": 20,
+         "stepCount": 6,
+         "check": "code",
+         "passes": "Three products print with name, price and quantity through a struct pointer.",
+         "skillIds": [
+          "c.structs"
+         ],
+         "state": "todo"
+        },
+        {
+         "index": 8,
+         "title": "malloc and free",
+         "goal": "Teach C heap memory with malloc, realloc and free by building a list of numbers that doubles its capacity as ten values are added.",
+         "minutes": 25,
+         "stepCount": 6,
+         "check": "run",
+         "passes": "All ten numbers print and every allocated block is freed.",
+         "skillIds": [
+          "c.memory"
+         ],
+         "state": "todo"
+        },
+        {
+         "index": 9,
+         "title": "Split code across files",
+         "goal": "Teach C header files, include guards and compiling several files by moving count_vowels and reverse functions into textutil.h and textutil.c.",
+         "minutes": 20,
+         "stepCount": 5,
+         "check": "run",
+         "passes": "cc main.c textutil.c builds a program that prints a vowel count and a reversed word.",
+         "skillIds": [
+          "c.headers"
+         ],
+         "state": "todo"
+        }
+       ],
+       "project": {
+        "title": "A train line as a linked list",
+        "brief": "Write line.c on your own. Build a linked list of train stops with malloc, insert a stop in the middle, print the line in order and free every node.",
+        "checks": [
+         "line.c compiles with -Wall and no warnings",
+         "The stops print in order with the inserted stop in the middle",
+         "Every node is freed before the program ends"
+        ],
+        "state": "locked"
+       },
+       "done": 5,
+       "total": 10,
+       "nextIndex": 5,
+       "minutesLeft": 110,
+       "startedAt": "2026-11-20T17:00:00Z"
+      }
+     ]
+    }
+   }
+  ],
+  "lc_library": [
+   {
+    "wait": 120,
+    "type": "library",
+    "payload": {
+     "items": [
+      {
+       "id": "lc_c_strings",
+       "title": "Strings",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "progress": {
+        "stepIndex": 2,
+        "stepTitle": "Compare from both ends",
+        "total": 6
+       },
+       "source": {
+        "kind": "goal",
+        "title": "Strings"
+       },
+       "teaches": [
+        "c.strings"
+       ],
+       "updatedAt": "2026-11-28T21:40:00Z"
+      },
+      {
+       "id": "lc_c_0",
+       "title": "Compile and run your first program",
+       "steps": 5,
+       "estMinutes": 15,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Compile and run your first program"
+       },
+       "teaches": [
+        "c.compile"
+       ]
+      },
+      {
+       "id": "lc_c_1",
+       "title": "Types and printf",
+       "steps": 5,
+       "estMinutes": 15,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Types and printf"
+       },
+       "teaches": [
+        "c.types"
+       ]
+      },
+      {
+       "id": "lc_c_2",
+       "title": "If, for and while",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "If, for and while"
+       },
+       "teaches": [
+        "c.control"
+       ]
+      },
+      {
+       "id": "lc_c_3",
+       "title": "Functions",
+       "steps": 5,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Functions"
+       },
+       "teaches": [
+        "c.functions"
+       ]
+      },
+      {
+       "id": "lc_c_4",
+       "title": "Arrays",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Arrays"
+       },
+       "teaches": [
+        "c.arrays"
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "lc_detail": [
+   {
+    "wait": 250,
+    "type": "library.item",
+    "payload": {
+     "item": {
+      "id": "lc_c_strings",
+      "title": "Strings",
+      "steps": 6,
+      "estMinutes": 20,
+      "tools": [
+       "vscode"
+      ],
+      "ready": true,
+      "progress": {
+       "stepIndex": 2,
+       "stepTitle": "Compare from both ends",
+       "total": 6
+      },
+      "source": {
+       "kind": "goal",
+       "title": "Strings"
+      },
+      "teaches": [
+       "c.strings"
+      ],
+      "updatedAt": "2026-11-28T21:40:00Z"
+     },
+     "overview": "A palindrome checker that answers yes or no.",
+     "steps": [
+      {
+       "index": 0,
+       "title": "Make a word as a char array",
+       "estMinutes": 3
+      },
+      {
+       "index": 1,
+       "title": "Find its length with strlen",
+       "estMinutes": 3
+      },
+      {
+       "index": 2,
+       "title": "Compare letters from both ends",
+       "estMinutes": 3
+      },
+      {
+       "index": 3,
+       "title": "Print yes or no",
+       "estMinutes": 3
+      },
+      {
+       "index": 4,
+       "title": "Test level and racecar",
+       "estMinutes": 3
+      },
+      {
+       "index": 5,
+       "title": "Check that hello prints no",
+       "estMinutes": 3
+      }
+     ]
+    }
+   }
+  ],
+  "lc_reset": [
+   {
+    "wait": 200,
+    "type": "library",
+    "payload": {
+     "items": [
+      {
+       "id": "lc_c_strings",
+       "title": "Strings",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Strings"
+       },
+       "teaches": [
+        "c.strings"
+       ],
+       "updatedAt": "2026-11-28T21:40:00Z"
+      },
+      {
+       "id": "lc_c_0",
+       "title": "Compile and run your first program",
+       "steps": 5,
+       "estMinutes": 15,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Compile and run your first program"
+       },
+       "teaches": [
+        "c.compile"
+       ]
+      },
+      {
+       "id": "lc_c_1",
+       "title": "Types and printf",
+       "steps": 5,
+       "estMinutes": 15,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Types and printf"
+       },
+       "teaches": [
+        "c.types"
+       ]
+      },
+      {
+       "id": "lc_c_2",
+       "title": "If, for and while",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "If, for and while"
+       },
+       "teaches": [
+        "c.control"
+       ]
+      },
+      {
+       "id": "lc_c_3",
+       "title": "Functions",
+       "steps": 5,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Functions"
+       },
+       "teaches": [
+        "c.functions"
+       ]
+      },
+      {
+       "id": "lc_c_4",
+       "title": "Arrays",
+       "steps": 6,
+       "estMinutes": 20,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Arrays"
+       },
+       "teaches": [
+        "c.arrays"
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
