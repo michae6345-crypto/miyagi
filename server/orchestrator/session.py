@@ -4826,11 +4826,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self.start_step(idx)
 
     # ------------------------------------------------------------------ learner signals
-    _quiet_fix: int | None = None  # G10: the step_gen a Do it for me press is typing for (None: none in flight)
+    _quiet_n = 0  # G10: Do it for me presses in flight (a counter: overlapping presses never clear each other)
+    _quiet_gen: int | None = None  # the step_gen the last press began on
 
     def _quiet(self) -> bool:
         """A Do it for me press is in flight on this step: its checks run quietly (no red rows, no coach)."""
-        return self._quiet_fix is not None and self._quiet_fix == self.step_gen
+        return self._quiet_n > 0 and self._quiet_gen == self.step_gen
 
     def _acted(self) -> None:
         self.last_action_t = self.clock()
@@ -5003,7 +5004,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     if code_rows:
                         self._code_block = code_rows[0]
                         gate = {**gate, "passed": False, "via": None}
-                        if would_pass and (learner or self.acted_since_step_start()) and not self._quiet():
+                        if would_pass and (learner or self.acted_since_step_start()) and not (
+                                self._quiet() and trigger != "check"):  # G10: a Check press is never hidden
                             self.gate_open = self.screen_gate_open = True  # it would have passed now: say why not
                             speak_now = code_rows[0].get("checkId") == f"{sid}-syntax" and \
                                 (self.check_state.get(f"{sid}-syntax") or {}).get("status") != "fail"
@@ -5018,7 +5020,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             n_pass = sum(1 for r in results if r.get("status") == "pass")
             if n_pass > self.best_pass:
                 self.best_pass, self.last_progress_t = n_pass, self.clock()
-            quiet = self._quiet()  # G10: Do it for me's own check never turns rows red or wakes the coach
+            # G10: Do it for me's own check never turns rows red or wakes the coach; Check my work still answers
+            quiet = self._quiet() and trigger != "check"
             if failed and not quiet and (trigger == "check" or (learner and self.clock() - self.step_t0 >= self.offtrack_grace_s)):
                 # E1: a learner action after the step's first ~20 s shows fails; Check (they asked) shows them all
                 self.gate_open = True
@@ -6420,7 +6423,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             circle = {k: v for k, v in (("region", region), ("ask_id", ask_id), ("capture", capture),
                                         ("release_t", release_t)) if v is not None}
             if kind == "apply_fix":  # G10 (Nov 28): Do it for me checks once, quietly: no "Not yet" from its own press
-                self._quiet_fix = self.step_gen
+                self._quiet_n, self._quiet_gen = self._quiet_n + 1, self.step_gen
             await self._action(kind, text, **circle)  # the old call shape when there is no circle / askId
             if not answered & ANSWER_EVENTS and kind not in QUIET_ACTIONS and gen == self.step_gen:
                 await self._notice(kind)  # never silence: a press that changed nothing still gets an answer
@@ -6449,7 +6452,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 await self._status("offtrack" if self.last_offtrack else ("passed" if self.passed else "watching"))
         finally:
             if kind == "apply_fix":
-                self._quiet_fix = None
+                self._quiet_n = max(0, self._quiet_n - 1)
             if asking:
                 self._asks_in_flight = max(0, self._asks_in_flight - 1)
                 self._ask_hold_until = self.clock() + self.ASK_HOLD_S
@@ -8686,12 +8689,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     if isinstance(cur, str):
                         code = step["code"].rstrip("\n") + "\n"
                         if code.strip() in cur and not self._patch_unsafe(step, path, cur, cur):
-                            ok = {"ok": True}  # already there
+                            ok, said = {"ok": True}, f"It's already in {rel}."  # already there
                         else:  # T5: the step's defs in place of the buffer's ones, else appended; never 2 copies
                             hit = self._by_name(step, path, cur)
                             new_text = hit[0] if hit else cur + ("" if not cur or cur.endswith("\n") else "\n") + code
                             said = swapped if hit else said
                             if not self._patch_unsafe(step, path, new_text, cur):
+                                self._own_write = (str(path), new_text, self.step_gen)  # before the save lands
                                 ok = await asyncio.to_thread(ext.apply, str(path), new_text)
                 except Exception:  # noqa: BLE001
                     ok = None
@@ -8737,18 +8741,16 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self._apply_patch(step)  # the same re-checks, backup and Undo as a confirmed preview
 
     async def _typed_check(self, step: dict, path: Path, said: str, *, undo_ok: bool = False) -> None:
-        """G10: Do it for me typed the step's code: check once, quietly (the press holds _quiet_fix, so no red rows,
+        """G10: Do it for me typed the step's code: check once, quietly (the press holds _quiet_n, so no red rows,
         judge or coach meanwhile). A pass moves on as usual. A miss is said ONCE, plainly, never as "Not yet": what
         still fails, with Undo. Only screen rows failing (VS Code not redrawn yet): "Done", the next look passes it.
         undo_ok: this press set self.undo (its disk write); else no Undo button (it would restore another write).
-        Its write is recorded (_own_write): the file watcher seeing it later is not a learner save."""
+        Its write was recorded before it landed (_own_write), so a watcher poll at any point is not a learner save;
+        this check runs evaluate itself, never through on_file_change, and leaves that record alone."""
         gen = self.step_gen
-        self._own_write = None  # this check always runs (an earlier press's record never skips it)
-        await self.on_file_change([str(path)])
-        try:
-            self._own_write = (str(path), path.read_text(encoding="utf-8"), gen) if path.exists() else None
-        except OSError:
-            self._own_write = None
+        self._acted()
+        context_memory.scan_soon(self, [str(path)])
+        await self.evaluate("file")
         if gen != self.step_gen or self.passed or self.step is not step:
             return
         undo = ["undo"] if undo_ok and self.undo is not None and Path(self.undo[0]) == path else []
@@ -9202,6 +9204,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             log.warning("could not write a backup of %s", path)
         self.undo = (path, current)
         path.parent.mkdir(parents=True, exist_ok=True)  # lesson mode: a step may create its file
+        if pp.get("quiet"):  # G10: recorded BEFORE the write: a watcher poll mid-check sees its own write
+            self._own_write = (str(path), pp["new"], self.step_gen)
         path.write_text(pp["new"], encoding="utf-8")
         if self.workspace is not None and self.editor_open:
             self.workspace.goto(str(path), int(pp["line"]), explicit=True)  # Do it for me: a learner action
