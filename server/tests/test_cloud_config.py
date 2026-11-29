@@ -55,13 +55,14 @@ def test_cloud_paths_match_the_proxy_routes():
     assert req.url == HOST + "/v1/gemini/v1beta/models/gemini-3.8-flash:generateContent"
 
 
-def test_byok_key_goes_direct_even_with_the_cloud_on():
-    config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN, "anthropic": "sk-ant-direct"})
-    assert config.mode("anthropic") == "byok"
+def test_an_app_key_is_ignored_the_cloud_is_used():
+    """No own key (Nov 29): a provider key an older app sends is never stored or used; the proxy takes the call."""
+    config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN, "anthropic": "sk-ant-direct", "gemini": "g-direct"})
+    assert config.mode("anthropic") == "cloud" and config.mode("gemini") == "cloud"
     kw = config.anthropic_kwargs("coach")
-    assert kw == {"api_key": "sk-ant-direct", "base_url": config.ANTHROPIC_DIRECT_URL}
-    assert config.key_source("anthropic") == "ok"
-    assert config.mode("gemini") == "cloud"  # the other provider still uses the proxy
+    assert kw["api_key"] == TOKEN and kw["base_url"] == f"{CLOUD}/anthropic"
+    assert config.key_source("anthropic") == "cloud"
+    assert "sk-ant-direct" not in config._app_keys.values() and "anthropic" not in config._app_keys
 
 
 def test_env_key_without_cloud(monkeypatch):
@@ -154,9 +155,9 @@ def test_cloud_errors_from_the_real_proxy_shapes():
     # Anthropic's own 429, forwarded unchanged by the proxy: an ordinary rate limit (retried)
     assert config.cloud_error(_Err(429, {"type": "error", "error": {"type": "rate_limit_error", "message": "slow"}})) is None
     assert config.cloud_error(_proxy(503, "upstream_not_configured")) is None
-    # a Settings key for Claude: its 403 is Anthropic's, not the cloud's; Gemini still goes through the cloud
+    # an app key is ignored (no own key since Nov 29): Claude still goes through the cloud, so the 403 is the cloud's
     config.set_app_keys({"miyagiCloud": CLOUD, "miyagiToken": TOKEN, "anthropic": "sk-ant-direct"})
-    assert config.cloud_error(_proxy(403, "permission_error")) is None
+    assert config.cloud_error(_proxy(403, "permission_error")) == "miyagi_auth"
     assert config.cloud_error(_proxy(403, "permission_error"), provider="gemini") == "miyagi_auth"
 
 

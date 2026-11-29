@@ -302,14 +302,13 @@ def test_fix_outdated_no_pages_raises(fake_web):
         run(coach.fix_outdated("Error: obscure failure in zzz-tool", ["zzz-tool"]))
 
 
-def test_byok_keys_win_over_env(monkeypatch):
+def test_app_keys_are_ignored_env_still_works_in_dev(monkeypatch):
+    """No own key (Nov 29): a key the app sends never replaces the dev engine's .env key."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
     assert llm.get_key("anthropic") == "from-env"
-    coach.set_keys({"anthropic": "from-app", "elevenlabs": "postgres://..."})  # placeholder ignored
-    assert llm.get_key("anthropic") == "from-app" and llm.get_key("elevenlabs") is None
-    assert llm.get_client().api_key == "from-app"
-    coach.set_keys({"anthropic": ""})
-    assert llm.get_key("anthropic") == "from-env" and llm.get_client().api_key == "from-env"
+    coach.set_keys({"anthropic": "from-app", "elevenlabs": "postgres://..."})
+    assert llm.get_key("anthropic") == "from-env" and llm.get_key("elevenlabs") is None
+    assert llm.get_client().api_key == "from-env"
 
 
 E4_SRC = '''import torch
