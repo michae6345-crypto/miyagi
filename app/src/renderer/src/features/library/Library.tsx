@@ -36,6 +36,8 @@ import { Empty, PageFrame, PageHeader, setCrumbs } from '../shell/ui'
 import { useShell } from '../shell/store'
 import { Skeleton, TOOL_NAME } from './parts'
 import { openDetail, setQuery, useLibrary } from './store'
+import { useDash } from '../dashboard/store'
+import { finishedIds } from './homeModel'
 import { LessonMenu } from './LessonMenu'
 import { layoutCols, type ColKey, type ColsLayout } from './tableCols'
 import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
@@ -317,8 +319,10 @@ function LessonTable({ label, items, layout, head }: { label: string; items: Ite
 function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactNode {
   const known = useKnownSkills()
   const page = pageSource(item.source)
-  const done = finished(item)
-  const going = inProgress(item)
+  // A lesson the learner finished, or marked done from the lesson menu (progress.completed), with no place in it now.
+  const markedDone = useDash((s) => !item.progress && finishedIds(s.data).has(item.id))
+  const done = finished(item) || markedDone
+  const going = !done && inProgress(item)
   const cell = (c: { key: ColKey; width: number }): ReactNode => {
     switch (c.key) {
       case 'plan':
@@ -351,7 +355,7 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
     }
   }
   return (
-    <TableRow template={layout.template} gap={GAP} onClick={() => openDetail(item.id)} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id }}>
+    <TableRow template={layout.template} gap={GAP} onClick={() => openDetail(item.id)} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id, 'data-lesson-menu-card': '' }}>
       <span className="flex min-w-0 items-center gap-[12px]">
         {page ? <SourceTile kind={page.kind} w={56} h={32} radius={radius2.keycap} glyph={15} /> : <Thumb art={artOf(item)} w={56} h={32} radius={radius2.keycap} />}
         <span className="flex min-w-0 items-center gap-[10px]">
@@ -360,9 +364,9 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
           </span>
           <SiteBadge item={item} />
         </span>
-        {/* The lesson menu (Nov 28): Reset, Remove; at the title cell's end so the columns keep their widths. */}
+        {/* The lesson menu (Nov 28, v2): at the title cell's end so the columns keep their widths; right-click the row too. */}
         <span className="ml-auto flex shrink-0 items-center">
-          <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library' }} />
+          <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library', started: going, done }} />
         </span>
       </span>
       {layout.cols.map((c) => (

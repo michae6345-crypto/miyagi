@@ -171,7 +171,7 @@ const featuredView: ContView = { kicker: 'Start here', title: FEATURED.title, su
 
 /** The continue card's lesson menu (Nov 28): a saved or ready lesson by its library id, the open one by its lesson id. */
 function heroMenu(hero: Hero, liveId: string | undefined): MenuTarget | undefined {
-  if (hero.kind === 'resume' || hero.kind === 'fresh') return { libraryId: hero.id, title: hero.title, where: 'home' }
+  if (hero.kind === 'resume' || hero.kind === 'fresh') return { libraryId: hero.id, title: hero.title, where: 'home', started: hero.kind === 'resume' }
   if (hero.kind === 'live' && liveId) return { lessonId: liveId, title: hero.title, running: true, where: 'home' }
   return undefined
 }

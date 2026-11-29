@@ -11,8 +11,9 @@ import { closeWindow } from '../../core/surfaces'
 import { useDash } from '../dashboard/store'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from './sanitize'
 
-/** reset / remove (Nov 28): the lesson menu's library.reset / library.remove (menuModel.ts). */
-export type Caps = { list: boolean; get: boolean; start: boolean; reset: boolean; remove: boolean }
+/** reset / remove (Nov 28): the lesson menu's library.reset / library.remove; restore / openFolder / mark (lesson menu v2):
+ *  library.restore / library.open_folder / library.mark (menuModel.ts). */
+export type Caps = { list: boolean; get: boolean; start: boolean; reset: boolean; remove: boolean; restore: boolean; openFolder: boolean; mark: boolean }
 export type ToolFilter = LessonTool | 'all'
 /** home = the lesson dashboard (features/dashboard), the window's first view. */
 export type Section = 'home' | 'library' | 'continue'
@@ -45,7 +46,7 @@ type State = {
 export const useLibrary = create<State>(() => ({
   items: [],
   loaded: false,
-  caps: { list: false, get: false, start: false, reset: false, remove: false },
+  caps: { list: false, get: false, start: false, reset: false, remove: false, restore: false, openFolder: false, mark: false },
   capsKnown: false,
   details: {},
   detailFailed: {},
@@ -60,14 +61,23 @@ const get = useLibrary.getState
 const START_MS = 15_000
 const STARTED_LINGER_MS = 300
 
-const NO_CAPS: Caps = { list: false, get: false, start: false, reset: false, remove: false }
+const NO_CAPS: Caps = { list: false, get: false, start: false, reset: false, remove: false, restore: false, openFolder: false, mark: false }
 
 let capsSeq = 0
 /** Caps on their own: a slow library:list (WS ask, then HTTP) must not hold Start lesson back. */
 async function refreshCaps(): Promise<void> {
   const seq = ++capsSeq
   const caps = await bridge.invoke<Partial<Caps> | null>('library:caps').then(
-    (c) => ({ list: c?.list === true, get: c?.get === true, start: c?.start === true, reset: c?.reset === true, remove: c?.remove === true }),
+    (c) => ({
+      list: c?.list === true,
+      get: c?.get === true,
+      start: c?.start === true,
+      reset: c?.reset === true,
+      remove: c?.remove === true,
+      restore: c?.restore === true,
+      openFolder: c?.openFolder === true,
+      mark: c?.mark === true
+    }),
     () => NO_CAPS
   )
   if (seq !== capsSeq) return
