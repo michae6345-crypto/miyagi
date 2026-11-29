@@ -79,7 +79,10 @@ export function PushToTalk(): ReactNode {
       {keysOn && ptt.chord === 'fn+control' && (
         <Row label="Fn key" caption="If Fn opens emoji or dictation, set the Globe key to Do Nothing in System Settings, Keyboard." right={null} />
       )}
-      {keysOn && !available && perms.input === 'unknown' && <Row label="Listener" caption="Not running. Quit and reopen miyagi to start it." right={null} />}
+      {keysOn && !available && perms.input === 'unknown' && (
+        // Talk to bon starts the listener when it is turned on (no reopen needed): it says Starting until the helper is up.
+        <Row label="Listener" caption={voiceAsk ? 'Starting. If this stays, turn Talk to bon off and on.' : 'Not running. Quit and reopen miyagi to start it.'} right={null} />
+      )}
       {keysOn && <Row label="Microphone" caption="To hear your question." right={<PermWord pane="mic" state={perms.mic} onAllow={() => allow(perms.input === 'granted' ? 'mic' : 'both')} />} />}
       {keysOn && <Row label="Input monitoring" caption="To notice the shortcut in any app." right={<PermWord pane="input" state={perms.input} onAllow={() => allow('input')} />} />}
     </Group>

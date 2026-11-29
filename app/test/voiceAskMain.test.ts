@@ -124,6 +124,7 @@ describe('main: the Talk to bon opt-in runs the listener (PTT_ENABLED false)', (
     assert.equal(JSON.parse(readFileSync(join(userData, 'voice-ask.json'), 'utf8')).on, false)
     const state = (await r.handlers.get('ptt:get')!()) as { phase: string; available: boolean }
     assert.equal(state.phase, 'idle')
+    assert.equal(state.available, false, 'windows wait for the next ready before asking for a permission')
 
     // on again: the same listener resumes (no second set of handlers)
     await r.handlers.get('ptt:voice-ask')!(true)

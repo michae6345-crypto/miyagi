@@ -17,8 +17,8 @@ Never a `card` and never a `status` change: the island, the lesson panel and the
 passed step stays passed and an answer that lands after Next step still shows (stepId / stepTitle say which step it was
 about). The engine does nothing until the app sends bon.ask: there is no background work and nothing is kept. At most
 BON_ASKS_PER_HOUR asks a rolling hour per engine (past it, error "cap" and no model call). A second bon.ask with an
-askId already in flight on the same connection shares that one call (a reloaded window starts its ids again, so
-another connection's bon-1 is another question).
+askId already in flight on the same connection shares that one call (the app's ids are unique per run, and another
+connection's id is another question).
 """
 
 from __future__ import annotations

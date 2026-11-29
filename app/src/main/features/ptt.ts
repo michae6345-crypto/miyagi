@@ -513,7 +513,9 @@ export default defineMainFeature({
           levels = false
           clearTimeout(respawn)
           respawn = undefined
-          apply({ type: 'reset' })
+          // 'exit', not 'reset': available goes false at once, so a window waits for the next helper's ready before it
+          // asks for a permission (a request sent to the helper that is quitting would be lost).
+          apply({ type: 'exit' })
           const p = child
           send(QUIT_COMMAND)
           try {

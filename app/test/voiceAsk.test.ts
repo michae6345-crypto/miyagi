@@ -468,18 +468,44 @@ describe('permissions, timing, the waveform', () => {
     }
   })
 
-  test("Esc as the app's dismiss stops bon thinking; it leaves an open answer alone", async () => {
+  test("another card's close (the app's dismiss) never drops a question bon is answering", async () => {
     await turnOn()
     hold(['why'], 'why')
-    const askId = String(asks()[0].payload.askId)
     bus.emitUi('dismiss')
-    assert.equal(bubble().phase, 'idle')
-    msg('bon.answer', { askId, question: 'why', title: 'T', lines: ['late'] })
-    assert.equal(answer(), undefined)
-    hold(['and this'], 'and this')
-    msg('bon.answer', { askId: String(asks()[1].payload.askId), question: 'and this', title: 'T', lines: ['a'] })
-    bus.emitUi('dismiss')
-    assert.ok(answer()?.shown, "another card's close does not close this panel")
+    assert.equal(bubble().phase, 'thinking')
+    msg('bon.answer', { askId: String(asks()[0].payload.askId), question: 'why', title: 'T', lines: ['a'] })
+    assert.ok(answer()?.shown)
+  })
+
+  test('released with words but no final ever comes (helper died, hard cap): bon rests, nothing is handed off', async () => {
+    await turnOn()
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    try {
+      hold(['why does'])
+      assert.equal(bubble().phase, 'thinking')
+      mock.timers.tick(V.GRACE_MS + 1)
+      assert.equal(bubble().phase, 'idle')
+      assert.ok(!bubble().handedOff, 'buddy/wire.ts ends bon thinking')
+      assert.equal(asks().length, 0)
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('another claimer took the words (circle to ask): its path drives bon (handed off)', async () => {
+    await turnOn()
+    const stop = P.claimFinals(() => true, 5)
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    try {
+      hold(['what is this'], 'what is this')
+      assert.equal(asks().length, 0)
+      mock.timers.tick(V.GRACE_MS + 1)
+      assert.equal(bubble().phase, 'idle')
+      assert.equal(bubble().handedOff, true)
+    } finally {
+      mock.timers.reset()
+      stop()
+    }
   })
 })
 

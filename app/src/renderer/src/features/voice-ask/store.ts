@@ -16,8 +16,8 @@
 import { create } from 'zustand'
 import { cmd } from '../../../../common/wire'
 import type { BonAnswer } from '../../../../../../shared/contracts/events'
-import { bridge } from '../../bridge'
-import { onMessage, onUi } from '../../core/bus'
+import { bridge, isElectron } from '../../bridge'
+import { onMessage } from '../../core/bus'
 import { canSend, useLesson } from '../../core/lesson'
 import { useExplainSelect } from '../explain-select/store'
 import { claimPanel, releasePanel, usePanelSlot } from '../explain-select/slot'
@@ -62,6 +62,11 @@ const setBubble = (patch: Partial<BubbleState>): void => useVoiceBubble.setState
 const isOn = (): boolean => usePtt.getState().voiceAsk
 
 let seq = 0
+/** Unique per run in Electron: main's one engine link outlives an overlay reload, and the engine shares an in-flight
+ *  call between two asks with the same id on one link. The stage keeps bon-1, bon-2 ... (its mock answers those). */
+const RUN = isElectron ? `${Date.now().toString(36)}-` : ''
+/** The last hold whose final words reached push to talk's router (any claimer, or none). */
+let finalSeen: string | undefined
 let askTimer: ReturnType<typeof setTimeout> | undefined
 let restTimer: ReturnType<typeof setTimeout> | undefined
 let graceTimer: ReturnType<typeof setTimeout> | undefined
@@ -144,8 +149,9 @@ usePtt.subscribe((s, prev) => {
     clearTimeout(graceTimer)
     graceTimer = setTimeout(() => {
       graceTimer = undefined
-      // Nobody gave the words to bon: another claimer (circle to ask) took them, or they never came.
-      if (claimedHold !== hold && bubble().phase === 'thinking') restBubble(true)
+      // Nobody gave the words to bon. Another claimer (circle to ask) took them: that path drives bon's thinking. Or they
+      // never came (the helper died in the tail, the hard cap, a cancel from another window): bon rests.
+      if (claimedHold !== hold && bubble().phase === 'thinking') restBubble(finalSeen === hold)
     }, GRACE_MS)
   }
 })
@@ -172,6 +178,12 @@ function heldSelection(): string | undefined {
   if (!x.on) return undefined
   return (x.sel ?? x.last ?? x.shown)?.selId
 }
+
+// First in line, claims nothing: notes that a hold's words arrived, whoever takes them.
+claimFinals((f) => {
+  finalSeen = f.id
+  return false
+}, -1)
 
 claimFinals((f) => {
   if (!isOn()) return false
@@ -203,7 +215,7 @@ claimFinals((f) => {
 /** One bon.ask. `shown`: the panel is already open (Simpler / More / Try again). */
 export function ask(question: string, selId: string | undefined, style: Style, shown: boolean): void {
   if (!isOn() || !canSend('bon.ask')) return
-  const askId = `bon-${++seq}`
+  const askId = `bon-${RUN}${++seq}`
   bridge.send(cmd('bon.ask', { askId, question, style, source: 'voice', ...(selId ? { selId } : {}) }))
   clearTimeout(askTimer)
   askTimer = setTimeout(() => {
@@ -325,16 +337,8 @@ function onKey(e: KeyboardEvent): void {
   } else if (a?.shown) closeAnswer()
   else if (bubble().phase === 'answered' || bubble().phase === 'error') restBubble()
 }
-// Esc as the app's dismiss (core shortcuts, where the overlay can't take the key): bon stops thinking about it. Only a
-// pending, not yet shown answer; an open panel closes on its own X (another card's close must not close it).
-onUi('dismiss', () => {
-  const a = get().ask
-  if (a && !a.shown && a.pending) {
-    closeAnswer()
-    restBubble()
-  }
-})
-
+// Not onUi('dismiss'): in Electron that is another card's close button (core/ui/atoms CloseButton), never the learner's
+// Esc, and closing a card must not drop a question bon is answering (#324's explain-select does the same).
 let listening = false
 function listen(on: boolean): void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function' || on === listening) return
