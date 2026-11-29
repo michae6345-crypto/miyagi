@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { addDays, dayKey, EMPTY_V4, firstActive, guideLabel, mondayOf, textBox, weeks12, type V4 } from '../src/renderer/src/features/progress/v4/model'
+import { addDays, dayKey, EMPTY_V4, firstActive, guideLabel, mondayOf, textBox, weeks12, weeksTitle, type V4 } from '../src/renderer/src/features/progress/v4/model'
 
 // Sunday Nov 29 2026, noon.
 const NOW = new Date(2026, 10, 29, 12).getTime()
@@ -54,6 +54,18 @@ describe('12-week range', () => {
     assert.equal(w[0].key, dayKey(addDays(THIS_MON, -77)))
     assert.equal(w[11].now, true)
     assert.equal(w.some((b) => b.future), false)
+  })
+
+  test('the heading says "Since you started" until there are 12 weeks of history', () => {
+    const fresh = weeksTitle(weeks12(days([[0, 13]]), NOW), 'minutes')
+    assert.deepEqual(fresh, { heading: 'Since you started', label: 'Weeks since you started, minutes a week' })
+    const three = weeksTitle(weeks12(days([[20, 10]]), NOW), 'steps')
+    assert.equal(three.heading, 'Since you started')
+    assert.equal(three.label, 'Weeks since you started, steps a week')
+    // Started exactly 11 weeks back: the 12 slots are all history, no week to come.
+    const full = weeksTitle(weeks12(days([[77, 5]]), NOW), 'minutes')
+    assert.deepEqual(full, { heading: 'Last 12 weeks', label: 'Last 12 weeks, minutes a week' })
+    assert.equal(weeksTitle(weeks12(days([[200, 30]]), NOW), 'minutes').heading, 'Last 12 weeks')
   })
 
   test('days with nothing in them do not count as a first day', () => {

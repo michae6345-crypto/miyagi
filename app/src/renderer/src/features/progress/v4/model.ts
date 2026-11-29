@@ -337,6 +337,16 @@ export function weeks12(v: V4, now: number): Bar[] {
   return out
 }
 
+/**
+ * The 12-week chart's heading and screen-reader label. The slots start after twelve weeks back (weeks still to come
+ * follow Now): "Since you started"; a full twelve weeks of history: "Last 12 weeks".
+ */
+export function weeksTitle(bars: Bar[], unit: string): { heading: string; label: string } {
+  return bars.some((b) => b.future)
+    ? { heading: 'Since you started', label: `Weeks since you started, ${unit} a week` }
+    : { heading: 'Last 12 weeks', label: `Last 12 weeks, ${unit} a week` }
+}
+
 /** A round guide line under the chart's top: 30 min a day, 2 hr a week, or 5 / 10 / 20 steps. */
 export function guide(max: number, minutes: boolean, weekly: boolean): { at: number; label: string } | undefined {
   if (max <= 0) return minutes && !weekly ? { at: 30, label: '30 min' } : undefined

@@ -57,6 +57,7 @@ import {
   weekBars,
   weekNums,
   weeks12,
+  weeksTitle,
   whenLabel,
   type Bar,
   type Starter,
@@ -325,7 +326,7 @@ function Bars({ bars, minutes, weekly, height, empty }: { bars: Bar[]; minutes: 
   return (
     <svg
       role="img"
-      aria-label={`${weekly ? 'Last 12 weeks' : 'This week'}, ${unit} ${weekly ? 'a week' : 'a day'}`}
+      aria-label={weekly ? weeksTitle(bars, unit).label : `This week, ${unit} a day`}
       viewBox={`0 0 ${W} ${height}`}
       className="block h-auto w-full"
       style={{ overflow: 'visible' }}
@@ -827,7 +828,7 @@ function Main({ data, v4, now, wide }: { data: DashData; v4: V4; now: number; wi
       {any12 && (
         <>
           <Sec first={!week} link={minutes ? 'minutes a week' : 'steps a week'}>
-            Last 12 weeks
+            {weeksTitle(w12, minutes ? 'minutes' : 'steps').heading}
           </Sec>
           <Bars bars={w12} minutes={minutes} weekly height={122} />
           <Stats
