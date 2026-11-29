@@ -1273,7 +1273,7 @@ class Engine:
     async def library_open_folder(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
         """library.open_folder {id?, lessonId?} (Nov 28, lesson menu v2): that lesson's folder in VS Code. The running
         lesson: its own folder. Else the learner's save's folder, else the folder library.start uses (_library_folder,
-        made if missing; the curated lesson's by its own rule, nn.py never reset). Never a model call, never Cursor.
+        made if missing; the curated lesson's by its own rule, nn.py never reset). Never a model call; VS Code only.
         -> library; unknown: error."""
         s = self.session
         s.note_app_v2("library.open_folder")
