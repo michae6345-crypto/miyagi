@@ -1196,6 +1196,11 @@ class Engine:
         if library_mod is None:
             await reply("error", {"message": lesson_menu.UNKNOWN})
             return
+        graph = await asyncio.to_thread(library_mod.load_graph, lid)
+        if lesson_menu.keeps_in_library(graph):  # the demo lesson never leaves the list (nothing in the UI brings it back)
+            log.info("library.remove: %s is the curated lesson: kept", lid)
+            await reply("error", {"message": lesson_menu.KEPT})
+            return
         moved = await asyncio.to_thread(library_mod.remove, lid)
         if moved is None:
             log.info("library.remove: no lesson %s on this Mac", lid)

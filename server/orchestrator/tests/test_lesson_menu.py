@@ -203,3 +203,15 @@ def test_reset_keeps_history_and_pushes_plans_when_a_plan_links_it(menu_env, mon
     _call(lambda reply: eng.library_reset(OTHER_LID, None, reply))
     assert pushed == [1]
     assert store.completed() == before  # finished-lesson history is the learner's
+
+
+def test_remove_keeps_the_curated_demo_lesson(menu_env, tmp_path):
+    """The NN demo lesson never leaves the library (nothing in the UI brings a removed lesson back)."""
+    from server.lesson import library
+    from server.orchestrator import lesson_menu
+
+    eng, _ = _engine()
+    got = _dispatch(eng, {"type": "library.remove", "payload": {"id": LID}})
+    assert got == [("error", {"message": lesson_menu.KEPT})]
+    assert LID in _ids(library.listing())
+    assert (tmp_path / "library" / f"{LID}.json").is_file()

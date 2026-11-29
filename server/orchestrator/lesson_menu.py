@@ -117,3 +117,14 @@ def resolve(library_mod: Any, lid: str | None, lesson_id: str | None) -> tuple[s
         lid = library_mod.index_by_lesson_id().get(lesson_id)
         graph = library_mod.load_graph(lid) if lid else None
     return lid, lesson_id, graph
+
+
+KEPT = "This lesson stays in your library. Reset it to start over."
+
+
+def keeps_in_library(graph: dict | None) -> bool:
+    """library.remove leaves the curated NN lesson in place: it is the demo and first-run lesson, and no UI restores a
+    removed lesson. Reset still works on it."""
+    from . import curated
+
+    return curated.is_curated(graph)
