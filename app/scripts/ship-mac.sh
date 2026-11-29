@@ -8,12 +8,16 @@
 #   npm run ship:mac -- --publish       # also upload to the "mac" release (needs `gh auth login` + write access),
 #                                       # then title it "miyagi <version>" and rewrite its notes (scripts/release-notes.sh)
 #
+# Every build gets its own version, <major>.<minor>.<N> from scripts/build-version.sh (major.minor from package.json,
+# N = first-parent commit count; SHIP.md, "Versions"). It is stamped into the app, so the update check can tell it apart.
+#
 # Signed release (SHIP.md, "Signed release"): set MIYAGI_DEVID="Developer ID Application: Name (TEAMID)" to sign with
 # the hardened runtime (scripts/sign-mac.sh), plus MIYAGI_NOTARY_PROFILE (or APPLE_API_KEY, APPLE_API_KEY_ID,
 # APPLE_API_ISSUER) to notarize and staple. Without MIYAGI_DEVID nothing changes: ad hoc, or MIYAGI_SIGN_ID.
 #
 # Env: MIYAGI_ENGINE_REF (default HEAD, this commit), MIYAGI_RELEASE_REPO (default adrian-erlikhman/miyagi),
-#      MIYAGI_DMG_FORMAT (default ULMO = lzma, macOS 10.15+; ULFO = lzfse, the format electron-builder writes).
+#      MIYAGI_DMG_FORMAT (default ULMO = lzma, macOS 10.15+; ULFO = lzfse, the format electron-builder writes),
+#      MIYAGI_BUILD_NUMBER (1 to 6 digits: replaces N, for a CI run with its own counter or a checkout without history).
 # See app/SHIP.md for the whole flow and how to test it before you publish, app/SIZE.md for what makes it this big.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +38,11 @@ REPO="${MIYAGI_RELEASE_REPO:-adrian-erlikhman/miyagi}"
 FORMAT="${MIYAGI_DMG_FORMAT:-ULMO}"
 case "$FORMAT" in ULMO|ULFO|UDZO) ;; *) echo "[ship] MIYAGI_DMG_FORMAT=$FORMAT: use ULMO, ULFO or UDZO"; exit 1 ;; esac
 DMG=dist/Miyagi-Mac.dmg
+
+# This build's version, worked out now and not after a ten-minute build: build-version.sh fails on a shallow clone (its
+# count would go backwards) and when N isn't above package.json's patch. It prints the version only.
+VERSION="$(bash scripts/build-version.sh)" || { echo "[ship] no version for this build (see the [version] line above)"; exit 1; }
+echo "[ship] version $VERSION"
 
 # Developer ID: check the identity and notary credentials now, not after a ten-minute build.
 DEVID="${MIYAGI_DEVID:-}"; NOTARIZE=0
@@ -58,12 +67,28 @@ echo "[ship] 2/5 app"
 # A stale .app from another arch would be picked up below.
 rm -rf dist/mac dist/mac-* dist/Miyagi-Mac.*
 npx electron-vite build
-npx electron-builder --mac --dir "$ARCH" --publish never
+# -c.extraMetadata.version stamps $VERSION into this build and leaves package.json on disk alone. electron-builder
+# (node_modules/app-builder-lib/out, 26.18) deep-assigns config.extraMetadata into the metadata AppInfo reads
+# (packager.js:284), so the version lands in CFBundleShortVersionString and CFBundleVersion (macPackager.js:426-427)
+# and in the packaged package.json inside app.asar (fileTransformer.js modifyMainPackageJson), which is what
+# app.getVersion() returns. Checked below, so a future electron-builder that drops it fails here, not on a tester's Mac.
+npx electron-builder --mac --dir "$ARCH" --publish never -c.extraMetadata.version="$VERSION"
 
 APP="$(find dist -maxdepth 2 -name '*.app' -type d | head -1)"
 [ -n "$APP" ] || { echo "[ship] no .app in dist/"; exit 1; }
 [ -x "$APP/Contents/Resources/helpers/miyagi-listen" ] || { echo "[ship] miyagi-listen isn't inside $APP (extraResources helpers?)"; exit 1; }
 [ -f "$APP/Contents/Resources/engine/install.sh" ] || { echo "[ship] the engine isn't inside $APP (extraResources?)"; exit 1; }
+# The version the update check compares (app.getVersion()) must be the one this build publishes.
+SHOWN="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+[ "$SHOWN" = "$VERSION" ] || { echo "[ship] $APP says version $SHOWN in Info.plist, expected $VERSION (extraMetadata.version)"; exit 1; }
+if node -e 'require.resolve("@electron/asar")' >/dev/null 2>&1; then
+  PACKED="$(node -e 'const asar = require("@electron/asar"); process.stdout.write(String(JSON.parse(asar.extractFile(process.argv[1], "package.json").toString("utf8")).version))' "$APP/Contents/Resources/app.asar")" \
+    || { echo "[ship] couldn't read package.json inside $APP/Contents/Resources/app.asar"; exit 1; }
+  [ "$PACKED" = "$VERSION" ] || { echo "[ship] app.asar's package.json says $PACKED, expected $VERSION (extraMetadata.version)"; exit 1; }
+  echo "[ship] version $VERSION in Info.plist and app.asar"
+else
+  echo "[ship] version $VERSION in Info.plist (@electron/asar isn't in node_modules, so app.asar's package.json wasn't read)"
+fi
 
 if [ -n "$DEVID" ]; then
   echo "[ship] 3/5 Developer ID sign $APP ($DEVID, notarize: $([ "$NOTARIZE" = 1 ] && echo yes || echo 'no, no notary credentials'))"
@@ -94,7 +119,8 @@ fi
 echo "[ship] 4/5 dmg ($FORMAT)"
 # electron-builder lays the image out (art, icon positions, Applications link: electron-builder.yml `dmg`) as ULFO,
 # the strongest format it accepts. hdiutil then recompresses the same image, layout included, to lzma.
-npx electron-builder --mac dmg "$ARCH" --prepackaged "$APP" --publish never
+# The same version as the app inside, for anything this step names by version.
+npx electron-builder --mac dmg "$ARCH" --prepackaged "$APP" --publish never -c.extraMetadata.version="$VERSION"
 [ -f "$DMG" ] || { echo "[ship] electron-builder made no $DMG"; exit 1; }
 if [ "$FORMAT" != ULFO ]; then
   hdiutil convert "$DMG" -format "$FORMAT" -o "$DMG.$FORMAT.dmg" -quiet
@@ -120,12 +146,12 @@ if [ "$ZIP" = 1 ]; then
 else
   echo "[ship] 5/5 zip skipped (--zip makes dist/Miyagi-Mac.zip too)"
 fi
-echo "[ship] app on disk: $(du -sh "$APP" | cut -f1), engine inside: $(cat "$APP/Contents/Resources/engine/VERSION")"
+echo "[ship] miyagi $VERSION, app on disk: $(du -sh "$APP" | cut -f1), engine inside: $(cat "$APP/Contents/Resources/engine/VERSION")"
 
 if [ "$PUBLISH" = 1 ]; then
   # The update card (features/updates/manifest.ts readRelease) finds the version in the title, so every publish
-  # titles the release "miyagi <version>" (app/package.json) and rewrites the notes for this build.
-  VERSION="$(node -p "require('./package.json').version")"
+  # titles the release "miyagi <version>" ($VERSION from build-version.sh, the one stamped into the app above) and
+  # rewrites the notes for this build.
   BUILD="$(git rev-parse --short=8 HEAD)"
   NOTES="$(mktemp -t miyagi-notes)"
   trap 'rm -f "$NOTES"' EXIT
