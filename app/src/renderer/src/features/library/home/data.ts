@@ -312,3 +312,14 @@ export function buildHome(i: { data?: DashData; items: LibraryItem[]; extra: V4P
     fresh: freshRows(i.data, i.now)
   }
 }
+
+/**
+ * What Home says while no engine answers, from the start-up model (errors/startup.ts bootOf), so Home never says
+ * "offline" while the sidebar and the pill say miyagi is getting ready (a first launch, or right after Set up later).
+ * Pure: `phase` and `line` are the Boot's, `name` is copy.name.
+ */
+export function downLine(phase: string, line: string, name: string): string {
+  if (phase === 'checking') return `${name} is getting ready.`
+  if ((phase === 'starting' || phase === 'reconnecting' || phase === 'failed') && line) return `${line}.`
+  return `${name} is offline.`
+}

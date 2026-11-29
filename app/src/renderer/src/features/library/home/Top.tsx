@@ -10,7 +10,7 @@ import { ArrowRight, Play } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLesson } from '../../../core/lesson'
 import { useAppearance } from '../../../core/prefs'
-import { color, elevation, fill, highlight, layer, surface, tone, type Tone } from '../../../core/theme'
+import { color, copy, elevation, fill, highlight, layer, surface, tone, type Tone } from '../../../core/theme'
 import { Spinner } from '../../../core/ui/atoms'
 import { QuietButton } from '../../../core/ui/buttons'
 import { Keycap } from '../../../core/ui/Keycap'
@@ -21,7 +21,8 @@ import { readAsk, setAskText, submitAsk, useAsk } from '../homeModel'
 import { useLibrary } from '../store'
 import { Cover, T } from './bits'
 import { IDEAS } from './catalog'
-import type { CoverKind } from './data'
+import { downLine, type CoverKind } from './data'
+import { useBoot } from '../../errors/startup'
 
 /** The ask field's placeholder on Home (the mock's words; the launcher keeps "ask miyagi anything"). */
 export const ASK_PLACEHOLDER = 'ask miyagi, or paste a YouTube link'
@@ -95,6 +96,7 @@ export function Ask({ ideas }: { ideas: Array<{ text: string; tone: Tone }> }): 
   const items = useLibrary((s) => s.items)
   const canStart = useLibrary((s) => s.caps.start)
   const connected = useLesson((s) => s.connected)
+  const boot = useBoot()
   const input = useRef<HTMLInputElement>(null)
   const [focused, setFocused] = useState(false)
   const chips = useRef<HTMLDivElement>(null)
@@ -162,7 +164,7 @@ export function Ask({ ideas }: { ideas: Array<{ text: string; tone: Tone }> }): 
             ))
           : (
               <span role="status" className="truncate" title={ask.note} style={{ fontSize: T.meta, color: ask.note ? color.text : color.label }}>
-                {ask.note ?? (read.kind === 'link' && read.match ? read.match.title : !connected ? 'miyagi is offline.' : 'Press Return to start.')}
+                {ask.note ?? (read.kind === 'link' && read.match ? read.match.title : !connected ? downLine(boot.phase, boot.line, copy.name) : 'Press Return to start.')}
               </span>
             )}
       </div>

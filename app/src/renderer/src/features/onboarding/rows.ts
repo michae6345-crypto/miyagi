@@ -42,6 +42,8 @@ export type Row = {
   alt?: { id: RowAction; label: string }
   /** Switched on in System Settings; miyagi sees it only after a restart (main/permissions.ts `relaunch`). */
   restart?: boolean
+  /** Nothing to click, and it ends by itself: what the guided step waits on (setupRail.ts waitLabel). */
+  wait?: 'engine' | 'connection'
 }
 
 /** main/localEngine.ts ENGINE_FAILED_LINE: the one line for an engine that didn't come up. */
@@ -127,7 +129,7 @@ function companionRow(i: RowInput): Row | undefined {
     return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
   if (i.asked.companion) return { ...base, state: 'watching', word: 'Watching', detail: 'Watching for VS Code to connect.', action }
-  return { ...base, state: 'notyet', word: 'Not yet', detail: 'Not yet. One click, VS Code opens.', action }
+  return { ...base, state: 'notyet', word: 'Not yet', detail: 'Not yet. One click adds it to VS Code.', action }
 }
 
 /** The engine, with the cloud install token folded in (the first-run token step lives in this row). */
@@ -144,7 +146,7 @@ function engineRow(i: RowInput): Row {
     // Never "Connecting" forever: main says failed (with its reason in engine.log) once the engine can't come up.
     if (local === 'failed' || local === 'missing')
       return { ...base, state: 'notyet', word: "Couldn't start", detail: ENGINE_FAILED, action: { id: 'retry-engine', label: 'Retry' }, alt: { id: 'copy-engine-details', label: 'Copy details' } }
-    if (local === 'external') return { ...base, state: 'notyet', word: 'Not yet', detail: `Start the engine in ${shellName(i.os)}.` }
+    if (local === 'external') return { ...base, state: 'notyet', word: 'Not yet', detail: `Start the engine in ${shellName(i.os)}.`, wait: 'engine' }
     return { ...base, state: 'watching', word: 'Connecting', detail: 'Looking for the engine.' }
   }
   const cloud = i.cloud?.state
@@ -161,7 +163,7 @@ function engineRow(i: RowInput): Row {
       case 'unauthorized':
         return { ...base, state: 'notyet', word: 'Not yet', detail: `Access for ${here} was turned off.` }
       case 'offline':
-        return { ...base, state: 'notyet', word: 'Offline', detail: "Can't reach miyagi. Check your connection." }
+        return { ...base, state: 'notyet', word: 'Offline', detail: "Can't reach miyagi. Check your connection.", wait: 'connection' }
     }
   }
   return { ...base, state: 'passed', word: 'Running', detail: local === 'external' ? `Running in ${shellName(i.os)}.` : `Running on ${here}.` }

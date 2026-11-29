@@ -23,6 +23,8 @@ import { libraryMatch } from '../launcher/library'
 import { useSearch } from '../launcher/store'
 import { parseYouTube, type YouTubeLink } from '../launcher/youtube'
 import type { Row } from '../onboarding/rows'
+import { bootNow } from '../errors/startup'
+import { downLine } from './home/data'
 import { start, useLibrary } from './store'
 
 // ---- the hero ---------------------------------------------------------------------------------------------------
@@ -186,7 +188,8 @@ export function submitAsk(connected: boolean): boolean {
   const read = readAsk(s.text, items, caps.start)
   if (read.kind === 'idle') return false
   if (!connected) {
-    set({ note: 'miyagi is offline. Your text stays here.' })
+    const boot = bootNow()
+    set({ note: `${downLine(boot.phase, boot.line, 'miyagi')} Your text stays here.` })
     return false
   }
   if (read.kind === 'link') {

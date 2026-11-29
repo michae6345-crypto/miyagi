@@ -28,7 +28,8 @@ import type { DashData } from '../dashboard/types'
 import { summarize, useRows } from '../onboarding/rows'
 import { runAction } from '../onboarding/store'
 import { FEATURED } from './home/catalog'
-import { buildHome, coverFor, coverForTool, firstLessons, fromContract, isFirstRun, type CoverKind } from './home/data'
+import { buildHome, coverFor, coverForTool, downLine, firstLessons, fromContract, isFirstRun, type CoverKind } from './home/data'
+import { useBoot } from '../errors/startup'
 import { FirstRunPage, HomePage, SetupNote } from './home/Page'
 import { LearnIn } from '../apps/LearnIn'
 import { FIRST_RUN, sampleHome, stageSample } from './home/sample'
@@ -38,6 +39,12 @@ import { useSkillGraph } from '../skills/store'
 import { finishedIds, pickHero, setupFix, teach, useAsk, type Hero } from './homeModel'
 import { Ring } from './motion'
 import { start, useLibrary } from './store'
+
+/** Home's line while no engine answers: the start-up model's words ("miyagi is getting ready"), else offline. */
+function useDownLine(): string {
+  const boot = useBoot()
+  return downLine(boot.phase, boot.line, copy.name)
+}
 
 // ---- the continue model -------------------------------------------------------------------------------------------
 
@@ -95,6 +102,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
   const starting = libStarting ?? dashStarting
   const err = useLibrary((s) => s.startError)
   const connected = useLesson((s) => s.connected)
+  const down = useDownLine()
   const startable = hero.kind === 'resume' || hero.kind === 'fresh'
   const id = startable ? hero.id : undefined
   const busy = !!id && starting === id
@@ -126,7 +134,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
       )}
       {!blocked && startable && !connected && (
         <span role="status" style={note}>
-          miyagi is offline.
+          {down}
         </span>
       )}
       {err && err.id === id && (
@@ -142,6 +150,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
 function FeaturedAction(): ReactNode {
   const connected = useLesson((s) => s.connected)
   const sending = useAsk((s) => s.sending)
+  const down = useDownLine()
   return (
     <>
       <Ring>
@@ -149,7 +158,7 @@ function FeaturedAction(): ReactNode {
       </Ring>
       {!connected && (
         <span role="status" style={{ fontSize: 12.5, color: color.label }}>
-          miyagi is offline.
+          {down}
         </span>
       )}
     </>
@@ -179,6 +188,7 @@ export function Home(): ReactNode {
   const rows = useRows()
   const fix = summarize(rows).canStart || sample ? undefined : setupFix(rows)
   const offline = !connected && !data && dash.load !== 'loading' && !sample
+  const down = useDownLine()
   const conts = continueList(data, items)
   const skip = new Set(conts.map((c) => c.libraryId))
   if (!demo && (hero.kind === 'resume' || hero.kind === 'fresh')) skip.add(hero.id)
@@ -194,7 +204,7 @@ export function Home(): ReactNode {
   const notice = offline ? (
     <p role="status" data-home-offline className="m-0 flex items-center gap-[8px]" style={{ fontSize: 12.5, color: color.label, paddingBottom: 12 }}>
       <CloudOff aria-hidden size={14} strokeWidth={1.8} />
-      {copy.name} is offline. Your lessons show when it connects.
+      {down} Your lessons show when it connects.
     </p>
   ) : undefined
   // First run from the learner's record alone: a saved lesson ready to start, or a step of setup left, no longer hides it.

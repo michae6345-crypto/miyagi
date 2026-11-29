@@ -32,7 +32,7 @@ import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
 import { Dots } from './Dots'
 import { MARK_ID } from './Intro'
 import type { Row } from './rows'
-import { stepGroup, stepRail } from './setupRail'
+import { stepGroup, stepRail, waitLabel } from './setupRail'
 import { canSkip, firstOpen, guidedRows, nextOpen, STEP_COPY, statusLine, type StepId } from './steps'
 import { runAction, setGuidedStep, skipStep, useOnboarding } from './store'
 import { ease, fade, stagger as motionStagger } from '../../core/ui/motion'
@@ -298,7 +298,11 @@ export function Guided({
       return { label, onClick: () => void runAction(a.id, a.item), busy: row.state === 'checking', disabled: row.state === 'checking' }
     }
     // Nothing to click: the step finishes on its own (the engine starting, access being set up, VS Code checked).
-    if (row.state === 'notyet') return { label: 'Waiting for the engine', onClick: () => undefined, disabled: true }
+    // Not on, nothing to click: say what it waits on, or show no primary (Move to Applications, the cloud paused).
+    if (row.state === 'notyet') {
+      const wait = waitLabel(row)
+      return wait ? { label: wait, onClick: () => undefined, disabled: true } : undefined
+    }
     return { label: row.word, onClick: () => undefined, busy: true, disabled: true }
   }, [row, moveOn])
 

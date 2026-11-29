@@ -6,6 +6,9 @@
  *              miyagi's voice (calm, short, lowercase "miyagi", no em dash, 12 words a line at most). The engine has none.
  *   stepGroup  the live rows a step shows: both macOS grants side by side on either grant step (each with its check
  *              mark, Adrian's ui-next onboard-2), the step's own row otherwise.
+ *   waitLabel  the disabled primary of a step that is not yet on and has nothing to click: what it waits on (the
+ *              engine started in Terminal, a connection), or undefined when no wait is honest (Move to Applications,
+ *              the cloud paused or used up): then the step shows no primary at all, never "Waiting for the engine".
  */
 import type { Row } from './rows'
 
@@ -40,7 +43,7 @@ export function stepRail(row: Pick<Row, 'id' | 'action'>): RailCopy | undefined 
               ['Come back here', 'miyagi looks for it by itself.']
             ]
           : [
-              ['Install in VS Code', 'One click, VS Code opens.'],
+              ['Install in VS Code', 'One click adds it to VS Code.'],
               ['Come back here', 'This turns green by itself.']
             ]
     }
@@ -52,4 +55,11 @@ const GRANTS: ReadonlyArray<Row['id']> = ['screen', 'accessibility']
 export function stepGroup<R extends Pick<Row, 'id'>>(row: R, steps: readonly R[]): R[] {
   if (GRANTS.includes(row.id)) return steps.filter((s) => GRANTS.includes(s.id))
   return [row]
+}
+
+const WAITS: Record<NonNullable<Row['wait']>, string> = { engine: 'Waiting for the engine', connection: 'Waiting for a connection' }
+
+export function waitLabel(row: Pick<Row, 'state' | 'action' | 'wait'>): string | undefined {
+  if (row.state !== 'notyet' || row.action) return undefined
+  return row.wait ? WAITS[row.wait] : undefined
 }
