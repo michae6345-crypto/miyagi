@@ -684,7 +684,9 @@ export interface AppCommands {
   "video.state": { t: number; playing: boolean };   // player reports its position
   "end_lesson": {};                                  // stop everything; the engine answers lesson.ended + status idle
   "overlay.bounds": { rects: Array<{ x: number; y: number; w: number; h: number }> };
-  /** Bring-your-own-key (like cue): sent on every connect from the app's Settings. Engine uses these over its .env, keeps them in memory only, never logs them. */
+  /** Sent on every connect. Memory only, never logged. Since Nov 29 (no own key) the app sends anthropic / gemini / elevenlabs
+   *  empty and the engine IGNORES any value in them: they are @deprecated and kept only so older builds still validate.
+   *  miyagiToken + miyagiCloud are the live fields. */
   "config.keys": { anthropic?: string; gemini?: string; elevenlabs?: string; tigerUrl?: string;
                    miyagiToken?: string; miyagiCloud?: string };   // v2 (DISTRIBUTION-PLAN): the anonymous install token ("mi_...") and the proxy's https base URL; memory only, never logged, never on a command line
   /** What the learner really has on screen (E14: the engine assumed every card it sent was visible). Optional: an app that never sends these keeps today's behaviour.

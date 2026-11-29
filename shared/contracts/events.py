@@ -1116,7 +1116,7 @@ class LessonEnded(_Model):
     reason: str
 
 
-CloudState = Literal["ok", "missing", "paused", "quota", "unauthorized", "offline", "off"]  # v2: missing = a proxy but no token yet; off = no proxy (BYOK or the engine's .env)
+CloudState = Literal["ok", "missing", "paused", "quota", "unauthorized", "offline", "off"]  # v2: missing = a proxy but no token yet; off = no proxy (a dev engine on .env keys, or the engine's .env)
 KeyState = Literal["ok", "missing", "invalid", "env", "cloud"]  # "env" = the engine's .env; "cloud" = the miyagi cloud
 
 
@@ -1955,7 +1955,10 @@ class OverlayBounds(_Model):
 
 
 class ConfigKeys(_Model):
-    """Bring-your-own-key. Keep in memory only; never log or echo these. Unknown names (from older app builds) are ignored."""
+    """Memory only; never log or echo these. Unknown names (from older app builds) are ignored.
+
+    Deprecated (Nov 29, no own key): anthropic / gemini / elevenlabs. The app sends them empty and the engine ignores any
+    value (server/config.py APP_PROVIDER_KEYS). Kept so older app builds still validate. miyagiToken + miyagiCloud are live."""
 
     model_config = ConfigDict(extra="ignore")
 
