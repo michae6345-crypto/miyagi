@@ -6,7 +6,7 @@
  * piece. On a run step (drawer tucked to its handle) it slides out from the handle's edge instead, below RUN_DROP so
  * VS Code's Run ▷ stays clear and above the terminal (RUN_SHARE). Transform and opacity only, the one spring.
  * Which side (Eyuel's test, Nov 28): flyoutPlace.ts picks open room clear of the learner's editor and the video
- * player; with none on either side it sits over the panel instead of over the editor.
+ * player; with none it keeps the old place, left of the panel.
  *
  * The live network draws in glass ink (NetBody) and redraws in place while open. Every other kind is drawn by the
  * island renderers (dark ink, 600 px wide), so it sits in a dark well scaled to the flyout's width, as the concept
@@ -81,10 +81,12 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
         overlap: OVERLAP,
         gap: EDGE
       })
-  // The run step's old math: the inner edge tucked OVERLAP under the handle.
+  // No free room (every docked layout, a run step): main's place, unchanged. The inner edge tucked OVERLAP under the
+  // drawer (or the handle), or beside the player's left edge; on the left it stops short of the player.
+  const oldHi = Math.min(hi + EDGE, dock ? dock.x : Infinity) - EDGE
   const tucked = side === 'right' ? anchor.x + OVERLAP : anchor.x + anchor.w - OVERLAP
   const inner = side === 'right' && dock ? Math.min(tucked, dock.x - EDGE) : tucked
-  const room = side === 'right' ? inner - lo : hi - inner
+  const room = side === 'right' ? inner - lo : oldHi - inner
   const from: 1 | -1 = place ? place.from : side === 'right' ? 1 : -1
   const attached = place ? place.attached : inner === tucked
   const base = place ? place.w : Math.max(Math.min(MIN_W, room), Math.min(FLY_W, room))
@@ -96,8 +98,7 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
   const underPill = x0 < layout.width / 2 + PILL_HALF && x0 + base > layout.width / 2 - PILL_HALF
   const pillClear = islandBottom(layout) + PILL_SLACK + PILL_GAP
   const top = run ? wa.y + RUN_TOP + RUN_DROP : underPill ? Math.max(anchor.y, pillClear) : anchor.y
-  // Over the panel (no free room): down to the work area's bottom, not just the panel's current height.
-  const bottom = run ? wa.y + wa.height * RUN_SHARE : place?.over ? wa.y + wa.height - EDGE : anchor.y + anchor.h
+  const bottom = run ? wa.y + wa.height * RUN_SHARE : anchor.y + anchor.h
   const maxH = Math.max(160, bottom - top)
   // Too tall for its box (a run step's room above the terminal): narrower, so the scaled drawing gets shorter.
   const [fit, setFit] = useState<number | undefined>(undefined)
@@ -119,7 +120,7 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
     return () => ro.disconnect()
   }, [w, maxH])
   // Out from behind the drawer (or the handle), and back in on close.
-  const away = from * (place?.over ? w / 2 : w - OVERLAP)
+  const away = from * (w - OVERLAP)
   const joined = from === 1 ? 'paddingRight' : 'paddingLeft'
   const far = from === 1 ? 'paddingLeft' : 'paddingRight'
   if (!d) return null
@@ -128,7 +129,6 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
       data-hit
       data-part="diagram-flyout"
       data-side={from === 1 ? 'right' : 'left'}
-      data-over={place?.over ? '' : undefined}
       data-run={run ? '' : undefined}
       className="absolute overflow-y-auto overflow-x-hidden border"
       style={{
@@ -136,8 +136,6 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
         top,
         width: w,
         maxHeight: maxH,
-        // Over the panel (no free room beside it): drawn above it, though it comes first in the layer.
-        zIndex: place?.over ? 1 : undefined,
         borderRadius: radius.card,
         background: glass.bg,
         borderColor: glass.hairline,

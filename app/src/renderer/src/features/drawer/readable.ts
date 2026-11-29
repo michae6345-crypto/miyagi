@@ -9,7 +9,9 @@
  *     short abbreviation (e.g., i.e., vs.) or a single capital letter (an initial).
  */
 
-export type Block = { kind: 'p'; text: string } | { kind: 'list'; ordered: boolean; items: string[] }
+/** A list item: its text, and in a numbered list the engine's own number (never renumbered from 1). */
+export type Item = { n?: number; text: string }
+export type Block = { kind: 'p'; text: string } | { kind: 'list'; ordered: boolean; items: Item[] }
 
 /** Over this many characters a paragraph is split into sentences. */
 export const LONG = 160
@@ -60,7 +62,7 @@ export function readable(text: string | undefined | null): Block[] {
   if (!text) return []
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const out: Block[] = []
-  let list: { ordered: boolean; items: string[] } | undefined
+  let list: { ordered: boolean; items: Item[] } | undefined
   const close = (): void => {
     if (list?.items.length) out.push({ kind: 'list', ...list })
     list = undefined
@@ -76,12 +78,12 @@ export function readable(text: string | undefined | null): Block[] {
       const ordered = m[1] !== undefined
       if (list && list.ordered !== ordered) close()
       if (!list) list = { ordered, items: [] }
-      list.items.push(m[2].trim())
+      list.items.push(ordered ? { n: Number(m[1]), text: m[2].trim() } : { text: m[2].trim() })
       continue
     }
     // A line right after a list item that isn't a mark of its own: it continues that item.
     if (list && /^\s{2,}/.test(raw)) {
-      list.items[list.items.length - 1] += ` ${line}`
+      list.items[list.items.length - 1].text += ` ${line}`
       continue
     }
     close()
@@ -89,6 +91,6 @@ export function readable(text: string | undefined | null): Block[] {
   }
   close()
   // A lone one-item list reads better as a sentence.
-  return out.map((b) => (b.kind === 'list' && b.items.length === 1 && out.length === 1 ? { kind: 'p', text: b.items[0] } : b))
+  return out.map((b) => (b.kind === 'list' && b.items.length === 1 && out.length === 1 ? { kind: 'p', text: b.items[0].text } : b))
 }
 

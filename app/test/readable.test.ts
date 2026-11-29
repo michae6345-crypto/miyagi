@@ -21,9 +21,40 @@ describe('readable lesson text', () => {
   test('list marks become a list, plain or numbered', () => {
     assert.deepEqual(readable('You need:\n- a cell\n- the import\n* a run'), [
       { kind: 'p', text: 'You need:' },
-      { kind: 'list', ordered: false, items: ['a cell', 'the import', 'a run'] }
+      { kind: 'list', ordered: false, items: [{ text: 'a cell' }, { text: 'the import' }, { text: 'a run' }] }
     ])
-    assert.deepEqual(readable('1. Open it\n2) Type it\n3. Run it'), [{ kind: 'list', ordered: true, items: ['Open it', 'Type it', 'Run it'] }])
+    assert.deepEqual(readable('1. Open it\n2) Type it\n3. Run it'), [
+      {
+        kind: 'list',
+        ordered: true,
+        items: [
+          { n: 1, text: 'Open it' },
+          { n: 2, text: 'Type it' },
+          { n: 3, text: 'Run it' }
+        ]
+      }
+    ])
+  })
+
+  test('a numbered list keeps the engine’s own numbers, never renumbered from 1', () => {
+    assert.deepEqual(readable('Next:\n3. Run the cell\n4. Read the output'), [
+      { kind: 'p', text: 'Next:' },
+      {
+        kind: 'list',
+        ordered: true,
+        items: [
+          { n: 3, text: 'Run the cell' },
+          { n: 4, text: 'Read the output' }
+        ]
+      }
+    ])
+    // A list split by a paragraph carries on with its own numbers too.
+    const parts = readable('1. Open it\n\nThen:\n2. Type it')
+    assert.deepEqual(parts[2], { kind: 'list', ordered: true, items: [{ n: 2, text: 'Type it' }] })
+  })
+
+  test('an indented line continues the item before it', () => {
+    assert.deepEqual(readable('- one\n  more of one\n- two'), [{ kind: 'list', ordered: false, items: [{ text: 'one more of one' }, { text: 'two' }] }])
   })
 
   test('a long paragraph splits every two sentences', () => {

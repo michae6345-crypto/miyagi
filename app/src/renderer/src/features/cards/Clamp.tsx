@@ -65,9 +65,9 @@ function Pieces({ text }: { text: string }): ReactNode {
             {b.items.map((t, j) => (
               <span key={j} className="flex items-baseline gap-[8px]">
                 <span aria-hidden className="shrink-0" style={{ minWidth: b.ordered ? '1.4em' : '0.8em', color: color.faint }}>
-                  {b.ordered ? `${j + 1}.` : '•'}
+                  {b.ordered ? `${t.n ?? j + 1}.` : '•'}
                 </span>
-                <span className="min-w-0">{t}</span>
+                <span className="min-w-0">{t.text}</span>
               </span>
             ))}
           </span>

@@ -59,10 +59,10 @@ export function Prose({ text, style, gap = 8, codeColor, part }: { text: string;
             {b.items.map((t, j) => (
               <li key={j} className="flex min-w-0 items-baseline gap-[8px] break-words [text-wrap:pretty]" style={style}>
                 <span aria-hidden className="shrink-0" style={{ minWidth: b.ordered ? '1.4em' : '0.8em', color: tone.label }}>
-                  {b.ordered ? `${j + 1}.` : '\u2022'}
+                  {b.ordered ? `${t.n ?? j + 1}.` : '\u2022'}
                 </span>
                 <span className="min-w-0">
-                  <Inline text={t} codeColor={codeColor} />
+                  <Inline text={t.text} codeColor={codeColor} />
                 </span>
               </li>
             ))}
