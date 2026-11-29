@@ -1156,6 +1156,14 @@ class Blocker(_Model):
     clear: bool | None = None  # it's gone
 
 
+class LayoutEditor(_Model):
+    """Nov 28 (snap beside): where the lesson's VS Code window is and whether it is in macOS full screen; the panel
+    shows "Fit VS Code beside" only while it reaches under the panel. rect None: can't be read (the button hides)."""
+
+    rect: ScreenRect | None = None
+    fullscreen: bool | None = None
+
+
 class Library(_Model):
     items: list[LibraryItem]
 
@@ -1844,6 +1852,7 @@ ENGINE_EVENTS: dict[str, Any] = {
     "lesson.paused": LessonPaused,
     "lesson.resumed": LessonResumed,
     "blocker": Blocker,
+    "layout.editor": LayoutEditor,
     "library": Library,
     "library.item": LibraryItemEvent,
     "progress": ProgressEvent,
@@ -1871,7 +1880,7 @@ EngineEventType = Literal[
     "check.updated", "step.passed", "offtrack", "spotlight", "video.seek", "video.pause",
     "video.play", "card", "diagram", "speak", "metric", "status", "error", "screen.seen", "config.status", "lesson.ended", "setup.progress", "setup.gate", "lesson.updated",
     "screen.avoid",
-    "engine.hello", "health", "lesson.paused", "lesson.resumed", "blocker", "library", "library.item", "progress",
+    "engine.hello", "health", "lesson.paused", "lesson.resumed", "blocker", "layout.editor", "library", "library.item", "progress",
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
 ]
@@ -2035,6 +2044,13 @@ class PanelState(_Model):
     rect: ScreenRect | None = None
 
 
+class LayoutFit(_Model):
+    """Nov 28 (snap beside): the learner pressed "Fit VS Code beside". The engine re-claims the lesson folder's window
+    and lays it out beside the panel; macOS full screen is left as it is (a one-line card says so)."""
+
+    pass
+
+
 class AskWarm(_Model):
     """Nov 22 (push to talk speed): the push-to-talk hold passed the minimum and the mic is open; open or reuse the
     keep-alive links and warm the prompt cache for the ask. The app sends it on every hold that passes the minimum
@@ -2191,6 +2207,7 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "library.start": LibraryStart,
     "progress.get": ProgressGet,
     "panel.state": PanelState,
+    "layout.fit": LayoutFit,
     "set_goal": SetGoal,
     "skills.ack": SkillsAck,
     "ask.warm": AskWarm,
@@ -2221,14 +2238,14 @@ APP_COMMANDS: dict[str, type[_Model]] = {
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
                          "card.shown", "card.closed",
                          "health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
-                         "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
+                         "layout.fit", "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
                          "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav"]
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
-                                    "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete")
+                                    "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete", "layout.fit")
 # ui-v4 (Nov 24): the commands an engine lists in engine.hello.capabilities once it answers them.
 UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get",
                                        "plan.propose", "link.get", "proof.get", "data.get")
