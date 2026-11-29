@@ -62,7 +62,7 @@ const h = React.createElement
 const { dispatch } = require('../src/renderer/src/core/bus') as typeof import('../src/renderer/src/core/bus')
 const { useLesson } = require('../src/renderer/src/core/lesson') as typeof import('../src/renderer/src/core/lesson')
 const plans = require('../src/renderer/src/features/plans/store') as typeof import('../src/renderer/src/features/plans/store')
-const { planById, planStateFromCatalog } = require('../src/renderer/src/features/plans/catalog') as typeof import('../src/renderer/src/features/plans/catalog')
+const { planById, planStateFromCatalog, START_HERE } = require('../src/renderer/src/features/plans/catalog') as typeof import('../src/renderer/src/features/plans/catalog')
 const ui = require('../src/renderer/src/features/plans/ui') as typeof import('../src/renderer/src/features/plans/ui')
 const { PlanPage } = require('../src/renderer/src/features/plans/PlanPage') as typeof import('../src/renderer/src/features/plans/PlanPage')
 const { AppPage } = require('../src/renderer/src/features/apps/AppPage') as typeof import('../src/renderer/src/features/apps/AppPage')
@@ -243,7 +243,7 @@ describe('the card maps real data, and leaves out what it has none for', () => {
     assert.equal(v.build, undefined)
     assert.deepEqual(v.kicker, { text: 'From a YouTube video' })
     assert.deepEqual(v.source, { kind: 'video', title: 'Sensor logs in pandas', channel: 'Some channel', url: 'https://www.youtube.com/watch?v=AXXnSzmpyoI' })
-    assert.deepEqual(v.app, { icon: 'vscode', label: 'Jupyter' })
+    assert.deepEqual(v.app, { icon: 'vscode', label: 'VS Code · Jupyter' }) // the glyph and the words name one app
     assert.deepEqual(v.action, { kind: 'library', id: 'x_lesson', cont: false, label: 'Start lesson', can: true, why: undefined })
     const going = model.cardFor({ kind: 'library', id: 'x_lesson' }, src({ items: [{ ...item, progress: { stepIndex: 1, stepTitle: 'Load it', total: 4 } }] }))!
     assert.deepEqual(going.action, { kind: 'library', id: 'x_lesson', cont: true, label: 'Continue lesson', can: true, why: undefined })
@@ -257,6 +257,8 @@ describe('the card maps real data, and leaves out what it has none for', () => {
     assert.equal(model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [{ ...item, ready: false }] }))!.action.why, 'Not ready yet.')
     const v = model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [item] }))!
     assert.equal(v.app, undefined) // no tool, no plan: no "Works in"
+    // A tool miyagi has no app for: its own name, and no glyph that would name another app.
+    assert.deepEqual(model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [{ ...item, tools: ['excel'] }] }))!.app, { label: 'Excel' })
     assert.equal(v.source, undefined) // nothing says where it came from: no Source row
   })
   test('a saved lesson a plan built: its plan, its next lesson, its finish date', () => {
@@ -396,6 +398,32 @@ describe('keyboard and pointer rules', () => {
 
 describe('focus goes back to what opened the card', () => {
   beforeEach(reset)
+  test('closed and fading out: Esc and Tab belong to the page again (the leaving card takes no key)', () => {
+    let onKey: ((e: unknown) => void) | undefined
+    g.addEventListener = (type: string, f: (e: unknown) => void) => void (type === 'keydown' && (onKey = f))
+    g.removeEventListener = () => {}
+    runEffects = true
+    try {
+      store.openLessonCard(STRINGS, { opener: null })
+      walk(h(host.CardLayer, { lessonRef: STRINGS }))
+    } finally {
+      runEffects = false
+      delete g.addEventListener
+      delete g.removeEventListener
+    }
+    assert.ok(onKey, 'the layer listens for keys')
+    const press = (key: string) => {
+      const ev = { key, shiftKey: false, preventDefault: mock.fn(), stopPropagation: mock.fn() }
+      onKey!(ev)
+      return ev.preventDefault.mock.callCount() + ev.stopPropagation.mock.callCount()
+    }
+    // Open: Esc is the card's (it closes it and stops there).
+    assert.equal(press('Escape'), 2)
+    assert.equal(store.useLessonCard.getState().ref, undefined)
+    // The same layer, still mounted for its exit fade: hands off.
+    assert.equal(press('Escape'), 0)
+    assert.equal(press('Tab'), 0)
+  })
   const fake = (over: Partial<{ isConnected: boolean; inert: boolean }> = {}) => {
     const f = mock.fn()
     return { el: { isConnected: over.isConnected ?? true, closest: (s: string) => (s === '[inert]' && over.inert ? {} : null), focus: f }, f }
@@ -510,13 +538,35 @@ describe('entry points open the card for the right lesson', () => {
       assert.doesNotMatch(r, /aria-expanded/)
     }
   })
-  test('App page: a first-lessons row opens that plan lesson; Start and The whole plan stay', () => {
+  test('App page: a first-lessons row opens THAT plan lesson (its plan and its index); nothing starts', () => {
+    // The plan the VS Code page starts with: the first Start here plan in one of its tools (apps/model APPS).
+    const tools = ['vscode', 'jupyter', 'terminal']
+    const plan = START_HERE.map((id) => planById(id)).find((p) => !!p && tools.includes(p.tool.id))!
+    assert.ok(plan, 'a Start here plan teaches in VS Code')
     const els = walk(h(AppPage, { id: 'vscode' }))
     const row = els.find((e) => e.type === ui.TableRow && dataOf(e)['data-app-lesson'] === '2')
+    assert.ok(row, 'the second first-lessons row is there')
+    // The row shows the lesson the card will name.
+    const title = plan.lessons[1].title
+    assert.ok(walk(row!.props.children).some((e) => e.type === 'span' && e.props.children === title), title)
     click(row)
-    const ref = store.useLessonCard.getState().ref
-    assert.equal(ref?.kind, 'plan')
-    assert.equal((ref as { index: number }).index, 1)
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: plan.id, index: 1 })
+    assert.equal(model.cardFor(store.useLessonCard.getState().ref!, src())!.title, title)
+    assert.equal(sends.length, 0)
+  })
+  test('App page: a "Yours in" row opens that saved lesson card (not the Library preview, no start)', () => {
+    useLibrary.setState({ items: LC_ITEMS })
+    const els = walk(h(AppPage, { id: 'vscode' }))
+    const rows = els.filter((e) => e.type === ui.TableRow && dataOf(e)['data-app-mylesson'])
+    assert.ok(rows.length >= 3, 'the saved lessons are listed under Yours')
+    for (const r of rows) assert.equal(dataOf(r)['aria-haspopup'], 'dialog')
+    const pick = LC_ITEMS[3]
+    const row = rows.find((e) => dataOf(e)['data-app-mylesson'] === pick.id)
+    assert.ok(walk(row!.props.children).some((e) => e.type === 'span' && e.props.children === pick.title), pick.title)
+    click(row)
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: pick.id })
+    assert.equal(useLibrary.getState().openId, undefined)
+    assert.equal(invokes.some((a) => a[0] === 'library:start'), false)
     assert.equal(sends.length, 0)
   })
   test('Library row: opens the saved lesson (its preview pane stays closed)', () => {

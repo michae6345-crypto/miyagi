@@ -9,7 +9,7 @@
  */
 import type { CatalogLesson, LibraryItem, PlanLesson, PlanLessonState, PlanState } from '../../../../../../shared/contracts/events'
 import type { DashDone } from '../dashboard/types'
-import { appForTool, lessonApp, toolIndex } from '../apps/model'
+import { appForTool, appName, lessonApp, toolIndex } from '../apps/model'
 import { pageSource } from '../anylink/link'
 import { TOOL_NAME } from '../library/parts'
 import { resetPayload, type MenuTarget } from '../library/menuOptions'
@@ -52,8 +52,11 @@ export type LessonCardView = {
   steps?: string[]
   stepCount?: number
   minutes?: number
-  /** The app it runs in. icon: the apps feature's id for AppIcon. */
-  app?: { icon: string; label: string }
+  /**
+   * The app it runs in, named by the app itself ("VS Code", or "VS Code · Jupyter" for a tool inside it). icon: the
+   * apps feature's id for AppIcon, only for an app miyagi supports (a glyph never names another app than the words).
+   */
+  app?: { icon?: string; label: string }
   source?: CardSource
   progress: CardProgress
   /** What comes after it in its plan: the next lesson (a ref to open its card) or the plan's project. */
@@ -207,7 +210,7 @@ function cardForPlan(ref: Extract<LessonRef, { kind: 'plan' }>, src: CardSources
     steps,
     stepCount: steps?.length || pl?.stepCount || cl?.steps || item?.steps || undefined,
     minutes: cl?.minutes ?? pl?.minutes ?? (pl?.seconds ? Math.max(1, Math.round(pl.seconds / 60)) : undefined) ?? item?.estMinutes,
-    app: tool ? { icon: appForTool(tool.id)?.id ?? tool.id, label: tool.label } : undefined,
+    app: tool ? worksIn(appForTool(tool.id)?.id, tool) : undefined,
     source,
     progress,
     next: nextAfter(planId, ref.index, lessons, lessons.map((_, j) => mine?.lessons[j]?.state), (catalog?.project ?? mine?.project ?? undefined)?.title),
@@ -255,7 +258,7 @@ function cardForLibrary(ref: Extract<LessonRef, { kind: 'library' }>, src: CardS
   const why = src.capsKnown && !src.canStart ? 'This engine can’t start saved lessons yet.' : !item.ready ? 'Not ready yet.' : undefined
   const planTool = joined?.plan.tool ?? catalog?.tool
   const appId = lessonApp(item, TOOLS, planTool?.id) ?? appForTool(item.tools[0])?.id
-  const toolLabel = item.tools[0] ? TOOL_NAME[item.tools[0]] : planTool?.label
+  const tool = item.tools[0] ? { id: item.tools[0], label: TOOL_NAME[item.tools[0]] } : planTool
   const progress: CardProgress = done
     ? { state: 'finished', at: finishedAt(item.id, lesson, src.completed) }
     : going
@@ -281,7 +284,7 @@ function cardForLibrary(ref: Extract<LessonRef, { kind: 'library' }>, src: CardS
     steps,
     stepCount: steps?.length || item.steps || undefined,
     minutes: item.estMinutes ?? lesson?.minutes ?? cl?.minutes,
-    app: toolLabel ? { icon: appId ?? 'box', label: toolLabel } : undefined,
+    app: tool?.label ? worksIn(appId, tool) : undefined,
     source: itemSource(item),
     progress,
     // Only a lesson that sits in one of the learner's plans has a lesson after it.
@@ -293,6 +296,17 @@ function cardForLibrary(ref: Extract<LessonRef, { kind: 'library' }>, src: CardS
 }
 
 const TOOLS = toolIndex(PLANS)
+
+/**
+ * "Works in": the app's own name and glyph, so the words and the icon name one app. A tool that lives inside the app
+ * follows its name ("VS Code · Jupyter"); a tool miyagi has no app for keeps its own name and no glyph.
+ */
+function worksIn(appId: string | undefined, tool: { id: string; label: string }): { icon?: string; label: string } {
+  if (!appId) return { label: tool.label }
+  const name = appName(appId, PLANS)
+  const inside = tool.id !== appId && appForTool(tool.id)?.id === appId && tool.label !== name
+  return { icon: appId, label: inside ? `${name} · ${tool.label}` : name }
+}
 
 /** The card for a ref, or undefined when the lesson isn't there (a plan removed, a lesson deleted). */
 export function cardFor(ref: LessonRef, src: CardSources): LessonCardView | undefined {

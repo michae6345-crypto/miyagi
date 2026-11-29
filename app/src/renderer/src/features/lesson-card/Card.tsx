@@ -37,11 +37,12 @@ const meta: CSSProperties = { fontSize: type2.sm, lineHeight: '18px', color: col
 const value: CSSProperties = { fontSize: type2.md, lineHeight: '20px', color: color.text, minWidth: 0 }
 const hair = `1px solid ${color.hairline}`
 /** The quiet text controls' look (All steps, the plan link, Up next): the rows' hover fill (CardStyle) and the focus ring. */
-const textControl = 'mg-lc-text cursor-pointer rounded-[6px] border-0 outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid'
+const textControl = 'mg-lc-text cursor-pointer border-0 outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid'
 
-/** The text controls' hover fill from the theme token, as the v4 rows get theirs (plans/ui RowStyle). */
+/** The text controls' hover fill on the tint fade, their radius the control radius: tokens only (core/theme, motion). */
+const TEXT_TINT = `background-color ${fade.tint.duration}s cubic-bezier(${fade.tint.ease.join(',')})`
 function CardStyle(): ReactNode {
-  return <style>{`.mg-lc-text{background:transparent;transition:background-color .12s}.mg-lc-text:hover{background:${surface.rowHover}}`}</style>
+  return <style>{`.mg-lc-text{background:transparent;border-radius:${radius2.control}px;transition:${TEXT_TINT}}.mg-lc-text:hover{background:${surface.rowHover}}`}</style>
 }
 
 /** The card's frame: one look for the card, its skeleton and the gone line. */
@@ -260,7 +261,7 @@ function Facts({ view, onOpenRef }: CardProps): ReactNode {
     rows.push([
       'Works in',
       <span key="v" className="inline-flex items-center" style={{ gap: 8 }}>
-        <AppIcon id={view.app.icon} size={15} style={{ color: color.label }} />
+        {view.app.icon && <AppIcon id={view.app.icon} size={15} style={{ color: color.label }} />}
         {view.app.label}
       </span>
     ])

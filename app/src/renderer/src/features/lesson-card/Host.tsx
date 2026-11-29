@@ -100,6 +100,8 @@ export function CardLayer({ lessonRef }: { lessonRef: LessonRef }): ReactNode {
   // Esc closes; Tab and Shift+Tab stay inside the card (capture phase, before the page's own Esc handlers).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      // Closed and fading out: the keys are the page's again (no Tab pulled into the leaving card, no Esc swallowed).
+      if (!useLessonCard.getState().ref) return
       const act = keyAction(e.key)
       if (!act) return
       if (act === 'close') {

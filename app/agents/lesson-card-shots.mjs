@@ -3,6 +3,7 @@
 //   base     the web stage, e.g. http://localhost:5823 (npm run dev:web -- --port 5823 --strictPort)
 //   before   only today's inline strip on Intro to C lesson 6 (run on the code before this lane)
 //   loading  only the skeleton card (a saved lesson the list doesn't have, its preview still on its way)
+//   library  only the card a Library row opens (a saved lesson in progress)
 // Playwright comes from PW_DIR (default ~/miyagi/tools/playwright, which has @playwright/test installed).
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -88,8 +89,29 @@ async function loadingShot() {
   await p.close()
 }
 
+/** A Library row (a saved lesson in progress) opens the same card. */
+async function libraryShot() {
+  const { p, errs } = await open({ w: 1440, h: 900, theme: 'light', plan: '' })
+  const row = p.locator('[role=row][data-lesson="lesson-3f9a21c0"]').first()
+  await row.waitFor({ timeout: 8000 })
+  await row.click()
+  await p.locator('[data-lesson-card]').waitFor({ timeout: 4000 })
+  // The stage has no preview for this lesson: library:get gives up after 1.5 s and the step skeleton goes.
+  await p.waitForTimeout(1900)
+  await shot(p, 'lesson-card-library-light-1440')
+  await measure(p, 'library-light')
+  const works = await p.evaluate(() => {
+    const dt = [...document.querySelectorAll('[data-lesson-card] dt')].find((d) => d.textContent === 'Works in')
+    return dt ? { text: dt.nextElementSibling?.textContent, glyph: !!dt.nextElementSibling?.querySelector('svg') } : null
+  })
+  log('works in:', JSON.stringify(works))
+  log('library', errs.length ? 'ERRORS ' + errs.slice(0, 3).join(' | ') : 'no page errors')
+  await p.close()
+}
+
 try {
   if (mode === 'loading') await loadingShot()
+  else if (mode === 'library') await libraryShot()
   else if (mode === 'before') {
     const { p, errs } = await open({ w: 1440, h: 900, theme: 'light' })
     await row6(p).waitFor({ timeout: 8000 })
@@ -191,20 +213,7 @@ try {
       log('full motion transform mid-enter:', t)
       await p.close()
     }
-    // A Library row (a saved lesson in progress) opens the same card.
-    {
-      const { p, errs } = await open({ w: 1440, h: 900, theme: 'light', plan: '' })
-      const row = p.locator('[role=row][data-lesson="lesson-3f9a21c0"]').first()
-      await row.waitFor({ timeout: 8000 })
-      await row.click()
-      await p.locator('[data-lesson-card]').waitFor({ timeout: 4000 })
-      // The stage has no preview for this lesson: library:get gives up after 1.5 s and the step skeleton goes.
-      await p.waitForTimeout(1900)
-      await shot(p, 'lesson-card-library-light-1440')
-      await measure(p, 'library-light')
-      log('library', errs.length ? 'ERRORS ' + errs.slice(0, 3).join(' | ') : 'no page errors')
-      await p.close()
-    }
+    await libraryShot()
     // The closed table (no inline strip any more).
     {
       const { p } = await open({ w: 1440, h: 900, theme: 'light' })

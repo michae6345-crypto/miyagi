@@ -1,6 +1,6 @@
 # app-lesson-card
 
-**Status:** review round 1 fixed (Nov 29: S1-S3, N1-N3) · **Port:** 5823 · **Branch:** `michael/app-lesson-card` (PR #349)
+**Status:** review round 3 fixed (Nov 29: M1, S1, S2, N1) · **Port:** 5823 · **Branch:** `michael/app-lesson-card` (PR #349)
 
 ## Goal
 Michael (Nov 28, 10:43pm, Library > Browse plans > Intro to C): clicking a lesson row only expanded a thin strip
@@ -104,6 +104,11 @@ _None._ (Shell.tsx is shell, not core: one import and one line.)
   `surface.rowHover` (a `<style>` like `plans/ui` RowStyle; the old inline `background: none` also hid it); the
   lesson.ready test sends a payload core accepts, so the log stays clean. Only the skeleton shot is new; the other
   shots are unchanged (hover isn't in them).
+- Review round 3 (Nov 29): the App page tests check the full plan ref (Start here plan, index, the row's own title) and
+  a "Yours in" row opening its saved lesson card; the key listener lets go once the card is closed (no Tab pulled into
+  the fading card, no Esc swallowed); the text controls' radius (`radius2.control`) and hover fade (`fade.tint`) are
+  tokens; "Works in" names the app its glyph draws ("VS Code · Jupyter"), and a tool with no app gets no glyph. Only
+  `lesson-card-library-light-1440` was re-shot (`node app/agents/lesson-card-shots.mjs <base> <out> library`).
 - The headless shots' dim is real (pixels under it read 84,84,83 on the cream paper), even where a preview of the PNG
   looks undimmed.
 - Rebase: #343 edits `Library.tsx` line 354 (the row this lane changes) and the store imports: a one-line conflict.
