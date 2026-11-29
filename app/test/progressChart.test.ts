@@ -1,10 +1,20 @@
 /**
- * The v4 Progress charts (features/progress/v4/model.ts), Eyuel's test Nov 28: a new learner's 12 weeks began on Sep 7,
- * and the guide's "15 min" sat on today's "13".
+ * The v4 Progress charts (features/progress/v4/model.ts, Bars.tsx), Eyuel's test Nov 28 (MIC-105): a new learner's 12
+ * weeks began on Sep 7, the guide's "15 min" sat on today's "13", and in the first week the weekly chart was one bar.
  */
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
-import { addDays, dayKey, EMPTY_V4, firstActive, guideLabel, mondayOf, textBox, weeks12, weeksTitle, type V4 } from '../src/renderer/src/features/progress/v4/model'
+import { before, describe, test } from 'node:test'
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { addDays, dayKey, EMPTY_V4, firstActive, mondayOf, weekBars, weeks12, weeksTitle, weeksWorthShowing, type V4 } from '../src/renderer/src/features/progress/v4/model'
+
+// The test loader compiles JSX the classic way (React.createElement), as test/appsSidebar.test.ts does.
+;(globalThis as { React?: unknown }).React = React
+let Bars: typeof import('../src/renderer/src/features/progress/v4/Bars').Bars
+let barLayout: typeof import('../src/renderer/src/features/progress/v4/Bars').barLayout
+before(async () => {
+  ;({ Bars, barLayout } = await import('../src/renderer/src/features/progress/v4/Bars'))
+})
 
 // Sunday Nov 29 2026, noon.
 const NOW = new Date(2026, 10, 29, 12).getTime()
@@ -73,44 +83,59 @@ describe('12-week range', () => {
   })
 })
 
-describe('guide label layout', () => {
-  const o = { width: 684, top: 18, base: 120 }
+describe('the weekly chart shows from the second week', () => {
+  test('nothing yet, or only this week: left out (its one bar would repeat the week)', () => {
+    assert.equal(weeksWorthShowing(weeks12({ ...EMPTY_V4 }, NOW)), false)
+    assert.equal(weeksWorthShowing(weeks12(days([[0, 13]]), NOW)), false)
+    // Started on Monday of this week: still one week.
+    assert.equal(weeksWorthShowing(weeks12(days([[6, 20], [0, 13]]), NOW)), false)
+  })
+  test('a second week: shown', () => {
+    assert.equal(weeksWorthShowing(weeks12(days([[7, 20], [0, 13]]), NOW)), true)
+    assert.equal(weeksWorthShowing(weeks12(days([[200, 30], [0, 15]]), NOW)), true)
+  })
+  test('two weeks with nothing in them: left out', () => {
+    assert.equal(weeksWorthShowing(weeks12(days([[8, 0]]), NOW)), false)
+  })
+})
 
-  test('nothing in the way: above the line at the preferred end', () => {
-    assert.deepEqual(guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: true, at: { x: 684, y: 55, anchor: 'end' } })
+describe('bar charts: no guide line, no label on a bar', () => {
+  // Eyuel's week (Nov 22..28 seen on a Sunday): a 15 under the old 15 min line, today's 13 under it.
+  const eyuel = days([[6, 15], [4, 31], [3, 9], [1, 18], [0, 13]])
+  const html = (weekly: boolean, v: V4): string =>
+    renderToStaticMarkup(React.createElement(Bars, { bars: weekly ? weeks12(v, NOW) : weekBars(v, NOW), minutes: true, weekly, height: weekly ? 122 : 150 }))
+
+  test('no dashed line and no "min" / "hr" guide text in either chart', () => {
+    for (const weekly of [false, true]) {
+      const h = html(weekly, eyuel)
+      assert.doesNotMatch(h, /stroke-dasharray/)
+      assert.doesNotMatch(h, />\d+ (min|hr)</)
+    }
   })
 
-  test("today's value right where the label would go: it moves to the other end", () => {
-    // Today's bar is the last one (x 624..684): its "13" sits just over the 15 min line.
-    const thirteen = textBox(654, 62 - 7, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [thirteen] })
-    assert.equal(p.line, true)
-    assert.equal(p.at?.anchor, 'start')
-    assert.equal(p.at?.x, 0)
+  test('every value sits above its own bar, inside the chart, and values never touch each other', () => {
+    for (const weekly of [false, true]) {
+      const marks = barLayout(weekly ? weeks12(eyuel, NOW) : weekBars(eyuel, NOW), weekly, weekly ? 122 : 150)
+      const shown = marks.filter((m) => m.value)
+      assert.ok(shown.length > 0)
+      for (const m of shown) {
+        const y = m.base - m.h - 7
+        assert.ok(y > 0, `value ${m.bar.value} above the top`)
+        // The value's text box (11.5 px) ends above the bar's top.
+        assert.ok(y + 2 <= m.base - m.h, `value ${m.bar.value} on its bar`)
+      }
+      for (let i = 1; i < shown.length; i++) {
+        const a = shown[i - 1]
+        const b = shown[i]
+        const wA = String(a.bar.value).length * 11.5 * 0.6
+        const wB = String(b.bar.value).length * 11.5 * 0.6
+        assert.ok(a.x + a.w / 2 + wA / 2 < b.x + b.w / 2 - wB / 2, 'values overlap')
+      }
+    }
   })
 
-  test('both ends taken above: under the line instead', () => {
-    const left = textBox(30, 55, '14', 'middle')
-    const right = textBox(654, 55, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [left, right] })
-    assert.equal(p.at?.y, 73)
-  })
-
-  test('no room anywhere: the line stays, the label goes', () => {
-    const block = { x: -50, y: 0, w: 800, h: 200 }
-    assert.deepEqual(guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [block] }), { line: true })
-  })
-
-  test('a line off the chart is not drawn', () => {
-    assert.deepEqual(guideLabel(5, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: false })
-    assert.deepEqual(guideLabel(130, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: false })
-  })
-
-  test('the label never collides with a value it was moved for', () => {
-    const thirteen = textBox(654, 55, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [thirteen] })
-    assert.ok(p.at)
-    const b = textBox(p.at.x, p.at.y, '15 min', p.at.anchor)
-    assert.ok(b.x + b.w < thirteen.x || b.x > thirteen.x + thirteen.w)
+  test("the daily chart labels every day with something in it, today's 13 included", () => {
+    const h = html(false, eyuel)
+    for (const n of [15, 31, 9, 18, 13]) assert.match(h, new RegExp(`>${n}<`))
   })
 })

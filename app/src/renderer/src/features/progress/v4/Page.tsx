@@ -46,24 +46,22 @@ import {
   type FreshRow,
   GOAL_PICKS,
   goalLine,
-  guide,
-  guideLabel,
   hm,
   lastPassed,
   plain,
   railGoal,
-  textBox,
   STARTER_PLANS,
   STARTERS,
   weekBars,
   weekNums,
   weeks12,
   weeksTitle,
+  weeksWorthShowing,
   whenLabel,
-  type Bar,
   type Starter,
   type V4
 } from './model'
+import { Bars } from './Bars'
 import { requestV4, useV4 } from './store'
 
 const RAIL_W = 300
@@ -300,91 +298,6 @@ function Minutes({ min }: { min: number }): ReactNode {
       {m}
       <small style={small}>min</small>
     </>
-  )
-}
-
-// ---- charts -----------------------------------------------------------------------------------------------------
-
-/** Plain bars: today (or this week) in ink, the rest gray, a dashed round line, values over the bars. */
-function Bars({ bars, minutes, weekly, height, empty }: { bars: Bar[]; minutes: boolean; weekly: boolean; height: number; empty?: boolean }): ReactNode {
-  const W = 684
-  const base = height - 30
-  const top = 18
-  const max = Math.max(...bars.map((b) => b.value), 0)
-  const g = guide(max, minutes, weekly)
-  const scale = Math.max(max, g?.at ?? 0, 1) * 1.08
-  const bw = weekly ? 40 : 60
-  const gap = (W - bars.length * bw) / (bars.length - 1)
-  const peak = bars.reduce((p, b, i) => (b.value > bars[p].value ? i : p), 0)
-  const unit = minutes ? 'minutes' : 'steps'
-  const xOf = (i: number): number => i * (bw + gap)
-  const hOf = (b: Bar): number => (b.value / scale) * (base - top)
-  const shows = (b: Bar, i: number): boolean => !empty && !b.future && b.value > 0 && (!weekly || b.now || i === peak)
-  // The guide's label keeps clear of the values over the bars (model.ts guideLabel): the other end, or under the line.
-  const lineY = g ? base - (g.at / scale) * (base - top) : 0
-  const values = bars.flatMap((b, i) => (shows(b, i) ? [textBox(xOf(i) + bw / 2, base - hOf(b) - 7, String(b.value), 'middle')] : []))
-  const place = g ? guideLabel(lineY, g.label, { width: W, top, base, prefer: weekly ? 'start' : 'end', avoid: values }) : undefined
-  return (
-    <svg
-      role="img"
-      aria-label={weekly ? weeksTitle(bars, unit).label : `This week, ${unit} a day`}
-      viewBox={`0 0 ${W} ${height}`}
-      className="block h-auto w-full"
-      style={{ overflow: 'visible' }}
-    >
-      <path d={`M0 ${base}H${W}`} stroke={fill.track} />
-      {g && place?.line && <path d={`M0 ${lineY}H${W}`} stroke={color.hairline} strokeDasharray="2 4" />}
-      {g && place?.at && (
-        <text x={place.at.x} y={place.at.y} textAnchor={place.at.anchor} style={{ fontSize: 11.5, fill: color.label }}>
-          {g.label}
-        </text>
-      )}
-      {bars.map((b, i) => {
-        const x = xOf(i)
-        const h = hOf(b)
-        const showValue = shows(b, i)
-        // A week still to come (the chart starts at the learner's first week): an empty slot, nothing drawn.
-        if (b.future) return <g key={b.key} data-future />
-        return (
-          <g key={b.key}>
-            <title>{`${b.label || b.key}: ${b.value} ${unit}`}</title>
-            {b.value > 0 ? (
-              <path d={`M${x} ${base}V${base - h + 4}a4 4 0 0 1 4-4h${bw - 8}a4 4 0 0 1 4 4V${base}z`} style={{ fill: b.now ? color.text : fill.ring }} />
-            ) : (
-              <rect x={x} y={base - 2} width={bw} height={2} style={{ fill: fill.track }} />
-            )}
-            {showValue && (
-              <text
-                x={x + bw / 2}
-                y={base - h - 7}
-                textAnchor="middle"
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: b.now ? 600 : 550,
-                  fill: b.now ? color.text : color.label
-                }}
-              >
-                {b.value}
-              </text>
-            )}
-            {b.label && (
-              <text
-                x={x + bw / 2}
-                y={base + 18}
-                textAnchor="middle"
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: b.now ? 600 : 400,
-                  fill: b.now ? color.text : color.label
-                }}
-              >
-                {b.label}
-              </text>
-            )}
-          </g>
-        )
-      })}
-    </svg>
   )
 }
 
@@ -799,7 +712,8 @@ function Main({ data, v4, now, wide }: { data: DashData; v4: V4; now: number; wi
   const seen = v4.activitySeen
   // A week with nothing in it is left out, like any part with nothing to show (MIC-69): no chart of flat bars.
   const week = seen && wkBars.some((b) => b.value > 0)
-  const any12 = seen && w12.some((b) => b.value > 0)
+  // Two weeks or more (MIC-105): in the first week its one bar and its numbers would repeat the week's.
+  const any12 = seen && weeksWorthShowing(w12)
   return (
     <>
       {week && (
