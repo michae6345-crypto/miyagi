@@ -25,7 +25,7 @@ import type { HealthItem } from '../../../../../../../shared/contracts/events'
 import { PushToTalk } from '../../ptt/SettingsRows'
 import { useHealth } from '../permissions'
 import { PanelRows, Select } from '../rows'
-import { Flat, Group, OnWord, PageHeader, Row } from '../ui'
+import { Flat, Group, OnWord, PageHeader, Plain, Row } from '../ui'
 import { AmbientSettings } from '../../ambient/Settings'
 import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
 import { VoiceAskSettings } from '../../voice-ask/SettingsRow'
@@ -71,14 +71,17 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
     setMoving(true)
     setSaved(true)
   }
-  // No notch on the island's display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
+  // No notch on the island's display: "Below the menu bar" as plain text with the reason, never a one-choice control or
+  // a notch choice that can't happen (MIC-106).
   const offer = islandPlaces(island, place)
   return (
     <Row
       label={label}
       caption={islandCaption(island, { pref: place, actual, moving, saved })}
       right={
-        // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
+        offer.noNotch ? (
+          <Plain>{offer.options[0]?.label}</Plain>
+        ) : // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
         flat ? (
           <Select label={label} options={offer.options} value={offer.value} onChange={(v) => pick(v as IslandPlace)} />
         ) : (

@@ -338,8 +338,10 @@ function layoutFor(win: BrowserWindow): Layout {
   const wa = display.workArea
   const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
   // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
-  const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
-  const notch = { ...own, island: islandFacts(isl, display.id === displayNow().id) }
+  // MIC-106: an external main display is a known "no notch" even before (or without) the notch helper.
+  const main = displayNow()
+  const isl = notchService?.layoutFor(main, getPrefs().island.place)
+  const notch = { ...own, island: islandFacts(isl, display.id === main.id, main) }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 

@@ -6,6 +6,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { islandPlaces, NO_NOTCH_CAPTION } from '../src/renderer/src/features/settings/islandPlace'
+import { findableOn, searchSettings } from '../src/renderer/src/features/settings/local'
+import { islandFacts, stageNotch } from '../src/common/notch'
 
 const values = (o: ReturnType<typeof islandPlaces>): string[] => o.options.map((p) => p.value)
 
@@ -38,5 +40,37 @@ describe('Settings: island place follows the island display', () => {
     // And the other way round: Settings on the notched display, the island on a notchless main display.
     const other = { hasNotch: true, known: true, island: { hasNotch: false, known: true } }
     assert.deepEqual(values(islandPlaces(other.island, 'notch')), ['below'])
+  })
+})
+
+describe('MIC-106: what Settings can know without the notch helper', () => {
+  test('an external main display is a known "no notch" before the helper reads it (lid closed, helper missing)', () => {
+    const island = islandFacts(undefined, true, { internal: false })
+    assert.deepEqual(island, { hasNotch: false, known: true, here: true })
+    const o = islandPlaces(island, 'notch')
+    assert.deepEqual(values(o), ['below'])
+    assert.ok(o.noNotch, 'one place: the row shows it as plain text')
+  })
+  test('the built-in display not read yet stays a guess: both places', () => {
+    assert.deepEqual(islandFacts(undefined, true, { internal: true }), { hasNotch: false, known: false, here: true })
+    assert.deepEqual(values(islandPlaces(islandFacts(undefined, true, { internal: true }), 'notch')), ['notch', 'below'])
+  })
+  test('a helper read wins over the display flag', () => {
+    const read = { hasNotch: true, known: true, place: 'notch' as const }
+    assert.deepEqual(islandFacts(read, true, { internal: true }), { hasNotch: true, known: true, place: 'notch', here: true })
+  })
+  test('stage: ?island=none|unknown for the shots, default the stage notch', () => {
+    assert.deepEqual(stageNotch(null, 1440).island, { hasNotch: true, known: true })
+    assert.deepEqual(stageNotch('fake', 1440).island, { hasNotch: false, known: true })
+    assert.deepEqual(stageNotch(null, 1440, 'none').island, { hasNotch: false, known: true })
+    assert.deepEqual(stageNotch(null, 1440, 'unknown').island, { hasNotch: false, known: false })
+  })
+  test('Windows: Settings search never finds the island row (it only renders on a Mac)', () => {
+    const rows = [
+      { id: 'island', panel: 'general', label: 'Island', keywords: 'notch', macOnly: true },
+      { id: 'launch-login', panel: 'general', label: 'Launch at login' }
+    ]
+    assert.deepEqual(searchSettings(findableOn(rows, false), 'notch'), [])
+    assert.deepEqual(searchSettings(findableOn(rows, true), 'notch').map((r) => r.id), ['island'])
   })
 })
