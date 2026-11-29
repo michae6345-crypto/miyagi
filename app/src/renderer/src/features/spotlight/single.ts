@@ -62,7 +62,11 @@ export function bonCircleFor(target: Rect | undefined, bon: BonNow): Rect | unde
 }
 
 /** bon's circle remembered for the spotlight target it was drawn on (screen points), and the step it was drawn in. */
-export type KeptCircle = { target: Rect; step?: string; circle: Rect; caption?: string }
+/**
+ * `caption`: what bon circled with. `released`: a different caption came while the loop was gone, so from then on
+ * every caption shows (captionWithCircle) until bon circles again (a fresh kept circle).
+ */
+export type KeptCircle = { target: Rect; step?: string; circle: Rect; caption?: string; released?: boolean }
 
 /**
  * The circle the spotlight treats as bon's for this target, kept past bon's own mark:
@@ -79,7 +83,11 @@ export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; s
   if (!now.inBuild) return undefined
   if (!now.target) return prev && prev.step === now.step ? prev : undefined
   if (now.live) return { target: now.target, step: now.step, circle: now.live, ...(now.caption !== undefined ? { caption: now.caption } : {}) }
-  if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) return { ...prev, target: now.target }
+  if (prev && prev.step === now.step && sameTarget(prev.target, now.target)) {
+    // Not live, and a different caption came: released for the rest of this circle (A -> B -> A shows A again).
+    const released = prev.released || (now.caption !== undefined && now.caption !== prev.caption)
+    return released ? { ...prev, target: now.target, released: true } : { ...prev, target: now.target }
+  }
   return undefined
 }
 
@@ -91,11 +99,12 @@ export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; s
  *     floats on its own. bon circling the target again brings it back.
  *   - a new caption on the same box in the same step (a Not yet, an off-track nudge): shown, beside where the loop was
  *     (bon re-circles only after Show me, so the new words would never be seen otherwise). The kept circle holds the
- *     caption bon circled with (keepCircle).
+ *     caption bon circled with (keepCircle); once a different one came it is released, and every later caption shows
+ *     (even the first one again) until bon circles again.
  */
 export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, hidden: boolean, caption?: string): boolean {
   if (hidden || !kept) return true
-  return !!live || caption !== kept.caption
+  return !!live || !!kept.released || caption !== kept.caption
 }
 
 /** The kept circle, unless the overlay is hidden (then bon is hidden too, and the ring is the fallback). */

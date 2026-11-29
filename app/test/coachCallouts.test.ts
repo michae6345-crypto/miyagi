@@ -52,14 +52,38 @@ describe('G6: the caption goes with bon\'s loop', () => {
   })
   test('faded, then a new caption on the same box (a Not yet, a nudge): shown, beside where the loop was', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true, caption: 'Type it here' })
-    const k2 = keepCircle(k1, { target: T, step: 's1', inBuild: true, caption: 'Still to do: forward()' })
+    const faded = keepCircle(k1, { target: T, step: 's1', inBuild: true, caption: 'Type it here' })
+    assert.equal(captionWithCircle(faded, undefined, false, 'Type it here'), false)
+    const k2 = keepCircle(faded, { target: T, step: 's1', inBuild: true, caption: 'Still to do: forward()' })
     assert.equal(k2?.caption, 'Type it here', 'the caption bon circled with is kept')
-    assert.equal(captionWithCircle(k2, undefined, false, 'Type it here'), false)
     assert.equal(captionWithCircle(k2, undefined, false, 'Still to do: forward()'), true)
     // Still beside the loop's box, not on it: the kept circle is what the caption sits beside.
     const around = targetMarks(T, drawnCircle(k2, false), SCREEN).around
     const at = placeCaption(around, { w: 160, h: 26 }, WORK)
     assert.equal(intersects({ x: at.x, y: at.y, w: 160, h: 26 }, loopBox(loop)), false)
+  })
+  test('A -> B -> A on the same box (faded, a nudge, the line cleared): A shows again', () => {
+    const A = 'Type it here'
+    const B = 'Change to: W1 = np.random.randn(1, 4)'
+    let k = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true, caption: A })
+    k = keepCircle(k, { target: T, step: 's1', inBuild: true, caption: A })
+    assert.equal(captionWithCircle(k, undefined, false, A), false, 'faded with the loop')
+    k = keepCircle(k, { target: T, step: 's1', inBuild: true, caption: B })
+    assert.equal(captionWithCircle(k, undefined, false, B), true, 'the nudge shows')
+    k = keepCircle(k, { target: T, step: 's1', inBuild: true, caption: A })
+    assert.equal(k?.released, true)
+    assert.equal(captionWithCircle(k, undefined, false, A), true, 'A again shows: never a dim with no ring and no text')
+  })
+  test('bon circling again resets the release: its caption fades with the new loop', () => {
+    const A = 'Type it here'
+    let k = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true, caption: A })
+    k = keepCircle(k, { target: T, step: 's1', inBuild: true, caption: 'Not yet' })
+    assert.equal(k?.released, true)
+    k = keepCircle(k, { target: T, step: 's1', live: loop, inBuild: true, caption: A })
+    assert.equal(k?.released, undefined)
+    assert.equal(captionWithCircle(k, loop, false, A), true, 'beside the live loop')
+    k = keepCircle(k, { target: T, step: 's1', inBuild: true, caption: A })
+    assert.equal(captionWithCircle(k, undefined, false, A), false, 'fades with it again')
   })
   test('a new step with no bon mark: legacy ring and caption', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })

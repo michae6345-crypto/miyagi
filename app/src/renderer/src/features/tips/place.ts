@@ -69,5 +69,5 @@ export function dockedButton(buttons: Rect[], panels: Rect[], dock: Rect | undef
   return undefined
 }
 
-export const sameRect =(a: Rect | undefined, b: Rect | undefined, tol = 1): boolean =>
+export const sameRect = (a: Rect | undefined, b: Rect | undefined, tol = 1): boolean =>
   !!a && !!b && Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol && Math.abs(a.w - b.w) <= tol && Math.abs(a.h - b.h) <= tol
