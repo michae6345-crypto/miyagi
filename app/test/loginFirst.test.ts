@@ -5,6 +5,7 @@
  * overlay and the fake globalShortcut), offline.
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -191,6 +192,7 @@ describe('a launch starts from new: login first, nothing else', () => {
     write('onboarding.json', { done: false })
     write('login.json', { decided: true })
     const l = start()
+    await authRestored()
 
     assert.equal(gateIsOpen(), false)
     const got = (await l.invoke('onboarding:get')) as Get
@@ -208,6 +210,7 @@ describe('a launch starts from new: login first, nothing else', () => {
   test('the guest path: Continue without an account, consent, then Set up later, opens the gate; the next launch asks again', async () => {
     write('onboarding.json', { done: false })
     const l = start()
+    await authRestored()
     assert.equal(gateIsOpen(), false)
 
     await l.invoke('auth:continue')
@@ -225,6 +228,7 @@ describe('a launch starts from new: login first, nothing else', () => {
     assert.deepEqual(gates.at(-1), { login: true, consent: true, setup: true, open: true }, 'feat:onboarding:gate carries the clean view')
 
     const again = relaunch()
+    await authRestored()
     assert.equal(gateIsOpen(), false, 'the guest choice lasts one run')
     const got = (await again.invoke('onboarding:get')) as Get
     assert.equal(got.login, true)
@@ -242,6 +246,7 @@ describe('a launch starts from new: login first, nothing else', () => {
     writeSession(dir, supa.session({ sub: 'user-alice', email: 'alice@example.com', name: 'Alice Test' }))
     agreedBefore()
     const l = start()
+    await authRestored()
 
     assert.equal(gateIsOpen(), true)
     const got = (await l.invoke('onboarding:get')) as Get
@@ -258,6 +263,7 @@ describe('a launch starts from new: login first, nothing else', () => {
     writeSession(dir, supa.session({ sub: 'user-alice', email: 'alice@example.com', name: 'Alice Test' }))
     agreedBefore()
     const l = start()
+    await authRestored()
     assert.equal(gateIsOpen(), true)
     await l.invoke('auth:sign-out')
     assert.equal(gateIsOpen(), false)
@@ -269,6 +275,7 @@ describe('a launch starts from new: login first, nothing else', () => {
   test('MIYAGI_SKIP_ONBOARDING=1 still opens everything at once (dev)', async () => {
     process.env.MIYAGI_SKIP_ONBOARDING = '1'
     const l = start()
+    await authRestored()
     assert.equal(gateIsOpen(), true)
     assert.equal(l.overlayShown(), 1)
     assert.equal(shortcuts.has(LAUNCHER_KEY), true)
