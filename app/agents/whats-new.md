@@ -1,6 +1,6 @@
 # whats-new
 
-**Status:** first pass done, not run in Electron (Nov 29, Michael's side) · **Branch:** `michael/app-whats-new` (stacked on `michael/app-auto-install`) · **Stage port:** 5612 · **Owner after review:** Adrian (UI/UX)
+**Status:** first pass done, review fix round 1 done (renderer tests), not run in Electron (Nov 29, Michael's side) · **Branch:** `michael/app-whats-new` (stacked on `michael/app-auto-install`) · **Stage port:** 5612 · **Owner after review:** Adrian (UI/UX)
 **Do not merge before the Dec 1 interview.** Merge after `michael/app-auto-install`, and after #348 (MIC-94) so the
 first entries are news, not install steps.
 
@@ -59,6 +59,7 @@ release-notes.sh stays the one source; this lane does not edit it.
    checks the same words and the brand grep (`test/whatsNew.test.ts`).
 4. Seen while shooting, not this lane's: in the browser stage the Settings sheet stays light with `appearance=dark`
    (the same with `?settings=general`, no whats-new involved). The home window's v4 page follows dark.
+Review fix round 1 (tests only) adds no core request.
 No Help entry outside Settings is needed: the About row and the Settings search (changelog, release notes, news,
 version) reach the page.
 
@@ -99,18 +100,24 @@ version) reach the page.
   component's cleanup once right after it mounts (`useClosesOnLeave` in `pageOpen.ts`).
 
 **Tests** (offline, `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY node --import tsx --import ./test/setup.mjs --test
---test-force-exit test/whatsNew.test.ts`): 34 tests. Log rules (merge to the higher version with `since`, new entry,
+--test-force-exit test/whatsNew.test.ts`): 40 tests. Log rules (merge to the higher version with `since`, new entry,
 older ignored, cap 30, bad file), lastSeen (fresh install, upgrade once, seen, newer version again, same notes on a
 newer build), card pick (newest this copy has run, read-ahead range, none without notes, never offline-safe, 3 lines),
 the page and dates, a PR 348 body through `readRelease` (exactly the six lines), the main feature over a temp userData
 (file, broadcasts, handles, offline-safe writes nothing, offline-safe turned on while running, the real
 `onReleaseRead` feed), the real update check with a
-fake fetch feeding the log, the card's gate, words, the brand grep.
-Whole suite (`npm test`, paid keys unset), after merging auto-install's review round 1 (ff1e55c2): 2112 tests, 2112
-pass, 0 fail. `npm run typecheck` passes.
+fake fetch feeding the log, the card's gate, words, the brand grep. Review fix round 1 added the renderer side, with
+the stores loaded in node over a fake `window.tut` (as `test/calmStore.test.ts` does): Esc is claimed only while the
+card is up and then asks `whatsnew:seen`; Got it asks once; See all asks `whatsnew:seen`, `whatsnew:page`,
+`settings:open` in that order and clears busy; the `whatsnew:page` broadcast at `#/settings` opens the page, moves the
+sheet to About and closes the licenses view, and at `#/overlay` does nothing. Each of these fails if the route string,
+the `visible` gate, the invoke order or the jump to About is changed (checked by hand, then put back).
+Whole suite (`npm test`, paid keys unset), after fix round 1: 2118 tests, 2118 pass, 0 fail. `npm run typecheck`
+passes.
 
-**Not checked** (no Electron run, per the lane rules): the `whatsnew:page` broadcast reaching the Settings window and
-its `#/settings` route guard, the sheet growing out of the island on About > What's new, the card on a real notch.
+**Not checked** (no Electron run, per the lane rules): the real IPC path of the `whatsnew:page` broadcast (main to the
+preload to the Settings window; the renderer side and its `#/settings` guard are now tested in node), the sheet
+growing out of the island on About > What's new, the card on a real notch.
 
 Shots: `app/agents/shots/whats-new-*.png` (card, See all → the sheet on What's new, the page, empty, About's row, the
 v4 page; light and dark), from `?size=1440x900&scenario=whatsnew&wn=card|page|empty` on port 5612, and
