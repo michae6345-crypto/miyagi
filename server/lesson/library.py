@@ -514,3 +514,41 @@ def remove(lid: Any, root: Path | None = None) -> dict | None:
         return None
     log.info("library: %s removed (kept in %s)", p.stem, dest_dir.name)
     return {"id": p.stem, "lessonId": les_id if isinstance(les_id, str) else None}
+
+
+def restore(lid: Any, root: Path | None = None) -> dict | None:
+    """Nov 28 (lesson menu v2, the Undo after a remove): the newest removed copy of lesson `lid` moves back into the
+    cache dir as <lid>.json. A lesson already back in the library (rebuilt, or restored twice) just answers. Returns
+    {"id", "lessonId"} or None (bad id, nothing removed under it, or the move failed). Blocking (file I/O)."""
+    if not valid_id(lid):
+        return None
+    r = _root(root)
+    src_dir = removed_dir(root)
+    if r is None or src_dir is None:
+        return None
+    if (here := resolve(lid, root)) is not None:
+        les_id = ((_read_graph(here) or {}).get("lesson") or {}).get("id")
+        return {"id": lid, "lessonId": les_id if isinstance(les_id, str) else None}
+    copies: list[tuple[int, Path]] = []
+    try:
+        names = os.listdir(src_dir) if src_dir.is_dir() else []
+    except OSError:
+        names = []
+    for name in names:
+        m = re.fullmatch(rf"{re.escape(lid)}(?:\.(\d{{1,6}}))?\.json", name)
+        if m:
+            copies.append((int(m.group(1) or 0), src_dir / name))
+    if not copies:
+        return None
+    src = max(copies)[1]  # remove() numbers a second copy .1, a third .2: the highest is the newest
+    try:
+        if not src.is_file() or src.is_symlink():
+            return None
+        g = _read_graph(src)
+        os.replace(src, r / f"{lid}.json")
+    except OSError as e:
+        log.warning("library: could not bring %s back: %s", lid, e)
+        return None
+    les_id = ((g or {}).get("lesson") or {}).get("id")
+    log.info("library: %s restored", lid)
+    return {"id": lid, "lessonId": les_id if isinstance(les_id, str) else None}

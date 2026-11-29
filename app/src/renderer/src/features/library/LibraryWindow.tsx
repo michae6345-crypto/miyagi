@@ -14,6 +14,7 @@ import { useWindowArgs, type WindowArgs } from '../../core/surfaces'
 import { color, font } from '../../core/theme'
 import { Shell } from '../shell/Shell'
 import { isPage, isSettingsSection, setPage, setSettingsSection } from '../shell/store'
+import { MenuToast } from './MenuToast'
 import { closeDetail, openDetail, refresh } from './store'
 
 /** Stage only: ?page=<id> (&section=<section>) opens the window on that page, for the shell's screenshots. */
@@ -81,6 +82,8 @@ export function LibraryWindow(): ReactNode {
   return (
     <div data-window="library" className="h-full w-full select-none overflow-hidden" style={{ fontFamily: font.ui, background: color.window }}>
       <Shell />
+      {/* The lesson menu's toast (Removed · Undo, Link copied): draws nothing until a menu row is used. */}
+      <MenuToast />
     </div>
   )
 }

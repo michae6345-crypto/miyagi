@@ -1,8 +1,12 @@
 {
   "name": "lesson-menu",
   "on": {
+    "library.list": "menu_back",
     "library.reset": "menu_reset",
-    "library.remove": "menu_remove"
+    "library.remove": "menu_remove",
+    "library.restore": "menu_back",
+    "library.open_folder": "menu_back",
+    "library.mark": "menu_back"
   },
   "segments": {
     "menu_reset": [
@@ -16,6 +20,14 @@
       { "wait": 200, "type": "library", "payload": { "items": [
         { "id": "stage_pandas", "title": "Clean a CSV with pandas", "steps": 6, "estMinutes": 20, "tools": ["jupyter"], "ready": true, "progress": { "stepIndex": 2, "stepTitle": "Drop the empty rows", "total": 6 } },
         { "id": "stage_venv", "title": "Set up Python with a virtual environment", "steps": 5, "estMinutes": 10, "tools": ["terminal", "vscode"], "ready": true }
+      ] } }
+    ],
+    "menu_back": [
+      { "wait": 200, "type": "library", "payload": { "items": [
+        { "id": "stage_mnist", "title": "Code your first neural network with TensorFlow", "steps": 7, "estMinutes": 25, "tools": ["jupyter", "vscode"], "ready": true },
+        { "id": "stage_pandas", "title": "Clean a CSV with pandas", "steps": 6, "estMinutes": 20, "tools": ["jupyter"], "ready": true, "progress": { "stepIndex": 2, "stepTitle": "Drop the empty rows", "total": 6 } },
+        { "id": "stage_venv", "title": "Set up Python with a virtual environment", "steps": 5, "estMinutes": 10, "tools": ["terminal", "vscode"], "ready": true },
+        { "id": "stage_video", "title": "Learning PIML Part 1: PINNs", "steps": 7, "estMinutes": 30, "tools": ["jupyter"], "ready": true, "progress": { "stepIndex": 3, "stepTitle": "Train it", "total": 7 }, "source": { "kind": "youtube", "title": "Learning PIML Part 1: PINNs", "url": "https://www.youtube.com/watch?v=AXXnSzmpyoI" } }
       ] } }
     ]
   }
