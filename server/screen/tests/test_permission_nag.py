@@ -132,8 +132,19 @@ def _reader(monkeypatch, granted=True):
 def test_reader_captures_nothing_without_a_lesson(monkeypatch):
     r, macos, grabs = _reader(monkeypatch)
     gate.enforce(True)
-    with pytest.raises(macos.ScreenUnavailableError):
+    with pytest.raises(gate.NotNeeded):
         r._grab()
+    assert grabs == []
+
+
+def test_paused_mid_read_is_quiet_no_frame_and_no_error(monkeypatch):
+    """pause() releases the hold before the reader thread stops: that read answers None and keeps no last_error, so
+    the next resume() is never seen as "screen down"."""
+    r, macos, grabs = _reader(monkeypatch)
+    gate.enforce(True)
+    before = r.last_error
+    assert r.observe_now(force=True) is None
+    assert r.last_error == before
     assert grabs == []
 
 
@@ -205,6 +216,12 @@ def test_orphaned_rules():
     assert parent_watch.orphaned(4242, 4242, lambda: 1, alive)  # reparented to launchd
     assert parent_watch.orphaned(4242, 4242, lambda: 777, alive)  # a new parent
     assert parent_watch.orphaned(4242, 900, lambda: 900, dead)  # behind a launcher: the app's pid is gone
+
+
+def test_born_under_launchd_is_not_orphaned_while_the_app_lives():
+    # a double-forked launcher: ppid was already 1 at start. A healthy engine is never killed for that.
+    assert not parent_watch.orphaned(4242, 1, lambda: 1, lambda pid: True)
+    assert parent_watch.orphaned(4242, 1, lambda: 1, lambda pid: False)  # the app's pid is what counts then
 
 
 @pytest.mark.skipif(not hasattr(threading, "Event"), reason="threads")

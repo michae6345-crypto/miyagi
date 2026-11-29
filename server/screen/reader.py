@@ -822,7 +822,7 @@ class ScreenReader:
             return img, screen, scale, windows, app, f"fixture:{Path(self.fixture).name}", False
         from . import gate
         if not gate.needed():  # no lesson step, no "Spot errors", no ask: never touch the screen (gate.py)
-            raise macos.ScreenUnavailableError(gate.idle_reason())
+            raise gate.NotNeeded(gate.idle_reason())
         try:
             if not macos.has_permission():
                 raise macos.ScreenPermissionError(macos.PERMISSION_HELP)
@@ -979,8 +979,11 @@ class ScreenReader:
                     and hasattr(self.ax_reader, "wait_fresh"):
                 ax_since = self._last_capture
                 self.ax_reader.kick()
+            from . import gate
             try:
                 img, screen, scale, windows, fixture_app, source, overlay_excluded = self._grab()
+            except gate.NotNeeded:  # paused mid-read (the hold went first): no frame, and no error to remember
+                return None
             except Exception as e:
                 self._set_error(e)
                 raise

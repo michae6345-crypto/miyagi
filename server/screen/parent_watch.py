@@ -54,7 +54,7 @@ def alive(pid: int) -> bool:
 def orphaned(parent_pid: int | None, start_ppid: int | None, getppid: Callable[[], int] = os.getppid,
              is_alive: Callable[[int], bool] = alive) -> bool:
     ppid = getppid()
-    if ppid == 1:
+    if ppid == 1 and start_ppid != 1:  # reparented to launchd since we started (not born under it: a double fork)
         return True
     if start_ppid is not None and start_ppid != 1 and ppid != start_ppid:
         return True

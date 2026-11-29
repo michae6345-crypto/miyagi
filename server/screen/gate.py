@@ -25,6 +25,11 @@ from collections.abc import Callable, Iterator
 
 log = logging.getLogger("screen.gate")
 
+
+class NotNeeded(RuntimeError):
+    """A capture was asked for while nothing needs the screen (or after close()). Not an error state: the reader's
+    observe_now answers None and keeps no last_error, so a later resume() isn't seen as "screen down"."""
+
 _lock = threading.Lock()
 _holds: dict[str, int] = {}
 _enforced = False

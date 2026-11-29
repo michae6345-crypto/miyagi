@@ -1,5 +1,5 @@
 /**
- * Main: macOS permission prompts, at most ONE per kind per launch (Nov 28, the Screen Recording nag). No electron
+ * Main: the Screen Recording prompt, at most ONCE per launch (Nov 28, the nag; Accessibility may ask again). No electron
  * import (tested offline: test/promptGate.test.ts).
  *
  * macOS shows "miyagi would like to record this computer's screen" on every capture attempted without the grant, and
@@ -38,7 +38,9 @@ export function createPromptGate(deps: {
   return {
     async ask(kind) {
       if (isGranted(kind)) return 'granted'
-      if (used.has(kind)) return 'waiting'
+      // Accessibility is read live (no restart needed) and its prompt never caused the nag: it may ask again, so a
+      // dismissed dialog always has a way back. Only Screen Recording is limited to one request per launch.
+      if (kind === 'screen' && used.has(kind)) return 'waiting'
       used.add(kind)
       try {
         await deps.request(kind)

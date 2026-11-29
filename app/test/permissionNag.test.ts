@@ -29,14 +29,14 @@ describe('promptGate: one request per kind per launch', () => {
     assert.equal(g.asked('accessibility'), false)
   })
 
-  test('each kind has its own one request', async () => {
+  test('Accessibility is never limited: a dismissed dialog can always be asked again; Screen Recording stays at one', async () => {
     const asked: PromptKind[] = []
     const g = createPromptGate({ granted: () => false, request: (k) => void asked.push(k) })
-    await g.ask('screen')
-    await g.ask('accessibility')
-    await g.ask('screen')
-    await g.ask('accessibility')
-    assert.deepEqual(asked, ['screen', 'accessibility'])
+    assert.equal(await g.ask('screen'), 'asked')
+    assert.equal(await g.ask('accessibility'), 'asked')
+    assert.equal(await g.ask('screen'), 'waiting')
+    assert.equal(await g.ask('accessibility'), 'asked')
+    assert.deepEqual(asked, ['screen', 'accessibility', 'accessibility'])
   })
 
   test('a read that throws counts as not granted, a request that throws still counts as used', async () => {
@@ -81,10 +81,11 @@ describe('the engine knows its app (parent-death watch)', () => {
 })
 
 describe('main/permissions.ts: after the one prompt, a restart, never another prompt', { skip: process.platform !== 'darwin' && 'macOS reads only' }, () => {
-  test('asked this launch, no fresh answer: Screen Recording waits for a restart', async () => {
+  test('asked this launch: the restart is offered only once the learner went to the switch, never while the dialog is up or after Deny', async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron') as Record<string, unknown> & { BrowserWindow: Record<string, unknown> }
-    if (!electron.ipcMain) Object.defineProperty(electron, 'ipcMain', { value: { handle: () => undefined }, enumerable: true })
+    const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
+    if (!electron.ipcMain) Object.defineProperty(electron, 'ipcMain', { value: { handle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => handlers.set(ch, fn) }, enumerable: true })
     if (!electron.BrowserWindow.fromWebContents) electron.BrowserWindow.fromWebContents = () => undefined
     const sp = electron.systemPreferences as Record<string, unknown>
     sp.getMediaAccessStatus = () => 'denied'
@@ -106,6 +107,10 @@ describe('main/permissions.ts: after the one prompt, a restart, never another pr
     })
     assert.equal((await perms.readFull()).relaunch, undefined)
     asked = true
+    // the one prompt went out: dialog up, or Deny pressed. Still the usual Allow row, no restart offer.
+    assert.equal((await perms.readFull()).relaunch, undefined)
+    // the System Settings pane opened (the fake shell opens nothing): now only a restart can show the grant
+    assert.equal(await handlers.get('feat:permissions:open')!({ sender: { id: 1 } }, 'screen'), true)
     assert.deepEqual((await perms.readFull()).relaunch, ['screen'])
   })
 })
