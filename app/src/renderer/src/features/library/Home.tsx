@@ -28,7 +28,7 @@ import type { DashData } from '../dashboard/types'
 import { summarize, useRows } from '../onboarding/rows'
 import { runAction } from '../onboarding/store'
 import { FEATURED } from './home/catalog'
-import { buildHome, coverFor, coverForTool, downLine, firstLessons, fromContract, isFirstRun, type CoverKind } from './home/data'
+import { buildHome, coverFor, coverForTool, downLine, firstLessons, fromContract, isFirstRun, limitedLine, type CoverKind } from './home/data'
 import { useBoot } from '../errors/startup'
 import { FirstRunPage, HomePage, SetupNote } from './home/Page'
 import { LearnIn } from '../apps/LearnIn'
@@ -46,6 +46,19 @@ import type { MenuTarget } from './menuModel'
 function useDownLine(): string {
   const boot = useBoot()
   return downLine(boot.phase, boot.line, copy.name)
+}
+
+/** MIC-108: the engine is up but the cloud is paused, used up or off: the lesson card says why lessons wait. */
+function LimitedNote(): ReactNode {
+  const boot = useBoot()
+  const connected = useLesson((s) => s.connected)
+  const line = connected ? limitedLine(boot.phase, boot.line, boot.detail) : undefined
+  if (!line) return null
+  return (
+    <span role="status" data-home-limited style={{ fontSize: 12.5, color: color.label }}>
+      {line}
+    </span>
+  )
 }
 
 // ---- the continue model -------------------------------------------------------------------------------------------
@@ -139,6 +152,7 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
           {down}
         </span>
       )}
+      {startable && <LimitedNote />}
       {err && err.id === id && (
         <span role="status" style={{ ...note, color: color.text }}>
           {err.text}
@@ -163,6 +177,7 @@ function FeaturedAction(): ReactNode {
           {down}
         </span>
       )}
+      <LimitedNote />
     </>
   )
 }

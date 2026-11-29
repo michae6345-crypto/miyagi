@@ -65,6 +65,8 @@ function ReadyScreen({ rows, onStart, onTour, again, mark, chrome = mark === fal
   // sample lesson as the one row to open, then the ONE primary (Show me around; Done when setup is opened again) with
   // Skip beside it, and the launcher's key. The rail lists what was set up, each with its live check (said once, here).
   const done = rows?.filter((r) => r.state === 'passed') ?? []
+  // MIC-108: setup is finished, but the cloud is paused, used up or off: say why lessons wait instead of "set up".
+  const limited = rows?.find((r) => r.limited)
   return (
     <div data-onb-chrome={chrome} className="flex h-full w-full flex-col">
       {chrome === 'window' && <header data-drag className="mg-flow-head mg-lights-pad shrink-0" />}
@@ -86,7 +88,7 @@ function ReadyScreen({ rows, onStart, onTour, again, mark, chrome = mark === fal
           <Rise data={{ 'data-onb-stage': true }} style={{ marginBottom: 18 }}>
             <MiyagiMark size={48} />
           </Rise>
-          <SetupTitle title="You’re ready" lede={`miyagi is set up on ${thisDevice()}.`} />
+          <SetupTitle title="You’re ready" lede={<span data-onb-ready-line={limited ? 'limited' : 'set'}>{limited ? `${limited.limited} ${limited.detail}` : `miyagi is set up on ${thisDevice()}.`}</span>} />
           {!again && (
             <Rise style={{ marginTop: 26 }}>
               <SetupGroup label="Try it">

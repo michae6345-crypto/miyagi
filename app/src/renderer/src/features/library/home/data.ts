@@ -323,3 +323,13 @@ export function downLine(phase: string, line: string, name: string): string {
   if ((phase === 'starting' || phase === 'reconnecting' || phase === 'failed') && line) return `${line}.`
   return `${name} is offline.`
 }
+
+/**
+ * MIC-108: the engine answers but the cloud won't build lessons now (errors/startup.ts bootOf 'limited': paused, used
+ * up, access off, offline, not in this region). Home's lesson card says so under its button, in the start-up model's
+ * words. undefined = nothing to say. Pure, like downLine.
+ */
+export function limitedLine(phase: string, line: string, detail?: string): string | undefined {
+  if (phase !== 'limited' || !line) return undefined
+  return detail ? `${line}. ${detail}` : `${line}.`
+}
