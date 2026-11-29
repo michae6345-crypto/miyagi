@@ -16,6 +16,7 @@ import { youtubeId, youtubeWatchUrl } from './sanitize'
 import { TOOL_NAME, minutesLabel, soft, stepsLabel } from './parts'
 import { foldLabel, previewSteps } from './stepsPreview'
 import { closeDetail, itemFor, start, useLibrary } from './store'
+import { LessonMenu } from './LessonMenu'
 import { thisDevice } from '../onboarding/device'
 import { SourceLink } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
@@ -160,6 +161,7 @@ export function Detail({ id, back }: { id: string; back?: string }): ReactNode {
           )}
           <div className="flex flex-wrap items-center gap-[12px]" style={{ marginTop: 24 }}>
             <PrimaryButton label="Start lesson" icon={Play} busy={busy} disabled={!ready || (!!starting && !busy)} onClick={() => void start(id)} />
+            <LessonMenu target={{ libraryId: id, title: item.title, where: 'detail' }} align="left" />
             {caption.trim() && (
               <span role={err ? 'status' : undefined} style={{ fontSize: type2.xs, color: color.label }}>
                 {caption}

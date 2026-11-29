@@ -174,8 +174,9 @@ export function Ask({ ideas }: { ideas: Array<{ text: string; tone: Tone }> }): 
 
 export type ContView = { kicker: string; title: string; sub?: string; fraction?: number; cover: CoverKind; building?: boolean }
 
-/** The one card on the page. `action` is the hero's primary (Home.tsx ContAction), so every state keeps its one button. */
-export function ContinueCard({ view, action }: { view: ContView; action: ReactNode }): ReactNode {
+/** The one card on the page. `action` is the hero's primary (Home.tsx ContAction), so every state keeps its one button.
+ *  `menu`: the lesson menu (features/library/LessonMenu), beside the action. */
+export function ContinueCard({ view, action, menu }: { view: ContView; action: ReactNode; menu?: ReactNode }): ReactNode {
   const card = useCardSurface()
   const f = view.fraction === undefined ? undefined : Math.max(0, Math.min(1, view.fraction))
   return (
@@ -195,7 +196,14 @@ export function ContinueCard({ view, action }: { view: ContView; action: ReactNo
           </span>
         )}
       </div>
-      <div className="ml-auto flex shrink-0 flex-col items-end gap-[6px]">{action}</div>
+      {menu ? (
+        <div className="ml-auto flex shrink-0 items-center gap-[4px]">
+          <div className="flex flex-col items-end gap-[6px]">{action}</div>
+          {menu}
+        </div>
+      ) : (
+        <div className="ml-auto flex shrink-0 flex-col items-end gap-[6px]">{action}</div>
+      )}
       {f !== undefined && (
         <div role="img" aria-label={`${Math.round(f * 100)}% done`} className="absolute inset-x-0 bottom-0" style={{ height: 3, background: fill.chipHover }}>
           <div style={{ width: `${f * 100}%`, height: '100%', background: color.text }} />

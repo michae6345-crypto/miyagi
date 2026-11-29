@@ -221,6 +221,11 @@ export interface EngineEvents {
   /** One thing in the learner's way, shown in context (Err-KernelInContext / Err-VSCodeClosed / offline pill line).
    *  clear: true = it is gone (the same kind). rect: the real control to point at (screen points, spotlight.rect space). */
   "blocker": { kind: BlockerKind; title?: string; body?: string; action?: string; rect?: { x: number; y: number; w: number; h: number }; clear?: boolean };
+  /** Nov 28 (snap beside): where the lesson's VS Code window is (screen points, spotlight.rect space) and whether it is in macOS
+   *  full screen, so the lesson panel shows "Fit VS Code beside" only while that window reaches under the panel. Sent by an engine
+   *  that lists "layout.fit", during a lesson, when it changes (read every few seconds). rect absent: the window can't be read
+   *  (no Accessibility, no window): the app hides the button. */
+  "layout.editor": { rect?: { x: number; y: number; w: number; h: number }; fullscreen?: boolean };
   /** Answer to library.list: lessons built once and cached on this Mac (ready to start with zero model calls). */
   "library": { items: LibraryItem[] };
   /** Answer to library.get: one lesson's preview (Home-LessonDetail). */
@@ -700,9 +705,22 @@ export interface AppCommands {
   "library.list": {};                                // -> library
   "library.get": { id: string };                     // -> library.item
   "library.start": { id: string; plan?: PlanLessonRef };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan
+  /** Nov 28 (lesson menu): start one lesson over. id: its library id; lessonId: the engine's lesson id (a Continue row with no
+   *  library id). At least one. Running: it ends first (lesson.ended reason "reset"). Its save and Continue row go, so the next
+   *  start is step 1 with no resume card; the learner's files in its lesson folder are set aside (moved, never deleted).
+   *  Skills, bon and finished-lesson history stay. -> library (and plans when a plan lesson links it); unknown: error. */
+  "library.reset": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu): take a cached lesson off the library. The cache file moves to a sibling removed folder
+   *  (recoverable); its Continue rows go; the lesson folder is never touched. -> library; unknown id: error. */
+  "library.remove": { id: string };
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };
+  /** Nov 28 (snap beside; Adrian Nov 15, A12, Eyuel Nov 26 + 28, plan #301): the learner pressed "Fit VS Code beside" in the lesson
+   *  panel. The engine re-claims the lesson folder's window (even one the learner moved, resized or maximized) and lays it out
+   *  beside the panel again; it never moves any other window. A window in macOS full screen is left as it is and the engine sends a
+   *  one-line card ("Leave full screen to fit beside miyagi"). No reply beyond that card and a fresh layout.editor. */
+  "layout.fit": {};
   /** Nov 22 (Skills page). set_goal: the learner picked a capstone (the engine answers a fresh `progress`). skills.ack: the unlock events up to `until` (an event's `at`) have played. */
   "set_goal": { capstoneId: string };
   "skills.ack": { until: string | number };

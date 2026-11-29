@@ -10,6 +10,8 @@ import {
   engineIntentPlays,
   GATE_ZONE_S,
   lessonReadyResets,
+  MIN_ON_SCREEN_PX,
+  onSomeDisplay,
   panelVisible,
   replayKeepsVideo,
   resumesAfterPass,
@@ -149,5 +151,27 @@ describe('showsPlayGlyph', () => {
       (['user', 'hidden', 'start', 'gate', 'engine', 'setup', 'ended', undefined] as const).map(showsPlayGlyph),
       [true, true, true, false, false, false, false, false]
     )
+  })
+})
+
+describe('rule 8: a player moved off every display is off screen (Eyuel, Nov 25)', () => {
+  const main = { x: 0, y: 0, width: 1440, height: 900 }
+  const right = { x: 1440, y: 0, width: 1920, height: 1080 }
+  const player = { width: 480, height: 360 }
+  it('on a display, or straddling two, it is on screen', () => {
+    assert.equal(onSomeDisplay({ ...player, x: 900, y: 100 }, [main]), true)
+    assert.equal(onSomeDisplay({ ...player, x: 1300, y: 100 }, [main, right]), true)
+  })
+  it('dragged past an edge, a sliver left, it is off screen', () => {
+    assert.equal(onSomeDisplay({ ...player, x: 1440 - MIN_ON_SCREEN_PX + 10, y: 100 }, [main]), false)
+    assert.equal(onSomeDisplay({ ...player, x: 100, y: 900 - 20 }, [main]), false)
+    assert.equal(onSomeDisplay({ ...player, x: -2000, y: -2000 }, [main, right]), false)
+  })
+  it('its monitor unplugged: off screen; no displays known at all: never paused for it', () => {
+    assert.equal(onSomeDisplay({ ...player, x: 2000, y: 100 }, [main]), false)
+    assert.equal(onSomeDisplay({ ...player, x: 2000, y: 100 }, []), true)
+  })
+  it('a handle smaller than the minimum only needs its own size on screen', () => {
+    assert.equal(onSomeDisplay({ x: 1400, y: 10, width: 40, height: 30 }, [main]), true)
   })
 })

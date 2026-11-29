@@ -10,7 +10,8 @@ With Accessibility (AXIsProcessTrusted) and MIYAGI_ARRANGE != 0: the lesson's wi
 lesson folder) is laid out ONCE on the overlay's display by the pure policy in layout.py: beside the lesson panel
 ("Just teach me"), or on the left with the right column kept for the player and steps drawer (video lessons). Nothing
 is closed, quit or taken out of macOS full screen; a full-screen lesson window is left as it is. After that Miyagi only
-follows: a window the learner moved or resized is never laid out again this lesson (fit_beside_drawer).
+follows: a window the learner moved or resized is never laid out again this lesson (fit_beside_drawer), until the
+learner asks for it with the panel's "Fit VS Code beside" (fit_lesson_window, app command layout.fit).
 """
 
 from __future__ import annotations
@@ -772,6 +773,77 @@ def fit_beside_drawer(folder: str, *, ax=None, editor: dict | None = None, scree
         return f"failed: {e!r}"
 
 
+FIT_FULLSCREEN = "full screen"  # fit_lesson_window's answer for a window in macOS full screen (the caller says so)
+
+
+def fit_lesson_window(folder: str, *, ax=None, editor: dict | None = None, screen=None) -> str:
+    """layout.fit (Nov 28; reported by Adrian Nov 15, A12, Eyuel Nov 26 and Nov 28 "it needs to lock", plan #301): the
+    learner pressed "Fit VS Code beside" in the lesson panel. fit_beside_drawer leaves a window the learner moved,
+    resized or maximized alone for good; this is the way back, and only on the learner's word. It re-claims the window
+    showing `folder` (never any other window, never the learner's own projects) and lays it out afresh with layout.plan
+    (mode "lesson"; a video lesson's window keeps mode "video"). The follow-ups own it again from then on, until the
+    learner moves it once more.
+    A window in macOS full screen is left as it is (FIT_FULLSCREEN: the caller says "Leave full screen to fit beside
+    miyagi"); miyagi never takes it out of full screen. Best effort, never raises; blocking (AX): call it in a thread."""
+    with _arranged_lock:
+        if _opening:
+            return "skipped: the open's own layout is still coming"
+    try:
+        if not ax_trusted():
+            return "skipped: Accessibility not granted"
+        ax = ax or AX()
+        ed = editor or preferred_editor()
+        pid = editor_pid(ed) if ed else None
+        win = ax.folder_window(pid, folder) if pid else None
+        if win is None:
+            return "skipped: no lesson window"
+        name = Path(folder).name
+        with _layout_lock:
+            if ax.is_fullscreen(win):
+                log.info("layout.fit: %s is in macOS full screen (left as it is)", name)
+                return FIT_FULLSCREEN
+            scr = screen if isinstance(screen, L.Screen) else lesson_screen()
+            fr = _frame_of(ax, win)
+            if scr is None or fr is None:
+                return "skipped: no frame"
+            mode = "video" if _mode_of(win) == "video" else "lesson"
+            _claim(win)
+            p = L.plan(scr, mode=mode, panel=_panel(), reserve=_reserve(), editor=L.EditorState(frame=fr),
+                       pill_clearance=PILL_CLEARANCE, bar_clearance=BAR_CLEARANCE)
+            if p.action != "set":
+                return "ok (already beside the panel)"
+            ok = _set_frame(ax, win, *p.bounds.tuple(), mode=mode)
+            log.info("layout.fit: %s fitted beside the panel (%s): %s", name, p.bounds.rounded().tuple(), ok)
+            return "fitted" if ok else "failed: the editor refused the new frame"
+    except Exception as e:  # noqa: BLE001 - the lesson runs without it
+        log.debug("layout.fit failed: %r", e)
+        return f"failed: {e!r}"
+
+
+def lesson_window_layout(folder: str | Path, *, ax=None, editor: dict | None = None) -> dict | None:
+    """layout.editor: where the lesson window is ({rect: {x, y, w, h} in screen points, fullscreen}), so the app shows
+    "Fit VS Code beside" only while it reaches under the panel. None: no Accessibility, no window, can't tell. Reads
+    only: never moves, raises or focuses anything. Blocking (AX): call it in a thread."""
+    try:
+        if not ax_trusted():
+            return None
+        ax = ax or AX()
+        ed = editor or _poll_editor()
+        pid = editor_pid(ed) if ed else None
+        win = ax.folder_window(pid, str(folder)) if pid else None
+        if win is None:
+            return None
+        fs = bool(ax.is_fullscreen(win))
+        fr = _frame_of(ax, win)
+        if fr is None:
+            return None
+        x, y, w, h = fr.rounded().tuple()
+        return {"rect": {"x": x, "y": y, "w": w, "h": h}, "fullscreen": fs}
+    except Exception as e:  # noqa: BLE001
+        log.debug("lesson window layout failed: %r", e)
+        return None
+
+
 def put_away_other_lessons(ax, pid: int, folder: str, win, report: dict, *, wait_s: float = 8.0,
                            sleep=time.sleep) -> None:
     """A lesson opened: minimize the editor's windows of OTHER Miyagi lesson folders (~/miyagi/lessons/*; never the
@@ -1370,16 +1442,21 @@ def open_lesson_editor(folder: str | Path, file: str | None = None, *, lesson_id
 _state_editor: tuple[float, dict | None] | None = None  # (when, preferred_editor()) for lesson_window_state
 
 
+def _poll_editor() -> dict | None:
+    """preferred_editor(), kept a minute: the lesson's polls ask every few seconds (no mdfind each time)."""
+    global _state_editor
+    now = time.monotonic()
+    if _state_editor is None or now - _state_editor[0] > 60.0:
+        _state_editor = (now, preferred_editor())
+    return _state_editor[1]
+
+
 def lesson_window_state(folder: str | Path) -> bool | None:
     """v2 (lesson.paused "editor_closed"): True when VS Code runs with a window on this lesson folder, False when it
     was quit or that window was closed, None when it can't tell (no window list): a pause needs a sure False. Blocking
     (process + window lists): call it in a thread. Never opens, raises or focuses anything."""
-    global _state_editor
     try:
-        now = time.monotonic()
-        if _state_editor is None or now - _state_editor[0] > 60.0:  # polled every few seconds: no mdfind each time
-            _state_editor = (now, preferred_editor())
-        ed = _state_editor[1]
+        ed = _poll_editor()
         if not ed:
             return None
         if editor_pid(ed) is None:

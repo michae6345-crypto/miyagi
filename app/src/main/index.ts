@@ -53,6 +53,7 @@ import { VOICE_ENABLED } from '../common/flags'
 import { belowTop, notchFor, recheckThenResend, startNotch, type NotchService } from './notch'
 import { appendRotating, createIslandDiag, type IslandDiag } from './features/islandDiag'
 import { helperPath } from './features/ptt'
+import { quitFor } from './features/crashLog'
 import { offerMoveToApplications } from './features/location'
 import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
@@ -333,7 +334,10 @@ function layoutFor(win: BrowserWindow): Layout {
   const b = win.getBounds()
   const display = screen.getDisplayMatching(b)
   const wa = display.workArea
-  const notch = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
+  const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
+  // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
+  const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
+  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 
@@ -739,7 +743,7 @@ app.whenReady().then(async () => {
 
   // Always-available kill switch: ⌃⌥Q (Mac; ⌥Q alone types "œ" in editors) / Alt+Q (Windows) quits the overlay.
   const quitKey = quitAccelerator(platform.os === 'mac')
-  if (!globalShortcut.register(quitKey, () => app.quit())) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
+  if (!globalShortcut.register(quitKey, () => quitFor(`the quit key ${quitKey}`))) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
 
   // Engine link health: after sleep, unlock or a network change the socket may be half open. Ping it (drop + redial
   // when nothing answers) instead of showing a healthy pill that is deaf.
@@ -996,4 +1000,5 @@ app.on('will-quit', (event) => {
       exit()
     })
 })
-app.on('window-all-closed', () => app.quit())
+// The overlay and launcher never close, so this means they were destroyed: say so in the main log (features/crashLog.ts).
+app.on('window-all-closed', () => quitFor('every window closed'))

@@ -18,7 +18,7 @@ import { OptionButton, Spinner } from '../../../core/ui/atoms'
 import { Keycap } from '../../../core/ui/Keycap'
 import { beat, draw, pop, pressMotion, rise } from '../../../core/ui/motion'
 import { ThinkingDots } from '../../../core/ui/Thinking'
-import { Caption, Inline, Tip, tone } from './ui'
+import { Caption, Inline, Prose, Tip, tone } from './ui'
 import type { CheckIssue } from '../../../../../../../shared/contracts/events'
 import { QuietButton } from '../../../core/ui/buttons'
 
@@ -79,14 +79,14 @@ export function NotYetBox({ lines, issue, again, actions, help }: { lines: strin
           )}
         </div>
         {first && (
-          <p className="m-0 break-words [text-wrap:pretty]" style={{ paddingLeft: 20, fontSize: type2.sm, lineHeight: '20px', color: tone.text }}>
-            <Inline text={first} />
-          </p>
+          <div style={{ paddingLeft: 20 }}>
+            <Prose text={first} gap={6} style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.text }} />
+          </div>
         )}
         {rest.map((t, i) => (
-          <p key={i} className="m-0 break-words [text-wrap:pretty]" style={{ paddingLeft: 20, fontSize: type2.sm, lineHeight: '20px', color: tone.label }}>
-            <Inline text={t} />
-          </p>
+          <div key={i} style={{ paddingLeft: 20 }}>
+            <Prose text={t} gap={6} style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.label }} />
+          </div>
         ))}
         {help && (
           <div data-part="panel-notyet-help" role="group" aria-label="Get help with this step" className="flex flex-wrap items-center gap-[6px]" style={{ paddingLeft: 20, paddingTop: 8 }}>
@@ -165,15 +165,9 @@ export function HintBox({
         {/* A new rung replaces the old one in place: it rises in, keyed on its number. */}
         <AnimatePresence initial={false} mode="popLayout">
           <motion.div key={n ?? 0} className="flex flex-col gap-[8px]" style={{ paddingRight: 4 }} initial={r.initial} animate={r.animate} exit={r.exit} transition={r.transition}>
-            {first && (
-              <p className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.body, lineHeight: '22px', color: tone.text }}>
-                <Inline text={first} />
-              </p>
-            )}
+            {first && <Prose text={first} style={{ fontSize: type2.body, lineHeight: '23px', color: tone.text }} />}
             {rest.map((t, i) => (
-              <p key={i} className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.label }}>
-                <Inline text={t} />
-              </p>
+              <Prose key={i} text={t} gap={6} style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.label }} />
             ))}
           </motion.div>
         </AnimatePresence>
@@ -242,11 +236,7 @@ export function PassedBody({ summary, upNext, total }: { summary?: string; upNex
           <h2 className="m-0" style={{ fontSize: type2.xl, lineHeight: '24px', fontWeight: 600, letterSpacing: '-0.01em', color: tone.text }}>
             {copy.passed}
           </h2>
-          {summary && (
-            <p className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.label }}>
-              <Inline text={summary} codeColor={tone.text} />
-            </p>
-          )}
+          {summary && <Prose text={summary} gap={6} codeColor={tone.text} style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.label }} />}
         </motion.div>
       </div>
       {upNext && (
@@ -263,9 +253,7 @@ export function PassedBody({ summary, upNext, total }: { summary?: string; upNex
               {upNext.title}
             </span>
             {upNext.what && upNext.what !== upNext.title && (
-              <span className="break-words [text-wrap:pretty]" style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.body }}>
-                <Inline text={upNext.what} />
-              </span>
+              <Prose text={upNext.what} gap={6} style={{ fontSize: type2.sm, lineHeight: '20px', color: tone.body }} />
             )}
           </div>
         </motion.div>

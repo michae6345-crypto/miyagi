@@ -1,6 +1,6 @@
 /**
  * The overview's text lines, all read from core/lesson (nothing PINN-specific, nothing explains the UI):
- *  - Instructions: the step's "what do I do now" (Michael P1-6: stored, never shown until now). 2 lines max.
+ *  - Instructions: the step's "what do I do now": one short line, the rest and the plan behind "All steps".
  *  - StepSnippet: the code to type for this step (spotlight.snippet), monospace, under the instructions.
  *  - GoalNote: lesson.goalMatch.note in amber under the title, only when the video doesn't fit the goal (score < 0.5).
  *  - Meta: who built the lesson (builtByLabel) and, for a long video still building, where its parts stand.
@@ -11,17 +11,24 @@ import { builtByLabel, useLesson } from '../../core/lesson'
 import { color, fill, font } from '../../core/theme'
 import { useDrawer } from '../drawer/store'
 import { useStepSnippet } from './snippet'
+import { shortLine } from './calm'
+import { AllSteps, FullText, GlanceLine } from './Plan'
 
 /** Below this goalMatch score the video doesn't fit what the learner asked for (contract: preflight warning). */
 const GOAL_MISMATCH = 0.5
 
+/**
+ * The step's "what do I do now" at a glance: one short line (calm.ts, Eyuel Nov 29: the island read as a wall of
+ * text). The full text waits behind "All steps", in short pieces, with the lesson's plan.
+ */
 export function Instructions(): ReactNode {
   const text = useLesson((s) => s.instructions.trim())
-  if (!text) return null
+  const more = shortLine(text).more
   return (
-    <div className="mt-[16px] line-clamp-2 text-[14px] leading-[20px]" style={{ color: color.label }} title={text}>
-      {text}
-    </div>
+    <>
+      {text && <GlanceLine text={text} className="mt-[14px]" />}
+      <AllSteps>{more ? <FullText text={text} /> : null}</AllSteps>
+    </>
   )
 }
 

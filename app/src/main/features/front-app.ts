@@ -73,6 +73,15 @@ const MIYAGI = { bundles: ['dev.sandhacks.miyagi', 'com.github.electron'], names
 
 const norm = (s: string | undefined | null): string => (s ?? '').trim().toLowerCase()
 
+/**
+ * One of the editors and terminals a lesson happens in (LESSON_APPS), by bundle id, that miyagi may hand the keyboard
+ * to. Never miyagi itself, and never Cursor (miyagi never opens or activates it, server/workspace/editor.py).
+ */
+export const isLessonBundle = (bundle: string | undefined | null): boolean => {
+  const b = norm(bundle)
+  return !!b && LESSON_APPS.some((g) => !g.names.includes('cursor') && g.bundles.includes(b))
+}
+
 function aliasesOf(name: string, bundle: string): string[] {
   const n = norm(name)
   const b = norm(bundle)

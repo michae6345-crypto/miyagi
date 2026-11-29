@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { hideOverlaysAccelerator, quitAccelerator, sameAccelerator } from '../src/common/shortcuts'
+import { acceleratorLabel, hideOverlaysAccelerator, quitAccelerator, sameAccelerator } from '../src/common/shortcuts'
 import { describePlatform } from '../src/main/platform'
 import { onOverlaysHidden, overlaysHidden, setOverlaysHidden, toggleOverlaysHidden } from '../src/main/overlayHide'
 import { MINI, miniRect, restoreRect } from '../src/renderer/src/features/player/mini'
@@ -110,5 +110,31 @@ describe('hide miyagi overlays: wiring', () => {
     const l = read('main/features/launch.ts')
     assert.match(l, /'Show miyagi overlays' : 'Hide miyagi overlays'/)
     assert.match(l, /accelerator: hideOverlaysAccelerator\(mac\)/)
+  })
+})
+
+describe('Eyuel, Nov 25: every lesson surface can hide', () => {
+  test('the hide key label is built from the accelerator main registers, never typed', () => {
+    assert.equal(acceleratorLabel(hideOverlaysAccelerator(true), true), '\u2303\u2325M')
+    assert.equal(acceleratorLabel(hideOverlaysAccelerator(false), false), 'Alt+M')
+    const h = read('renderer/src/features/drawer/hideOverlays.tsx')
+    assert.match(h, /acceleratorLabel\(hideOverlaysAccelerator\(mac\), mac\)/)
+    assert.match(h, /toggleOverlays\(true\)/) // always hide, never a flip
+    assert.match(h, /or the menu bar brings it back/)
+  })
+  test('the lesson panel header, the spotlight caption and the setup gate panel each carry a Hide', () => {
+    const header = read('renderer/src/features/drawer/v2/Header.tsx')
+    assert.match(header, /data-part="panel-hide"/)
+    assert.match(header, /onClick=\{hideAllOverlays\}/)
+    assert.match(header, /data-part="panel-collapse"/) // the collapse chevron stays beside it
+    assert.match(read('renderer/src/features/spotlight/Spotlight.tsx'), /<HideButton [^>]*part="spotlight-hide"/)
+    assert.match(read('renderer/src/features/setup-gate/Panel.tsx'), /<HideButton [^>]*part="setup-gate-hide"/)
+  })
+  test('the player pauses off every display, on screen sleep and on a user switch', () => {
+    const p = read('main/features/player.ts')
+    assert.match(p, /onSomeDisplay\(win\.getBounds\(\)/)
+    assert.match(p, /win\.on\('moved', tell\)/)
+    assert.match(p, /NSWorkspaceScreensDidSleepNotification/)
+    assert.match(p, /'user-did-resign-active', onLock/)
   })
 })
