@@ -1,0 +1,45 @@
+{
+  "installs": 41,
+  "since": 0,
+  "steps": [
+    {
+      "name": "first_launch",
+      "installs": 41,
+      "share": 1,
+      "median_s_from_prev": null
+    },
+    {
+      "name": "signed_in",
+      "installs": 31,
+      "share": 0.7561,
+      "median_s_from_prev": 120.5
+    },
+    {
+      "name": "permissions_granted",
+      "installs": 26,
+      "share": 0.6341,
+      "median_s_from_prev": 120.5
+    },
+    {
+      "name": "lesson_started",
+      "installs": 20,
+      "share": 0.4878,
+      "median_s_from_prev": 120.5
+    },
+    {
+      "name": "step_passed",
+      "installs": 16,
+      "share": 0.3902,
+      "median_s_from_prev": 120.5
+    },
+    {
+      "name": "lesson_finished",
+      "installs": 11,
+      "share": 0.2683,
+      "median_s_from_prev": 120.5
+    }
+  ],
+  "pruned_totals": {},
+  "installs_minted": 60,
+  "installs_linked": 25
+}
