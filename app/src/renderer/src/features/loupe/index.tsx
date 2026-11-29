@@ -22,7 +22,7 @@ import { useDock } from '../../core/dock'
 import { color, fill, radius, shadows, spring, text } from '../../core/theme'
 import { useLauncherOpen } from '../launcher/store'
 import { hole, holeRadius, isUsableRect, MIN_VISIBLE_SHARE, overlapShare, toLocal } from '../spotlight/place'
-import { useSpotlight } from '../spotlight/store'
+import { useSpotlight, useSpotlightDrawn } from '../spotlight/store'
 import { arrow, glyphFrom, PAD, placeCallout, ringSize, wantsZoom } from './place'
 import { fade } from '../../core/ui/motion'
 
@@ -43,7 +43,9 @@ function LoupeLayer({ layout }: { layout: Layout }): ReactNode {
   // The same "is it on this display" test as the spotlight layer, so the loupe never shows without its cut-out.
   const local = t && isUsableRect(t.rect) ? toLocal(t.rect, layout.origin) : undefined
   const here = local && overlapShare(hole(local), screen) >= MIN_VISIBLE_SHARE ? local : undefined
-  const on = !!(t && here && wantsZoom(here, (t as { zoom?: unknown }).zoom))
+  // Only while the spotlight draws its scene: it goes with bon's faded loop too (spotlight/index.tsx `drawn`).
+  const drawn = useSpotlightDrawn((s) => s.drawn)
+  const on = drawn && !!(t && here && wantsZoom(here, (t as { zoom?: unknown }).zoom))
   // The docked lesson panel (screen points): the callout never goes under it (demo test 1, G7).
   const docked = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
   const panel = docked ? toLocal(docked, layout.origin) : undefined

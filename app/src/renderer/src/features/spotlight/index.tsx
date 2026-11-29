@@ -1,5 +1,5 @@
 /** Feature: spotlight (screen-first). Dim + ONE rounded cut-out with a hairline ring at the engine's rect + caption. */
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { Layout } from '../../../../preload/api'
 import { notify, useLesson } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
@@ -13,7 +13,7 @@ import { useOverlaysHidden } from '../../core/overlayHidden'
 import { getFeatures } from '../../core/registry'
 import { usePointing } from '../buddy/pointing'
 import type { Registered } from '../buddy/marks'
-import { spotlightMode, useSpotlight } from './store'
+import { spotlightMode, useSpotlight, useSpotlightDrawn } from './store'
 
 const mode = spotlightMode()
 
@@ -75,6 +75,10 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // Suppressed with bon's faded loop: no scene at all, so the dim fades with the loop and the caption (no dimmed
   // screen with an empty hole for the rest of the step). A new caption, bon off, hidden or never circled: drawn as on main.
   const drawn = !!here && label
+  // The loupe (features/loupe) follows the same gate.
+  useLayoutEffect(() => {
+    if (useSpotlightDrawn.getState().drawn !== drawn) useSpotlightDrawn.setState({ drawn })
+  }, [drawn])
   return (
     <Spotlight
       target={drawn ? t : undefined}

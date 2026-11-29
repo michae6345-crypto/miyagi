@@ -91,9 +91,15 @@ describe('G6: the caption goes with bon\'s loop', () => {
     assert.equal(k2, undefined)
     assert.equal(captionWithCircle(k2, undefined, false), true)
   })
-  test('overlay hidden: the fallback, as on main', () => {
+  test('overlay hidden with a kept circle and no live loop: still suppressed (no old outline flashes on show)', () => {
     const k1 = keepCircle(undefined, { target: T, step: 's1', live: loop, inBuild: true })
-    assert.equal(captionWithCircle(k1, undefined, true), true)
+    assert.equal(captionWithCircle(k1, undefined, true), false)
+  })
+  test('the loupe follows the spotlight gate (useSpotlightDrawn)', () => {
+    const feat = join(__dirname, '..', 'src', 'renderer', 'src', 'features')
+    assert.match(readFileSync(join(feat, 'spotlight', 'store.ts'), 'utf8'), /export const useSpotlightDrawn = create<\{ drawn: boolean \}>/)
+    assert.match(readFileSync(join(feat, 'spotlight', 'index.tsx'), 'utf8'), /useSpotlightDrawn\.setState\(\{ drawn \}\)/)
+    assert.match(readFileSync(join(feat, 'loupe', 'index.tsx'), 'utf8'), /const on = drawn && !!\(t && here && wantsZoom/)
   })
   test('Spotlight fades the caption out (AnimatePresence + exit); index gates the whole scene on the rule (drawn)', () => {
     const src = join(__dirname, '..', 'src', 'renderer', 'src', 'features', 'spotlight')

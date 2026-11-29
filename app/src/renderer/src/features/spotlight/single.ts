@@ -102,8 +102,9 @@ export function keepCircle(prev: KeptCircle | undefined, now: { target?: Rect; s
  *     caption bon circled with (keepCircle); once a different one came it is released, and every later caption shows
  *     (even the first one again) until bon circles again.
  */
-export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, hidden: boolean, caption?: string): boolean {
-  if (hidden || !kept) return true
+export function captionWithCircle(kept: KeptCircle | undefined, live: Rect | undefined, _hidden: boolean, caption?: string): boolean {
+  // Hiding the overlay does not decide it: a scene mounted while hidden would flash the old outline on show.
+  if (!kept) return true
   return !!live || !!kept.released || caption !== kept.caption
 }
 
