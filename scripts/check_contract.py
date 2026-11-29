@@ -6,9 +6,11 @@ shared/contracts/events.ts and looks for evidence in the app source (app/src) th
 declared item is handled:
 
   event           every key of EngineEvents (+ config.status): listed in wire.ts KNOWN (else the
-                  parser silently drops it) AND has an onMessage('<type>', ...) handler
+                  parser silently drops it) AND has an onMessage('<type>', ...) handler; or main matches it
+                  on the raw wire (`type === '<type>'` under main/: library.item, cloud.token_invalid)
   card.kind       every card.kind: a key of the cards KIND map
-  card.action     every card.actions value: a key of the cards ACTION map, or a cardAct('<kind>') call
+  card.action     every card.actions value: a key of the cards ACTION map, a cardAct('<kind>') call, or a
+                  member of the setup card's PLAN_ACTIONS (setupPlan.ts draws those buttons itself)
   offtrack.action every offtrack.actions value: a button that tests actions.includes('<kind>')
   action.kind     every action.kind (app -> engine): something sends it
                   (cmd('action', {kind}), sendAction/triggerShortcut/cardAct/act('<kind>'), kind: '<kind>', ACTION key)
@@ -234,6 +236,28 @@ class App:
                     found.setdefault(t, []).append(path)
         return found
 
+    def main_handled(self) -> Set[str]:
+        """Events the main process takes off the wire itself, under main/: an ask's answer matcher
+        (`e.type === '<t>' ? read(e) : undefined`, the library window's library.get) or a frame main consumes
+        (`type !== '<t>') return false`, the cloud token's self-heal). Main reads the raw frame, so they need no
+        renderer onMessage (and a main-only one, never relayed, no KNOWN entry either). A bare `type === '<t>' &&`
+        (main only looking at a frame it relays, e.g. speak's audioUrl filter) is not handling it."""
+        pat = re.compile(r"""\btype\s*===\s*['"]([\w.]+)['"]\s*\?|\btype\s*!==\s*['"]([\w.]+)['"]\s*\)\s*return\s+false""")
+        return {m.group(1) or m.group(2) for path, text in self.files.items() if "/main/" in "/" + path for m in pat.finditer(text)}
+
+    def set_members(self, names: Iterable[str], hint: str) -> Set[str]:
+        """The literals of `const <name> = new Set([...])` in a file under `hint` (e.g. the setup card's PLAN_ACTIONS)."""
+        out: Set[str] = set()
+        for name in names:
+            pat = re.compile(r"\bconst\s+%s\b[^=\n]*=\s*new Set(?:<[^>]*>)?\(\s*\[" % re.escape(name))
+            for path, text in self.files.items():
+                if hint not in "/" + path:
+                    continue
+                m = pat.search(text)
+                if m:
+                    out |= set(literals(text[m.end():match_close(text, m.end() - 1)]))
+        return out
+
     def map_keys(self, names: Iterable[str], hint: str) -> Tuple[Set[str], str]:
         order = sorted(self.files, key=lambda p: (hint not in "/" + p, p))
         for name in names:
@@ -345,6 +369,8 @@ def run_check(contract: Contract, app: App, allow: Dict[str, str]) -> List[Findi
     kind_keys, _ = structure("cards KIND map", lambda: app.map_keys(["KIND", "CARD_KIND", "KINDS"], "/cards/"))
     action_keys, _ = structure("cards ACTION map", lambda: app.map_keys(["ACTION", "ACTIONS", "CARD_ACTION"], "/cards/"))
     card_calls = app.pattern_hits(r"""\bcardAct\(\s*['"](\w+)['"]""")
+    plan_buttons = app.set_members(["PLAN_ACTIONS"], "/cards/")  # the setup card draws these itself (setupPlan.ts)
+    main_handled = app.main_handled()
     sent = app.sent_action_kinds(action_keys)
     sent_cmds = app.sent_commands()
     shown = app.diagram_kinds_shown(contract.diagram_kinds)
@@ -361,6 +387,9 @@ def run_check(contract: Contract, app: App, allow: Dict[str, str]) -> List[Findi
 
     for e in contract.events:
         probs = []
+        if e in main_handled:  # main takes it off the raw wire (see App.main_handled)
+            add("event", e, [])
+            continue
         if e not in known:
             probs.append("not in %s KNOWN (the parser drops it)" % known_file.split("/")[-1])
         if e not in handlers:
@@ -369,7 +398,7 @@ def run_check(contract: Contract, app: App, allow: Dict[str, str]) -> List[Findi
     for k in contract.card_kinds:
         add("card.kind", k, [] if k in kind_keys else ["no entry in the cards KIND map (falls back to the generic header)"])
     for a in contract.card_actions:
-        add("card.action", a, [] if (a in action_keys or a in card_calls)
+        add("card.action", a, [] if (a in action_keys or a in card_calls or a in plan_buttons)
             else ["no ACTION-map entry and no cardAct('%s') call (the card shows no button)" % a])
     for a in contract.offtrack_actions:
         add("offtrack.action", a, [] if a in offtrack_btn else ["no button (nothing tests actions.includes('%s'))" % a])

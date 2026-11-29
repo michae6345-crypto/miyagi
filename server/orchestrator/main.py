@@ -71,6 +71,7 @@ from server.plans import service as plans_service
 from . import ambient as ambient_mod
 from . import config, recorder, skill_hooks, stage
 from . import curated as curated_mod
+from . import lesson_menu
 from .hub import Hub, log_received
 from .modules import Modules
 from .screen_bridge import ScreenBridge
@@ -132,11 +133,12 @@ def _engine_version() -> str:
 ENGINE_VERSION = _engine_version()
 CONTRACT_VERSION = getattr(contract, "CONTRACT_VERSION", None) or "2026-11-20"  # W0-1: the shapes this engine sends
 V2_COMMANDS = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
-               "panel.state", "review.start", "data.delete", "set_goal", "skills.ack",
-               "activity.get", "bon.get", "bon.import")  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
+               "panel.state", "layout.fit", "review.start", "data.delete", "set_goal", "skills.ack",
+               "activity.get", "bon.get", "bon.import",  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
+               "library.reset", "library.remove")  # Nov 28: the lesson menu (orchestrator/lesson_menu.py)
 # answered at once, beside the command queue (reads, a layout note); library.start / review.start change the lesson, so
-# they queue
-V2_INSTANT = frozenset(V2_COMMANDS) - {"library.start", "review.start"}
+# they queue, and so does library.reset (it may end the running lesson: never beside a start of it)
+V2_INSTANT = frozenset(V2_COMMANDS) - {"library.start", "review.start", "library.reset"}
 # ui-v4 skill tree (server/skilltree/service.py): proof.get, a local read answered beside the queue
 SKILL_INSTANT = frozenset({"proof.get"})
 # ui-v4 plans (server/plans/service.py): answered beside the queue. A plan lesson starts through learn / learn_url /
@@ -414,11 +416,18 @@ def _parse_v2(type_: str, payload: Any) -> SimpleNamespace:
         if p.get("kind") not in PERMISSION_KINDS:
             raise ValueError("permission.open: unknown kind")
         return SimpleNamespace(kind=p["kind"])
-    if type_ in ("library.get", "library.start"):
+    if type_ in ("library.get", "library.start", "library.remove"):
         lid = p.get("id")
         if not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid):
             raise ValueError(f"{type_}: not a library id")
         return SimpleNamespace(id=lid, continue_=p.get("continue") is True)
+    if type_ == "library.reset":  # {id?, lessonId?}: at least one (checked in library_reset)
+        lid, les = p.get("id"), p.get("lessonId")
+        if lid is not None and (not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid)):
+            raise ValueError("library.reset: not a library id")
+        if les is not None and (not isinstance(les, str) or not les or len(les) > 200):
+            raise ValueError("library.reset: not a lesson id")
+        return SimpleNamespace(id=lid, lessonId=les)
     if type_ == "review.start":  # {skillId?, label?}: both optional (none = the first review due); bad types read as absent
         def _t(v: Any) -> str:
             return " ".join(v.split())[:80] if isinstance(v, str) else ""
@@ -925,7 +934,7 @@ class Engine:
         if health_mod is not None:
             caps += ["health.get", "permission.open"]
         if library_mod is not None:
-            caps += ["library.list", "library.get", "library.start"]
+            caps += ["library.list", "library.get", "library.start", "library.reset", "library.remove"]
         if progress_mod is not None:
             caps.append("progress.get")
             if skills_mod is not None:  # Nov 22: the Skills page's two commands; its graph rides on progress
@@ -934,10 +943,13 @@ class Engine:
             caps.append("review.start")
         if hasattr(self.session, "panel_state"):
             caps.append("panel.state")
+        if hasattr(self.session, "layout_fit"):  # Nov 28: "Fit VS Code beside" (+ layout.editor while a lesson runs)
+            caps.append("layout.fit")
         if getattr(self, "activity", None) is not None:
             caps += ["activity.get", "bon.get", "bon.import"]  # ui-v4 Activity + bon (activity_feed.py)
         caps.append("data.delete")  # Delete my data, engine part (the lesson notes); app follow-up: settings:delete
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
+        caps.append("card.shown")  # E14: the app says which card is really on screen (Session.card_seen); the app sends it only when listed here
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
         if getattr(self, "ambient", None) is not None:
@@ -1118,6 +1130,8 @@ class Engine:
             await self.skills_ack(p.until)
         elif type_ == "panel.state":
             await s.panel_state(p.open, _rect(p.rect))
+        elif type_ == "layout.fit":  # the learner pressed "Fit VS Code beside": no reply beyond a card / layout.editor
+            await s.layout_fit()
         elif type_ in ("activity.get", "bon.get", "bon.import"):  # ui-v4 Activity + bon (activity_feed.py)
             feed = getattr(self, "activity", None)
             if feed is None:
@@ -1128,6 +1142,8 @@ class Engine:
                 await reply("bon", feed.bon())
             else:  # once per Mac: the app's localStorage count; the engine keeps the larger
                 await reply("bon", await feed.import_bon(p.steps, getattr(p, "seen", None)))
+        elif type_ == "library.remove":  # Nov 28 (lesson menu): off the list, kept on disk
+            await self.library_remove(p.id, reply)
         elif type_ == "data.delete":  # Settings > Privacy > Delete my data: the engine's local lesson notes go too
             await asyncio.to_thread(_wipe_context_memory, s)  # no reply: the app's sheet already says what it erased
             what = getattr(p, "what", None)
@@ -1165,6 +1181,57 @@ class Engine:
         # cont: only a Continue row (library.start continue: true); Start lesson, Up next, Plans and onboarding start
         # fresh at step 1 (a rehearsal ended with End then Start lesson must never resume on the old code)
         await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=cont))
+
+    async def library_reset(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
+        """library.reset {id?, lessonId?} (Nov 28, the lesson menu's Reset): that lesson starts over. Running: it ends
+        first (lesson.ended reason "reset"). Its save and Continue row go (the next start is step 1, no resume card),
+        the learner's files in its own folder are set aside (lesson_menu.set_aside_files, never deleted). Skills, bon and
+        history stay. -> library (+ plans when a plan lesson links it); unknown: error."""
+        s = self.session
+        s.note_app_v2("library.reset")
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        if not lesson_id or (graph is None and not running
+                             and not await asyncio.to_thread(lesson_menu.known, lesson_id)):
+            log.info("library.reset: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if graph is None:  # not in the library: the running or saved lesson's own graph
+            graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
+        if running:
+            log.info("library.reset: %s is running: ending it first", lesson_id)
+            await s.end_lesson("reset")
+        await asyncio.to_thread(lesson_menu.forget_place, lesson_id)
+        moved = await asyncio.to_thread(lesson_menu.set_aside_files, graph)
+        log.info("library.reset: %s starts over at step 1%s", lesson_id, " (files set aside)" if moved else "")
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+        if await asyncio.to_thread(lesson_menu.plan_links, lid, lesson_id):
+            await self.push_plans()
+
+    async def library_remove(self, lid: str, reply: Any) -> None:
+        """library.remove {id} (Nov 28, the lesson menu): the cached lesson moves to the sibling removed folder
+        (recoverable), its Continue rows go; the lesson folder is never touched. -> library; unknown id: error."""
+        if library_mod is None:
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        graph = await asyncio.to_thread(library_mod.load_graph, lid)
+        if lesson_menu.keeps_in_library(graph):  # the demo lesson never leaves the list (nothing in the UI brings it back)
+            log.info("library.remove: %s is the curated lesson: kept", lid)
+            await reply("error", {"message": lesson_menu.KEPT})
+            return
+        moved = await asyncio.to_thread(library_mod.remove, lid)
+        if moved is None:
+            log.info("library.remove: no lesson %s on this Mac", lid)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        s = self.session
+        les = moved.get("lessonId")
+        if les:  # a running lesson keeps its own save (it is in use); its recent row goes either way
+            running = s.graph is not None and s._lesson_id_of(s.graph) == les
+            await asyncio.to_thread(lesson_menu.forget_place, les, keep_current=running)
+        self.forget_reads()
+        await reply("library", await self.library_payload())
 
     async def plan_lesson(self, ref: Any, library_id: str | None = None) -> None:
         """A learn / learn_url / library.start carrying plan {id, index}: that plan lesson is now in progress (every app
@@ -1462,6 +1529,8 @@ class Engine:
         elif msg.type == "library.start":
             await self.plan_lesson(getattr(p, "plan", None), library_id=p.id)
             await self.library_start(p.id, cont=getattr(p, "continue_", None) is True)
+        elif msg.type == "library.reset":  # Nov 28 (lesson menu): queued, as a start is
+            await self.library_reset(getattr(p, "id", None), getattr(p, "lessonId", None), reply)
         elif msg.type == "review.start":
             self._plan_ref = None
             await self.review_start(p.skillId, p.label)

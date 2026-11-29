@@ -5,6 +5,8 @@
  * the left. Top-aligned with the drawer, the same glass and radius, tucked OVERLAP under it so the two read as one
  * piece. On a run step (drawer tucked to its handle) it slides out from the handle's edge instead, below RUN_DROP so
  * VS Code's Run ▷ stays clear and above the terminal (RUN_SHARE). Transform and opacity only, the one spring.
+ * Which side (Eyuel's test, Nov 28): flyoutPlace.ts picks open room clear of the learner's editor and the video
+ * player; with none it keeps the old place, left of the panel.
  *
  * The live network draws in glass ink (NetBody) and redraws in place while open. Every other kind is drawn by the
  * island renderers (dark ink, 600 px wide), so it sits in a dark well scaled to the flyout's width, as the concept
@@ -24,6 +26,9 @@ import { closeDiagram, isLiveNetwork, useDiagram, type DiagramPayload } from '..
 import { DiagramTabs, titleOf } from '../diagrams/Tabs'
 import { NetBody } from './LiveNet'
 import { RUN_DROP, RUN_SHARE } from './runTuck'
+import { editorGuess, placeFlyout } from './flyoutPlace'
+import { lessonPanelRect } from './geometry'
+import { videoLayout } from '../../../../common/screenLayout'
 import type { Side } from './store'
 import { fade } from '../../core/ui/motion'
 
@@ -53,30 +58,52 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
   const d = useDiagram((s) => s.diagram)
   const wa = layout.workArea
   // A video lesson's player is docked on the right (player/dock.ts) and is wider than the drawer: the flyout never
-  // covers it. With the drawer on the right it opens beside the player's left edge, toward the code; on the left it
-  // stops short of the player.
+  // covers it, nor the learner's editor (flyoutPlace.ts, Eyuel's test Nov 28: it always opened over VS Code).
   const video = useLesson((s) => !!s.lesson && s.lesson.mode !== 'lesson')
   const dock = video ? dockRect(wa) : undefined
   const lo = Math.max(0, wa.x) + EDGE
-  const hi = Math.min(layout.width, wa.x + wa.width, dock ? dock.x : Infinity) - EDGE
-  // The flyout's inner edge: tucked OVERLAP under the drawer (or the handle), or beside the player's left edge.
+  const hi = Math.min(layout.width, wa.x + wa.width) - EDGE
+  const work: Rect = { x: wa.x, y: wa.y, w: wa.width, h: wa.height }
+  const vl = video ? videoLayout(wa).editor : undefined
+  const editor = editorGuess(work, lessonPanelRect(layout).x, vl && { x: vl.x, y: vl.y, w: vl.width, h: vl.height })
+  // A run step keeps the old place (out of the handle's edge, above the terminal): the editor is what it points at.
+  const place = run
+    ? undefined
+    : placeFlyout({
+        lo,
+        hi,
+        panel: anchor,
+        blocked: [editor, ...(dock ? [{ x: dock.x, y: dock.y, w: dock.width, h: dock.height }] : [])],
+        top: anchor.y,
+        bottom: anchor.y + anchor.h,
+        want: FLY_W,
+        min: MIN_W,
+        overlap: OVERLAP,
+        gap: EDGE
+      })
+  // No free room (every docked layout, a run step): main's place, unchanged. The inner edge tucked OVERLAP under the
+  // drawer (or the handle), or beside the player's left edge; on the left it stops short of the player.
+  const oldHi = Math.min(hi + EDGE, dock ? dock.x : Infinity) - EDGE
   const tucked = side === 'right' ? anchor.x + OVERLAP : anchor.x + anchor.w - OVERLAP
   const inner = side === 'right' && dock ? Math.min(tucked, dock.x - EDGE) : tucked
-  const attached = inner === tucked
-  const room = side === 'right' ? inner - lo : hi - inner
-  const x0 = side === 'right' ? inner - Math.min(FLY_W, room) : inner
+  const room = side === 'right' ? inner - lo : oldHi - inner
+  const from: 1 | -1 = place ? place.from : side === 'right' ? 1 : -1
+  const attached = place ? place.attached : inner === tucked
+  const base = place ? place.w : Math.max(Math.min(MIN_W, room), Math.min(FLY_W, room))
+  // The edge it grows from: the right edge when it opens leftwards (from +1), else the left edge.
+  const edge = place ? (from === 1 ? place.x + place.w : place.x) : inner
+  const x0 = from === 1 ? edge - base : edge
   // Top-aligned with the drawer, unless that would put the header under the step pill (centered, at pillTop: on a
   // Mac the pill's band and the drawer's top overlap): then it starts just under the pill.
-  const underPill = x0 < layout.width / 2 + PILL_HALF && x0 + Math.min(FLY_W, room) > layout.width / 2 - PILL_HALF
+  const underPill = x0 < layout.width / 2 + PILL_HALF && x0 + base > layout.width / 2 - PILL_HALF
   const pillClear = islandBottom(layout) + PILL_SLACK + PILL_GAP
   const top = run ? wa.y + RUN_TOP + RUN_DROP : underPill ? Math.max(anchor.y, pillClear) : anchor.y
   const bottom = run ? wa.y + wa.height * RUN_SHARE : anchor.y + anchor.h
   const maxH = Math.max(160, bottom - top)
-  const base = Math.max(Math.min(MIN_W, room), Math.min(FLY_W, room))
   // Too tall for its box (a run step's room above the terminal): narrower, so the scaled drawing gets shorter.
   const [fit, setFit] = useState<number | undefined>(undefined)
   const w = Math.min(base, fit ?? base)
-  const x = side === 'right' ? inner - w : inner
+  const x = from === 1 ? edge - w : edge
   const content = useRef<HTMLDivElement>(null)
   const kind = d?.kind
   useEffect(() => setFit(undefined), [kind, maxH])
@@ -93,15 +120,15 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
     return () => ro.disconnect()
   }, [w, maxH])
   // Out from behind the drawer (or the handle), and back in on close.
-  const away = (side === 'right' ? 1 : -1) * (w - OVERLAP)
-  const joined = side === 'right' ? 'paddingRight' : 'paddingLeft'
-  const far = side === 'right' ? 'paddingLeft' : 'paddingRight'
+  const away = from * (w - OVERLAP)
+  const joined = from === 1 ? 'paddingRight' : 'paddingLeft'
+  const far = from === 1 ? 'paddingLeft' : 'paddingRight'
   if (!d) return null
   return (
     <motion.div
       data-hit
       data-part="diagram-flyout"
-      data-side={side}
+      data-side={from === 1 ? 'right' : 'left'}
       data-run={run ? '' : undefined}
       className="absolute overflow-y-auto overflow-x-hidden border"
       style={{

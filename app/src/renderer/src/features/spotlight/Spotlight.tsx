@@ -39,7 +39,9 @@ import { toggleVoice, useVoice } from '../voice/store'
 import { CodeText } from '../../core/ui/atoms'
 import { closeTicks, missingLines, plain } from './code'
 import { EDGE_MARGIN, hole, holeRadius, placeCaption, rightLane, type Side } from './place'
+import { targetMarks } from './single'
 import type { SpotlightMode, SpotlightTarget } from './store'
+import { HideButton } from '../drawer/hideOverlays'
 import { ease, fade } from '../../core/ui/motion'
 
 /** The caption chip hugs its text, up to this width, wrapping to at most CAPTION_LINES lines (one is the aim). */
@@ -79,6 +81,13 @@ type Props = {
    * spotlight, A10): the caption only reads them to start past the longest line beside the box.
    */
   text: Rect[]
+  /**
+   * bon's mark on this target (window coordinates), when bon circles it (single.ts bonCircleFor). Then the ring is
+   * not drawn (one mark per target, Michael's live test Nov 28) and the caption sits beside bon's loop instead.
+   */
+  circle?: Rect
+  /** The whole window (window coordinates): bon's loop is pulled in at its edges (buddy/Reach.tsx), so its box is too. */
+  screen?: Rect
 }
 
 export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
@@ -90,7 +99,7 @@ export function Spotlight({ target, rect, ...rest }: Props): ReactNode {
  * latest spotlight message and nothing else. A new message springs that same hole to its new place (one set of
  * motion values, the scene never remounts), so two boxes are never on screen at once.
  */
-function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
+function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text, circle, screen }: Props & { target: SpotlightTarget; rect: Rect }): ReactNode {
   const reduced = useReducedMotion() ?? false
   const cut = hole(rect)
   const register = useAnimatedHole(cut, reduced)
@@ -101,6 +110,8 @@ function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: P
   // Fallback (cut order): the same hairline, no dim.
   const outline = mode === 'outline'
   const asking = useLauncherOpen()
+  // bon circles this target: no ring, and the caption goes beside bon's loop (single.ts). Else as before.
+  const marks = targetMarks(rect, circle, screen ?? bounds)
 
   return (
     <motion.div
@@ -140,13 +151,13 @@ function Scene({ target, rect, bounds, mode, soft, showCaption, avoid, text }: P
               transition={{ duration: DIM.fade, ease: ease.out }}
             />
           ))}
-        <motion.g style={{ opacity: pulse }} data-part="ring">
+        <motion.g style={{ opacity: marks.ring ? pulse : 0 }} data-part="ring" data-ring={marks.ring ? 'on' : 'bon'}>
           <rect ref={register} data-part="keyline" fill="none" style={{ stroke: color.onAccent }} strokeOpacity={RING.keylineOpacity} strokeWidth={RING.keyline} />
           <rect ref={register} data-part="hairline" data-status={status} fill="none" style={{ stroke: color.text }} strokeWidth={RING.width} />
         </motion.g>
       </svg>
       <motion.div className="absolute inset-0" initial={false} animate={{ opacity: asking ? ASKING_OPACITY : 1 }} transition={fade.in}>
-        {showCaption && <Caption target={target} hole={cut} bounds={bounds} avoid={avoid} text={text} reduced={reduced} />}
+        {showCaption && <Caption target={target} hole={marks.around} bounds={bounds} avoid={avoid} text={text} reduced={reduced} />}
       </motion.div>
     </motion.div>
   )
@@ -382,7 +393,7 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
       ref={ref}
       data-ui
       data-side={at.side}
-      className={`absolute left-0 top-0 py-[4px] pl-[11px] ${voiceOn ? 'pr-[4px]' : 'pr-[11px]'}`}
+      className={`absolute left-0 top-0 py-[4px] pl-[11px] pr-[4px]`}
       style={{ maxWidth: maxW, borderRadius: radius.chip, background: color.island, boxShadow: shadows.card }}
       initial={{ opacity: 0, x: at.x + from.x, y: at.y + from.y }}
       animate={{ opacity: 1, x: at.x, y: at.y }}
@@ -410,6 +421,8 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
             <Volume2 size={12} />
           </button>
         )}
+        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). */}
+        <HideButton size={20} part="spotlight-hide" />
       </div>
       {/* The code to type there (Show me in a video lesson): monospace under the caption, like the cards' diff. */}
       {snippet && <Snippet code={snippet} missing={missing} maxHeight={Math.max(SNIPPET.line * 3, bounds.h - EDGE_MARGIN * 2 - CAPTION_GUESS.h - 16)} />}

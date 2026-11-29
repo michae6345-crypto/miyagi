@@ -257,7 +257,7 @@ onMessage('setup.progress', (p) => {
 // ---------------------------------------------------------------------------------------------------------------
 
 type SetupItem = NonNullable<Payload<'card'>['setup']>['items'][number]
-/** The engine's own install-all action, once it exists (not in shared/contracts yet): sent instead of the local chain. */
+/** The engine's own install-all action (contract action install_all): sent instead of the local chain when the card offers it. */
 export const INSTALL_ALL = 'install_all'
 /** Install methods that go through `install {text: tool}` (download / open open a page instead; none has nothing). */
 const INSTALLS = new Set<SetupItem['install']['method']>(['pip', 'brew', 'brew_cask', 'vscode_ext'])
@@ -282,7 +282,7 @@ export function installAll(): void {
     // A Retry left over from before must not read as this run's failure.
     for (const t of tools) if (!s.installs[t]?.running) setInstall(t, { error: undefined })
     set({ queue: { tools, started: [], engine: true } })
-    sendAction(INSTALL_ALL as ActionKind)
+    sendAction('install_all')
     return
   }
   set({ queue: { tools, started: [], engine: false } })
@@ -424,17 +424,9 @@ onUi('reset', (p) => {
   const keep = (p as { scope?: string } | undefined)?.scope === 'lesson'
   set({ ...blank, results: keep ? get().results : {} })
 })
-// ⌥H while the off-track card is closed brings it back (claimed: no new hint request). Open, ⌥H asks for a hint.
-onUi('shortcut', (kind) => {
-  if (kind !== 'hint') return
-  const s = get()
-  if (!useLesson.getState().offtrack || s.offtrackOpen || s.card || s.success) return
-  // v2: the docked panel shows Not yet itself; the Hint key there asks for a hint as usual (nothing to bring back).
-  if (panelShown() && isRouted('offtrack', useLesson.getState().offtrack)) return
-  dismissed = undefined
-  set({ offtrackOpen: true })
-  return true
-})
+// The Hint key always asks for a hint (tester, Nov 28: "⌃⌥H was inconsistent"). It used to be claimed while a closed
+// off-track card was around, to bring that card back instead: the same key then did two different things, and with
+// the panel collapsed it never asked for a hint. The engine's hint already starts from that off-track (diagnosed_hint).
 onUi('dismiss', closeTop)
 onMessage('lesson.ready', () => {
   dropHeldOfftrack()

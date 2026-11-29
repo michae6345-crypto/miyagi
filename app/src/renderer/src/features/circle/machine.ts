@@ -75,6 +75,12 @@ export type CircleEvent =
   | { t: 'answer'; askId?: string; answer: Answer }
   /** A piece of the answer: answer.delta {askId, text, done?}. `text` is only the new words. */
   | { t: 'delta'; askId: string; text: string; done?: boolean }
+  /**
+   * The stream is over: answer.done {askId, text, complete?}. `text` is the whole cleaned answer and replaces what the
+   * deltas built (a line the engine flagged as a prompt injection may have shown in them; done.text never has it).
+   * complete false (refusal, max_tokens, error, moved_on): cut short; a refusal's text is "", so its words leave.
+   */
+  | { t: 'done'; askId: string; text: string; complete?: boolean }
 
 export type Ask = { askId: string; text: string; box: Box }
 
@@ -206,6 +212,15 @@ export function step(s: CircleState, e: CircleEvent, ctx: Ctx): Step {
       const add = typeof e.text === 'string' ? e.text.slice(0, Math.max(0, MAX_STREAM - had.length)) : ''
       if (!add && !e.done) return { state: s }
       return { state: { ...s, stream: { text: capText(had + add), done: !!e.done, at: ctx.now } } }
+    }
+    case 'done': {
+      // Only the ask on screen, before its card (the card replaces the text anyway). Unlike a delta it still counts
+      // after delta.done: the cleaned text must win over whatever the deltas showed.
+      if (s.k !== 'asking' || e.askId !== s.askId) return { state: s }
+      // Whole or cut short, only the cleaned words stay. complete false with no words (a refusal) clears the screen back
+      // to "Looking" until the failed answer card comes.
+      const text = typeof e.text === 'string' ? capText(e.text) : ''
+      return { state: { ...s, stream: { text: e.complete === false && !text.trim() ? '' : text, done: true, at: ctx.now } } }
     }
     case 'answer':
       if (s.k !== 'asking') return { state: s }

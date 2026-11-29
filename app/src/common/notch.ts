@@ -13,7 +13,11 @@ export type NotchGeom = { hasNotch: boolean; x: number; width: number; height: n
  * What the renderers get as `layout.notch`. `coexist`: another notch app is running (private, log-only: it never changes
  * `place`, and nothing shows it in the UI; the island only reads it to keep the notch core free for that app's hover).
  */
-export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean }
+/**
+ * known: the notch helper has read this display, so hasNotch is a fact (false before that, or if the helper fails, is a
+ * guess). island: the same two facts for the display the island lives on (the overlay's), whatever window this is.
+ */
+export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; known?: boolean; island?: { hasNotch: boolean; known: boolean } }
 
 type R = { x: number; y: number; w: number; h: number }
 /** One entry of `miyagi-listen --screens` (native/listen/Screens.swift). */

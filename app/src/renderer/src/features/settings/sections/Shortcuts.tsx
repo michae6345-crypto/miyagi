@@ -75,7 +75,7 @@ export function Shortcuts(): ReactNode {
       <Group label="Keyboard shortcuts">
         {SHORTCUT_ROWS.map((r) => {
           const kind = isShortcutKind(r.key) ? r.key : undefined
-          const fell = kind && stored[kind] ? taken[kind] : undefined
+          const fell = kind ? taken[kind] : undefined
           return (
             <Line
               key={r.key}

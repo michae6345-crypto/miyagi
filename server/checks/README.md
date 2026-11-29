@@ -98,6 +98,11 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
 - `code_equiv.py`: code checks also read the canonical form (import aliases, module-qualified calls, one name per
   import, `<Fragment>` as `<>`); `broken_imports` fails a step whose files import what their own module lacks; a VS
   Code line that is another lesson file's on disk doesn't count for the check's file.
+- `py_canon.py`: a Python code check that misses as typed also reads the code in one canonical spelling
+  (`range(20_000)` / `range(0, 20000)` / `epochs = 20000` + `range(epochs)` as `range(20000)`, `X.dot(W)` /
+  `np.dot(X, W)` as `X @ W`, `X.shape[0]` as `len(X)`, curly OCR quotes as straight ones). Every rewrite keeps what
+  the program does; a file that doesn't parse gets only the text-level view. Screen, file, the editor buffer
+  (`orchestrator/editor_text.check_on_editor`) and `orchestrator/code_gate` all read it.
 - `model_files.py`: scene dumps read for the objects the step names, float noise rounded (dumps only, never code),
   "every / all" over every
   instance of a key, empty STL / OBJ exports, DXF numbers only from numeric group codes.
