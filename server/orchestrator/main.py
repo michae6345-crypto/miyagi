@@ -1216,8 +1216,10 @@ class Engine:
         -> library (+ plans when a plan lesson links it); unknown: error."""
         s = self.session
         s.note_app_v2("library.reset")
+        asked_lesson = lesson_id  # the app's main-process start guard follows a restart only when lessonId was sent
         lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
         running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        in_place = running and asked_lesson == lesson_id  # an id-only reset of the running lesson ends it (as before)
         if not lesson_id or (graph is None and not running
                              and not await asyncio.to_thread(lesson_menu.known, lesson_id)):
             log.info("library.reset: no lesson %s / %s on this Mac", lid, lesson_id)
@@ -1227,13 +1229,17 @@ class Engine:
             graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
         again: dict | None = None
         folder: str | None = None
-        if running:
+        if in_place:
             folder = str(s.workdir) if s.workdir and Path(s.workdir).is_dir() else None
             again = copy.deepcopy(graph) if isinstance(graph, dict) else None
             if again is not None:
                 again.setdefault("lesson", {}).pop("workdir", None)
             log.info("library.reset: %s is running: restarting it at step 1 in place", lesson_id)
             await s.end_lesson("new lesson", keep_layout=True)
+        elif running:  # a Library row / preview (id only): the app's guard would drop a restart, so end it cleanly
+            folder = str(s.workdir) if s.workdir and Path(s.workdir).is_dir() else None
+            log.info("library.reset: %s is running (id only): ending it first", lesson_id)
+            await s.end_lesson("reset")
         await asyncio.to_thread(lesson_menu.restart_place, lesson_id, graph)
         if running and folder and not curated_mod.is_curated(graph):
             from . import workspace as wsmod  # the running lesson's own folder (a built lesson's may differ)

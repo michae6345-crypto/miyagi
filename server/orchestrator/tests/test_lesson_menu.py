@@ -154,9 +154,10 @@ def _no_model_no_window(monkeypatch, eng):
     monkeypatch.setattr(eng.workspace, "restore_layout", boom)
 
 
-def _restart_running(eng) -> list[tuple[str, dict]]:
+def _restart_running(eng, lesson_id: str | None = LESSON_ID) -> list[tuple[str, dict]]:
+    """The lesson panel / Home / Progress live card send lessonId (the app's start guard follows only that)."""
     async def go(reply):
-        await eng.library_reset(LID, None, reply)
+        await eng.library_reset(LID, lesson_id, reply)
         await asyncio.sleep(0.05)
         await eng.session.drain()
 
@@ -581,3 +582,23 @@ def test_a_restarted_step_keeps_one_recently_passed_row_per_key():
     assert keys == ["l:s2", "l:s1"] and len(set(keys)) == len(keys)
     assert a.count == 2 and sum(a.day_steps.values()) == 2
     assert [r["key"] for r in a.snapshot(2_001.0)["recent"]] == ["l:s1", "l:s2"]
+
+
+def test_an_id_only_reset_of_the_running_lesson_ends_it_without_restarting(menu_env, monkeypatch):
+    """A Library row / preview sends {id} only: the app's start guard (app/src/main/freshStart.ts) would drop a restarted
+    lesson's events and blank the overlay, so the engine ends the lesson (reason "reset") and does not start it again."""
+    root, folder = menu_env
+    eng, _ = _engine()
+    _start(eng)
+    s = eng.session
+    from server.orchestrator import workspace as wsmod
+
+    monkeypatch.setattr(wsmod, "prepare", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model scaffold")))
+    seen = _recording(eng)
+    got = _restart_running(eng, lesson_id=None)
+    assert [t for t, _ in got] == ["library"]
+    assert s.graph is None  # ended, not restarted
+    types = [t for t, _ in seen]
+    assert "lesson.ready" not in types and "step.started" not in types
+    assert [p.get("reason") for t, p in seen if t == "lesson.ended"] == ["reset"]
+    assert (folder / "nn.py").read_text(encoding="utf-8") == curated._starter()  # still reset to the starter
