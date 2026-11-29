@@ -12,6 +12,7 @@
 import { create } from 'zustand'
 import { bridge } from '../../bridge'
 import { onUi } from '../../core/bus'
+import { cardWanted, readyWanted } from './install'
 import type { UpdateView } from './manifest'
 // Stage stand-ins first: the updates:get below runs at load.
 import './web'
@@ -44,24 +45,11 @@ bridge
   .catch(() => undefined)
 bridge.onFeature('updates', take)
 
-const snoozed = (v: UpdateView, now: number): boolean => !!(v.snoozedUntil && v.snoozedUntil > now)
+/** The check-only card wants the island (install.ts cardWanted): an offer not snoozed, or the steps asked for. */
+export const wantsCard = (s: State, now = Date.now()): boolean => cardWanted(s.view, s.steps, now)
 
-/**
- * The check-only card wants the island: an offer not snoozed, or the steps the learner asked for. Never while an
- * update downloads or waits to go in (auto-install): that is the ready card's, or nothing.
- */
-export function wantsCard(s: State, now = Date.now()): boolean {
-  if (!s.view?.latest) return false
-  if (s.steps) return true
-  if (s.view.phase === 'downloading' || s.view.phase === 'ready') return false
-  return !snoozed(s.view, now)
-}
-
-/** The ready card wants the island: an update is staged and the learner did not say Later in the last 24 h. */
-export function wantsReady(s: State, now = Date.now()): boolean {
-  if (!s.view || s.view.phase !== 'ready' || !s.view.ready || s.steps) return false
-  return !snoozed(s.view, now)
-}
+/** The ready card wants the island (install.ts readyWanted): an update is staged and not put off with Later. */
+export const wantsReady = (s: State, now = Date.now()): boolean => readyWanted(s.view, s.steps, now)
 
 export async function download(): Promise<void> {
   if (get().busy) return

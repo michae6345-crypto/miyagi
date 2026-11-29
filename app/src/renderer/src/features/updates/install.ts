@@ -259,6 +259,27 @@ exit 0
 `
 }
 
+// ---- which island card ------------------------------------------------------------------------------------------
+
+const snoozed = (v: UpdateView, now: number): boolean => !!(v.snoozedUntil && v.snoozedUntil > now)
+
+/**
+ * The check-only card (offer, then the install steps) wants the island: an offer not snoozed, or the steps the learner
+ * asked for. Never while an update downloads or waits to go in: that is the ready card's, or nothing.
+ */
+export function cardWanted(v: UpdateView | undefined, steps: boolean, now: number): boolean {
+  if (!v?.latest) return false
+  if (steps) return true
+  if (v.phase === 'downloading' || v.phase === 'ready') return false
+  return !snoozed(v, now)
+}
+
+/** The ready card wants the island: an update is staged and the learner did not say Later in the last 24 h. */
+export function readyWanted(v: UpdateView | undefined, steps: boolean, now: number): boolean {
+  if (!v || v.phase !== 'ready' || !v.ready || steps) return false
+  return !snoozed(v, now)
+}
+
 // ---- words ----------------------------------------------------------------------------------------------------------
 
 /** The island card when an update is staged (title + body: 12 words). */
