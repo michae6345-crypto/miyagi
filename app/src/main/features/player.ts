@@ -31,7 +31,10 @@
  * only while it's true (features/player/policy.ts): a window created with show:false reports
  * document.visibilityState 'visible' anyway, so the page can't tell on its own (Michael, Nov 21: audio from a hidden player).
  *
- * Broadcasts feat:player:away ('lock' | 'sleep') when the screen locks or the Mac suspends: the renderer pauses the video
+ * Broadcasts feat:player:visible false too when the window is moved off every display (policy.ts rule 8).
+ *
+ * Broadcasts feat:player:away ('lock' | 'sleep') when the screen locks, the Mac suspends, the screens sleep, or
+ * another macOS user takes the screen: the renderer pauses the video
  * and never restarts it by itself (policy.ts rule 6, user test Nov 25).
  *
  * Hidden again on lesson.ended (except reason "interrupted": an engine deploy that comes back with the same lesson).
@@ -40,12 +43,13 @@
  * Check on the Mac: docking, drag by the header, bounds restore, no focus steal, autoplay. R33 (checked in a browser
  * stage only): the video loads in dev and in a built app, play / pause / seek / gate, no "[player] blocked" warning.
  */
-import { nativeTheme, powerMonitor, screen, type BrowserWindow, type Rectangle, type WebFrameMain } from 'electron'
+import { nativeTheme, powerMonitor, screen, systemPreferences, type BrowserWindow, type Rectangle, type WebFrameMain } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineMainFeature } from '../context'
 import { onOverlaysHidden, overlaysHidden } from '../overlayHide'
 import { MINI, miniRect, restoreRect } from '../../renderer/src/features/player/mini'
+import { onSomeDisplay } from '../../renderer/src/features/player/policy'
 import { frameAllowed, HOST_PAGE, playerHostOrigin } from '../playerHost'
 import { dockRect } from '../../renderer/src/features/player/dock'
 import { glassBg } from '../../renderer/src/core/theme'
@@ -163,7 +167,9 @@ export default defineMainFeature({
     // On screen or not, for the renderer's play gate. Re-told a beat after a reveal: showInactive() can be held until
     // the first paint, and a 'show' event isn't promised for it on every platform.
     // Minimized to its handle (mini below) counts as off screen: the video pauses there too.
-    const shown = (): boolean => !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !mini
+    // Moved off every display (dragged past an edge, its monitor unplugged) counts as off screen too (policy.ts rule 8).
+    const onDisplay = (): boolean => onSomeDisplay(win.getBounds(), screen.getAllDisplays().map((d) => d.bounds))
+    const shown = (): boolean => !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !mini && onDisplay()
     let told: boolean | undefined
     const tell = (): void => {
       const now = shown()
@@ -176,15 +182,34 @@ export default defineMainFeature({
     win.on('minimize', tell)
     win.on('restore', tell)
     win.on('ready-to-show', tell)
+    win.on('moved', tell)
+    const onDisplays = (): void => tell()
+    screen.on('display-removed', onDisplays)
+    screen.on('display-metrics-changed', onDisplays)
     ctx.handle('player:visible', () => shown())
     // Nobody is watching a locked or sleeping Mac (policy.ts rule 6): pause, and let the learner start it again.
     const onLock = (): void => ctx.broadcast('player:away', 'lock')
     const onSleep = (): void => ctx.broadcast('player:away', 'sleep')
     powerMonitor.on('lock-screen', onLock)
     powerMonitor.on('suspend', onSleep)
+    // Rule 8: a switch to another macOS user, and the screens sleeping while the Mac stays awake (no lock on dim).
+    powerMonitor.on('user-did-resign-active', onLock)
+    let screensSleep: number | undefined
+    if (process.platform === 'darwin') {
+      try {
+        const id = systemPreferences.subscribeWorkspaceNotification?.('NSWorkspaceScreensDidSleepNotification', onSleep)
+        screensSleep = typeof id === 'number' ? id : undefined
+      } catch {
+        screensSleep = undefined
+      }
+    }
     win.on('closed', () => {
       powerMonitor.off('lock-screen', onLock)
       powerMonitor.off('suspend', onSleep)
+      powerMonitor.off('user-did-resign-active', onLock)
+      if (screensSleep !== undefined) systemPreferences.unsubscribeWorkspaceNotification?.(screensSleep)
+      screen.off('display-removed', onDisplays)
+      screen.off('display-metrics-changed', onDisplays)
     })
 
     /** A lesson wants the player on screen while "Hide miyagi overlays" is on: it comes back with the overlays. */

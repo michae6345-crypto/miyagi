@@ -40,6 +40,7 @@ import { CodeText } from '../../core/ui/atoms'
 import { closeTicks, missingLines, plain } from './code'
 import { EDGE_MARGIN, hole, holeRadius, placeCaption, rightLane, type Side } from './place'
 import type { SpotlightMode, SpotlightTarget } from './store'
+import { HideButton } from '../drawer/hideOverlays'
 import { ease, fade } from '../../core/ui/motion'
 
 /** The caption chip hugs its text, up to this width, wrapping to at most CAPTION_LINES lines (one is the aim). */
@@ -382,7 +383,7 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
       ref={ref}
       data-ui
       data-side={at.side}
-      className={`absolute left-0 top-0 py-[4px] pl-[11px] ${voiceOn ? 'pr-[4px]' : 'pr-[11px]'}`}
+      className={`absolute left-0 top-0 py-[4px] pl-[11px] pr-[4px]`}
       style={{ maxWidth: maxW, borderRadius: radius.chip, background: color.island, boxShadow: shadows.card }}
       initial={{ opacity: 0, x: at.x + from.x, y: at.y + from.y }}
       animate={{ opacity: 1, x: at.x, y: at.y }}
@@ -410,6 +411,8 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
             <Volume2 size={12} />
           </button>
         )}
+        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). */}
+        <HideButton size={20} part="spotlight-hide" />
       </div>
       {/* The code to type there (Show me in a video lesson): monospace under the caption, like the cards' diff. */}
       {snippet && <Snippet code={snippet} missing={missing} maxHeight={Math.max(SNIPPET.line * 3, bounds.h - EDGE_MARGIN * 2 - CAPTION_GUESS.h - 16)} />}
