@@ -51,6 +51,7 @@ import { app, BrowserWindow, ipcMain, systemPreferences, type IpcMainInvokeEvent
 import type { PermissionKind } from '../../../shared/contracts/events'
 import { appBundlePath, AX_NOTE_RECHECKS_MS, installPlace, judgePermission, nextPollMs, type InstallPlace, type PermKind } from './permHealth'
 import { FIRST_PROBE_TIMEOUT_MS, probeFreshPerms, relaunchKinds, throttledProbe, type Fresh, type RelaunchKind } from './permissionProbe'
+import { askedThisLaunch } from './promptGate'
 import { openSystemSettings } from './safeOpen'
 
 export type PermissionState = 'granted' | 'denied' | 'not-determined' | 'restricted' | 'unknown'
@@ -114,6 +115,8 @@ export function setupPermissions(deps: {
   grantsFile?: string
   /** Tests: replace app.relaunch + quit. */
   relaunch?: () => void
+  /** Was this kind's one prompt of this launch used (main/promptGate.ts)? Tests replace it. */
+  asked?: (kind: 'screen' | 'accessibility') => boolean
   /** Tests: this build and where it runs from. */
   build?: string
   place?: InstallPlace
@@ -226,6 +229,12 @@ export function setupPermissions(deps: {
       else axSince ??= Date.now()
     } else axSince = undefined
     let kinds = relaunchKinds(out, f)
+    // Nov 28 (the nag): Screen Recording was asked once this launch (main/promptGate.ts), the learner then went to the
+    // switch (the pane opened after the prompt), and no fresh process answered (no helper, a timeout): only a restart
+    // can show this process the grant, so offer it, never another prompt. Before the pane opened (dialog still up, or
+    // Deny) the row stays the usual Allow. A fresh "granted" is already covered by relaunchKinds.
+    const askedScreen = (deps.asked ?? askedThisLaunch)('screen')
+    if (askedScreen && openedAt !== undefined && !f?.screen && out.screen !== 'granted' && out.screen !== 'restricted' && out.screen !== 'unknown' && !kinds.includes('screen')) kinds.push('screen')
     if (axSince === undefined || Date.now() - axSince < AX_RESTART_AFTER_MS) kinds = kinds.filter((k) => k !== 'accessibility')
     const hint: Partial<Record<RelaunchKind, PermissionHint>> = {}
     // The restart-loop guard: miyagi already restarted for this kind on this build and still can't see it.

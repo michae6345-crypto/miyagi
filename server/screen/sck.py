@@ -130,6 +130,8 @@ class SCKCapturer:
         """-> (CGImage, screen Rect in points, scale). Raises ScreenPermissionError / SCKStalled /
         RuntimeError. A failed screenshot with a stale filter (Space switch, app quit) is retried
         once with fresh content; a stall is not (it would just stall again)."""
+        if not Quartz.CGPreflightScreenCaptureAccess():  # an SCK call without the grant makes macOS prompt (gate.py)
+            raise ScreenPermissionError()
         try:
             return self._capture_once(display_id)
         except (SCKStalled, SCKDeclined):  # t10 R5: a TCC refusal isn't retried either (the retry froze capture)

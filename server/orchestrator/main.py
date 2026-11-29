@@ -1691,6 +1691,14 @@ engine = Engine()
 
 @contextlib.asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Nov 28: started by the app (MIYAGI_PARENT_PID), the engine stops when the app is gone, crash or force-quit
+    # included, so it never goes on reading the screen in miyagi's name (server/screen/parent_watch.py)
+    try:
+        from server.screen import parent_watch
+
+        parent_watch.watch()
+    except Exception:  # noqa: BLE001 - never stop the engine from starting
+        log.exception("parent watch unavailable")
     await engine.start()
     yield
     await engine.stop()

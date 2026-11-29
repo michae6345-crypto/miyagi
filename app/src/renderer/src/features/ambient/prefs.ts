@@ -1,5 +1,6 @@
 /**
- * Feature: ambient. The two settings: "Offer help with errors" (default on) and the apps never watched.
+ * Feature: ambient. The two settings: "Offer help with errors" (default off since Nov 28: it reads the screen outside
+ * lessons) and the apps never watched.
  *
  * Stored in localStorage under KEY. Every miyagi window shares that storage (one origin), and the `storage` event tells
  * the other windows, so Settings (its own window) and the overlay agree without a core change. Core request in
