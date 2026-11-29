@@ -50,7 +50,14 @@ export function useLive(): void {
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined
     const shown = (): boolean => !isElectron || document.visibilityState !== 'hidden'
-    const watch = (): void => watchPerms('window', shown())
+    const watch = (): void => {
+      watchPerms('window', shown())
+      // Hidden (minimised, another Space): no engine asks until it shows and gets the focus again.
+      if (!shown()) {
+        clearInterval(timer)
+        timer = undefined
+      }
+    }
     const focus = (): void => {
       watch()
       void refreshPerms()

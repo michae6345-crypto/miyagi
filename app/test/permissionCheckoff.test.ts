@@ -107,7 +107,7 @@ describe('main/permissions.ts transitions', { skip: process.platform !== 'darwin
     await handlers.get('feat:permissions:watch')!({ sender }, false)
   })
 
-  test('on → switched off mid-lesson: the slow guard sees it; back on → on again and the engine hook runs again', async () => {
+  test('on → switched off mid-lesson: the slow guard sees it; back on → on again, and NO engine restart (it would end the lesson)', async () => {
     sp.getMediaAccessStatus = () => 'granted' // main's cached answer never changes
     sp.isTrustedAccessibilityClient = () => true
     const { setupPermissions, GUARD_MS } = await import('../src/main/permissions')
@@ -118,7 +118,7 @@ describe('main/permissions.ts transitions', { skip: process.platform !== 'darwin
     let t = realNow()
     Date.now = () => t
     try {
-      const perms = setupPermissions({ engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async () => (probes++, fresh), onFreshGrant: (k) => void hooks.push(k), grantsFile: grantsFile(), build: 'b1', place: 'applications' })
+      const perms = setupPermissions({ engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async () => (probes++, fresh), onFreshGrant: (k) => void hooks.push(k), grantsFile: grantsFile(), build: 'b1', place: 'applications', packaged: true })
       const sender = { id: 102, once: () => undefined }
       await handlers.get('feat:permissions:watch')!({ sender }, true)
       await perms.refresh()
@@ -141,31 +141,33 @@ describe('main/permissions.ts transitions', { skip: process.platform !== 'darwin
       fresh = { screen: 'granted', accessibility: 'granted' }
       t += 1100
       assert.equal((await perms.refresh()).screen, 'granted')
-      assert.deepEqual(hooks, ['screen'], 'the engine read the screen with a revoked grant: restart it once')
+      assert.deepEqual(hooks, [], 'main and the engine still read on: a restart would only lose the lesson')
       await handlers.get('feat:permissions:watch')!({ sender }, false)
     } finally {
       Date.now = realNow
     }
   })
 
-  test('a first fresh "denied" while main says on is not a revocation (no edge seen): stays on', async () => {
-    sp.getMediaAccessStatus = () => 'granted'
-    sp.isTrustedAccessibilityClient = () => true
-    const { setupPermissions, GUARD_MS } = await import('../src/main/permissions')
-    const realNow = Date.now
-    let t = realNow()
-    Date.now = () => t
-    try {
-      const perms = setupPermissions({ engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async () => ({ screen: 'denied', accessibility: 'granted' }), grantsFile: grantsFile(), build: 'b1', place: 'applications' })
-      const sender = { id: 103, once: () => undefined }
-      await handlers.get('feat:permissions:watch')!({ sender }, true)
-      t += GUARD_MS
-      assert.equal((await perms.refresh()).screen, 'granted')
-      await handlers.get('feat:permissions:watch')!({ sender }, false)
-    } finally {
-      Date.now = realNow
-    }
-  })
+  for (const packaged of [true, false])
+    test(`on at launch, off at the first guard read: ${packaged ? 'packaged → off (a revocation)' : 'dev copy → stays on (its helper answers for Terminal)'}`, async () => {
+      sp.getMediaAccessStatus = () => 'granted'
+      sp.isTrustedAccessibilityClient = () => true
+      const { setupPermissions, GUARD_MS } = await import('../src/main/permissions')
+      const realNow = Date.now
+      let t = realNow()
+      Date.now = () => t
+      try {
+        const perms = setupPermissions({ engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async () => ({ screen: 'denied', accessibility: 'granted' }), grantsFile: grantsFile(), build: 'b1', place: 'applications', packaged })
+        const sender = { id: 103, once: () => undefined }
+        await handlers.get('feat:permissions:watch')!({ sender }, true)
+        await perms.refresh() // the watch's own read, before any guard read
+        t += GUARD_MS
+        assert.equal((await perms.refresh()).screen, packaged ? 'denied' : 'granted')
+        await handlers.get('feat:permissions:watch')!({ sender }, false)
+      } finally {
+        Date.now = realNow
+      }
+    })
 })
 
 describe('setup rows: every state has a next step, none needs a restart by default', () => {

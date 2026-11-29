@@ -139,8 +139,17 @@ export function setupPermissions(deps: {
    * is needed. Called once per off → on.
    */
   onFreshGrant?: (kind: 'screen') => void
+  /** Tests: a packaged app (default app.isPackaged). Only there does main's first read seed the revocation edge. */
+  packaged?: boolean
 }): { read(): Permissions; readFull(): Promise<Permissions>; refresh(): Promise<Permissions>; relaunch(): boolean } {
   const place = deps.place ?? placeNow()
+  const packaged = deps.packaged ?? ((): boolean => {
+    try {
+      return app.isPackaged
+    } catch {
+      return false
+    }
+  })()
   const build = deps.build ?? buildKey()
   const grantsFile = ((): string | undefined => {
     if (deps.grantsFile) return deps.grantsFile
@@ -252,6 +261,9 @@ export function setupPermissions(deps: {
     // Screen Recording (Nov 28 checkoff): a fresh process is the truth. On there and off here = on (the row turns green
     // with no click and no restart; the engine, which reads the screen, is restarted by onFreshGrant). Off there after it
     // was on there this launch, while this process still says on = switched off (a revocation main can't see).
+    // main's first read is itself a fresh answer (the cache starts with it): "on at launch, off at the first guard read"
+    // is a revocation too. Packaged only: a dev copy's helper answers for Terminal/Electron, not for miyagi.
+    if (freshScreen === undefined && p.screen === 'granted' && packaged) freshScreen = 'granted'
     const wasFresh = freshScreen
     if (f?.screen) freshScreen = f.screen
     if (f?.screen === 'granted') revoked = false
@@ -260,7 +272,9 @@ export function setupPermissions(deps: {
       out.screen = 'granted'
       out.stale = ['screen']
     } else if (revoked && out.screen === 'granted') out.screen = 'denied'
-    if (f?.screen === 'granted' && wasFresh !== 'granted' && (wasFresh === 'denied' || p.screen !== 'granted')) {
+    // The engine restart only helps a process whose cached answer is "no": this one still reads off. Never after a
+    // mid-lesson off-and-on with main (and the engine) still on: a restart there would end the lesson.
+    if (f?.screen === 'granted' && wasFresh !== 'granted' && p.screen !== 'granted') {
       try {
         deps.onFreshGrant?.('screen')
       } catch {
