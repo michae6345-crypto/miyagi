@@ -552,6 +552,20 @@ describe('the state machine', () => {
     assert.equal(a.spawned.length, 1, 'the quit that follows does not start a second helper')
   })
 
+  test('swap.sh is replaced by a rename, never rewritten in place (a waiting helper keeps the old file)', async () => {
+    const a = makeApp()
+    await toReady(a)
+    const dir = join(a.userData, 'updates')
+    const script = join(dir, 'swap.sh')
+    writeFileSync(script, '# an older helper is still reading me\n', { mode: 0o700 })
+    const before = statSync(script).ino
+    a.beforeQuit()
+    assert.equal(a.spawned.length, 1)
+    assert.notEqual(statSync(script).ino, before, 'a new file took its place')
+    assert.equal(readFileSync(script, 'utf8'), swapScript())
+    assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('swap.sh.')), [], 'no temp file left')
+  })
+
   test('Restart is refused when nothing is staged', async () => {
     const a = makeApp({ inApplications: false })
     await a.invoke('updates:check')

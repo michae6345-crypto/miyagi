@@ -464,6 +464,11 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
       return true
     } catch (err) {
       console.warn('[updates] auto-install: the swap helper did not start', err instanceof Error ? err.message : '')
+      try {
+        rmSync(join(dir, `swap.sh.${d.pid}.tmp`), { force: true })
+      } catch {
+        /* nothing to tidy */
+      }
       return false
     }
   }
