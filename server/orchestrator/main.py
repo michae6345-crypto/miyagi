@@ -70,6 +70,7 @@ from server.plans import service as plans_service
 
 from . import ambient as ambient_mod
 from . import selection_watch as selwatch_mod
+from . import bon_ask as bonask_mod
 from . import config, recorder, skill_hooks, stage
 from . import curated as curated_mod
 from .hub import Hub, log_received
@@ -147,6 +148,8 @@ PLAN_INSTANT = frozenset(plans_service.COMMANDS)
 AMBIENT_INSTANT = frozenset(ambient_mod.COMMANDS)
 # explain what I highlight (Nov 28, opt-in): selection.watch / selection.explain, answered beside the queue
 SELECTION_INSTANT = frozenset(selwatch_mod.COMMANDS)
+# talk to bon (Nov 28, opt-in): bon.ask, answered beside the queue (a question never waits behind a build)
+BON_INSTANT = frozenset(bonask_mod.COMMANDS)
 # ambient help (Nov 24, AMBIENT-HELP.md): project setup and how-do-I, answered beside the lesson queue (a scan, an install
 # or a help card never waits behind a build, and never holds the queue)
 ASSIST_INSTANT = frozenset(assist_mod.COMMANDS) if assist_mod is not None else frozenset()
@@ -690,6 +693,7 @@ class Engine:
         self.ambient = ambient_mod.AmbientErrors(self.hub, self.session)
         self.session.ambient_screen = self.ambient.wants_screen  # the reader runs for it outside a lesson
         self.selwatch = selwatch_mod.SelectionWatch(self.hub, self.session)  # explain what I highlight (Nov 28)
+        self.bonask = bonask_mod.BonAsk(self.session, self.selwatch)  # talk to bon (Nov 28)
         self.assist: Any = None  # ambient help: setup.scan / setup.fix / help.ask / help.nav (server/ambient/assist.py)
         if assist_mod is not None:
             try:
@@ -939,6 +943,8 @@ class Engine:
             caps += list(ambient_mod.COMMANDS)  # ambient help: spot errors, explain one (orchestrator/ambient.py)
         if getattr(self, "selwatch", None) is not None:
             caps += list(selwatch_mod.COMMANDS)  # explain what I highlight (orchestrator/selection_watch.py)
+        if getattr(self, "bonask", None) is not None:
+            caps += list(bonask_mod.COMMANDS)  # talk to bon (orchestrator/bon_ask.py)
         if getattr(self, "assist", None) is not None:  # ambient help: project setup + how-do-I (server/ambient/assist.py)
             caps += list(assist_mod.COMMANDS)
         return caps
@@ -1444,6 +1450,8 @@ class Engine:
             await self.ambient.handle(msg.type, p, ws, reply)
         elif msg.type in SELECTION_INSTANT:  # explain what I highlight: selection.watch, selection.explain
             await self.selwatch.handle(msg.type, p, ws, reply)
+        elif msg.type in BON_INSTANT:  # talk to bon: bon.ask
+            await self.bonask.handle(msg.type, p, ws, reply)
         elif msg.type in ASSIST_INSTANT:
             if self.assist is not None:
                 await self.assist.handle(msg.type, p, reply)
@@ -1849,7 +1857,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
                     log.exception("bad %s: %s", _brief(raw), _redact(raw))
             elif (raw.get("type") in V2_INSTANT or raw.get("type") in SKILL_INSTANT
                   or raw.get("type") in PLAN_INSTANT or raw.get("type") in ASSIST_INSTANT
-                  or raw.get("type") in AMBIENT_INSTANT or raw.get("type") in SELECTION_INSTANT):  # a read never waits behind a build
+                  or raw.get("type") in AMBIENT_INSTANT or raw.get("type") in SELECTION_INSTANT
+                  or raw.get("type") in BON_INSTANT):  # a read never waits behind a build
                 t = asyncio.create_task(answer(raw))
                 side.add(t)
                 t.add_done_callback(side.discard)
