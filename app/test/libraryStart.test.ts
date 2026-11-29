@@ -1,8 +1,9 @@
 /**
  * library.start's continue flag (Nov 28 / 29 reviews): only a Continue or Resume button asks the engine to continue at
- * the learner's save. Start lesson, Ready to run, onboarding, Up next, Plans and Again start fresh at step 1 (a
- * rehearsal ended with End and started again must never resume on old code). Pure: no engine, no window. The last
- * test reads the call sites' source, so a new Continue button that forgets the flag fails here.
+ * the learner's save (the lesson card's Continue lesson too). Start lesson, Ready to run, onboarding, Up next, Plans
+ * and Again start fresh at step 1 (a rehearsal ended with End and started again must never resume on old code). Pure:
+ * no engine, no window. The last test reads the call sites' source, so a new Continue button that forgets the flag
+ * fails here.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -32,6 +33,9 @@ test('every Continue / Resume button passes the flag, fresh starts do not', () =
   assert.match(src(`${f}dashboard/store.ts`), /invoke<boolean>\('library:start', libraryId, cont\)/)
   assert.match(src(`${f}library/store.ts`), /invoke<boolean>\('library:start', id, cont\)/)
   assert.match(src(`${f}library/Home.tsx`), /start\(hero\.id, hero\.kind === 'resume'\)/)
+  // The lesson card (features/lesson-card): Continue only for a lesson in progress (model.ts cont: going), else fresh.
+  assert.match(src(`${f}lesson-card/store.ts`), /void startSaved\(a\.id, a\.cont\)/)
+  assert.match(src(`${f}lesson-card/model.ts`), /action: \{ kind: 'library', id: item\.id, cont: going,/)
   assert.match(src(`${f}launcher/Launcher.tsx`), /onPick=\{\(\) => startCached\(item, true\)\}/)
   assert.match(src('main/features/library.ts'), /cont === true \? \{ id, continue: true \} : \{ id \}/)
 })

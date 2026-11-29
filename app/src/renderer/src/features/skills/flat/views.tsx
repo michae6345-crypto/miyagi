@@ -21,6 +21,7 @@ import { everyHasMinutes, skillExtras, type SkillStepLine } from './contract'
 import { useSkillProof, type ProofItem } from '../proof'
 import { usePlanGoal } from '../planGoal'
 import { FoldCard, NodeMark, ProjectCard, Refresh, SkillCard, Stage, StateMark, T, TrackCard } from './parts'
+import { LessonCardLink, lessonRefForSkill, lessonRefForTitle } from '../../lesson-card/Link'
 
 export function useWidth<E extends HTMLElement>(initial = 960): [React.RefObject<E | null>, number, number] {
   const ref = useRef<E>(null)
@@ -266,6 +267,7 @@ function Cards({
 function StillToGo({ g, dim, onOpen }: { g: SkillGraph; dim: boolean; onOpen: (id: string) => void }): ReactNode {
   const rows = stillToGo(g)
   const titleOf = useTitleOf()
+  const items = useLibrary((s) => s.items)
   const track = (n: SkillGraphNode): string => g.tracks.find((t) => t.id === n.track)?.label ?? n.track
   const th = { textAlign: 'left', fontSize: 12.5, fontWeight: 450, color: T.muted, height: 32, padding: '0 8px', borderBottom: `1px solid ${T.hair}` } as const
   if (!rows.length) return null
@@ -318,7 +320,7 @@ function StillToGo({ g, dim, onOpen }: { g: SkillGraph; dim: boolean; onOpen: (i
                   {statusCell(n, g)}
                 </td>
                 <td className="truncate" style={td}>
-                  {lesson}
+                  <LessonCardLink lesson={lesson ? lessonRefForSkill(n, pick, items) : undefined}>{lesson}</LessonCardLink>
                 </td>
                 {timed && (
                   <td className="tabular-nums" style={{ ...td, textAlign: 'right' }}>
@@ -580,6 +582,7 @@ function Tag({ children, ok }: { children: ReactNode; ok?: boolean }): ReactNode
 
 export function Peek({ g, id, now, onClose, onOpen }: { g: SkillGraph; id: string; now: number; onClose: () => void; onOpen: (id: string) => void }): ReactNode {
   const titleOf = useTitleOf()
+  const items = useLibrary((s) => s.items)
   const n = g.byId[id]
   // The proof shows for a skill with a pass behind it (mastered, a passed step, or a kept proof).
   const proof = useSkillProof(n?.id, !!n && (n.state === 'mastered' || n.proofIds.length > 0 || !!n.steps?.some((s) => s.passed)))
@@ -674,10 +677,10 @@ export function Peek({ g, id, now, onClose, onOpen }: { g: SkillGraph; id: strin
               <span className="flex shrink-0" style={{ opacity: n.state === 'locked' ? 0.55 : 1 }}>
                 <StateMark state={st.passed ? 'mastered' : st.current ? 'practicing' : 'ready'} />
               </span>
-              <span className="min-w-0 truncate">{st.title}</span>
+              <span className="min-w-0 truncate">{real ? st.title : <LessonCardLink lesson={lessonRefForTitle(st.title, n, items)}>{st.title}</LessonCardLink>}</span>
               {real && st.lesson && (i === 0 || steps[i - 1].lesson !== st.lesson) && (
                 <span className="ml-auto shrink-0 truncate" style={{ fontSize: 13, color: T.muted, maxWidth: '45%' }}>
-                  {st.lesson}
+                  <LessonCardLink lesson={lessonRefForTitle(st.lesson, n, items)}>{st.lesson}</LessonCardLink>
                 </span>
               )}
             </div>
