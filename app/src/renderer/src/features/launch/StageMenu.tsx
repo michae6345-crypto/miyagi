@@ -5,8 +5,10 @@
  */
 import { motion } from 'motion/react'
 import { useEffect, type ReactNode } from 'react'
+import { cmd } from '../../../../common/wire'
 import { bridge } from '../../bridge'
 import { useKey } from '../../core/keys'
+import { useLesson } from '../../core/lesson'
 import { openLibrary, openSettings } from '../../core/surfaces'
 import { color, fill, radius2, shadows, surface, type2 } from '../../core/theme'
 import { Kbd } from '../../core/ui/atoms'
@@ -17,9 +19,12 @@ import { fade } from '../../core/ui/motion'
 const W = 220
 
 type Row = { label: string; run: () => void; key?: boolean }
-const ROWS: (Row | 'sep')[] = [
+/** main/features/launch.ts's End lesson: only while a lesson runs and the engine answers. */
+const END_ROW: Row = { label: 'End lesson', run: () => bridge.send(cmd('end_lesson', {})) }
+const rowsFor = (lessonOn: boolean): (Row | 'sep')[] => [
   { label: 'Open miyagi', run: () => void openLibrary() },
   { label: 'Start a lesson', run: () => bridge.emit('launcher:toggle'), key: true },
+  ...(lessonOn ? [END_ROW] : []),
   { label: 'Show me around', run: () => startTour() },
   { label: 'Settings…', run: () => void openSettings() },
   'sep',
@@ -29,6 +34,7 @@ const ROWS: (Row | 'sep')[] = [
 export function StageMenu(): ReactNode {
   const launcherKey = useKey('launcher') ?? '' // live: the learner's own key when they rebound it
   const at = useStageMenu((s) => s.at)
+  const lessonOn = useLesson((s) => s.connected && !!s.lesson)
 
   useEffect(() => {
     if (!at) return
@@ -68,7 +74,7 @@ export function StageMenu(): ReactNode {
       animate={{ opacity: 1, scale: 1 }}
       transition={fade.tint}
     >
-      {ROWS.map((r, i) =>
+      {rowsFor(lessonOn).map((r, i) =>
         r === 'sep' ? (
           <div key={`sep-${i}`} style={{ height: 1, margin: '5px 8px', background: fill.rule }} />
         ) : (
