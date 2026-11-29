@@ -687,7 +687,9 @@ export interface AppCommands {
   /** Sent on every connect. Memory only, never logged. Since Nov 29 (no own key) the app sends anthropic / gemini / elevenlabs
    *  empty and the engine IGNORES any value in them: they are @deprecated and kept only so older builds still validate.
    *  miyagiToken + miyagiCloud are the live fields. */
-  "config.keys": { anthropic?: string; gemini?: string; elevenlabs?: string; tigerUrl?: string;
+  "config.keys": { /** @deprecated ignored by the engine (no own key) */ anthropic?: string;
+                   /** @deprecated ignored by the engine (no own key) */ gemini?: string;
+                   /** @deprecated ignored by the engine (no own key) */ elevenlabs?: string; tigerUrl?: string;
                    miyagiToken?: string; miyagiCloud?: string };   // v2 (DISTRIBUTION-PLAN): the anonymous install token ("mi_...") and the proxy's https base URL; memory only, never logged, never on a command line
   /** What the learner really has on screen (E14: the engine assumed every card it sent was visible). Optional: an app that never sends these keeps today's behaviour.
    *  card.shown: a `card` or the `offtrack` card became visible in the card slot (not while the sheet / launcher covers the slot or the window is hidden; send it when it shows).

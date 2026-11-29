@@ -1962,9 +1962,9 @@ class ConfigKeys(_Model):
 
     model_config = ConfigDict(extra="ignore")
 
-    anthropic: str | None = None
-    gemini: str | None = None
-    elevenlabs: str | None = None
+    anthropic: str | None = None  # deprecated: ignored (no own key)
+    gemini: str | None = None  # deprecated: ignored (no own key)
+    elevenlabs: str | None = None  # deprecated: ignored (no own key)
     tigerUrl: str | None = None
     miyagiToken: str | None = None  # v2: the app's anonymous install token ("mi_...") for the miyagi cloud proxy; memory only
     miyagiCloud: str | None = None  # v2: the cloud proxy's https base URL
