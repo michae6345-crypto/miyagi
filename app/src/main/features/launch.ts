@@ -13,7 +13,8 @@
  *   - A cold launch opens the Library too (the gate closed: the same home window, in its first-run flow at the login).
  *     Not when started at login, not with MIYAGI_QUIET_LAUNCH=1.
  *   - The menu bar item (Tray): Open miyagi, Start a lesson (the launcher), End lesson (only while a lesson runs,
- *     createLessonOn), Settings…, Quit miyagi. It keeps miyagi
+ *     createLessonOn), Settings…, Restart to update (only while an update is staged and no lesson runs,
+ *     features/updates.ts updateReady), Quit miyagi. It keeps miyagi
  *     reachable with every window closed (the overlay app has no Dock icon until an app window opens, appWindows.ts).
  *     While the launch gate is closed (main/gate.ts: login and setup not through yet) it shows only Open miyagi and
  *     Quit miyagi, and nothing asks the overlay for the launcher or Settings.
@@ -38,6 +39,7 @@ import { TRAY_ICON_1X, TRAY_ICON_2X } from '../launchIcon'
 import { onOverlaysHidden, overlaysHidden, setOverlaysHidden, toggleOverlaysHidden } from '../overlayHide'
 import { hideOverlaysAccelerator } from '../../common/shortcuts'
 import { quitFor } from './crashLog'
+import { onUpdateChange, restartToUpdate, updateReady } from './updates/live'
 
 /** App windows, in the order a reopen brings them forward (appWindows.ts routes). */
 const FORWARD = ['library', 'onboarding', 'progress', 'account'] as const
@@ -197,6 +199,8 @@ export default defineMainFeature({
         click: () => void toggleOverlaysHidden()
       },
       { type: 'separator' },
+      // An update is staged (auto-install): put it in now and open miyagi again. Never offered mid-lesson.
+      ...(updateReady() && !lessonOn.on() ? [{ label: 'Restart to update', click: () => void restartToUpdate() }] : []),
       { label: 'Quit miyagi', click: quitFromMenu }
     ]
 
@@ -223,6 +227,13 @@ export default defineMainFeature({
       })
       // Hide / Show miyagi overlays: the item says which one it will do.
       onOverlaysHidden(() => tray?.setContextMenu(Menu.buildFromTemplate(template())))
+      // Restart to update comes and goes with a staged update.
+      let upd = updateReady()
+      onUpdateChange(() => {
+        if (!tray || upd === updateReady()) return
+        upd = updateReady()
+        tray.setContextMenu(Menu.buildFromTemplate(template()))
+      })
       // Windows: a left click opens home (right click shows the menu). macOS shows the menu on any click.
       if (!mac) tray.on('click', openHome)
       ctx.app.on('before-quit', () => {

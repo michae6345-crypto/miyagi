@@ -13,6 +13,7 @@
  *            the account sheet over the content, never a window. Its avatar flies into the sheet's header and back.
  *   status   only while miyagi is not ready (getting ready, reconnecting, couldn't start with Retry): one calm line
  *            above Settings (features/library Status.tsx). When all is well the sidebar says nothing about it.
+ *   update   only while an update waits to go in: "Update ready" and Restart (features/updates HomeNotice.tsx).
  *
  * A page with its own list (Settings) swaps the whole list for its own (ui.tsx setSidebarList): a back row, then its
  * sections. One sidebar on screen.
@@ -39,6 +40,7 @@ import { authOn } from '../auth/model'
 import { loadAuth, useAuth } from '../auth/store'
 import { useBoot } from '../errors/startup'
 import { StatusArea } from '../library/Status'
+import { UpdateNotice } from '../updates/HomeNotice'
 import { useDash } from '../dashboard/store'
 import { SharedAvatar } from './AccountSheet'
 import { SidebarBrand } from './flow/SidebarBrand'
@@ -345,6 +347,7 @@ export function Sidebar({ compact, short, blocked = false, width = SIDEBAR_W }: 
           </div>
           <div className="mt-auto flex shrink-0 flex-col" style={{ paddingTop: v4.sidebar.labelTop }}>
             {!compact && !short && <Boot />}
+            {!compact && <UpdateNotice />}
             {compact && <SideRow icon={icon(PenLine)} label="New lesson" compact onClick={openLauncher} data={{ 'data-shell-new': '' }} />}
             <SideRow icon={icon(S.icon)} label={S.label} on={page === 'settings'} compact={compact} onClick={() => setPage('settings')} data={{ 'data-shell-nav': 'settings' }} keys={`Meta+${settings + 1} Control+${settings + 1}`} />
             <AccountChip compact={compact} />

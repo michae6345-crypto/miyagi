@@ -8,7 +8,8 @@
  * Real today: theme (core prefs), text size, density, reduce motion, sidebar, code samples, confirm skip and time left
  * (local.ts, applied by apply.ts or read where used), video speed and volume (the player's own saved record), tips, the start page
  * (apply.ts), sounds and the primary-press tap (features/sound), reminders (features/reminders), export progress,
- * reset tips, check for updates, open-source licenses (LicensesView.tsx), send feedback.
+ * reset tips, check for updates and install them automatically (features/updates Settings.tsx), open-source licenses
+ * (LicensesView.tsx), send feedback.
  */
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -21,7 +22,9 @@ import { RemindersGroup } from '../reminders/Settings'
 import { reachableInSettings } from '../reminders/store'
 import { setSoundMode, setSoundTaps, useSound } from '../sound/settings'
 import { resetTips, turnTipsOff, turnTipsOn, useTips } from '../tips/store'
-import { checkNow, useUpdates } from '../updates/store'
+import { AUTO_COPY } from '../updates/install'
+import { UpdatesGroup } from '../updates/Settings'
+import { checkNow, setAuto, useUpdates } from '../updates/store'
 import { openLicenses } from './licenses'
 import { CODE_SIZES, DENSITIES, MOTIONS, START_PAGES, TEXT_SIZES, progressJson, resetLocal, setLocal, useLocal, type Findable } from './local'
 import { RATE_OPTIONS, VOLUMES, useVideoPref } from './videoPrefs'
@@ -275,13 +278,27 @@ export const SETTINGS: readonly Setting[] = [
     keywords: 'build release',
     control: { kind: 'value', text: () => useUpdates.getState().view?.current ?? '' }
   },
+  // The Updates group draws as features/updates UpdatesGroup (PanelRows below); these two keep it findable.
+  {
+    id: 'auto-update',
+    panel: 'about',
+    group: 'Updates',
+    label: AUTO_COPY.label,
+    caption: AUTO_COPY.caption,
+    keywords: 'auto automatic update upgrade install background restart',
+    control: {
+      kind: 'toggle',
+      use: () => [useUpdates((u) => !!u.view?.auto?.on && !!u.view?.auto?.able), (v) => void setAuto(v)],
+      off: () => !useUpdates.getState().view?.auto?.able
+    }
+  },
   {
     id: 'updates',
     panel: 'about',
-    group: 'miyagi',
+    group: 'Updates',
     label: 'Check for updates',
     caption: 'miyagi also checks on its own.',
-    keywords: 'upgrade new release',
+    keywords: 'upgrade new release version',
     control: { kind: 'button', label: 'Check now', run: () => void checkNow() }
   },
   {
@@ -450,6 +467,8 @@ export function PanelRows({ panel }: { panel: PanelId }): ReactNode {
     <>
       {groups.map((g) => {
         const rows = mine.filter((s) => s.group === g)
+        // Updates: the auto-install toggle and a caption by phase (features/updates Settings.tsx) take the plain rows' place.
+        if (rows.some((r) => r.id === 'updates')) return <UpdatesGroup key={g} />
         // Reminders have their own richer group (time, quiet hours, pause): it takes the place of the plain row.
         if (rows.some((r) => r.id === 'reminders')) {
           return (
