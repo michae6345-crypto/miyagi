@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { SetupGate, SetupGateItem } from '../../shared/contracts/events'
-import { actionFor, actions, CONTINUE_WITHOUT_S, clock, elapsedS, headline, holds, initial, panelOpen, reduce, rowFraction, rowText, subline, type GateState } from '../src/renderer/src/features/setup-gate/machine'
+import { actionFor, actions, CONTINUE_WITHOUT_S, clock, elapsedS, headline, holds, initial, onlyNotInstalled, panelOpen, primaryLabel, reduce, rowFraction, rowText, subline, type GateState } from '../src/renderer/src/features/setup-gate/machine'
 
 const row = (tool: string, extra: Partial<SetupGateItem> = {}): SetupGateItem => ({ tool, label: tool, status: 'queued', optional: false, ...extra })
 const gate = (items: SetupGateItem[], extra: Partial<SetupGate> = {}): SetupGate => ({
@@ -94,6 +94,20 @@ test('a required install running a minute gets "Continue without it" (the instal
   assert.deepEqual(actionFor({ kind: 'continue_without' }), { kind: 'setup_continue' })
   // an optional row alone never offers it (it doesn't hold the lesson)
   assert.deepEqual(actions(gate([row('jupyter', { status: 'installing', optional: true, elapsedS: 600 })], { holds: false }), { receivedAt: 0, now: 0 }), [{ kind: 'skip', tool: 'jupyter' }])
+})
+
+test('not installed yet (Nov 28, Eyuel): the step waits, the panel says Install, not Retry', () => {
+  const tf = row('tensorflow', { label: 'TensorFlow', status: 'failed', errorCode: 'not_installed', error: "TensorFlow isn't installed in this lesson's Python yet." })
+  const g = gate([tf], { phase: 'failed' })
+  assert.equal(onlyNotInstalled(g), true)
+  assert.equal(primaryLabel(g), 'Install')
+  assert.equal(headline(g), 'This step needs a package')
+  assert.equal(subline(g), 'The lesson waits until it is installed.')
+  assert.equal(rowText(tf), 'Not installed')
+  assert.deepEqual(actionFor(actions(g)[0]), { kind: 'setup_retry' }) // Install installs only the failed rows
+  const mixed = gate([tf, row('numpy', { status: 'failed', errorCode: 'timeout' })], { phase: 'failed' })
+  assert.equal(primaryLabel(mixed), 'Retry')
+  assert.equal(headline(mixed), "Setup didn't finish")
 })
 
 test('reset: a new lesson starts with no gate', () => {

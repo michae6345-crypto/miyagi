@@ -61,10 +61,22 @@ export const panelOpen = (s: GateState): boolean => holds(s)
 
 const settled = (x: SetupGateItem): boolean => x.status === 'done' || x.status === 'skipped'
 
+/** Nov 28 (Eyuel): a package the step needs isn't in the lesson's Python; nothing ran or failed (engine notebook_deps). */
+const notInstalled = (x: SetupGateItem): boolean => x.status === 'failed' && x.errorCode === 'not_installed'
+
+/** Every required row that holds is only "not installed yet": the panel says Install, not Retry. */
+export function onlyNotInstalled(g: SetupGate | undefined): boolean {
+  const failed = g?.items.filter((x) => x.status === 'failed' && !x.optional) ?? []
+  return failed.length > 0 && failed.every(notInstalled)
+}
+
+/** The failed panel's primary button: Install when nothing was tried yet, else Retry. */
+export const primaryLabel = (g: SetupGate | undefined): string => (onlyNotInstalled(g) ? 'Install' : 'Retry')
+
 /** "Installing tensorflow… 2/4" / "Getting your lesson ready" / "Setup didn't finish". */
 export function headline(g: SetupGate | undefined): string {
   if (!g) return ''
-  if (g.phase === 'failed') return "Setup didn't finish"
+  if (g.phase === 'failed') return onlyNotInstalled(g) ? 'This step needs a package' : "Setup didn't finish"
   const cur = g.items.find((x) => x.status === 'installing')
   if (!cur) return 'Getting your lesson ready'
   const n = g.items.filter(settled).length + 1
@@ -77,6 +89,7 @@ export function subline(g: SetupGate | undefined): string {
   if (!g) return ''
   if (g.phase === 'failed') {
     const n = g.items.filter((x) => x.status === 'failed' && !x.optional).length
+    if (onlyNotInstalled(g)) return n === 1 ? 'The lesson waits until it is installed.' : 'The lesson waits until they are installed.'
     return n === 1 ? 'One thing needs another try. The lesson waits until it is ready.' : `${n} things need another try. The lesson waits until they are ready.`
   }
   const big = g.items.some((x) => x.status !== 'done' && (x.totalBytes ?? 0) > 100e6)
@@ -95,7 +108,7 @@ export function rowText(x: SetupGateItem): string {
     case 'skipped':
       return x.errorCode === 'skipped_incompatible' ? 'Skipped: GPU add-on incompatible, runs on CPU' : 'Skipped'
     case 'failed':
-      return "Didn't install"
+      return notInstalled(x) ? 'Not installed' : "Didn't install"
     case 'installing':
       break
   }
