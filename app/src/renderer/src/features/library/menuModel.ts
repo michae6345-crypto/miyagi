@@ -6,7 +6,8 @@
  *
  *   Continue / Open lesson   library.start through the Library's own start (store.ts start: continue on a Continue row)
  *   Restart from step 1      library.reset {id?, lessonId?}: back to step 1 with the starter files; the learner's old
- *                            files are set aside by the engine, never deleted. From the lesson panel the Library opens.
+ *                            files are set aside by the engine, never deleted. The running lesson restarts in place
+ *                            (no window opens); a card's lesson is reset only.
  *   Change lesson            the running lesson only: end_lesson (its place stays on the Continue row), then the Library.
  *   End lesson               the running lesson only, two taps: end_lesson; from the lesson panel the keyboard goes
  *                            back to VS Code.
@@ -26,7 +27,7 @@ import { openLibrary } from '../../core/surfaces'
 import { requestDashboard } from '../dashboard/store'
 import { handBackAfterCheck } from '../drawer/checkFocus'
 import { isLibraryId } from './sanitize'
-import { lessonLink, MENU_COPY, resetPayload, videoUrl, type MenuCaps, type MenuTarget } from './menuOptions'
+import { lessonLink, MENU_COPY, resetPayload, videoUrl, windowAfter, type MenuCaps, type MenuTarget } from './menuOptions'
 import { afterUndo, canUndo, clearToast, lineToast, removedToast, showToast, toastHosted, useMenuToast } from './menuUndo'
 import { refresh, start } from './store'
 
@@ -69,13 +70,16 @@ export function openLesson(t: MenuTarget, caps: MenuCaps): void {
   void start(t.libraryId, t.started === true)
 }
 
-/** Restart from step 1. From the lesson panel the lesson has ended: the Library opens so another start is one click. */
+/**
+ * Restart from step 1. The running lesson restarts in place on the engine (G3: lesson.ready, step 1, same folder): no
+ * window opens (windowAfter('reset') is 'none'), and from the lesson panel the keyboard goes back to VS Code once.
+ */
 export async function resetLesson(t: MenuTarget, caps: MenuCaps): Promise<Outcome> {
   const payload = resetPayload(t)
   if (!caps.reset || !payload) return 'error'
   const out = await sendAndWait(() => bridge.send(cmd('library.reset', payload)))
   refreshLists()
-  if (out === 'ok' && t.where === 'lesson') void openLibrary()
+  if (out === 'ok' && t.where === 'lesson') handBackAfterCheck()
   return out
 }
 
@@ -149,7 +153,7 @@ export async function copyLink(t: MenuTarget): Promise<boolean> {
 /** Change lesson: end the running lesson cleanly (its place stays on the Continue row), then pick another. */
 export function changeLesson(): void {
   bridge.send(cmd('end_lesson', {}))
-  void openLibrary()
+  if (windowAfter('change') === 'library') void openLibrary()
 }
 
 /**

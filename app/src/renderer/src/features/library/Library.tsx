@@ -36,8 +36,6 @@ import { Empty, PageFrame, PageHeader, setCrumbs } from '../shell/ui'
 import { useShell } from '../shell/store'
 import { Skeleton, TOOL_NAME } from './parts'
 import { openDetail, setQuery, useLibrary } from './store'
-import { useDash } from '../dashboard/store'
-import { finishedIds } from './homeModel'
 import { LessonMenu } from './LessonMenu'
 import { layoutCols, type ColKey, type ColsLayout } from './tableCols'
 import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
@@ -319,10 +317,8 @@ function LessonTable({ label, items, layout, head }: { label: string; items: Ite
 function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactNode {
   const known = useKnownSkills()
   const page = pageSource(item.source)
-  // A lesson the learner finished, or marked done from the lesson menu (progress.completed), with no place in it now.
-  const markedDone = useDash((s) => !item.progress && finishedIds(s.data).has(item.id))
-  const done = finished(item) || markedDone
-  const going = !done && inProgress(item)
+  const done = finished(item)
+  const going = inProgress(item)
   const cell = (c: { key: ColKey; width: number }): ReactNode => {
     switch (c.key) {
       case 'plan':

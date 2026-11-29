@@ -12,7 +12,7 @@
  *   3  Open lesson folder in VS Code   library.open_folder (caps.openFolder)
  *      Show source video         a lesson from a YouTube video (open:external, the canonical watch link only)
  *      Copy lesson link          a lesson with a source link (the canonical watch link or a checked web link)
- *   4  Mark as done / not done   library.mark (caps.mark), not the running lesson
+ *   4  Mark as done / not done   library.mark (caps.mark), not the running lesson; "done" only on a lesson not started
  *   5  Remove from library       library.remove (caps.remove): Library, preview and Home; quiet, last. With
  *                                library.restore (caps.restore) it is one tap and an Undo follows; without, two taps.
  */
@@ -110,9 +110,20 @@ export function menuOptions(t: MenuTarget, caps: MenuCaps): MenuOption[] {
   if (caps.openFolder && named) out.push('folder')
   if (videoUrl(t)) out.push('video')
   if (lessonLink(t)) out.push('copy')
-  if (caps.mark && named && !t.running) out.push('mark')
+  // Mark as done only on a lesson with no place in it (a save would read as finished and lose its skills and files);
+  // Mark as not done on one shown done.
+  if (caps.mark && named && !t.running && (t.done || t.started !== true)) out.push('mark')
   if (caps.remove && !t.running && lib && REMOVABLE.has(t.where)) out.push('remove')
   return out
+}
+
+/**
+ * Which window a row brings forward once it worked. Only Change lesson opens the Library (the learner picks another).
+ * Restart from step 1 never does (G3, demo test 1): the running lesson restarts in place with VS Code still in front,
+ * and a card's restart stays on its page.
+ */
+export function windowAfter(o: MenuOption): 'library' | 'none' {
+  return o === 'change' ? 'library' : 'none'
 }
 
 /** The section each row sits in: a thin divider between sections. */

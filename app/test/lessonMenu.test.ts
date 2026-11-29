@@ -22,6 +22,7 @@ import {
   tapOutcome,
   TWO_TAP,
   videoUrl,
+  windowAfter,
   type MenuCaps,
   type MenuItem,
   type MenuTarget
@@ -47,6 +48,13 @@ describe('lesson menu rows by card kind', () => {
     assert.ok(menuOptions(card({ libraryId: 'abc_1', started: true }), ALL).includes('reset'))
     assert.ok(menuOptions(card({ libraryId: 'abc_1', started: false, done: true }), ALL).includes('reset'))
     assert.ok(menuOptions(card({ lessonId: 'lesson-x', running: true, started: false, where: 'lesson' }), ALL).includes('reset'))
+  })
+
+  it('Mark as done only on a lesson not started; Mark as not done on one shown done', () => {
+    assert.ok(!menuOptions(card({ libraryId: 'abc_1', started: true }), ALL).includes('mark'))
+    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: false }), ALL).includes('mark'))
+    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: true, done: true }), ALL).includes('mark'))
+    assert.equal(labelFor('mark', card({ started: true, done: true })), 'Mark as not done')
   })
 
   it('a text lesson has no video row and no link row', () => {
@@ -144,6 +152,22 @@ describe('two-tap rows', () => {
   it('another row armed does not confirm this one: the tap arms it instead', () => {
     assert.equal(tapOutcome('end', 'reset', T0, T0 + 1000, 1), 'arm')
     assert.ok(TWO_TAP.has('end') && !TWO_TAP.has('change'))
+  })
+})
+
+describe('in-lesson restart (G3)', () => {
+  it('Restart from step 1 never opens the Library or home; only Change lesson does', () => {
+    assert.equal(windowAfter('reset'), 'none')
+    for (const o of ['open', 'end', 'folder', 'video', 'copy', 'mark', 'remove'] as const) assert.equal(windowAfter(o), 'none', o)
+    assert.equal(windowAfter('change'), 'library')
+  })
+
+  it('menuModel opens a window only through Change lesson (no openLibrary after a reset)', () => {
+    const src = readFileSync(join(__dirname, '..', 'src', 'renderer', 'src', 'features', 'library', 'menuModel.ts'), 'utf8')
+    const calls = src.split('\n').filter((l) => /\b(openLibrary|openPage|openWindow|showWindow)\(/.test(l) && !/^\s*(\*|\/\/)/.test(l))
+    assert.deepEqual(calls.map((l) => l.trim()), ["if (windowAfter('change') === 'library') void openLibrary()"])
+    const reset = src.slice(src.indexOf('export async function resetLesson'), src.indexOf('export async function removeLesson'))
+    assert.ok(!reset.includes('openLibrary') && !reset.includes('library:open') && reset.includes('handBackAfterCheck'))
   })
 })
 
