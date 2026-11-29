@@ -154,8 +154,8 @@ class Activity:
         self.lessons: list[str] = [x for x in lessons if isinstance(x, str)]
         self._marks = {m.get("id") for m in self.milestones}
         # Nov 28 (G4): lessons restarted from step 1 (lesson menu "Restart from step 1") -> the keys of that lesson
-        # passed again since. A pass of such a key joins `recent` (Recently passed) and the day's steps once more; bon's
-        # count never moves (a key counts once, ever).
+        # passed again since. A pass of such a key moves its `recent` row (Recently passed) up to now, once; bon's
+        # count and the day's steps never move (a key counts once, ever).
         again = d.get("again") if isinstance(d.get("again"), dict) else {}
         self.again: dict[str, list[str]] = {str(k): [x for x in _list(v) if isinstance(x, str)][:200]
                                             for k, v in list(again.items())[-AGAIN_MAX:] if isinstance(k, str)}
@@ -245,11 +245,10 @@ class Activity:
                 return False, []
             done.append(key)  # a restarted lesson's step passed again: Recently passed shows this run, bon stays
             entry = {k: v for k, v in row.items() if v not in (None, [], "")}
-            self.recent.append({**entry, "key": key, "at": iso(now)})
+            # one row per key (the app keys Recently passed by it): the earlier pass of this step moves up to now.
+            # The day's steps stay as they were: steps passed this week never exceed steps passed (bon's count).
+            self.recent = [r for r in self.recent if r.get("key") != key] + [{**entry, "key": key, "at": iso(now)}]
             self.recent = self.recent[-RECENT_MAX:]
-            day = day_of(now)
-            self.day_steps[day] = self.day_steps.get(day, 0) + 1
-            self._prune()
             self.last_relisted = True
             return False, []
         self._seen.add(key)

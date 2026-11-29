@@ -262,9 +262,15 @@ def record_completed(graph: dict, skipped: set[str] | frozenset[str] = frozenset
              "covered": [c.strip() for c in covered if isinstance(c, str) and c.strip()], "finishedAt": time.time()}
     smap = skill_map if isinstance(skill_map, dict) else _skill_map_for(graph, skipped)
     before = next((e for e in reversed(completed()) if e.get("lessonId") == entry["lessonId"]), None)
-    smap = keep_best(before.get("skillMap") if before else None, smap)  # G4: a replay never lowers a skill
+    # G4: a replay never lowers a skill. Only the PREVIOUS run's stored map counts (an earlier run's own _prevMap when
+    # its card never came); the card's map (attach_completion) is raised against the same, never against this one.
+    prev = (before.get("_prevMap") or before.get("skillMap")) if before else None
+    prev = prev if isinstance(prev, dict) else None
+    smap = keep_best(prev, smap)
     if smap:
         entry["skillMap"] = smap
+    if prev:
+        entry["_prevMap"] = prev  # private: read by attach_completion, dropped there
     entry["result"] = _clean_result(result) or lesson_result(graph, skipped)
     _write_atomic(_history(), ([e for e in completed() if e["lessonId"] != entry["lessonId"]] + [entry])[-HISTORY_MAX:])
     return entry
@@ -329,13 +335,22 @@ def keep_best(old: Any, new: Any) -> dict | None:
         return new
     best = {str(n.get("label") or "").lower(): n.get("state") for n in old.get("nodes") or [] if isinstance(n, dict)}
     nodes = []
+    raised = False
     for n in new.get("nodes") or []:
         if isinstance(n, dict):
             had = best.get(str(n.get("label") or "").lower())
             if _MAP_RANK.get(had, -1) > _MAP_RANK.get(n.get("state"), -1):
                 n = {**n, "state": had}
+                raised = True
         nodes.append(n)
-    return {**new, "nodes": nodes}
+    out = {**new, "nodes": nodes}
+    if raised and isinstance(new.get("headline"), str):  # the tally follows the raised states ("8 mastered, 5 up next")
+        words = (("mastered", "mastered"), ("learning", "learning"), ("next", "up next"))
+        counts = [(sum(isinstance(n, dict) and n.get("state") == s for n in nodes), w) for s, w in words]
+        tally = ", ".join(f"{c} {w}" for c, w in counts if c)
+        out["headline"] = re.sub(r"\d+ (?:mastered|learning|up next)(?:, \d+ (?:mastered|learning|up next))*", tally,
+                                 new["headline"], count=1)
+    return out
 
 
 def _clean_result(result: Any) -> dict | None:
@@ -364,7 +379,10 @@ def attach_completion(lesson_id: str | None, skill_map: dict | None = None, resu
         if not isinstance(t, (int, float)) or time.time() - t > 3600:
             return False
         if isinstance(skill_map, dict) and skill_map:
-            e["skillMap"] = keep_best(e.get("skillMap"), skill_map)  # what record_completed kept from earlier runs too
+            # the card's map, raised only to the previous run's (never to the map record_completed computed: it
+            # counts assisted steps as passed, so a first run would read 8 of 13 while its card said 1 of 13)
+            e["skillMap"] = keep_best(e.get("_prevMap"), skill_map)
+            e.pop("_prevMap", None)
         if (r := _clean_result(result)) is not None:
             e["result"] = r
         _write_atomic(_history(), rows)

@@ -203,8 +203,14 @@ def test_restart_then_finishing_again_keeps_skills_history_recent_and_activity(m
     from server.sessions import activity as act
     from server.sessions import progress, store
 
+    from server.lesson.skillmap import skill_map
+
     graph = json.loads(curated.LESSON_FILE.read_text(encoding="utf-8"))
-    store.record_completed(graph)  # the first run: every step passed unassisted -> mastered skills
+    ids = [st["id"] for st in graph["steps"]]
+    # the real call shape (sessions/resume.py, then lesson_end.py): record_completed(graph) with no map, then the card's
+    # map through attach_completion. The first run: every step passed unassisted -> mastered skills.
+    store.record_completed(graph)
+    store.attach_completion(LESSON_ID, skill_map(graph, {"passed": ids, "skipped": []}), {"passed": 6, "skipped": 0, "total": 6})
     first = progress.progress()["skills"]
     mastered_before = sum(t["mastered"] for t in first)
     assert mastered_before > 0
@@ -225,22 +231,25 @@ def test_restart_then_finishing_again_keeps_skills_history_recent_and_activity(m
     assert [(r["lessonId"], r["stepIndex"]) for r in store.recent()] == [(LESSON_ID, 0)]  # still in Recent
 
     # the second run: every step assisted ("Do it for me"): its own map says "learning" only
-    ids = [st["id"] for st in graph["steps"]]
-    from server.lesson.skillmap import skill_map
-
     assisted_map = skill_map(graph, {"passed": ids, "skipped": [], "assisted": ids})
     assert not any(n["state"] == "mastered" for n in assisted_map["nodes"])
     feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1", "stepTitle": "Step 1"}, 2_000.0)
-    store.record_completed(graph, skill_map=assisted_map)
+    store.record_completed(graph)
     store.attach_completion(LESSON_ID, assisted_map, {"passed": 6, "skipped": 0, "total": 6})
+    entry = store.completed()[-1]
+    assert "_prevMap" not in entry  # private, dropped once the card's map is in
+    tally = sum(n["state"] == "mastered" for n in entry["skillMap"]["nodes"])
+    assert f"{tally} mastered" in entry["skillMap"]["headline"]  # the headline follows the kept states
 
     after = progress.progress()["skills"]
     assert sum(t["mastered"] for t in after) == mastered_before  # Skills never drop (was 8 of 13 -> 0 of 13)
     assert len([e for e in store.completed() if e["lessonId"] == LESSON_ID]) == 1
     assert feed.a.count == count  # bon: a key counts once, ever
-    assert [r["key"] for r in feed.a.recent] == [key, key]  # Recently passed shows the new run
+    assert [r["key"] for r in feed.a.recent] == [key]  # one row per key: the new run's pass, moved up to now
+    assert feed.a.recent[-1]["at"] == act.iso(2_000.0)
+    assert sum(feed.a.day_steps.values()) <= feed.a.count  # this week's steps never exceed steps passed
     assert feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1"}, 3_000.0) == (False, [])
-    assert len(feed.a.recent) == 2  # only once per restart
+    assert feed.a.recent[-1]["at"] == act.iso(2_000.0)  # only once per restart
     assert act.Activity(feed.a.to_json()).again == feed.a.again  # kept across an engine restart
 
 
@@ -542,3 +551,33 @@ def test_a_manual_mark_never_finishes_a_save(menu_env):
     store.mark_finished("one-more", "One more", True)
     rows = store.completed()
     assert len(rows) == store.HISTORY_MAX and rows[0]["lessonId"] == "real-0"
+
+
+def test_a_first_run_with_do_it_for_me_keeps_the_cards_map(menu_env):
+    """Review round 2: record_completed(graph) (no map: every non-skipped step reads mastered) then the card's own map
+    (assisted steps: learning). With no earlier run, the history says what the card said, never more."""
+    from server.lesson.skillmap import skill_map
+    from server.sessions import store
+
+    graph = json.loads(curated.LESSON_FILE.read_text(encoding="utf-8"))
+    ids = [st["id"] for st in graph["steps"]]
+    card = skill_map(graph, {"passed": ids, "skipped": [], "assisted": ids[1:]})
+    store.record_completed(graph)
+    store.attach_completion(LESSON_ID, card, {"passed": 6, "skipped": 0, "total": 6})
+    entry = store.completed()[-1]
+    assert entry["skillMap"] == card and "_prevMap" not in entry
+
+
+def test_a_restarted_step_keeps_one_recently_passed_row_per_key():
+    """Review round 2: the app keys Recently passed by step key: a re-pass after a restart never adds a second row."""
+    from server.sessions import activity as act
+
+    a = act.Activity()
+    a.pass_step("l:s1", {"lessonId": "l", "stepId": "s1"}, 1_000.0)
+    a.pass_step("l:s2", {"lessonId": "l", "stepId": "s2"}, 1_001.0)
+    a.restart("l")
+    a.pass_step("l:s1", {"lessonId": "l", "stepId": "s1"}, 2_000.0)
+    keys = [r["key"] for r in a.recent]
+    assert keys == ["l:s2", "l:s1"] and len(set(keys)) == len(keys)
+    assert a.count == 2 and sum(a.day_steps.values()) == 2
+    assert [r["key"] for r in a.snapshot(2_001.0)["recent"]] == ["l:s1", "l:s2"]
