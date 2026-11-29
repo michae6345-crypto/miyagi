@@ -16,6 +16,7 @@
  */
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { noteCardShown } from './shown'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { BookOpen, Check, Code2, Download, ExternalLink, File, FileCode2, Footprints, FolderGit2, Hammer, History, Info, Lightbulb, ListChecks, MessageCircle, MessageSquareText, NotebookText, Play, Search, SkipForward, SquarePlay, SquareTerminal, Undo2, Wrench, FolderOpen, RotateCcw, type LucideIcon } from 'lucide-react'
@@ -1153,6 +1154,10 @@ function Card(): ReactNode {
   const c = useCards((x) => x.card)
   const from = useCards((x) => x.cardFrom)
   const chip = useChip()
+  // On screen now (this island mode is active): tell the engine once per card (shown.ts, contract card.shown).
+  useEffect(() => {
+    if (c) noteCardShown(c)
+  }, [c])
   if (!c) return null
   const k = tileOf(c, from)
   if (chip)

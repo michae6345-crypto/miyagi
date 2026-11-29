@@ -320,7 +320,7 @@
      "type": "screen_contains",
      "label": "The loop runs 20,000 epochs",
      "app": "Code",
-     "pattern": "for\\s+epoch\\s+in\\s+range\\(\\s*20000\\s*\\)"
+     "pattern": "for\\s+[A-Za-z_]\\w*\\s+in\\s+range\\(\\s*20000\\s*\\)"
     },
     {
      "id": "nn3c2",
@@ -341,7 +341,7 @@
      "type": "screen_contains",
      "label": "It prints the loss",
      "app": "Code",
-     "pattern": "print\\(\\s*f[\\\"']epoch"
+     "pattern": "print\\(\\s*[fFrR]{0,2}[\\\"']epoch"
     }
    ],
    "precision_checks": [
@@ -350,7 +350,7 @@
      "type": "file_contains",
      "label": "nn.py has the training loop",
      "file": "nn.py",
-     "pattern": "for\\s+epoch\\s+in\\s+range\\(\\s*20000\\s*\\)"
+     "pattern": "for\\s+[A-Za-z_]\\w*\\s+in\\s+range\\(\\s*20000\\s*\\)"
     },
     {
      "id": "nn3p2",
@@ -371,7 +371,7 @@
      "type": "file_contains",
      "label": "nn.py prints the loss",
      "file": "nn.py",
-     "pattern": "print\\(\\s*f[\\\"']epoch"
+     "pattern": "print\\(\\s*[fFrR]{0,2}[\\\"']epoch"
     }
    ],
    "targets": [
@@ -425,7 +425,7 @@
      "type": "file_contains",
      "label": "The saved nn.py runs 20,000 epochs",
      "file": "nn.py",
-     "pattern": "for\\s+epoch\\s+in\\s+range\\(\\s*20000\\s*\\)"
+     "pattern": "for\\s+[A-Za-z_]\\w*\\s+in\\s+range\\(\\s*20000\\s*\\)"
     },
     {
      "id": "nn4p2",

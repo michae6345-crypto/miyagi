@@ -193,16 +193,54 @@ onMessage('card', (c) => {
   }
 })
 
+/**
+ * What a diagnosis newer than the hint means (the Hint key, tester Nov 28: "⌃⌥H was inconsistent"). The engine re-sends
+ * the same off-track once its box is measured (contract: "a re-sent off-track (same card)"), and re-sends a failing
+ * check when only its detail changed. Each bumped notYet.at, so "Not yet" took the place of a hint that had just
+ * arrived: the hint flashed and was gone, Explain and Show me (not panel hints) never did that. Only a NEW diagnosis
+ * counts now: an off-track not seen before for the step, a check that turned to fail.
+ */
+/** Per step: the off-tracks seen (title + body). */
+const seenOff = new Map<string, Set<string>>()
+const checkWas = new Map<string, string>()
+type OffLike = { stepId?: string; title?: string; body?: string }
+export function newOfftrack(o: OffLike): boolean {
+  const step = o.stepId ?? ''
+  const sig = `${o.title ?? ''}\u0000${o.body ?? ''}`
+  const seen = seenOff.get(step) ?? new Set<string>()
+  seenOff.set(step, seen)
+  if (seen.has(sig)) return false
+  seen.add(sig)
+  return true
+}
+/**
+ * The engine withdrew the step's off-track (it sends an empty title and body, server advice_clear.py): forget every
+ * off-track seen for that step, so the same mistake made again is new again.
+ */
+export function forgetOfftrack(o: Pick<OffLike, 'stepId'>): void {
+  seenOff.delete(o.stepId ?? '')
+}
+export function turnedFail(p: { stepId?: string; checkId?: string; status?: string }): boolean {
+  const id = `${p.stepId ?? ''}\u0000${p.checkId ?? ''}`
+  const was = checkWas.get(id)
+  checkWas.set(id, p.status ?? '')
+  return p.status === 'fail' && was !== 'fail'
+}
+const forgetDiagnoses = (): void => {
+  seenOff.clear()
+  checkWas.clear()
+}
+
 onMessage('offtrack', (o) => {
   const after = dismissAfter(o)
-  if (after !== undefined && after <= WITHDRAW_MS) return
-  set((s) => ({ notYet: { ...s.notYet, at: Date.now() } }))
+  if (after !== undefined && after <= WITHDRAW_MS) return forgetOfftrack(o)
+  if (newOfftrack(o)) set((s) => ({ notYet: { ...s.notYet, at: Date.now() } }))
   // Already on the next step while the passed one was held: let the panel follow the learner.
   if (get().heldPass && o.stepId !== get().heldPass?.stepId) set({ heldPass: undefined })
 })
 
 onMessage('check.updated', (p) => {
-  if (p.status === 'fail') set((s) => ({ notYet: { ...s.notYet, at: Date.now() } }))
+  if (turnedFail(p)) set((s) => ({ notYet: { ...s.notYet, at: Date.now() } }))
   const held = get().heldPass
   if (held && p.stepId !== held.stepId && (p.status === 'fail' || p.status === 'pass')) set({ heldPass: undefined })
 })
@@ -224,6 +262,7 @@ onMessage('step.started', (p) => {
   clearTimeout(timers.hint)
   clearTimeout(timers.notYet)
   landFlight()
+  forgetDiagnoses()
   // The engine starts the next step right after step.passed: the held pass stays (Les-Passed until "Next step").
   // Back to an earlier step (or the same one again) ends it.
   const held = get().heldPass
@@ -238,6 +277,7 @@ const clearAll = (): void => {
   clearTimeout(timers.notYet)
   clearTimeout(timers.flight)
   clearTimeout(timers.quiet)
+  forgetDiagnoses()
   set({ ...empty, notYet: { card: undefined, at: 0 } })
 }
 onMessage('lesson.ready', clearAll)

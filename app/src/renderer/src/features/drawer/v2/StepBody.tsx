@@ -16,7 +16,7 @@ import type { MissingLine, StepKind } from '../../../../../../../shared/contract
 import { fill, font, highlight, radius2, surface, type2 } from '../../../core/theme'
 import { fade, pressMotion, rise } from '../../../core/ui/motion'
 import { copyText } from '../plan'
-import { Caption, Inline, tone } from './ui'
+import { Caption, Inline, Prose, tone } from './ui'
 
 export function StepIntro({ title, instructions }: { title: string; instructions: string }): ReactNode {
   return (
@@ -24,11 +24,8 @@ export function StepIntro({ title, instructions }: { title: string; instructions
       <h2 className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.xl, lineHeight: '24px', fontWeight: 600, letterSpacing: '-0.01em', color: tone.text }}>
         {title}
       </h2>
-      {instructions && (
-        <p className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.md, lineHeight: '20px', color: tone.body }}>
-          <Inline text={instructions} />
-        </p>
-      )}
+      {/* Short pieces, not one long paragraph (readable.ts, Eyuel Nov 28): the engine's breaks, lists, two sentences each. */}
+      {instructions && <Prose part="panel-instructions" text={instructions} style={{ fontSize: type2.md, lineHeight: '22px', color: tone.body }} />}
     </div>
   )
 }

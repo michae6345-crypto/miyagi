@@ -34,7 +34,7 @@ from typing import Any, Literal, TypedDict
 from server.safety import regex_worker
 from server.safety.patterns import MAX_PATTERN_LEN, pattern_problem, safe_compile  # noqa: F401 - re-exported
 
-from . import blocks, code_equiv, model_files
+from . import blocks, code_equiv, model_files, py_canon
 from .code_text import code_view, lang_of, signatures, strip_comments
 from .notebook import Notebook, find_notebook, read_notebook
 from .screen import extract_metrics, screen_lines, screen_text, search_screen, search_wrapped
@@ -309,6 +309,19 @@ def _search_file(rx: Any, text: str, accept: Any = None) -> tuple[Any, int] | No
             line = text.count("\n", 0, off) + sc.line_of(m.start())
             if accept is None or accept(line, m.group(0)):
                 return m, line
+    return None
+
+
+def search_respelled(pattern: str, code: str, lang: str | None = "py", search: Any = None,
+                     limit: int | None = None) -> re.Match[str] | None:
+    """``search`` (search_wrapped) on the other spellings of the learner's ``code`` (py_canon.views: ``range(20_000)``,
+    ``range(0, 20000)``, ``epochs = 20000`` + ``range(epochs)``, ``X.dot(W1)``, curly OCR quotes ...), for when the
+    code as typed didn't match. ``code`` is code_view(..., equivalent=False): read once, never with a copy appended.
+    A rewrite never changes what the program does, so a wrong program still fails. ``limit``: scan_text's limit."""
+    search = search or search_wrapped
+    for v in py_canon.views(code, lang):
+        if m := search(pattern, scan_text(v, limit) if limit else v):
+            return m
     return None
 
 
@@ -664,6 +677,10 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
         hit = _search_file(rx, view, accept)
         if hit is None and dump and (r := model_files.rounded(view)) != view:
             hit = _search_file(rx, r, accept)
+        if hit is None and lang_of(rel) == "py":  # the same code spelled another way (py_canon): no line to give
+            code = code_view(full, check, rel, check.get("_sigs"), equivalent=False)
+            if any(_search_file(rx, v) is not None for v in py_canon.views(code, "py")):
+                return _result(check, "pass", f"found in {rel}{on}")
         if hit is None and rel.lower().endswith(".json"):
             for alt in model_files.alt_views(view, str(check.get("_subject") or "")):  # the same model, read
                 if (hit := _search_file(rx, model_files.rounded(alt))) is not None:  # another way (an applied scale)
@@ -1237,7 +1254,9 @@ def _screen(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
             src = nb.output_text if output else code_view(nb.source_text, check, ".py", check.get("_sigs"))
             if output:  # [[0.] [0.] [0.] [1.]] is the list [0, 0, 0, 1]; device(type='mps', index=0) is mps:0
                 src = printed_forms(src)
-            if search_wrapped(pattern, scan_text(src)):
+            if search_wrapped(pattern, scan_text(src)) or (not output and search_respelled(
+                    pattern, code_view(nb.source_text, check, ".py", check.get("_sigs"), equivalent=False),
+                    limit=FILE_SCAN_CHARS)):
                 return _result(check, "pass", f"{'printed' if output else 'typed'} in {nb.path.name}")
             if output and _plotted(pattern, nb):
                 return _result(check, "pass", f"plotted in {nb.path.name}")
@@ -1255,7 +1274,9 @@ def _screen(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
     if absent and nb is not None and (old := _stale_cell_errors(nb, check.get("_step_code"))):
         # an earlier cell's error that the step's own cell got past (ran after it, clean): not this step's error
         text = "\n".join(ln for ln in text.split("\n") if " ".join(ln.split()) not in old)
+    code = None
     if not absent and not output and app not in _TERMINAL_APPS:  # the learner's code: no comments, one function
+        code = code_view(text, check, check.get("file"), check.get("_sigs"), equivalent=False)
         text = code_view(text, check, check.get("file"), check.get("_sigs"))
     if not absent and app in _TERMINAL_APPS and not ctx.running:  # typed at the prompt, Enter not pressed: not run
         text = _without_typed_input(text)
@@ -1270,6 +1291,8 @@ def _screen(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
         if not output and app != "Code" and (by_block := _on_blocks(check, ctx, absent, text, where)) is not None:
             return by_block  # a terminal's (or AutoCAD's) history: read per command and its own output
         m = _absent_hit(pattern, text) if absent else search_wrapped(pattern, text)
+        if not m and code is not None:  # the same code spelled another way
+            m = search_respelled(pattern, code, lang_of(check.get("file")), limit=SCREEN_SCAN_CHARS)
     except re.error as exc:
         return _result(check, "fail", f"invalid pattern: {exc}")
     if output and not m:
@@ -3834,6 +3857,9 @@ def screen_check_on_file(check: dict, path: str | os.PathLike | None, window_ope
         for _, sc in scan_windows(text) if text else ():  # 64 KB windows, newest first (a big notebook's code too)
             if m := search_screen(pattern, sc.text):
                 break
+        if not m and text and lang_of(name) in (None, "py"):  # the same code spelled another way (py_canon)
+            m = next((h for v in py_canon.views(text, lang_of(name)) for _, sc in scan_windows(v)
+                      if (h := search_screen(pattern, sc.text))), None)
     except re.error as exc:
         return _result(check, "fail", f"invalid pattern: {exc}")
     if m:

@@ -194,9 +194,19 @@ def missing_code(code: str, text: str) -> list[dict]:
     """Statements of the step's (Python) code whose pieces aren't all in `text`:
     [{"line": statement, "needs": [shown piece, ...]}] (a piece inside a missing outer piece is not repeated)."""
     norm = _norm(text or "")
+    from server.checks import py_canon  # the file's code in its canonical spelling too: X.shape[0] is len(X)
+
+    alts: list[str] | None = None  # read only when a piece is missing as typed
+
+    def spelled(needle: str) -> bool:
+        nonlocal alts
+        if alts is None:
+            alts = [_norm(v) for v in py_canon.views(text or "", "py")]
+        return any(re.search(needle, a) for a in alts)
+
     out = []
     for st in _pieces(code):
-        miss = [p for p in st["pieces"] if not re.search(p[0], norm)]
+        miss = [p for p in st["pieces"] if not re.search(p[0], norm) and not spelled(p[0])]
         miss.sort(key=lambda p: (p[2][0], -p[2][1]))
         needs, spans = [], []
         for _needle, shown, (s, e) in miss:

@@ -202,8 +202,10 @@ export function startNotch(opts: StartNotchOpts): NotchService {
   const svc: NotchService = {
     layoutFor(display, pref) {
       // Until geometry is known there is no notch to draw: 'below' (the renderer shows nothing black), then a resend.
-      const a = islandAnchor(display, { mac: opts.mac, pref, known: good.size > 0, info: infoFor(display) })
-      return { ...a.notch, place: a.place, coexist }
+      const info = infoFor(display)
+      const a = islandAnchor(display, { mac: opts.mac, pref, known: good.size > 0, info })
+      // known: Settings may say "no notch" only when the helper really read this display (review of #lesson-focus).
+      return { ...a.notch, place: a.place, coexist, known: good.size > 0 && !!info }
     },
     geometryFor,
     belowTopFor: (display, override, menuBar) => belowTop(display, { mac: opts.mac, info: infoFor(display), override, menuBar }),

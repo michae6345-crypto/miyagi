@@ -16,11 +16,3 @@ offtrack.action:hint     # same: always-on option on the off-track card (OFFTRAC
 # entry goes when the app lane (features/ambient) lands its handler or starts sending the command; the mock
 # (app/mock/scenarios/ambient-help.json) has them all.
 
-# MIC-88 (Nov 25): gaps found when the check first ran against the real app on main. Each goes when its handler lands.
-event:screen.avoid          # MIC-88: no onMessage('screen.avoid') handler yet
-event:answer.done           # MIC-88: not in wire.ts KNOWN yet
-event:cloud.token_invalid   # MIC-88 (do first): not in wire.ts KNOWN; the app can't tell the user their cloud token went bad
-event:library.item          # MIC-88: no onMessage('library.item') handler yet
-card.action:install_all     # MIC-88: the setup card has no Install all button yet
-action.kind:install_all     # MIC-88: nothing sends action install_all yet
-command:card.shown          # MIC-88: the app never sends card.shown yet
