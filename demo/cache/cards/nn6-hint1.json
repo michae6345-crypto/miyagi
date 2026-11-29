@@ -2,5 +2,5 @@
  "stepId": "nn6",
  "kind": "hint",
  "title": "Hint 2 of 2",
- "body": "The first line after the losses is its answer for -π/2, 0 and π/2."
+ "body": "The last line it prints is its answer for -π/2, 0 and π/2."
 }
