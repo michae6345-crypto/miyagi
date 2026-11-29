@@ -1738,6 +1738,52 @@ class SeenErrorClear(_Model):
 ErrorSeen = SeenError | SeenErrorClear
 
 
+
+# ---------- explain what I highlight (Nov 28, opt-in) ----------
+SELECTION_MAX_CHARS = 2000
+SelectionStyle = Literal["plain", "simpler", "more"]
+
+
+class SelectionRect(_Model):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class SelectionSeenSel(_Model):
+    """selection.seen: the learner selected text in VS Code (only to apps that sent selection.watch {on: true})."""
+    selId: str = Field(min_length=1, max_length=40)
+    source: Literal["vscode"]
+    title: str = Field(max_length=80)
+    text: str = Field(max_length=SELECTION_MAX_CHARS)
+    chars: int
+    file: str | None = None
+    relPath: str | None = None
+    startLine: int | None = None
+    endLine: int | None = None
+    languageId: str | None = None
+    rect: SelectionRect | None = None
+
+
+class SelectionSeenClear(_Model):
+    cleared: Literal[True]
+    selId: str | None = None
+
+
+SelectionSeen = SelectionSeenSel | SelectionSeenClear
+
+
+class SelectionExplanation(_Model):
+    """selection.explanation: {askId, selId, pending} at once, then {title, lines (1-4)} or error."""
+    askId: str
+    selId: str
+    pending: bool | None = None
+    title: str | None = None
+    lines: list[str] | None = Field(default=None, max_length=4)
+    style: SelectionStyle | None = None
+    error: Literal["gone", "failed", "off"] | None = None
+
 class ErrorExplanation(_Model):
     """error.explanation: {id, pending: True} at once, then the explanation, or error (AmbientFail) + retryInS.
     title <= 8 words; why <= 40 words; fix <= 25 words. diff: unified diff for file (shown, never applied by itself).
@@ -1861,6 +1907,9 @@ ENGINE_EVENTS: dict[str, Any] = {
     "error.explanation": ErrorExplanation,
     "setup.report": SetupReport,
     "help.steps": HelpSteps,
+    # explain what I highlight (Nov 28)
+    "selection.seen": TypeAdapter(SelectionSeen),
+    "selection.explanation": SelectionExplanation,
 }
 
 EngineEventType = Literal[
@@ -1874,6 +1923,7 @@ EngineEventType = Literal[
     "engine.hello", "health", "lesson.paused", "lesson.resumed", "blocker", "library", "library.item", "progress",
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
+    "selection.seen", "selection.explanation",
 ]
 
 
@@ -2141,6 +2191,18 @@ class ErrorExplain(_Model):
     reqId: str | None = Field(default=None, max_length=64)
 
 
+
+class SelectionWatch(_Model):
+    """Explain what I highlight on / off for this connection (the engine starts with it off)."""
+    on: bool
+
+
+class SelectionExplain(_Model):
+    """The chip, or Simpler / More: explain held selection selId. -> selection.explanation"""
+    selId: str = Field(min_length=1, max_length=40)
+    askId: str = Field(min_length=1, max_length=64)
+    style: SelectionStyle | None = None
+
 class ErrorDismiss(_Model):
     id: str = Field(min_length=1, max_length=80)
 
@@ -2216,6 +2278,9 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "setup.fix": SetupFix,
     "help.ask": HelpAsk,
     "help.nav": HelpNav,
+    # explain what I highlight (Nov 28)
+    "selection.watch": SelectionWatch,
+    "selection.explain": SelectionExplain,
 }
 
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
@@ -2224,7 +2289,8 @@ AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.
                          "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
-                         "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav"]
+                         "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav",
+                         "selection.watch", "selection.explain"]
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
@@ -2234,6 +2300,8 @@ UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", 
                                        "plan.propose", "link.get", "proof.get", "data.get")
 # ambient help (Nov 24, AMBIENT-HELP.md): the commands an engine lists in engine.hello.capabilities once it answers them.
 AMBIENT_CAPABILITIES: tuple[str, ...] = ("ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav")
+# explain what I highlight (Nov 28): the commands an engine lists in engine.hello.capabilities once it answers them.
+SELECTION_CAPABILITIES: tuple[str, ...] = ("selection.watch", "selection.explain")
 CONTRACT_VERSION = "2026-11-20"
 
 
