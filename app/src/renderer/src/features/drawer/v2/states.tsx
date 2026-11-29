@@ -60,18 +60,20 @@ export function NotYetBox({ lines, issue, again, actions, help }: { lines: strin
         className="flex flex-col gap-[4px]"
         style={{ boxShadow: `inset 0 0 0 1px ${surface.border}`, borderRadius: radius2.card, padding: '12px 16px' }}
       >
-        <div className="flex items-center gap-[8px]">
+        {/* The heading wraps, never truncates: an engine title ("VS Code extension not connected") beside "Checked
+            again" ran past the 360 panel. The ring and the note stay on its first line. */}
+        <div className="flex items-start gap-[8px]">
           <motion.span
             aria-hidden
-            className="block h-[12px] w-[12px] shrink-0 rounded-full"
+            className="mt-[4px] block h-[12px] w-[12px] shrink-0 rounded-full"
             style={{ border: `2px solid ${status.notYet}` }}
             {...pop(reduced, 0.85)}
           />
-          <span className="min-w-0 flex-1 truncate" style={{ fontSize: type2.md, fontWeight: 600, color: tone.text }}>
+          <span className="min-w-0 flex-1 break-words [text-wrap:pretty]" style={{ fontSize: type2.md, lineHeight: '20px', fontWeight: 600, color: tone.text }}>
             {heading}
           </span>
           {again && (
-            <span data-part="panel-notyet-again" className="shrink-0" style={{ fontSize: type2.xs, color: tone.label }}>
+            <span data-part="panel-notyet-again" className="shrink-0" style={{ fontSize: type2.xs, lineHeight: '20px', color: tone.label }}>
               Checked again
             </span>
           )}
