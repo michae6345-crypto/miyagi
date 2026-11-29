@@ -268,7 +268,11 @@ METRIC = r"epoch\s+(?P<step>\d+)\s+loss\s+(?P<value>[0-9Oo.eE+-]+)"  # O: OCR re
 # [-1.0, 0.0, 1.0] (or -0.0), tolerant of OCR spacing, a missing comma and an O read for a 0
 SIN_OUT = r"\[\s*-\s*1\.[0O]\s*,?\s*-?\s*[0O]\.[0O]\s*,?\s*1\.[0O]\s*\]"
 INIT_RX = r"W1\s*=\s*np\.[\s\S]*W2\s*=\s*np\.[\s\S]*W3\s*=\s*np\."
-LOOP_RX = rf"for\s+epoch\s+in\s+range\(\s*{EPOCHS}\s*\)"
+# any loop variable name (for i in range(20000)); server/checks/py_canon reads range(20_000),
+# range(0, 20000) and epochs = 20000 + range(epochs) as range(20000)
+LOOP_RX = rf"for\s+[A-Za-z_]\w*\s+in\s+range\(\s*{EPOCHS}\s*\)"
+# an f-string, % or .format, any string prefix: it prints "epoch N  loss V" (what nn4 reads)
+PRINT_RX = r"print\(\s*[fFrR]{0,2}[\"']epoch"
 # The key math of each step, checked exactly (t6: step 2 passed with tanh's slope written 1 + h2 ** 2; the training run
 # then stalled at loss 0.05 and the learner found out two steps later). Spacing-tolerant, in the forms the drawer's code
 # uses (the learner pastes it): a @ W or a.dot(W); h ** 2, h * h or np.square(h).
@@ -414,7 +418,7 @@ STEPS = [
             {"id": "nn3c4", "type": "screen_contains", "label": "The loss is the mean squared error", "app": "Code",
              "pattern": MSE_RX},
             {"id": "nn3c3", "type": "screen_contains", "label": "It prints the loss", "app": "Code",
-             "pattern": r"print\(\s*f[\"']epoch"},
+             "pattern": PRINT_RX},
         ],
         precision_checks=[
             {"id": "nn3p1", "type": "file_contains", "label": "nn.py has the training loop", "file": "nn.py",
@@ -424,7 +428,7 @@ STEPS = [
             {"id": "nn3p4", "type": "file_contains", "label": "nn.py's loss is the mean squared error", "file": "nn.py",
              "pattern": MSE_RX},
             {"id": "nn3p3", "type": "file_contains", "label": "nn.py prints the loss", "file": "nn.py",
-             "pattern": r"print\(\s*f[\"']epoch"},
+             "pattern": PRINT_RX},
         ],
         targets=code_target("nn3", "Paste the loop under this line"),
         hints=[
