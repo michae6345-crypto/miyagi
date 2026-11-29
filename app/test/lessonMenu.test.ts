@@ -13,6 +13,7 @@ import {
   labelFor,
   lessonLink,
   MENU_CAP_TYPES,
+  MARK_ROW,
   MENU_COPY,
   menuItems,
   menuOptions,
@@ -38,9 +39,9 @@ const card = (t: Partial<MenuTarget>): MenuTarget => ({ title: 'A lesson', where
 
 describe('lesson menu rows by card kind', () => {
   it('a Library card from a video: every row, in sections, Remove last', () => {
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'mark', 'remove'])
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT, where: 'detail' }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'mark', 'remove'])
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT, where: 'home' }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'mark', 'remove'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'remove'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT, where: 'detail' }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'remove'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT, where: 'home' }), ALL), ['open', 'reset', 'folder', 'video', 'copy', 'remove'])
   })
 
   it('a lesson known to be fresh has nothing to restart; begun or finished ones do', () => {
@@ -50,15 +51,19 @@ describe('lesson menu rows by card kind', () => {
     assert.ok(menuOptions(card({ lessonId: 'lesson-x', running: true, started: false, where: 'lesson' }), ALL).includes('reset'))
   })
 
-  it('Mark as done only on a lesson not started; Mark as not done on one shown done', () => {
-    assert.ok(!menuOptions(card({ libraryId: 'abc_1', started: true }), ALL).includes('mark'))
-    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: false }), ALL).includes('mark'))
-    assert.ok(menuOptions(card({ libraryId: 'abc_1', started: true, done: true }), ALL).includes('mark'))
-    assert.equal(labelFor('mark', card({ started: true, done: true })), 'Mark as not done')
+  it('Mark as done / not done is hidden until after Dec 1, on every card, whatever the engine lists', () => {
+    assert.equal(MARK_ROW, false)
+    for (const t of [{ started: true }, { started: false }, { started: true, done: true }, {}]) {
+      for (const where of ['library', 'detail', 'home', 'progress'] as const) {
+        assert.ok(!menuOptions(card({ libraryId: 'abc_1', where, ...t }), ALL).includes('mark'), where)
+      }
+    }
+    assert.ok(!menuOptions(card({ lessonId: 'lesson-x', where: 'progress' }), { ...NONE, mark: true }).includes('mark'))
+    assert.equal(labelFor('mark', card({ started: true, done: true })), 'Mark as not done') // ready for its return
   })
 
   it('a text lesson has no video row and no link row', () => {
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), ALL), ['open', 'reset', 'folder', 'mark', 'remove'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), ALL), ['open', 'reset', 'folder', 'remove'])
   })
 
   it('a lesson from a web page copies its link but has no video', () => {
@@ -67,7 +72,7 @@ describe('lesson menu rows by card kind', () => {
   })
 
   it('Progress never removes: removing belongs to the Library and Home', () => {
-    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', where: 'progress' }), ALL), ['open', 'reset', 'folder', 'mark'])
+    assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', where: 'progress' }), ALL), ['open', 'reset', 'folder'])
   })
 
   it('the running lesson: Restart, Change, End, the folder and its links; never Open, Mark or Remove', () => {
@@ -83,7 +88,7 @@ describe('lesson menu rows by card kind', () => {
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), NONE), [])
     assert.deepEqual(menuOptions(card({ libraryId: 'abc_1', sourceUrl: YT }), NONE), ['video', 'copy'])
     assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', running: true, where: 'lesson' }), NONE), ['change', 'end'])
-    const each: Array<[keyof MenuCaps, string]> = [['start', 'open'], ['reset', 'reset'], ['openFolder', 'folder'], ['mark', 'mark'], ['remove', 'remove']]
+    const each: Array<[keyof MenuCaps, string]> = [['start', 'open'], ['reset', 'reset'], ['openFolder', 'folder'], ['remove', 'remove']]
     for (const [cap, row] of each) {
       assert.deepEqual(menuOptions(card({ libraryId: 'abc_1' }), { ...NONE, [cap]: true }), [row], cap)
       assert.ok(!menuOptions(card({ libraryId: 'abc_1' }), { ...ALL, [cap]: false }).includes(row as never), cap)
@@ -91,7 +96,7 @@ describe('lesson menu rows by card kind', () => {
   })
 
   it('a lesson known only by its engine id: no Open, no Remove (they need a library id)', () => {
-    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', where: 'progress' }), ALL), ['reset', 'folder', 'mark'])
+    assert.deepEqual(menuOptions(card({ lessonId: 'lesson-x', where: 'progress' }), ALL), ['reset', 'folder'])
   })
 
   it('never offers a lesson it cannot name, nor a link it cannot check', () => {
@@ -114,7 +119,7 @@ describe('lesson menu rows by card kind', () => {
 
   it('items carry sections (thin dividers between them), icons, and a quiet last row', () => {
     const items = menuItems(card({ libraryId: 'abc_1', sourceUrl: YT }), ALL)
-    assert.deepEqual(items.map((i) => i.section), [1, 1, 3, 3, 3, 4, 5])
+    assert.deepEqual(items.map((i) => i.section), [1, 1, 3, 3, 3, 5])
     assert.ok(items.every((i) => i.icon), 'an icon per row')
     assert.deepEqual(items.filter((i) => i.quiet).map((i) => i.id), ['remove'])
     assert.equal(items.at(-1)!.id, 'remove')
@@ -158,7 +163,7 @@ describe('two-tap rows', () => {
 describe('in-lesson restart (G3)', () => {
   it('Restart from step 1 never opens the Library or home; only Change lesson does', () => {
     assert.equal(windowAfter('reset'), 'none')
-    for (const o of ['open', 'end', 'folder', 'video', 'copy', 'mark', 'remove'] as const) assert.equal(windowAfter(o), 'none', o)
+    for (const o of ['open', 'end', 'folder', 'video', 'copy', 'remove'] as const) assert.equal(windowAfter(o), 'none', o)
     assert.equal(windowAfter('change'), 'library')
   })
 
@@ -289,7 +294,7 @@ describe('submenu API (Add to playlist lands later: a fake one here)', () => {
 
   it('extra rows sit in section 4, before the quiet Remove row', () => {
     const items = menuItems(card({ libraryId: 'abc_1' }), ALL, undefined, [fake])
-    assert.deepEqual(items.map((i) => i.id), ['open', 'reset', 'folder', 'mark', 'playlist', 'remove'])
+    assert.deepEqual(items.map((i) => i.id), ['open', 'reset', 'folder', 'playlist', 'remove'])
     assert.equal(items.find((i) => i.id === 'playlist')!.section, 4)
   })
 

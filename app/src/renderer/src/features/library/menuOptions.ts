@@ -12,7 +12,8 @@
  *   3  Open lesson folder in VS Code   library.open_folder (caps.openFolder)
  *      Show source video         a lesson from a YouTube video (open:external, the canonical watch link only)
  *      Copy lesson link          a lesson with a source link (the canonical watch link or a checked web link)
- *   4  Mark as done / not done   library.mark (caps.mark), not the running lesson; "done" only on a lesson not started
+ *   4  Mark as done / not done   library.mark (caps.mark), not the running lesson; "done" only on a lesson not started.
+ *                                Hidden until after Dec 1 (MARK_ROW below).
  *   5  Remove from library       library.remove (caps.remove): Library, preview and Home; quiet, last. With
  *                                library.restore (caps.restore) it is one tap and an Undo follows; without, two taps.
  */
@@ -93,6 +94,15 @@ export function lessonLink(t: Pick<MenuTarget, 'sourceUrl'>): string | undefined
   return videoUrl(t) ?? safeWebUrl(t.sourceUrl)
 }
 
+/**
+ * "Mark as done / Mark as not done" is hidden for now (Michael's coordinator, Nov 28, before the Dec 1 freeze). The
+ * engine keeps library.mark, its capability and tests. The row returns after Dec 1, once a manual mark looks neutral
+ * (never the green "passed") everywhere it shows: a `manual` flag on progress's finished rows (server/sessions/progress.py
+ * _finished_row), the Overview's done rows (Overview.tsx ~220), Home's activity (homeActivity.tsx) and a plan lesson's
+ * done state.
+ */
+export const MARK_ROW = false
+
 const REMOVABLE: ReadonlySet<MenuWhere> = new Set<MenuWhere>(['library', 'detail', 'home'])
 
 /**
@@ -111,8 +121,8 @@ export function menuOptions(t: MenuTarget, caps: MenuCaps): MenuOption[] {
   if (videoUrl(t)) out.push('video')
   if (lessonLink(t)) out.push('copy')
   // Mark as done only on a lesson with no place in it (a save would read as finished and lose its skills and files);
-  // Mark as not done on one shown done.
-  if (caps.mark && named && !t.running && (t.done || t.started !== true)) out.push('mark')
+  // Mark as not done on one shown done. Off for the Dec 1 freeze (MARK_ROW).
+  if (MARK_ROW && caps.mark && named && !t.running && (t.done || t.started !== true)) out.push('mark')
   if (caps.remove && !t.running && lib && REMOVABLE.has(t.where)) out.push('remove')
   return out
 }
