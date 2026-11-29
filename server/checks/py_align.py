@@ -74,14 +74,15 @@ _Q = r"[`'\"]?"
 _ID = _Q + r"([A-Za-z_]\w*)" + _Q
 _NAMED = [  # the name a naming phrase gives: "called X", "name it X", "rename A to B", "store it in X"
     re.compile(r"\b(?:called|named|labell?ed|name\s+(?:it|them)|call\s+(?:it|them))\s+" + _ID, re.I),
-    re.compile(r"\bre-?nam(?:e|es|ed|ing)\s+" + _ID + r"\s+(?:to|as|into)\s+" + _ID, re.I),
+    re.compile(r"\bre-?nam(?:e|es|ed|ing)\s+(?:the\s+(?:\w+\s+)?)?" + _ID + r"\s+(?:to|as|into)\s+" + _ID, re.I),
+    re.compile(r"\bname\s+the\s+\w+\s+" + _ID, re.I),  # "Name the model net"
     re.compile(r"\bre-?nam(?:e|es|ed|ing)\b[^.;\n]{0,60}?\b(?:to|as|into)\s+" + _ID, re.I),
     re.compile(r"\b(?:stor(?:e|es|ed|ing)|sav(?:e|es|ed|ing)|keep|put)\b[^.;\n]{0,40}?\bin\s+(?:a\s+variable\s+)?"
                + _ID, re.I),
     re.compile(r"\bassign(?:s|ed|ing)?\b[^.;\n]{0,40}?\bto\s+" + _ID, re.I),
 ]
 _NOT_NAMES = {"a", "an", "the", "it", "its", "this", "that", "them", "these", "those", "to", "in", "as", "your",
-              "my", "one", "variable", "function", "file", "memory"}
+              "my", "one", "variable", "function", "file", "memory", "called", "named", "new", "same"}
 
 
 def pinned_names(step: dict | None) -> frozenset[str]:
@@ -339,8 +340,15 @@ def _numeric(node: ast.AST | None, num: set[str]) -> bool:
 def _num_names(trees: Iterable[ast.AST]) -> set[str]:
     """Names that only ever hold numbers: every assignment of the name is numeric (``_numeric``), or it is a
     parameter that every call of its function passes a number (``add(2, 3)``) or whose default / hint is one."""
+    return _num_evidence(trees)[0]
+
+
+def _num_evidence(trees: Iterable[ast.AST]) -> tuple[set[str], set[str]]:
+    """(names that only ever hold numbers, names the code gives something else at least once: an assignment that
+    isn't provably a number, or a call that passes one, ``add(first_name, last_name)``)."""
     trees = list(trees)
     num: set[str] = set()
+    other: set[str] = set()
     for _ in range(3):
         before = len(num)
         sets: dict[str, list[bool]] = {}
@@ -361,6 +369,7 @@ def _num_names(trees: Iterable[ast.AST]) -> set[str]:
                     ok = isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range"
                     sets.setdefault(n.target.id, []).append(ok)
         num |= {k for k, v in sets.items() if v and all(v)}
+        other |= {k for k, v in sets.items() if not all(v)}
         defs = {n.name: n for tree in trees for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef,
                                                                                     ast.AsyncFunctionDef))}
         calls: dict[str, list[ast.Call]] = {}
@@ -376,9 +385,54 @@ def _num_names(trees: Iterable[ast.AST]) -> set[str]:
                 passed = bool(cs) and all(i < len(c.args) and _numeric(c.args[i], num) for c in cs)
                 if hinted or passed:
                     num.add(a.arg)
+                elif any(i >= len(c.args) or not _numeric(c.args[i], num) for c in cs):
+                    other.add(a.arg)
         if len(num) == before:
             break
-    return num
+    return num, other - num
+
+
+def _scalar(node: ast.AST | None, scalars: set[str]) -> bool:
+    """A plain Python number (immutable): a numeric literal, a name set only to those, len() / int() / float() ...,
+    arithmetic of them. Never a numpy / torch value (an array)."""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (int, float, complex)) and not isinstance(node.value, bool)
+    if isinstance(node, ast.Name):
+        return node.id in scalars
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return _scalar(node.operand, scalars)
+    if isinstance(node, ast.BinOp) and not isinstance(node.op, ast.MatMult):
+        return _scalar(node.left, scalars) and _scalar(node.right, scalars)
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _NUM_CALLS
+
+
+def _scalar_names(trees: Iterable[ast.AST]) -> set[str]:
+    """Names every assignment (and update) of which is a plain number: ``total = 0`` ... ``total += k`` with k a
+    range() loop variable."""
+    trees = list(trees)
+    out: set[str] = set()
+    for _ in range(3):
+        sets: dict[str, list[bool]] = {}
+        for tree in trees:
+            for n in ast.walk(tree):
+                if isinstance(n, ast.Assign):
+                    for t in n.targets:
+                        for e in (t.elts if isinstance(t, (ast.Tuple, ast.List)) else [t]):
+                            if isinstance(e, ast.Name):
+                                sets.setdefault(e.id, []).append(t is e and _scalar(n.value, out))
+                elif isinstance(n, (ast.AugAssign, ast.AnnAssign)) and isinstance(n.target, ast.Name) and n.value:
+                    sets.setdefault(n.target.id, []).append(_scalar(n.value, out))
+                elif isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.target, ast.Name):
+                    it = n.iter
+                    sets.setdefault(n.target.id, []).append(isinstance(it, ast.Call) and isinstance(it.func, ast.Name)
+                                                             and it.func.id == "range")
+                elif isinstance(n, ast.arg):
+                    sets.setdefault(n.arg, []).append(False)  # a parameter: whatever the caller passes
+        new = {k for k, v in sets.items() if v and all(v)}
+        if new == out:
+            break
+        out = new
+    return out
 
 
 def _calls(node: ast.AST) -> bool:
@@ -446,9 +500,10 @@ class _Unifier:
     ``ops`` the reorders to apply to learner nodes."""
 
     def __init__(self, renamable: set[str], targets: set[str], seq_l: set[str], seq_r: set[str],
-                 num_l: set[str] = frozenset(), num_r: set[str] = frozenset()):
+                 num_l: set[str] = frozenset(), num_r: set[str] = frozenset(), other_l: set[str] = frozenset(),
+                 scalar_l: set[str] = frozenset()):
         self.renamable, self.targets, self.seq_l, self.seq_r = renamable, targets, seq_l, seq_r
-        self.num_l, self.num_r = num_l, num_r
+        self.num_l, self.num_r, self.other_l, self.scalar_l = num_l, num_r, other_l, scalar_l
         self.budget = BUDGET
         self.env: dict[str, str] = {}
         self.inv: dict[str, str] = {}
@@ -563,8 +618,11 @@ class _Unifier:
             if any(_seqlike(x, self.seq_l) for x in (l.left, l.right)) \
                     or any(_seqlike(x, self.seq_r) for x in (r.left, r.right)):
                 return True
-            return not (any(_numeric(x, self.num_l) for x in (l.left, l.right))
-                        or any(_numeric(x, self.num_r) for x in (r.left, r.right)))
+            if any(_numeric(x, self.num_l) for x in (l.left, l.right)):
+                return False  # the learner's own code proves it a number
+            if any(isinstance(x, ast.Name) and x.id in self.other_l for x in (l.left, l.right)):
+                return True  # the learner's code gives it something else (add(first_name, last_name))
+            return not any(_numeric(x, self.num_r) for x in (r.left, r.right))
         if isinstance(l.op, ast.BitOr):
             return any(isinstance(x, (ast.Dict, ast.DictComp)) for x in (l.left, l.right, r.left, r.right))
         return False
@@ -673,8 +731,9 @@ class _Unifier:
         else:
             return False
         if learner == "aug":  # the learner wrote x += v, the step x = x + v
-            if not isinstance(aug.op, _IN_PLACE_OK):
-                return False
+            if not isinstance(aug.op, _IN_PLACE_OK) or not (isinstance(aug.target, ast.Name)
+                                                            and aug.target.id in self.scalar_l):
+                return False  # an array updated in place is not a new one (casting, aliasing): a number only
             if not (self.u(aug.target, t) and self.u(aug.value, other)):
                 return False
             self.ops.append(("aug>assign", aug, swapped))
@@ -929,7 +988,9 @@ def _core(learner: str, ref: str, pinned: frozenset[str], own: str | None = None
                                                    or homes_l.get(n, {None}) & homes_rb[n])}
     renamable = {n for n in lb - ldefs - pinned - keep if not n.startswith("__")}
     targets = {n for n in rb - rdefs - pinned if not n.startswith("__")}
-    un = _Unifier(renamable, targets, _seq_names(trees), _seq_names([rt]), _num_names(trees), _num_names([rt]))
+    num_l, other_l = _num_evidence(trees)
+    un = _Unifier(renamable, targets, _seq_names(trees), _seq_names([rt]), num_l, _num_names([rt]), other_l,
+                  _scalar_names(trees))
     # OCR'd lines are flat (a def's body lines sit beside its header): so is the step's code then
     ref_stmts = list(rt.body) if lt is not None else _preorder(rt.body)
     try:
@@ -1051,7 +1112,7 @@ class _Near(_Unifier):
 
     def __init__(self, core: _Core, pinned: frozenset[str]):
         un = core.un
-        super().__init__(un.renamable, un.targets, un.seq_l, un.seq_r, un.num_l, un.num_r)
+        super().__init__(un.renamable, un.targets, un.seq_l, un.seq_r, un.num_l, un.num_r, un.other_l, un.scalar_l)
         self.env, self.inv = dict(un.env), dict(un.inv)
         self.ref_names, self.pinned, self.keep = core.ref_names, pinned, core.keep
         self.homes_l, self.homes_rb = core.homes_l, core.homes_rb
@@ -1119,7 +1180,19 @@ class _Near(_Unifier):
             return True
         if self.strict or type(l.op) is not type(r.op):
             return False
+        if isinstance(l.op, _COMMUTATIVE) and self._swapped_alone(l, r):
+            return False  # q + p for a + b: maybe the other order of a sum, never "uses q where the step uses a"
         return self.u(l.left, r.left) and self.u(l.right, r.right)
+
+    def _swapped_alone(self, l: ast.BinOp, r: ast.BinOp) -> bool:
+        """The operands unify the other way round (whether or not the order may matter)."""
+        s = self.snap()
+        self.strict += 1
+        try:
+            return bool(self.u(l.left, r.right) and self.u(l.right, r.left))
+        finally:
+            self.strict -= 1
+            self.back(s)
 
     def u_Compare(self, l: ast.Compare, r: ast.Compare) -> bool:
         if self._strict_first(_Unifier.u_Compare, l, r):

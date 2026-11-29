@@ -228,3 +228,39 @@ def test_deviation_work_is_bounded():
     t0 = time.perf_counter()
     pa.deviation(learner, step)
     assert time.perf_counter() - t0 < 3
+
+
+# ---------------------------------------------------------------- review round 2
+
+def test_the_learners_own_callers_decide_before_the_steps_numbers():
+    ref = "def add(a, b):\n    return a + b\n\nprint(add(2, 3))"
+    names = "def add(a, b):\n    return b + a\n\nprint(add(first_name, last_name))\n"
+    assert not hit(r"return\s+a\s*\+\s*b", names, ref)  # the learner's add joins two names: order matters
+    silent = "def add(a, b):\n    return b + a\n"  # nothing in the learner's code says what a and b are
+    assert hit(r"return\s+a\s*\+\s*b", silent, ref)
+
+
+def test_a_sum_the_other_way_round_is_never_a_wrong_variable():
+    step = {"code": "def add(a, b):\n    return a + b"}
+    assert pa.deviation("def add(p, q):\n    return q + p\n", step) is None
+
+
+def test_in_place_only_for_a_plain_number():
+    ref = "x = np.zeros(2)\nx = x * 0.5"
+    assert not hit(r"x\s*=\s*x\s*\*\s*0\.5", "x = np.zeros(2, dtype='uint8')\nx *= 0.5\n", ref)
+    assert hit(r"total\s*=\s*total\s*\+\s*k", "total = 0\nfor k in range(3):\n    total += k\n",
+               "total = 0\nfor k in range(3):\n    total = total + k")
+
+
+def test_more_naming_phrases():
+    assert "net" in pa.pinned_names({"instructions": "Name the model net."})
+    assert {"add", "add_numbers"} <= pa.pinned_names({"title": "Rename the function add to add_numbers"})
+    assert "called" not in pa.pinned_names({"instructions": "Store the result in a variable called total."})
+
+
+def test_the_steps_parameter_names_never_capture_a_global():
+    from server.checks.code_text import canonical_params
+
+    text = "b = 5\ndef add(a, x):\n    return a + b\n"
+    assert canonical_params(text, {"add": ["a", "b"]}) == text
+    assert "def add(a, b):" in canonical_params("def add(x, y):\n    return x + y\n", {"add": ["a", "b"]})
