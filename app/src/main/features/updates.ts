@@ -206,6 +206,14 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
   let signing: Promise<boolean> | undefined
   let staged: Staged | undefined = saved.staged
   let installing: { ac: AbortController; version: string } | undefined
+  /**
+   * Failed downloads or checks per version in this run. The next check tries once more (a dropped connection); after
+   * MAX_TRIES a version waits for the next launch (the check-only card offers Download meanwhile), so a release that
+   * keeps failing never pulls ~200 MB again every 6 h.
+   */
+  const MAX_TRIES = 2
+  const failures = new Map<string, number>()
+  const gaveUp = { add: (v: string): void => void failures.set(v, (failures.get(v) ?? 0) + 1), has: (v: string): boolean => (failures.get(v) ?? 0) >= MAX_TRIES }
   let helper: Helper | undefined
   /** The newest release any check read (newer than this app or not), for the whats-new lane. */
   let release: Staged | undefined
@@ -361,6 +369,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
   async function runInstall(rel: Release, signal: AbortSignal): Promise<boolean> {
     const fail = (step: string): false => {
       console.warn(`[updates] auto-install: ${step} failed`)
+      gaveUp.add(rel.version)
       rmVersion(rel.version)
       return false
     }
@@ -398,7 +407,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
 
   /** Download, verify and stage `rel` when this copy updates itself and it is newer than anything staged. */
   function startInstall(rel: Release): void {
-    if (installing || !selfUpdate() || !SAFE_VERSION.test(rel.version) || !trusted(rel.url)) return
+    if (installing || gaveUp.has(rel.version) || !selfUpdate() || !SAFE_VERSION.test(rel.version) || !trusted(rel.url)) return
     if (staged && compareSemver(staged.version, rel.version) >= 0) return
     const ac = new AbortController()
     installing = { ac, version: rel.version }
@@ -407,6 +416,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     void runInstall(rel, ac.signal)
       .catch((err: unknown) => {
         console.warn('[updates] auto-install: failed', err instanceof Error ? err.message : '')
+        gaveUp.add(rel.version)
         rmVersion(rel.version)
         return false
       })
@@ -436,9 +446,13 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
       return false
     }
     try {
+      // Written beside it, then renamed over it: a helper left from an earlier run may still be waiting, and bash reads
+      // its script as it goes, so it must keep reading the old file, never a half-new one.
       const script = join(dir, 'swap.sh')
-      writeFileSync(script, swapScript(), { mode: 0o700 })
-      chmodSync(script, 0o700)
+      const tmp = `${script}.${d.pid}.tmp`
+      writeFileSync(tmp, swapScript(), { mode: 0o700 })
+      chmodSync(tmp, 0o700)
+      renameSync(tmp, script)
       const args = [script, ...swapArgs({ pid: d.pid, bundle: here.bundle, staged: app, version: staged.version, relaunch })]
       const h = d.spawn(TOOLS.bash, args, { PATH: SAFE_PATH, HOME: d.home, LC_ALL: 'C' })
       if (!h) return false
