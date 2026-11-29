@@ -40,6 +40,7 @@ the app sends a v2 command only when `capabilities` lists it. Security (BUILD-PL
 from __future__ import annotations
 
 import asyncio
+import copy
 import contextlib
 import functools
 import hmac
@@ -1205,10 +1206,14 @@ class Engine:
         await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=cont))
 
     async def library_reset(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
-        """library.reset {id?, lessonId?} (Nov 28, the lesson menu's Reset): that lesson starts over. Running: it ends
-        first (lesson.ended reason "reset"). Its save and Continue row go (the next start is step 1, no resume card),
-        the learner's files in its own folder are set aside (lesson_menu.set_aside_files, never deleted). Skills, bon and
-        history stay. -> library (+ plans when a plan lesson links it); unknown: error."""
+        """library.reset {id?, lessonId?} (Nov 28, the lesson menu's "Restart from step 1"): that lesson starts over.
+        The running lesson restarts IN PLACE (G3, demo test 1): it ends quietly (reason "new lesson", VS Code left where
+        it is), its files are set aside (the curated nn.py back to the starter, the last one kept in attempts), and the
+        same lesson starts again at step 1 through the library loader (_load_library: zero model calls): lesson.ready,
+        then step 1. A lesson that is not running is reset only (no start, no window): its save goes, its place stays in
+        Recent at step 1 (lesson_menu.restart_place), its files are set aside. Skills, bon, history, Recently passed
+        and activity are never touched; its next passes show in Recently passed again (activity restart).
+        -> library (+ plans when a plan lesson links it); unknown: error."""
         s = self.session
         s.note_app_v2("library.reset")
         lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
@@ -1220,16 +1225,35 @@ class Engine:
             return
         if graph is None:  # not in the library: the running or saved lesson's own graph
             graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
+        again: dict | None = None
+        folder: str | None = None
         if running:
-            log.info("library.reset: %s is running: ending it first", lesson_id)
-            await s.end_lesson("reset")
-        await asyncio.to_thread(lesson_menu.forget_place, lesson_id)
-        moved = await asyncio.to_thread(lesson_menu.set_aside_files, graph)
+            folder = str(s.workdir) if s.workdir and Path(s.workdir).is_dir() else None
+            again = copy.deepcopy(graph) if isinstance(graph, dict) else None
+            if again is not None:
+                again.setdefault("lesson", {}).pop("workdir", None)
+            log.info("library.reset: %s is running: restarting it at step 1 in place", lesson_id)
+            await s.end_lesson("new lesson", keep_layout=True)
+        await asyncio.to_thread(lesson_menu.restart_place, lesson_id, graph)
+        if running and folder and not curated_mod.is_curated(graph):
+            from . import workspace as wsmod  # the running lesson's own folder (a built lesson's may differ)
+
+            moved = await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
+        else:
+            moved = await asyncio.to_thread(lesson_menu.set_aside_files, graph)
+        if (feed := getattr(self, "activity", None)) is not None:
+            feed.restart(lesson_id)
         log.info("library.reset: %s starts over at step 1%s", lesson_id, " (files set aside)" if moved else "")
         self.forget_reads()
         await reply("library", await self.library_payload())
         if await asyncio.to_thread(lesson_menu.plan_links, lid, lesson_id):
             await self.push_plans()
+        if again is not None and again.get("steps"):
+            title = str(again["lesson"].get("title") or again["lesson"].get("goal") or "Lesson")
+            s.query = title
+            s.results, s.pending_pick = {}, None
+            own = None if curated_mod.is_curated(again) else folder
+            await s._run_build("", title, factory=lambda: self._load_library(again, title, folder=own, cont=False))
 
     async def library_remove(self, lid: str, reply: Any) -> None:
         """library.remove {id} (Nov 28, the lesson menu): the cached lesson moves to the sibling removed folder

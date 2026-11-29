@@ -45,6 +45,40 @@ def forget_place(lesson_id: str, *, keep_current: bool = False) -> bool:
     return dropped
 
 
+def restart_place(lesson_id: str, graph: dict | None = None) -> bool:
+    """Nov 28 (G4): Restart from step 1 keeps the lesson in Recent. Its save (current.json) goes, so nothing resumes a
+    later step; its place stays on the recent list moved back to step 1 (stepIndex 0, now), so the Library's Continue
+    row and the sidebar's Recent keep it. A lesson with no place at all gets none. True when a row was written."""
+    import time
+
+    from server.sessions import store
+
+    try:
+        saved = store.load()
+        cur = saved if saved is not None and saved.get("lessonId") == lesson_id else None
+        if cur is not None:
+            store.clear()
+        src = cur or next((r for r in store.recent() if r.get("lessonId") == lesson_id), None)
+        if src is None:
+            return False
+        steps = [s for s in ((graph or {}).get("steps") or []) if isinstance(s, dict)]
+        row = {k: src.get(k) for k in store.RECENT_FIELDS if src.get(k) is not None}
+        row.update({"lessonId": lesson_id, "stepIndex": 0, "lastActiveAt": time.time()})
+        if steps:
+            row["stepCount"] = len(steps)
+            if isinstance(steps[0].get("title"), str):
+                row["stepTitle"] = steps[0]["title"][:200]
+        else:
+            row.pop("stepTitle", None)
+        if not row.get("title"):
+            row["title"] = lesson_title(graph, "Lesson")
+        store.remember(row)
+        return True
+    except Exception:  # noqa: BLE001 - a bad state file never breaks the menu
+        log.exception("lesson menu: could not keep the place of %s", lesson_id)
+        return False
+
+
 def saved_graph(lesson_id: str) -> dict | None:
     """The saved lesson's own graph, when current.json is this lesson (a lesson not in the library)."""
     from server.sessions import store

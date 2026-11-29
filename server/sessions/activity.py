@@ -45,6 +45,7 @@ DAYS_SHOWN = _contract.ACTIVITY_DAYS  # 84: 12 weeks on the wire, the last day i
 WEEK_DAYS = 7
 DAYS_KEPT = 400  # per-day seconds / passes kept on disk (totals are kept apart, so pruning never lowers them)
 RECENT_MAX = _contract.RECENT_PASSED_MAX  # 20
+AGAIN_MAX = 20  # restarted lessons remembered for Recently passed (Activity.restart)
 MILESTONES_MAX = 100
 KEYS_MAX = 50_000  # every counted step id is remembered (a forgotten key could count again)
 IMPORT_SEEN_MAX = 400  # bon.import.seen (contract max_length)
@@ -152,6 +153,13 @@ class Activity:
         lessons = d.get("lessons") if isinstance(d.get("lessons"), list) else []
         self.lessons: list[str] = [x for x in lessons if isinstance(x, str)]
         self._marks = {m.get("id") for m in self.milestones}
+        # Nov 28 (G4): lessons restarted from step 1 (lesson menu "Restart from step 1") -> the keys of that lesson
+        # passed again since. A pass of such a key joins `recent` (Recently passed) and the day's steps once more; bon's
+        # count never moves (a key counts once, ever).
+        again = d.get("again") if isinstance(d.get("again"), dict) else {}
+        self.again: dict[str, list[str]] = {str(k): [x for x in _list(v) if isinstance(x, str)][:200]
+                                            for k, v in list(again.items())[-AGAIN_MAX:] if isinstance(k, str)}
+        self.last_relisted = False
 
     # ------------------------------------------------------------------ disk
     @classmethod
@@ -169,7 +177,8 @@ class Activity:
         return {"version": VERSION, "days": dict(self.days), "daySteps": dict(self.day_steps),
                 "totals": {"seconds": round(self.total_s, 1), "activeDays": self.active_days},
                 "count": self.count, "keys": list(self.keys), "recent": [dict(r) for r in self.recent],
-                "milestones": [dict(m) for m in self.milestones], "lessons": list(self.lessons)}
+                "milestones": [dict(m) for m in self.milestones], "lessons": list(self.lessons),
+                **({"again": {k: list(v) for k, v in self.again.items()}} if self.again else {})}
 
     @staticmethod
     def write(data: dict) -> None:
@@ -226,7 +235,22 @@ class Activity:
         """A passed step. (counted, milestones reached). A key counts once, ever; only a counted pass joins `recent`
         (contract: each recent row is a counted pass). row: lessonId, lessonTitle, stepId, stepTitle, skillIds, skills,
         assisted, review."""
-        if not key or key in self._seen:
+        self.last_relisted = False
+        if not key:
+            return False, []
+        if key in self._seen:
+            lesson = key.rpartition(":")[0]
+            done = self.again.get(lesson)
+            if done is None or key in done:
+                return False, []
+            done.append(key)  # a restarted lesson's step passed again: Recently passed shows this run, bon stays
+            entry = {k: v for k, v in row.items() if v not in (None, [], "")}
+            self.recent.append({**entry, "key": key, "at": iso(now)})
+            self.recent = self.recent[-RECENT_MAX:]
+            day = day_of(now)
+            self.day_steps[day] = self.day_steps.get(day, 0) + 1
+            self._prune()
+            self.last_relisted = True
             return False, []
         self._seen.add(key)
         self.keys.append(key)
@@ -249,6 +273,15 @@ class Activity:
         if self.count in STEP_MARKS:
             got += self._mark(f"steps:{self.count}", "steps", f"{self.count} steps passed", now, self.count)
         return True, got
+
+    def restart(self, lesson_id: str) -> None:
+        """The learner restarted `lesson_id` from step 1: its steps' next passes join `recent` again (never bon)."""
+        if not isinstance(lesson_id, str) or not lesson_id:
+            return
+        self.again.pop(lesson_id, None)
+        self.again[lesson_id] = []
+        while len(self.again) > AGAIN_MAX:
+            self.again.pop(next(iter(self.again)))
 
     def import_count(self, steps: Any, seen: Any) -> bool:
         """bon.import: keep the larger count and remember the app's counted keys (at most IMPORT_SEEN_MAX). True when it

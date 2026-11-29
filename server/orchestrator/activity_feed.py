@@ -104,6 +104,7 @@ class ActivityFeed:
         self._lock = asyncio.Lock()  # one write at a time, in order
         self._tasks: set[asyncio.Task] = set()
         self._bon_out: dict | None = None  # the bon push owed by the last counted pass
+        self._relisted = False  # the last pass re-joined Recently passed (a restarted lesson): save and push
 
     def snapshot(self) -> dict:
         return self.a.snapshot(self.wall())
@@ -117,6 +118,15 @@ class ActivityFeed:
         self._pushed_t = self.mono()  # the answer counts as a push: the next one waits PUSH_EVERY_S
         self._pushed_minutes = self.a.minutes_on(act.day_of(self.wall()))
         return self.snapshot()
+
+    def restart(self, lesson_id: str) -> None:
+        """Restart from step 1 (lesson menu): the lesson's next passes show in Recently passed again (bon unchanged)."""
+        self.a.restart(lesson_id)
+        self._dirty = True
+        try:
+            self._save_soon()
+        except RuntimeError:  # no running loop (a direct caller): the next save writes it
+            pass
 
     async def import_bon(self, steps: Any, seen: Any) -> dict:
         """bon.import: the app's localStorage count, once per Mac. The answer is `bon`."""
@@ -155,7 +165,8 @@ class ActivityFeed:
                 if "key" not in p:  # not annotated (a direct caller): count it now
                     self._passed(s, p)
                 out, self._bon_out = self._bon_out, None
-                changed = out is not None
+                changed = out is not None or self._relisted
+                self._relisted = False
             elif type_ == "card" and isinstance(p.get("result"), dict):
                 out, changed = None, self._finished(s, p)
             else:
@@ -196,6 +207,8 @@ class ActivityFeed:
         before = act.level_for(self.a.count)
         counted, _marks = self.a.pass_step(key, row, self.wall())
         log.info("activity: step %s passed (%s; %d counted)", key, "new" if counted else "seen before", self.a.count)
+        if not counted and self.a.last_relisted:  # a restarted lesson's step again: Recently passed, not bon
+            self._dirty = self._relisted = True
         if counted:
             self._dirty = True
             extra["counted"] = True

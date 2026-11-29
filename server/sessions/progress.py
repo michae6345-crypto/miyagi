@@ -121,8 +121,8 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
     """lessonId -> its latest finishedAt (None when no history entry for it has one), from store.completed()."""
     out: dict[str, float | None] = {}
     for e in history or []:
-        if isinstance(e, dict) and e.get("unmarked"):  # the learner marked it not done (lesson menu v2)
-            continue
+        if isinstance(e, dict) and (e.get("unmarked") or e.get("manual")):  # lesson menu v2: an un-mark, or a manual
+            continue  # mark (never finishes a save: its in-progress skills and Continue row stay)
         lid = e.get("lessonId") if isinstance(e, dict) else None
         if not isinstance(lid, str) or not lid:
             continue

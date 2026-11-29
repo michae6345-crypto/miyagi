@@ -180,7 +180,7 @@ def saved_for(lesson_id: str | None) -> dict | None:
     replaced it). None when there is neither. The recent entry has no graph: the library's copy is used."""
     if not lesson_id:
         return None
-    done = [e.get("finishedAt") for e in finished_rows() if e.get("lessonId") == lesson_id
+    done = [e.get("finishedAt") for e in finished_rows() if e.get("lessonId") == lesson_id and not e.get("manual")
             and isinstance(e.get("finishedAt"), (int, float))]
 
     def finished_since(row: dict) -> bool:  # finished after this save was last active: nothing to continue
@@ -261,6 +261,8 @@ def record_completed(graph: dict, skipped: set[str] | frozenset[str] = frozenset
     entry = {"lessonId": les["id"], "title": les.get("title") or "a lesson",
              "covered": [c.strip() for c in covered if isinstance(c, str) and c.strip()], "finishedAt": time.time()}
     smap = skill_map if isinstance(skill_map, dict) else _skill_map_for(graph, skipped)
+    before = next((e for e in reversed(completed()) if e.get("lessonId") == entry["lessonId"]), None)
+    smap = keep_best(before.get("skillMap") if before else None, smap)  # G4: a replay never lowers a skill
     if smap:
         entry["skillMap"] = smap
     entry["result"] = _clean_result(result) or lesson_result(graph, skipped)
@@ -307,8 +309,33 @@ def mark_finished(lesson_id: str, title: str, done: bool) -> bool:
                 keep.append(e)
         rows = keep
     if changed:
-        _write_atomic(_history(), rows[-HISTORY_MAX:])
+        while len(rows) > HISTORY_MAX:  # a manual mark never pushes a real finish out: the oldest manual one goes first
+            i = next((k for k, e in enumerate(rows) if e.get("manual")), 0)
+            rows.pop(i)
+        _write_atomic(_history(), rows)
     return changed
+
+
+_MAP_RANK = {"next": 0, "learning": 1, "mastered": 2}
+
+
+def keep_best(old: Any, new: Any) -> dict | None:
+    """Nov 28 (G4): the history keeps one entry per lesson, so a replay's skill map (say an assisted run: "learning")
+    used to replace the earlier one (8 skills "mastered") and Skills dropped to 0 of 13. The new map, with each node
+    raised to the best state the earlier map of the same lesson had (by label, any case). Nothing else changes."""
+    if not isinstance(new, dict):
+        return old if isinstance(old, dict) else None
+    if not isinstance(old, dict) or (old.get("track") or "").lower() != (new.get("track") or "").lower():
+        return new
+    best = {str(n.get("label") or "").lower(): n.get("state") for n in old.get("nodes") or [] if isinstance(n, dict)}
+    nodes = []
+    for n in new.get("nodes") or []:
+        if isinstance(n, dict):
+            had = best.get(str(n.get("label") or "").lower())
+            if _MAP_RANK.get(had, -1) > _MAP_RANK.get(n.get("state"), -1):
+                n = {**n, "state": had}
+        nodes.append(n)
+    return {**new, "nodes": nodes}
 
 
 def _clean_result(result: Any) -> dict | None:
@@ -337,7 +364,7 @@ def attach_completion(lesson_id: str | None, skill_map: dict | None = None, resu
         if not isinstance(t, (int, float)) or time.time() - t > 3600:
             return False
         if isinstance(skill_map, dict) and skill_map:
-            e["skillMap"] = skill_map
+            e["skillMap"] = keep_best(e.get("skillMap"), skill_map)  # what record_completed kept from earlier runs too
         if (r := _clean_result(result)) is not None:
             e["result"] = r
         _write_atomic(_history(), rows)

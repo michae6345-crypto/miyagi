@@ -94,7 +94,7 @@ def test_reset_starts_the_curated_lesson_over_at_step_one(menu_env):
     assert (folder / "nn.py").read_text(encoding="utf-8") == curated._starter()
 
 
-def test_reset_sets_an_ordinary_lessons_files_aside_and_drops_its_continue_row(menu_env, tmp_path):
+def test_reset_sets_an_ordinary_lessons_files_aside_and_keeps_it_in_recent_at_step_one(menu_env, tmp_path):
     from server.lesson import library
     from server.orchestrator import workspace as wsmod
     from server.sessions import store
@@ -109,8 +109,11 @@ def test_reset_sets_an_ordinary_lessons_files_aside_and_drops_its_continue_row(m
     eng, _ = _engine()
     got = _call(lambda reply: eng.library_reset(OTHER_LID, None, reply))
     assert [t for t, _ in got] == ["library"]
-    assert not any(r.get("lessonId") == OTHER_LESSON for r in got[0][1].get("continue") or [])
-    assert not any(r.get("lessonId") == OTHER_LESSON for r in store.recent())
+    # G4: the place stays in Recent, moved back to step 1 (never deleted)
+    row = next(r for r in store.recent() if r.get("lessonId") == OTHER_LESSON)
+    assert row["stepIndex"] == 0 and row["stepCount"] == len(_other_graph()["steps"])
+    assert any(r.get("lessonId") == OTHER_LESSON and r.get("stepIndex") == 0 for r in got[0][1].get("continue") or [])
+    assert eng.session.graph is None  # a card's Restart resets only: no start, no window
     assert not (folder / "mine.py").exists()
     aside = list((folder / ".miyagi-previous").glob("*/mine.py"))
     assert len(aside) == 1 and aside[0].read_text(encoding="utf-8") == "print('my work')\n"
@@ -124,31 +127,121 @@ def test_reset_by_engine_lesson_id_alone(menu_env):
     eng, _ = _engine()
     got = _call(lambda reply: eng.library_reset(None, OTHER_LESSON, reply))
     assert [t for t, _ in got] == ["library"]
-    assert store.recent() == []
+    assert [(r["lessonId"], r["stepIndex"]) for r in store.recent()] == [(OTHER_LESSON, 0)]
 
 
-def test_reset_of_the_running_lesson_ends_it_first(menu_env):
-    from server.sessions import store
-
-    _, folder = menu_env
-    eng, _ = _engine()
-    _start(eng)
-    assert eng.session.graph is not None
-    ended: list[dict] = []
+def _recording(eng) -> list[tuple[str, dict]]:
+    """Every event the session emits, in order (the engine's real emit still runs)."""
+    seen: list[tuple[str, dict]] = []
     real_emit = eng.session.emit
 
     async def emit(type_, payload=None, *a, **k):
-        if type_ == "lesson.ended":
-            ended.append(payload)
+        seen.append((type_, payload or {}))
         return await real_emit(type_, payload, *a, **k)
 
     eng.session.emit = emit
-    got = _call(lambda reply: eng.library_reset(LID, None, reply))
+    return seen
+
+
+def _no_model_no_window(monkeypatch, eng):
+    """A model-written scaffold, a layout restore (windows moved back) or a Library / home open fails the test."""
+    from server.orchestrator import workspace as wsmod
+
+    def boom(*a, **k):
+        raise AssertionError("an in-lesson restart must not call this")
+
+    monkeypatch.setattr(wsmod, "prepare", boom)
+    monkeypatch.setattr(eng.workspace, "restore_layout", boom)
+
+
+def _restart_running(eng) -> list[tuple[str, dict]]:
+    async def go(reply):
+        await eng.library_reset(LID, None, reply)
+        await asyncio.sleep(0.05)
+        await eng.session.drain()
+
+    return _call(go)
+
+
+def test_restart_of_the_running_curated_lesson_happens_in_place(menu_env, monkeypatch):
+    """G3 (demo test 1): Restart from step 1 in the lesson panel keeps the SAME lesson open at step 1, nn.py back to the
+    starter (the learner's kept in attempts), VS Code where it was, zero model calls, no other lesson."""
+    from server.sessions import store
+
+    root, folder = menu_env
+    eng, _ = _engine()
+    _start(eng)
+    s = eng.session
+    mine = _solved_step1() + "\n# mine\n"
+    (folder / "nn.py").write_text(mine, encoding="utf-8")
+    store.save({"lessonId": LESSON_ID, "title": "A neural net from scratch", "stepIndex": 2, "workdir": str(folder)})
+    _no_model_no_window(monkeypatch, eng)
+    seen = _recording(eng)
+    got = _restart_running(eng)
     assert [t for t, _ in got] == ["library"]
-    assert eng.session.graph is None
-    assert [e.get("reason") for e in ended] == ["reset"]
-    assert store.load() is None
+    assert s.graph is not None and s._lesson_id_of(s.graph) == LESSON_ID  # the same lesson, still open
+    _step1_not_passed(s)
+    types = [t for t, _ in seen]
+    assert "lesson.ready" in types and "step.started" in types
+    assert types.index("lesson.ready") < types.index("step.started")
+    ready = next(p for t, p in seen if t == "lesson.ready")
+    assert ready["lesson"]["id"] == LESSON_ID
+    first = next(p for t, p in seen if t == "step.started")
+    assert first.get("stepId") == "nn1" or first.get("index") == 0
+    ended = [p for t, p in seen if t == "lesson.ended"]
+    assert [e.get("reason") for e in ended] == ["new lesson"]  # quiet: no "stopped" (no Undo card), no home
     assert (folder / "nn.py").read_text(encoding="utf-8") == curated._starter()
+    kept = list((root / ".miyagi-state" / "attempts" / folder.name).glob("nn-*.py"))
+    assert mine in [k.read_text(encoding="utf-8") for k in kept]
+    assert Path(s.workdir).resolve() == folder
+
+
+def test_restart_then_finishing_again_keeps_skills_history_recent_and_activity(menu_env, monkeypatch, tmp_path):
+    """G4: a restart and an assisted second run never lower Skills, never drop the history entry, Recently passed
+    shows the new run, and the lesson stays in Recent."""
+    from server.orchestrator import activity_feed
+    from server.sessions import activity as act
+    from server.sessions import progress, store
+
+    graph = json.loads(curated.LESSON_FILE.read_text(encoding="utf-8"))
+    store.record_completed(graph)  # the first run: every step passed unassisted -> mastered skills
+    first = progress.progress()["skills"]
+    mastered_before = sum(t["mastered"] for t in first)
+    assert mastered_before > 0
+    eng, _ = _engine()
+
+    async def push(*a, **k):
+        return None
+
+    feed = activity_feed.ActivityFeed(push, data=act.Activity())
+    eng.activity = feed
+    key = f"{LESSON_ID}:nn1"
+    feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1", "stepTitle": "Step 1"}, 1_000.0)
+    count = feed.a.count
+    store.remember({"lessonId": LESSON_ID, "title": "A neural net from scratch", "stepIndex": 3, "stepCount": 6})
+
+    _call(lambda reply: eng.library_reset(LID, None, reply))
+    assert store.completed() and store.completed()[-1]["lessonId"] == LESSON_ID  # history kept
+    assert [(r["lessonId"], r["stepIndex"]) for r in store.recent()] == [(LESSON_ID, 0)]  # still in Recent
+
+    # the second run: every step assisted ("Do it for me"): its own map says "learning" only
+    ids = [st["id"] for st in graph["steps"]]
+    from server.lesson.skillmap import skill_map
+
+    assisted_map = skill_map(graph, {"passed": ids, "skipped": [], "assisted": ids})
+    assert not any(n["state"] == "mastered" for n in assisted_map["nodes"])
+    feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1", "stepTitle": "Step 1"}, 2_000.0)
+    store.record_completed(graph, skill_map=assisted_map)
+    store.attach_completion(LESSON_ID, assisted_map, {"passed": 6, "skipped": 0, "total": 6})
+
+    after = progress.progress()["skills"]
+    assert sum(t["mastered"] for t in after) == mastered_before  # Skills never drop (was 8 of 13 -> 0 of 13)
+    assert len([e for e in store.completed() if e["lessonId"] == LESSON_ID]) == 1
+    assert feed.a.count == count  # bon: a key counts once, ever
+    assert [r["key"] for r in feed.a.recent] == [key, key]  # Recently passed shows the new run
+    assert feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1"}, 3_000.0) == (False, [])
+    assert len(feed.a.recent) == 2  # only once per restart
+    assert act.Activity(feed.a.to_json()).again == feed.a.again  # kept across an engine restart
 
 
 def test_remove_hides_the_lesson_and_keeps_it_on_disk(menu_env, tmp_path):
@@ -431,3 +524,21 @@ def test_curated_demo_lesson_still_cannot_be_removed_and_restore_leaves_it(menu_
     assert [t for t, _ in got] == ["library"]
     assert LID in _ids(library.listing())
     assert not (tmp_path / "library-removed" / f"{LID}.json").exists()
+
+
+def test_a_manual_mark_never_finishes_a_save(menu_env):
+    """Review round 1: a manual mark is not a finish: the save stays resumable (the curated nn.py is never reset by
+    it), its in-progress row and skills stay, and it never pushes a real finish out of the history."""
+    from server.sessions import progress, store
+
+    store.save({"lessonId": OTHER_LESSON, "title": "Menu test lesson", "stepIndex": 2, "lastActiveAt": 1.0})
+    assert store.mark_finished(OTHER_LESSON, "Menu test lesson", True)
+    assert store.saved_for(OTHER_LESSON) is not None
+    assert OTHER_LESSON not in progress.finished_at(store.completed())
+    store._write_atomic(store._history(), [])
+    real = {"lessonId": "real-0", "title": "Real", "covered": [], "finishedAt": 1.0}
+    store._write_atomic(store._history(), [real] + [{"lessonId": f"m{i}", "title": "M", "covered": [], "finishedAt": 2.0,
+                                                    "manual": True} for i in range(store.HISTORY_MAX - 1)])
+    store.mark_finished("one-more", "One more", True)
+    rows = store.completed()
+    assert len(rows) == store.HISTORY_MAX and rows[0]["lessonId"] == "real-0"
