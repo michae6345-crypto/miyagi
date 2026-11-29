@@ -305,7 +305,10 @@ def human_build_error(e: BaseException) -> str:
 # Copy rules (app/brand/BRAND.md): plain sentences, lowercase miyagi, no em dashes, no keycaps.
 
 V2_COMMANDS = frozenset({"health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
-                         "panel.state", "review.start", "set_goal", "skills.ack"})
+                         "panel.state", "layout.fit", "review.start", "set_goal", "skills.ack"})
+LAYOUT_POLL_S = 3.0  # layout.editor: how often the lesson window's frame is read for the panel's "Fit VS Code beside"
+FIT_FULLSCREEN_TITLE = "Leave full screen to fit beside miyagi"  # layout.fit on a full-screen window: never forced out
+FIT_CARD_MS = 5000
 STATUS_DETAIL_WORDS = 6  # status.detail: what the engine does right now, <= 6 words
 SUMMARY_WORDS = 12  # step.passed.summary, <= 12 words
 MAX_MISSING_LINES = 8  # a Not yet lists the step's lines only when they fit the panel
@@ -1675,6 +1678,43 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         except Exception:  # noqa: BLE001 - a layout refinement: the lesson runs without it
             log.exception("panel.state failed")
 
+    async def layout_fit(self) -> None:
+        """layout.fit (Nov 28; Adrian Nov 15, A12, Eyuel Nov 26 + 28 "it needs to lock", plan #301): the learner pressed
+        "Fit VS Code beside". The lesson folder's window is re-claimed and laid out beside the panel again
+        (editor.fit_lesson_window: only that window ever moves). macOS full screen is left as it is: a one-line card
+        says how. Then a fresh layout.editor, so the button goes once VS Code is clear of the panel. Only with the real
+        screen reader (never in tests) and a running lesson; never raises."""
+        self.note_app_v2("layout.fit")
+        if self.graph is None or not self.workdir or getattr(self.screen, "reader", None) is None:
+            return
+        try:
+            from server.workspace import editor as editor_mod
+
+            res = await asyncio.to_thread(editor_mod.fit_lesson_window, self.workdir)
+            log.info("layout.fit: %s", res)
+            self._record("layout_fit", {"result": res})
+            if res == editor_mod.FIT_FULLSCREEN:
+                step = self.step
+                await self.emit("card", {"kind": "step", "title": FIT_FULLSCREEN_TITLE, "body": "", "actions": [],
+                                         "dismissAfterMs": FIT_CARD_MS, **({"stepId": step["id"]} if step else {})})
+            await self._layout_editor_check()
+        except Exception:  # noqa: BLE001 - a layout refinement: the lesson runs without it
+            log.exception("layout.fit failed")
+
+    async def _layout_editor_check(self) -> None:
+        """layout.editor: the lesson window's frame and full-screen state, sent when it changes (per lesson), so the
+        panel shows "Fit VS Code beside" only while VS Code reaches under it. Reads only (AX), in a thread."""
+        self._layout_poll_t = self.clock()
+        from server.workspace import editor as editor_mod
+
+        got = await asyncio.to_thread(editor_mod.lesson_window_layout, self.workdir)
+        payload = dict(got) if isinstance(got, dict) else {}
+        key = (self.lesson_epoch, repr(sorted(payload.items())))
+        if key == getattr(self, "_layout_editor_sent", None):
+            return
+        self._layout_editor_sent = key
+        await self.emit("layout.editor", payload)
+
     def _held_by_pause(self, type_: str, payload: dict) -> bool:
         """While the lesson is paused (VS Code closed) the app shows its own paused surface: the engine's screen
         cards about the missing editor ("Open nn.py", a judge's step card), off-tracks and boxes would duplicate it
@@ -1930,6 +1970,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     await self._unpause()
         if self.paused is not None:
             return True
+        if self.editor_open and self.workdir and now - getattr(self, "_layout_poll_t", -1e9) >= LAYOUT_POLL_S:
+            await self._layout_editor_check()
         if self.notebook_lesson and now - self._kernel_poll_t >= KERNEL_POLL_S:
             self._kernel_poll_t = now
             await self._kernel_check()

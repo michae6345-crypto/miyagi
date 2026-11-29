@@ -60,6 +60,8 @@ const KNOWN = new Set<string>([
   'lesson.paused',
   'lesson.resumed',
   'blocker',
+  // Nov 28 (snap beside): where the lesson's VS Code window is; the panel offers "Fit VS Code beside" while it overlaps
+  'layout.editor',
   'library',
   'library.item',
   'progress',
@@ -91,7 +93,9 @@ export const V2_COMMANDS = ['health.get', 'permission.open', 'library.list', 'li
   // ui-v4 (Nov 24, shared/contracts/UI-V4.md), gated like the rest: sent only when engine.hello lists them
   'activity.get', 'bon.get', 'bon.import', 'plans.list', 'plan.start', 'plan.remove', 'playlist.get', 'plan.propose', 'link.get', 'proof.get', 'data.get',
   // ambient help (Nov 24, shared/contracts/AMBIENT-HELP.md), gated like the rest
-  'ambient.set', 'error.explain', 'error.dismiss', 'setup.scan', 'setup.fix', 'help.ask', 'help.nav'] as const satisfies readonly (keyof AppCommands)[]
+  'ambient.set', 'error.explain', 'error.dismiss', 'setup.scan', 'setup.fix', 'help.ask', 'help.nav',
+  // Nov 28 (snap beside): the lesson panel's "Fit VS Code beside", gated like the rest
+  'layout.fit'] as const satisfies readonly (keyof AppCommands)[]
 export type V2Command = (typeof V2_COMMANDS)[number]
 
 /** Parse one WebSocket frame. Accepts `{type, payload}` (contract) and, leniently, flat `{type, ...fields}`. */

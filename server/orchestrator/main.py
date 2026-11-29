@@ -132,7 +132,7 @@ def _engine_version() -> str:
 ENGINE_VERSION = _engine_version()
 CONTRACT_VERSION = getattr(contract, "CONTRACT_VERSION", None) or "2026-11-20"  # W0-1: the shapes this engine sends
 V2_COMMANDS = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
-               "panel.state", "review.start", "data.delete", "set_goal", "skills.ack",
+               "panel.state", "layout.fit", "review.start", "data.delete", "set_goal", "skills.ack",
                "activity.get", "bon.get", "bon.import")  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
 # answered at once, beside the command queue (reads, a layout note); library.start / review.start change the lesson, so
 # they queue
@@ -922,6 +922,8 @@ class Engine:
             caps.append("review.start")
         if hasattr(self.session, "panel_state"):
             caps.append("panel.state")
+        if hasattr(self.session, "layout_fit"):  # Nov 28: "Fit VS Code beside" (+ layout.editor while a lesson runs)
+            caps.append("layout.fit")
         if getattr(self, "activity", None) is not None:
             caps += ["activity.get", "bon.get", "bon.import"]  # ui-v4 Activity + bon (activity_feed.py)
         caps.append("data.delete")  # Delete my data, engine part (the lesson notes); app follow-up: settings:delete
@@ -1106,6 +1108,8 @@ class Engine:
             await self.skills_ack(p.until)
         elif type_ == "panel.state":
             await s.panel_state(p.open, _rect(p.rect))
+        elif type_ == "layout.fit":  # the learner pressed "Fit VS Code beside": no reply beyond a card / layout.editor
+            await s.layout_fit()
         elif type_ in ("activity.get", "bon.get", "bon.import"):  # ui-v4 Activity + bon (activity_feed.py)
             feed = getattr(self, "activity", None)
             if feed is None:
