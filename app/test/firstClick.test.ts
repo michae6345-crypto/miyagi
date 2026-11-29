@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { catchBox, FORWARD, sameBox, toOverlay, type CatchState } from '../src/main/features/firstClick/catcher'
+import { catchBox, firstClickOn, FORWARD, sameBox, toOverlay, type CatchState } from '../src/main/features/firstClick/catcher'
 
 // The "Before you start" sheet from island.log, 05:14:38: 567,0,594x215 in the notch.
 const sheet = { x: 567, y: 0, w: 594, h: 215 }
@@ -59,7 +59,21 @@ test('the catcher never takes focus or activates miyagi', () => {
   assert.doesNotMatch(src, /\.focus\(|app\.focus|\.show\(\)/)
 })
 
-test('the grab poll drives the catcher', () => {
+test('the switch is off unless MIYAGI_FIRST_CLICK=1', () => {
+  assert.equal(firstClickOn({}), false)
+  for (const v of ['0', '', 'true', 'yes', ' 1']) assert.equal(firstClickOn({ MIYAGI_FIRST_CLICK: v }), false, v)
+  assert.equal(firstClickOn({ MIYAGI_FIRST_CLICK: '1' }), true)
+})
+
+test('switch off: the catcher is never created, the poll does nothing with it', () => {
   const src = readFileSync(join(__dirname, '../src/main/features/overlay-raise.ts'), 'utf8')
-  assert.match(src, /catcher\.sync\(\s*catchBox\(/)
+  // The only createCatcher call sits behind the switch, and every use is optional-chained.
+  assert.equal(src.match(/createCatcher\(/g)?.length, 1)
+  assert.match(src, /const catcher = firstClickOn\(\) \? createCatcher\(\{[^}]*\}\) : undefined/)
+  assert.doesNotMatch(src, /catcher\.(sync|destroy)\(/)
+  assert.match(src, /catcher\?\.sync\(\s*catchBox\(/)
+  // The window is made only inside createCatcher (lazily, on its first sync), nowhere else in the lane.
+  const win = readFileSync(join(__dirname, '../src/main/features/firstClick/window.ts'), 'utf8')
+  assert.equal(win.match(/new BrowserWindow\(/g)?.length, 1)
+  assert.doesNotMatch(readFileSync(join(__dirname, '../src/main/features/firstClick/catcher.ts'), 'utf8'), /BrowserWindow/)
 })

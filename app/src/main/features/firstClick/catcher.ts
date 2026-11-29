@@ -13,6 +13,12 @@
  * A non-activating panel that can't take focus: miyagi never becomes active and VS Code keeps the keyboard.
  */
 
+/**
+ * The catcher is off unless MIYAGI_FIRST_CLICK=1 (it is not yet checked on the Mac). Off, overlay-raise.ts never
+ * makes the catcher window and the overlay works exactly as before.
+ */
+export const firstClickOn = (env: Record<string, string | undefined> = process.env): boolean => env.MIYAGI_FIRST_CLICK === '1'
+
 export type Box = { x: number; y: number; w: number; h: number }
 
 /** What the poll knows on each tick. */

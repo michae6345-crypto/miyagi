@@ -28,6 +28,7 @@
  * Demo test 1, G5. A move that clicks at once (no hover first) still beat the poll: the press reached VS Code before
  *    the grab. A click catcher sits under the overlay over the island's box and hands such a press to the overlay's page
  *    (firstClick/catcher.ts, firstClick/window.ts). It hides while away, muted, passing a scroll or hidden.
+ *    Off by default: MIYAGI_FIRST_CLICK=1 turns it on (firstClickOn).
  *
  * UNVERIFIED: typechecked on Windows, where Smart App Control blocks electron.exe. Check on the Mac.
  */
@@ -36,7 +37,7 @@ import { defineMainFeature } from '../context'
 import { createOtherOpenMute, GRAB, withinGrab } from '../../renderer/src/core/notchGeometry'
 import { getNotchService } from '../notch'
 import { overlaysHidden } from '../overlayHide'
-import { catchBox } from './firstClick/catcher'
+import { catchBox, firstClickOn } from './firstClick/catcher'
 import { createCatcher } from './firstClick/window'
 
 const isMac = process.platform === 'darwin'
@@ -148,15 +149,16 @@ export default defineMainFeature({
     const mute = createOtherOpenMute()
     let muteOn = false
     // G5: the click catcher under the island (firstClick/), so a press that beats this poll still lands on miyagi.
-    const catcher = createCatcher({ overlay: ctx.overlay, options: ctx.overlayOptions, raise: ctx.raise })
+    // Off unless MIYAGI_FIRST_CLICK=1 (unchecked on the Mac): off, no catcher window is ever made and nothing changes.
+    const catcher = firstClickOn() ? createCatcher({ overlay: ctx.overlay, options: ctx.overlayOptions, raise: ctx.raise }) : undefined
     let seen: { shown: boolean; island: Box; coexist: boolean } = { shown: false, island: { x: 0, y: 0, w: 0, h: 0 }, coexist: false }
     const timer = setInterval(() => {
       if (ctx.overlay.isDestroyed()) {
-        catcher.destroy()
+        catcher?.destroy()
         return clearInterval(timer)
       }
       step()
-      catcher.sync(
+      catcher?.sync(
         catchBox({ visible: ctx.overlay.isVisible(), hidden: overlaysHidden(), passing: Date.now() < passUntil, away, muted: muteOn, ...seen })
       )
     }, POLL_MS)
@@ -238,7 +240,7 @@ export default defineMainFeature({
     }
     app.on('before-quit', () => {
       clearInterval(timer)
-      catcher.destroy()
+      catcher?.destroy()
     })
   }
 })
