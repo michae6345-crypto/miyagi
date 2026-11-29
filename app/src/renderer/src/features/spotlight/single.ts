@@ -1,0 +1,78 @@
+/**
+ * One mark per target (Michael's live test, Nov 28: NN lesson step 2, VS Code line 23). Pure, no React.
+ *
+ * Two marks were drawn round the same target: bon's hand-drawn loop (features/buddy Reach.tsx, fed by the spotlight
+ * box through buddy/pointing.ts spotlit) and the spotlight's own hairline ring (Spotlight.tsx), with the caption
+ * ("Type it here") placed beside the ring, so it sat on the loop's right edge.
+ *
+ * Now, when bon is in the build, not standing down, the overlay is not hidden, and bon has a mark on this target:
+ *   - the spotlight draws no ring (bon's loop is the mark),
+ *   - the caption sits beside the loop's outer box, not the ring (placeCaption with that box: right, then below,
+ *     above, left when there is no room on screen).
+ * Otherwise the ring and the caption are exactly as before (the fallback).
+ */
+import { overlapArea, type Rect } from '../../core/geometry'
+import { RING, ringBox, standsDown, type Registered } from '../buddy/marks'
+import { hole } from './place'
+
+/** bon's overlay layer that draws the loops (features/buddy index.tsx). */
+const BON_LAYER = 'buddy-reach'
+/** A bon mark is on the spotlight's target when this share of the smaller of the two boxes overlaps the other. */
+export const SAME_TARGET = 0.6
+/**
+ * The most bon's loop strays past ringBox (marks.ts reach: wobble up to 3.2 shares, drift at the end), as a share of
+ * the loop's half size, before its `calm` cap. Kept in step with marks.ts GROWN.
+ */
+const GROWN = (1 + RING.drift) * (1 + RING.wobble * 3.2)
+/** Half the widest stroke (a pressed, hovered loop) plus its ink keyline (Reach.tsx WIDTH, KEYLINE), rounded up. */
+const STROKE_HALF = 4
+
+/** bon can draw: its loop layer is in the build and it does not stand down for an older features/annotate. */
+export function bonInBuild(features: readonly Registered[]): boolean {
+  const bon = features.find((f) => f.id === 'buddy')
+  const layers = (bon?.overlayLayers ?? []) as readonly { id?: unknown }[]
+  return layers.some((l) => l && l.id === BON_LAYER) && !standsDown(features)
+}
+
+/** Two boxes are the same target: most of the smaller one lies in the other (OCR moves a box a few points). */
+export function sameTarget(a: Rect, b: Rect): boolean {
+  const small = Math.min(a.w * a.h, b.w * b.h)
+  return small > 0 && overlapArea(a, b) / small >= SAME_TARGET
+}
+
+/**
+ * The bon mark that circles this spotlight target (screen points), if bon is drawing one now: bon in the build and
+ * not hidden, and one of its marks on the same target. undefined = bon is not circling it: the ring stays.
+ */
+export function bonCircleFor(target: Rect | undefined, bon: { inBuild: boolean; hidden: boolean; marks: readonly Rect[] }): Rect | undefined {
+  if (!target || !bon.inBuild || bon.hidden) return undefined
+  return bon.marks.find((m) => sameTarget(m, target))
+}
+
+/**
+ * The outer box of bon's loop round `mark` (window coordinates), stroke included: ringBox plus the most its wobble and
+ * drift push it out (capped as marks.ts does, `calm`) plus half the stroke. `screen`: the window, as Reach.tsx passes
+ * it, so a loop by the edge is pulled in the same way.
+ */
+export function circleBox(mark: Rect, screen: Rect): Rect {
+  const r = ringBox(mark, screen)
+  const a = r.w / 2
+  const b = r.h / 2
+  const short = Math.min(a, b)
+  const calm = short > 0 ? Math.min(1, RING.strayPx / (short * (GROWN - 1))) : 1
+  const dx = a * (GROWN - 1) * calm + STROKE_HALF
+  const dy = b * (GROWN - 1) * calm + STROKE_HALF
+  return { x: r.x - dx, y: r.y - dy, w: r.w + dx * 2, h: r.h + dy * 2 }
+}
+
+/**
+ * What the spotlight draws for its target (window coordinates):
+ *   ring    the legacy hairline ring at the hole (false while bon circles it)
+ *   around  what the caption sits beside: bon's loop box, or the hole as before
+ * `circle`: bon's mark on this target in window coordinates (bonCircleFor, then toLocal), or undefined.
+ */
+export function targetMarks(rect: Rect, circle: Rect | undefined, screen: Rect): { ring: boolean; around: Rect } {
+  const cut = hole(rect)
+  if (!circle) return { ring: true, around: cut }
+  return { ring: false, around: circleBox(circle, screen) }
+}

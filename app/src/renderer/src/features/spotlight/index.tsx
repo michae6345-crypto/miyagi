@@ -1,5 +1,5 @@
 /** Feature: spotlight (screen-first). Dim + ONE rounded cut-out with a hairline ring at the engine's rect + caption. */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import type { Layout } from '../../../../preload/api'
 import { notify, useLesson } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
@@ -7,6 +7,11 @@ import { dockRect } from '../player/dock'
 import { plain } from './code'
 import { hole, isUsableRect, MIN_VISIBLE_SHARE, overlapShare, toLocal } from './place'
 import { Spotlight } from './Spotlight'
+import { bonCircleFor, bonInBuild } from './single'
+import { useOverlaysHidden } from '../../core/overlayHidden'
+import { getFeatures } from '../../core/registry'
+import { usePointing } from '../buddy/pointing'
+import type { Registered } from '../buddy/marks'
 import { spotlightMode, useSpotlight } from './store'
 
 const mode = spotlightMode()
@@ -17,6 +22,11 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // A text lesson's "type here" target: the soft dim. A Show me answer keeps the strong one (audit A6).
   const showMe = useSpotlight((s) => s.showMe)
   const textLesson = useLesson((s) => s.lesson?.mode === 'lesson')
+  // One mark per target (Michael's live test, Nov 28): when bon circles this target, its loop is the mark; the ring
+  // is not drawn and the caption sits beside the loop (single.ts). bon off, hidden or elsewhere: the ring as before.
+  const bonBuilt = useMemo(() => bonInBuild(getFeatures() as readonly Registered[]), [])
+  const hidden = useOverlaysHidden((s) => s.hidden)
+  const bonMarks = usePointing((s) => s.marks)
   const screen = { x: 0, y: 0, w: layout.width, h: layout.height }
   const wa = layout.workArea
   // Engine rects are screen points from the primary display's top-left; this window starts at layout.origin
@@ -36,6 +46,9 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // One rect per spotlight (Michael's tests 2-3, A10): the coach's other targets (card.targets / offtrack.targets)
   // are never drawn as more boxes; they're OCR'd text on screen, so the caption reads them to start past the longest
   // line beside the box.
+  const bonMark = here && t ? bonCircleFor(t.rect, { inBuild: bonBuilt, hidden, marks: bonMarks.map((m) => m.rect) }) : undefined
+  const circle = bonMark ? toLocal(bonMark, layout.origin) : undefined
+
   const text = here ? targets.map((x) => toLocal(x.rect, layout.origin)) : []
 
   // In Electron the lesson player is its own window (docked right 40%), so the overlay DOM can't see it:
@@ -55,6 +68,8 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
       mode={mode}
       soft={textLesson && !showMe}
       showCaption={!!here}
+      circle={circle}
+      screen={screen}
     />
   )
 }
