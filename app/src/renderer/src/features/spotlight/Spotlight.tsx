@@ -421,8 +421,9 @@ function Caption({ target, hole: cut, bounds: screen, avoid: outside, text: boxe
             <Volume2 size={12} />
           </button>
         )}
-        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). */}
-        <HideButton size={20} part="spotlight-hide" />
+        {/* Hide every overlay, the dim included (tester Eyuel, Nov 25: some overlays could not be hidden). A 24 px hit
+            area (QA Q10, MIC-62) that takes 20 px of the one-line chip, so the chip keeps its height. */}
+        <HideButton size={24} bleed={2} part="spotlight-hide" />
       </div>
       {/* The code to type there (Show me in a video lesson): monospace under the caption, like the cards' diff. */}
       {snippet && <Snippet code={snippet} missing={missing} maxHeight={Math.max(SNIPPET.line * 3, bounds.h - EDGE_MARGIN * 2 - CAPTION_GUESS.h - 16)} />}
