@@ -25,6 +25,10 @@
  *    take the mouse either. It ends when the renderer says so (a lesson app is in front again, the pointer reached
  *    the bar's handle) or the pointer rests on the island for REST_MS (REST_NOTCH_MS in the notch) (main broadcasts 'overlay:wake').
  *
+ * Demo test 1, G5. A move that clicks at once (no hover first) still beat the poll: the press reached VS Code before
+ *    the grab. A click catcher sits under the overlay over the island's box and hands such a press to the overlay's page
+ *    (firstClick/catcher.ts, firstClick/window.ts). It hides while away, muted, passing a scroll or hidden.
+ *
  * UNVERIFIED: typechecked on Windows, where Smart App Control blocks electron.exe. Check on the Mac.
  */
 import { app, screen } from 'electron'
@@ -32,6 +36,8 @@ import { defineMainFeature } from '../context'
 import { createOtherOpenMute, GRAB, withinGrab } from '../../renderer/src/core/notchGeometry'
 import { getNotchService } from '../notch'
 import { overlaysHidden } from '../overlayHide'
+import { catchBox } from './firstClick/catcher'
+import { createCatcher } from './firstClick/window'
 
 const isMac = process.platform === 'darwin'
 const accessory = isMac && process.env.MIYAGI_REGULAR_APP !== '1'
@@ -141,8 +147,20 @@ export default defineMainFeature({
     // panel looks open (pointer dwelling in the core) we grab nothing until the pointer has left its open zone.
     const mute = createOtherOpenMute()
     let muteOn = false
+    // G5: the click catcher under the island (firstClick/), so a press that beats this poll still lands on miyagi.
+    const catcher = createCatcher({ overlay: ctx.overlay, options: ctx.overlayOptions, raise: ctx.raise })
+    let seen: { shown: boolean; island: Box; coexist: boolean } = { shown: false, island: { x: 0, y: 0, w: 0, h: 0 }, coexist: false }
     const timer = setInterval(() => {
-      if (ctx.overlay.isDestroyed()) return clearInterval(timer)
+      if (ctx.overlay.isDestroyed()) {
+        catcher.destroy()
+        return clearInterval(timer)
+      }
+      step()
+      catcher.sync(
+        catchBox({ visible: ctx.overlay.isVisible(), hidden: overlaysHidden(), passing: Date.now() < passUntil, away, muted: muteOn, ...seen })
+      )
+    }, POLL_MS)
+    const step = (): void => {
       if (!ctx.overlay.isVisible()) return
       // "Hide miyagi overlays" (main/overlayHide.ts): nothing is drawn, so nothing is grabbed (the island's reported
       // size would otherwise keep a ghost click target at the notch).
@@ -168,6 +186,7 @@ export default defineMainFeature({
       const svc = getNotchService()
       const g = inNotch && svc?.coexist() ? svc.geometryFor(ctx.display()) : undefined
       const shared = g ? { coexist: true, notch: { x: d.x + g.x, width: g.width, height: g.height } } : undefined
+      seen = { shown, island, coexist: !!shared }
       const nowMuted = shared ? mute.step(Date.now(), p, shared.notch, d.y) : (mute.reset(), false)
       if (nowMuted !== muteOn) {
         muteOn = nowMuted
@@ -216,7 +235,10 @@ export default defineMainFeature({
         grabbed = false
         if (!wants) ctx.overlay.setIgnoreMouseEvents(true, { forward: true })
       }
-    }, POLL_MS)
-    app.on('before-quit', () => clearInterval(timer))
+    }
+    app.on('before-quit', () => {
+      clearInterval(timer)
+      catcher.destroy()
+    })
   }
 })
