@@ -2298,7 +2298,7 @@ def test_lesson_mode_do_it_for_me_types_the_step_code_in_one_press(tmp_path, mon
     assert not [c for c in rig.of("card") if c.get("verdict") == "not_done"]
     assert not [u for u in rig.of("check.updated") if u["status"] == "fail"]
     assert rig.s.pending_patch is None and rig.s._quiet_fix is None
-    assert rig.s.undo is not None  # Undo still brings the learner's version back
+    assert rig.s.undo is None  # the step passed and moved on: its Undo never reaches the next step's file
 
 
 def test_do_it_for_me_that_still_fails_says_so_once_and_plainly(tmp_path, monkeypatch):

@@ -841,6 +841,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     # ------------------------------------------------------------------ basics
     def _reset_step_state(self) -> None:
         self._placeholder_hold = False
+        self.undo = None  # G10 review: Undo belongs to its step; never an older step's copy of the file
+        self._own_write = None  # G10 review: (path, text, step_gen) of Do it for me's own write
         self.check_state: dict[str, dict] = {}  # what the app was last told, per checkId
         self.last_results: list[dict] = []
         self.last_failed: list[dict] = []
@@ -6197,10 +6199,25 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             self.screen.set_overlay(rects)
 
     async def on_file_change(self, paths: list[str] | None = None) -> None:
+        own, self._own_write = getattr(self, "_own_write", None), None
+        if own is not None and paths and own[2] == self.step_gen and self._only_own_write(own, paths):
+            log.info("file change: Do it for me's own write of %s (already checked)", Path(own[0]).name)
+            return  # G10 review: the watcher (or autosave) seeing the engine's write is not learner work
         self._acted()  # a save is a learner action (and a breakpoint)
         context_memory.scan_soon(self, paths)  # outlines of the saved files (incremental, in a thread; off in tests)
         if self.step is not None:
             await self.evaluate("file")
+
+    @staticmethod
+    def _only_own_write(own: tuple, paths: list[str]) -> bool:
+        """Every changed path is the file Do it for me wrote, and it still holds exactly that text."""
+        try:
+            mine = Path(own[0]).resolve()
+            if any(Path(p).resolve() != mine for p in paths):
+                return False
+            return mine.read_text(encoding="utf-8") == own[1]
+        except OSError:
+            return False
 
     async def ingest(self, ev: dict) -> None:
         kind = ev.get("kind")
@@ -8656,6 +8673,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._card(step, "Type it yourself", step["code"], kind="answer")
             return
         said = f"Added {self._code_head(step)} to {rel}."
+        swapped = f"Put {self._code_head(step)} in place of yours in {rel}."  # G10 review: never "Added" then
         if path.name in dirty_files(self.last_obs):  # unsaved edits in VS Code: writing the file would fight them
             ext = self._vscode_ext()
             if ext is not None and hasattr(ext, "apply") and hasattr(ext, "buffer_text"):
@@ -8672,6 +8690,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                         else:  # T5: the step's defs in place of the buffer's ones, else appended; never 2 copies
                             hit = self._by_name(step, path, cur)
                             new_text = hit[0] if hit else cur + ("" if not cur or cur.endswith("\n") else "\n") + code
+                            said = swapped if hit else said
                             if not self._patch_unsafe(step, path, new_text, cur):
                                 ok = await asyncio.to_thread(ext.apply, str(path), new_text)
                 except Exception:  # noqa: BLE001
@@ -8696,11 +8715,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             new_text = code
         elif (hit := self._by_name(step, path, text)) is not None:  # T5: the step's defs are in the file: its code
             new_text, line = hit  # in place
+            said = swapped
         else:  # the step's defs in place of the file's ones (by name), else over the learner's partial copy, else
             from . import step_code  # below the target line / at the end
 
-            new_text, line, _replaced = step_code.place_step(code, text, step_code.anchors(step), path.suffix == ".py",
-                                                             self._other_codes(step))
+            new_text, line, replaced = step_code.place_step(code, text, step_code.anchors(step), path.suffix == ".py",
+                                                            self._other_codes(step))
+            said = swapped if replaced else said
         if new_text and new_text != text and (why := self._patch_unsafe(step, path, new_text, text)):
             log.info("Do it for me: no safe placement of %s's code: %s", step.get("id"), why)  # T5: never 2 copies
             await self._fix_by_hand(step, path, text, (self.last_offtrack or {}).get("diff") or {})
@@ -8715,14 +8736,22 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                               "first": code.strip().splitlines()[:1], "step_code": code, "result": said, "quiet": True}
         await self._apply_patch(step)  # the same re-checks, backup and Undo as a confirmed preview
 
-    async def _typed_check(self, step: dict, path: Path, said: str) -> None:
+    async def _typed_check(self, step: dict, path: Path, said: str, *, undo_ok: bool = False) -> None:
         """G10: Do it for me typed the step's code: check once, quietly (the press holds _quiet_fix, so no red rows,
         judge or coach meanwhile). A pass moves on as usual. A miss is said ONCE, plainly, never as "Not yet": what
-        still fails, with Undo. Only screen rows failing (VS Code not redrawn yet): "Done", the next look passes it."""
+        still fails, with Undo. Only screen rows failing (VS Code not redrawn yet): "Done", the next look passes it.
+        undo_ok: this press set self.undo (its disk write); else no Undo button (it would restore another write).
+        Its write is recorded (_own_write): the file watcher seeing it later is not a learner save."""
         gen = self.step_gen
+        self._own_write = None  # this check always runs (an earlier press's record never skips it)
         await self.on_file_change([str(path)])
+        try:
+            self._own_write = (str(path), path.read_text(encoding="utf-8"), gen) if path.exists() else None
+        except OSError:
+            self._own_write = None
         if gen != self.step_gen or self.passed or self.step is not step:
             return
+        undo = ["undo"] if undo_ok and self.undo is not None and Path(self.undo[0]) == path else []
         kinds = {c.get("id"): c.get("type") for c in (step.get("checks") or []) + (step.get("precision_checks") or [])}
         failed = [r for r in self.last_failed or [] if r.get("status") == "fail"]
         real = [r for r in failed if kinds.get(r.get("checkId")) != "screen_contains"]
@@ -8732,13 +8761,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             bad = None
         if bad:
             await self._card(step, f"Typed it in {path.name}", f"Line {bad} has a mistake. Fix it, then check.",
-                             kind="answer", actions=["undo"])
+                             kind="answer", **({"actions": undo} if undo else {}))
         elif real:
             what = str(real[0].get("label") or "a check").rstrip(".")
             await self._card(step, f"Typed it in {path.name}", f"Still failing: {what}.", kind="answer",
-                             actions=["undo", "check_step"])
+                             actions=[*undo, "check_step"])
         else:
-            await self._card(step, "Done", said, kind="answer", actions=["undo"])
+            await self._card(step, "Done", said, kind="answer", **({"actions": undo} if undo else {}))
 
     @staticmethod
     def _syntax_error_line(text: str, path: Path) -> int | None:
@@ -9184,7 +9213,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if pp.get("step_code") and step["id"] not in self.assisted_steps:  # t7: practiced, not mastered (skill map)
             self.assisted_steps.append(step["id"])
         if pp.get("quiet"):  # G10: one-press Do it for me: one quiet check, then at most one plain card
-            await self._typed_check(step, path, pp.get("result") or "Done.")
+            await self._typed_check(step, path, pp.get("result") or "Done.", undo_ok=True)
             return
         if pp.get("result"):  # a lesson step's code: say what changed in one line
             await self._card(step, "Done", pp["result"], kind="answer", actions=["undo"])
