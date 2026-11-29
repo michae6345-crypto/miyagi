@@ -90,7 +90,8 @@ function readEntry(raw: unknown): WnEntry | undefined {
   if (!isVersion(e.version)) return undefined
   const notes = cleanLines(e.notes)
   if (!notes.length) return undefined
-  const at = typeof e.at === 'number' && Number.isFinite(e.at) && e.at > 0 ? e.at : 0
+  // 8.64e15 ms is the last moment a JS Date can hold: past it the page would print an invalid date.
+  const at = typeof e.at === 'number' && Number.isFinite(e.at) && e.at > 0 && e.at <= 8.64e15 ? e.at : 0
   const since = isVersion(e.since) && compareSemver(e.since, e.version) < 0 ? e.since : undefined
   return { version: e.version, ...(since ? { since } : {}), notes, at }
 }

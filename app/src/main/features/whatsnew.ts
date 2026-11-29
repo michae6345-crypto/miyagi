@@ -19,7 +19,7 @@
  *   whatsnew:page   See all: broadcasts whatsnew:page, so the Settings sheet's window opens About > What's new → true
  * Broadcasts feat:whatsnew WnView on every change.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { addRelease, markSeen, readLog, startLog, viewOf, type WnLog, type WnView } from '../../renderer/src/features/whatsnew/log'
 import { defineMainFeature, type MainContext } from '../context'
@@ -40,8 +40,9 @@ export type WhatsNewDeps = {
 function readSaved(file: string): WnLog | undefined {
   if (!existsSync(file)) return undefined
   try {
-    const text = readFileSync(file, 'utf8')
-    return readLog(text.length > MAX_BYTES ? undefined : JSON.parse(text))
+    // The size on disk first: a huge file is never read into memory.
+    if (statSync(file).size > MAX_BYTES) return readLog(undefined)
+    return readLog(JSON.parse(readFileSync(file, 'utf8')))
   } catch {
     return { entries: [] }
   }

@@ -168,6 +168,8 @@ describe('log rules', () => {
     })
     assert.deepEqual(got, { entries: [entry('0.1.6', N2, '0.1.5'), entry('0.1.5', N1, undefined, 0)] }, 'a since above its version is dropped')
     assert.deepEqual(readLog({ lastSeen: '0.1.4', entries: [] }), { lastSeen: '0.1.4', entries: [] })
+    // A date past what a JS Date holds would print as an invalid date: it reads as unknown (0).
+    assert.equal(readLog({ entries: [{ version: '0.1.6', notes: N1, at: 1e20 }] }).entries[0].at, 0)
   })
 })
 

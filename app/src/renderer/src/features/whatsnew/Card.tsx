@@ -42,8 +42,9 @@ export function WhatsNewCard(): ReactNode {
         {WN_COPY.title}
       </h2>
       <ul data-wn-lines className="m-0 flex list-none flex-col" style={{ padding: '0 0 0 12px', gap: 8 }}>
-        {card.notes.map((n) => (
-          <li key={n} className="relative" style={{ fontSize: type2.sm, lineHeight: '18px', color: color.label }}>
+        {card.notes.map((n, i) => (
+          // A release may repeat a line: the index keeps keys unique.
+          <li key={`${i}-${n}`} className="relative" style={{ fontSize: type2.sm, lineHeight: '18px', color: color.label }}>
             <span aria-hidden className="absolute" style={{ left: -12, top: 7, width: 4, height: 4, borderRadius: radius2.round, background: fill.ring }} />
             {n}
           </li>

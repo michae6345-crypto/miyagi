@@ -49,8 +49,9 @@ function Entry({ e, flat, divider }: { e: PageEntry; flat: boolean; divider: boo
         )}
       </h3>
       <ul className="m-0 flex list-none flex-col" style={{ padding: '0 0 0 14px', gap: 6 }}>
-        {e.notes.map((n) => (
-          <li key={n} className="relative" style={{ fontSize: type2.md, lineHeight: '20px', color: color.text }}>
+        {e.notes.map((n, i) => (
+          // A release may repeat a line: the index keeps keys unique.
+          <li key={`${i}-${n}`} className="relative" style={{ fontSize: type2.md, lineHeight: '20px', color: color.text }}>
             <span aria-hidden className="absolute" style={{ left: -14, top: 8, width: 4, height: 4, borderRadius: radius2.round, background: fill.ring }} />
             {n}
           </li>
