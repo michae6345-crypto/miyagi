@@ -139,6 +139,8 @@ roots so tests use fakes.
 6. `test/errorCopy.test.ts` CATALOGS (shared): add `renderer/src/features/updates/install.ts`, `Settings.tsx` and
    `HomeNotice.tsx`. This lane's own test runs the same checks over them (`test/autoInstall.test.ts`, words and brand).
 
+Review round 1 (Nov 29) needed no new core change: all three fixes are in this lane's files.
+
 ## Notes (first pass, Nov 28)
 **Built**
 - Pure rules: `renderer/src/features/updates/install.ts` (DRs, `selfUpdateAbility`, `notarized` / `readInfo`,
