@@ -10,7 +10,6 @@ import type { ReactNode } from 'react'
 import type { Transition, Variants } from 'motion/react'
 import { color, copy, spring, type2 } from '../../core/theme'
 import { Keycap } from '../../core/ui/Keycap'
-import { useKey } from '../../core/keys'
 import { ease, fade, stagger as motionStagger } from '../../core/ui/motion'
 
 const FADE: Transition = fade.in
@@ -29,9 +28,6 @@ export const rise: Variants = {
 }
 
 export function LauncherHint({ lead }: { lead?: string }): ReactNode {
-  // No launcher key bound (another app owns it, main/shortcutKeys.ts): point at the menu bar, never a dead keycap.
-  const key = useKey('launcher')
-  if (!key) return <span style={{ fontSize: type2.sm, color: color.label }}>{lead ? `${lead} from the menu bar.` : 'Open miyagi from the menu bar.'}</span>
   return (
     <div className="flex items-center gap-[8px] whitespace-nowrap">
       {lead && <span style={{ fontSize: type2.sm, color: color.label }}>{lead}</span>}

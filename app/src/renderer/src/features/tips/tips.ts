@@ -21,14 +21,6 @@ export type BodyPart = string | { key: 'launcher' | 'ptt' | 'ptt_alt' } | { opti
 
 export type Side = 'below' | 'above' | 'left'
 
-/** The line a tip says instead when it names a key that is not bound right now (another app owns it). */
-export const NO_KEY_BODY: BodyPart[] = ['Set a key for this in Settings, Shortcuts.']
-
-/** Pure: the body as written, or NO_KEY_BODY when one of its keys has no label now (has(k) false). */
-export function bodyWithKeys(body: BodyPart[], has: (k: 'launcher' | 'ptt' | 'ptt_alt') => boolean): BodyPart[] {
-  return body.some((p) => typeof p === 'object' && 'key' in p && !has(p.key)) ? NO_KEY_BODY : body
-}
-
 export type Anchor = {
   /** The element the caret points at (overlay coordinates). */
   target: Rect

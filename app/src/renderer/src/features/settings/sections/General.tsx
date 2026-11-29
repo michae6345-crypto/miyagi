@@ -35,8 +35,7 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
   const flat = useContext(Flat)
   const place = usePrefs((s) => s.island?.place ?? 'notch')
   const effective = useNotchInfo((s) => s.notch?.place)
-  const hasNotch = useNotchInfo((s) => s.notch?.hasNotch)
-  const notchKnown = useNotchInfo((s) => s.notch?.known)
+  const island = useNotchInfo((s) => s.notch?.island)
   const mac = bridge.platform.os === 'mac'
   // A short "Saved." after a choice (the row saves as you click; this just says so).
   const [saved, setSaved] = useState(false)
@@ -60,7 +59,7 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
   const caption = place !== actual ? 'Moving miyagi…' : where
   const pick = (p: IslandPlace): void => setPrefs({ island: { place: p } })
   // No notch on this display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
-  const offer = islandPlaces(hasNotch, place, notchKnown)
+  const offer = islandPlaces(island, place)
   return (
     <Row
       label={label}

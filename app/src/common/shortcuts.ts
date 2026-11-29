@@ -129,8 +129,7 @@ export function sanitizeFallbacks(x: unknown): ShortcutFallbacks {
 export function effectiveLabel(k: KeyName, platform: Platformish, overrides: ShortcutPrefs | undefined, fallbacks?: ShortcutFallbacks): string | undefined {
   const kind = isShortcutKind(k) ? k : undefined
   const override = kind ? overrides?.[kind] : undefined
-  // A fallback with no override: the platform default itself would not register (another app owns it).
-  const fell = kind ? fallbacks?.[kind] : undefined
+  const fell = kind && override ? fallbacks?.[kind] : undefined
   if (fell === 'none') return undefined
   if (override && !fell) return acceleratorLabel(override, platform.os === 'mac')
   return (platform.keys as Partial<Record<KeyName, string>>)[k] || undefined

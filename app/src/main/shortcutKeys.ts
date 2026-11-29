@@ -134,7 +134,7 @@ export function createShortcutKeys(deps: ShortcutKeysDeps): ShortcutKeys {
     for (const k of SHORTCUT_KINDS) {
       const o = overrides[k]
       // '' records the platform default itself not registering (no override): Nov 28, a tester's ⌥Space did nothing
-      // (another app owns it) while every keycap still said ⌥Space. Now the keycap says no key, and Settings says why.
+      // (another app owns it) and nothing said so. Settings > Shortcuts and its "Open miyagi" row now say why.
       const want = o ?? defaults[k]
       const rec = taken.get(k)
       if (rec && rec.override !== (o ?? '')) taken.delete(k)

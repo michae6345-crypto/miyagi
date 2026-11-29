@@ -2,7 +2,6 @@
  * Tester report, Nov 28 build, item 3: "⌃⌥H (hint) was inconsistent; S, D, E worked."
  *   - a hint that just arrived stays on the panel: only a NEW diagnosis (an off-track not seen before, a check that
  *     turned to fail) puts "Not yet" over it, never the engine re-sending the same off-track or a fail's new detail
- *   - a tip that names a key with no binding says how to get one instead (item 2)
  * The Hint key never being claimed by the cards store: test/hintClaim.test.ts. Offline: no engine, no window.
  */
 import assert from 'node:assert/strict'
@@ -47,7 +46,6 @@ mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 5_000_000 })
 const { dispatch } = require('../src/renderer/src/core/bus') as typeof import('../src/renderer/src/core/bus')
 const { useLesson } = require('../src/renderer/src/core/lesson') as typeof import('../src/renderer/src/core/lesson')
 const panel = require('../src/renderer/src/features/drawer/v2/panelStore') as typeof import('../src/renderer/src/features/drawer/v2/panelStore')
-const { bodyWithKeys, NO_KEY_BODY } = require('../src/renderer/src/features/tips/tips') as typeof import('../src/renderer/src/features/tips/tips')
 
 const ev = (type: string, payload: Record<string, unknown>): void => dispatch({ type, payload } as never)
 const facts = () => panel.panelFacts(useLesson.getState() as never, panel.usePanel.getState())
@@ -90,7 +88,8 @@ describe('a hint stays until something new is found', () => {
   test('a withdrawn off-track made again in the same step replaces the hint again', () => {
     ev('offtrack', OFF)
     mock.timers.tick(1000)
-    ev('offtrack', { ...OFF, dismissAfterMs: 1 }) // withdrawn: the culprit went away
+    // The engine's real withdrawal (server advice_clear.py): empty title and body.
+    ev('offtrack', { stepId: 's1', severity: 'warn', title: '', body: '', actions: [], dismissAfterMs: 1 })
     mock.timers.tick(1000)
     ev('card', { stepId: 's1', kind: 'hint', title: 'Look at line 2', body: 'Return the sum.' })
     mock.timers.tick(1000)
@@ -105,15 +104,5 @@ describe('a hint stays until something new is found', () => {
     assert.equal(panel.newOfftrack(OFF), false)
     ev('step.started', { stepId: 's1' })
     assert.equal(panel.newOfftrack(OFF), true)
-  })
-})
-
-describe('tips with a key that is not bound', () => {
-  const body = ['Press ', { key: 'launcher' as const }, ' in any app to ask miyagi.']
-  test('say how to get a key instead of naming a dead one', () => {
-    assert.deepEqual(bodyWithKeys(body, () => false), NO_KEY_BODY)
-    assert.deepEqual(bodyWithKeys(body, () => true), body)
-    assert.deepEqual(bodyWithKeys(['No keys here.'], () => false), ['No keys here.'])
-    for (const p of NO_KEY_BODY) if (typeof p === 'string') assert.ok(p.split(/\s+/).length <= 12)
   })
 })

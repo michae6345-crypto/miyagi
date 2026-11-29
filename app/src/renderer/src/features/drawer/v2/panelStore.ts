@@ -200,18 +200,25 @@ onMessage('card', (c) => {
  * arrived: the hint flashed and was gone, Explain and Show me (not panel hints) never did that. Only a NEW diagnosis
  * counts now: an off-track not seen before for the step, a check that turned to fail.
  */
-const seenOff = new Set<string>()
+/** Per step: the off-tracks seen (title + body). */
+const seenOff = new Map<string, Set<string>>()
 const checkWas = new Map<string, string>()
-const offSig = (o: { stepId?: string; title?: string; body?: string }): string => `${o.stepId ?? ''}\u0000${o.title ?? ''}\u0000${o.body ?? ''}`
-export function newOfftrack(o: { stepId?: string; title?: string; body?: string }): boolean {
-  const sig = offSig(o)
-  if (seenOff.has(sig)) return false
-  seenOff.add(sig)
+type OffLike = { stepId?: string; title?: string; body?: string }
+export function newOfftrack(o: OffLike): boolean {
+  const step = o.stepId ?? ''
+  const sig = `${o.title ?? ''}\u0000${o.body ?? ''}`
+  const seen = seenOff.get(step) ?? new Set<string>()
+  seenOff.set(step, seen)
+  if (seen.has(sig)) return false
+  seen.add(sig)
   return true
 }
-/** The engine withdrew this off-track: the same mistake made again later is new again. */
-export function forgetOfftrack(o: { stepId?: string; title?: string; body?: string }): void {
-  seenOff.delete(offSig(o))
+/**
+ * The engine withdrew the step's off-track (it sends an empty title and body, server advice_clear.py): forget every
+ * off-track seen for that step, so the same mistake made again is new again.
+ */
+export function forgetOfftrack(o: Pick<OffLike, 'stepId'>): void {
+  seenOff.delete(o.stepId ?? '')
 }
 export function turnedFail(p: { stepId?: string; checkId?: string; status?: string }): boolean {
   const id = `${p.stepId ?? ''}\u0000${p.checkId ?? ''}`

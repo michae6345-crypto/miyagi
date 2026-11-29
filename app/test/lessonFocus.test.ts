@@ -1,9 +1,7 @@
 /**
  * Tester report, Nov 28 build (pure parts, offline: no window, no `open`, no Electron):
  *   1. the home window never takes the keyboard during a lesson (main/features/lessonFocus.ts)
- *   2. a launcher key another app owns is reported, so no keycap names a key that does nothing (main/shortcutKeys.ts,
- *      common/shortcuts.ts effectiveLabel)
- *   4. Settings offers "In the notch" only on a display with a notch (features/settings/islandPlace.ts)
+ *   2. a launcher default another app owns is recorded as taken (main/shortcutKeys.ts), for Settings to say so
  */
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -11,7 +9,6 @@ import { effectiveLabel } from '../src/common/shortcuts'
 import { createLessonFocus, handBackTarget, HIDE_ROUTES, routesToHide } from '../src/main/features/lessonFocus'
 import { describePlatform } from '../src/main/platform'
 import { createShortcutKeys, type KeyOps } from '../src/main/shortcutKeys'
-import { islandPlaces, NO_NOTCH_CAPTION } from '../src/renderer/src/features/settings/islandPlace'
 
 const mac = describePlatform('darwin')
 const READY = { type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [] } }
@@ -100,17 +97,26 @@ describe('lesson focus: app windows hide during a lesson', () => {
     assert.deepEqual(calls, [])
     assert.equal(focus.lessonOn(), true, 'the lesson is on: leaving miyagi still hides a reopened home')
   })
-  test('an engine deploy (ended interrupted, then a replay) keeps the lesson on and moves nothing', () => {
+  test('every lesson.ended ends it, interrupted too (the engine no longer resumes by itself)', () => {
     const { calls, wins, focus } = rig()
     focus.onLesson(READY)
+    focus.onLesson({ type: 'lesson.ended', payload: { reason: 'interrupted' } })
+    assert.equal(focus.lessonOn(), false)
     calls.length = 0
     wins.library.show()
-    focus.onLesson({ type: 'lesson.ended', payload: { reason: 'interrupted' } })
-    assert.equal(focus.lessonOn(), true)
-    focus.onLesson({ type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [], replay: true } })
-    assert.deepEqual(calls, [], 'the open home stays where the learner put it, the keyboard too')
     focus.onResignActive()
-    assert.deepEqual(calls, ['hide:library'])
+    assert.deepEqual(calls, [], 'no lesson: home stays')
+  })
+  test('the engine going away ends it; a replay after reconnect turns it on without hiding', () => {
+    const { calls, wins, focus } = rig()
+    focus.onLesson(READY)
+    focus.onDisconnect()
+    assert.equal(focus.lessonOn(), false)
+    calls.length = 0
+    wins.library.show()
+    focus.onLesson({ type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [], replay: true } })
+    assert.deepEqual(calls, [])
+    assert.equal(focus.lessonOn(), true)
   })
   test('home had the keys but the last app was Chrome: hide, no hand-back', () => {
     const { calls, focus } = rig(true, 'com.google.Chrome')
@@ -132,7 +138,7 @@ describe('launcher key: a default another app owns', () => {
       unregister: (acc) => void held.delete(acc)
     }
   }
-  test('is reported as no key, and the keycap shows none', () => {
+  test('is recorded as taken; keycaps elsewhere still show the key, as on main', () => {
     const seen: unknown[] = []
     const keys = createShortcutKeys({
       ops: ops(['Alt+Space']),
@@ -147,7 +153,7 @@ describe('launcher key: a default another app owns', () => {
     keys.sync()
     assert.deepEqual(keys.taken(), { launcher: 'none' })
     assert.deepEqual(seen, [{ launcher: 'none' }])
-    assert.equal(effectiveLabel('launcher', mac, {}, keys.taken()), undefined)
+    assert.equal(effectiveLabel('launcher', mac, {}, keys.taken()), mac.keys.launcher)
   })
   test('a free default is not reported, and the keycap shows it', () => {
     const keys = createShortcutKeys({ ops: ops([]), defaults: mac.accelerators, mac: true, overrides: () => ({}), live: (k) => k === 'launcher', press: () => undefined, warn: () => undefined })
@@ -163,23 +169,5 @@ describe('launcher key: a default another app owns', () => {
     keys.sync()
     assert.deepEqual(keys.taken(), {})
     assert.equal(effectiveLabel('launcher', mac, overrides, keys.taken()), '⌃⌥Space')
-  })
-})
-
-describe('Settings: island place follows the notch', () => {
-  test('no notch (known): only below the menu bar, selected, with the reason', () => {
-    const o = islandPlaces(false, 'notch', true)
-    assert.deepEqual(o.options.map((p) => p.value), ['below'])
-    assert.equal(o.value, 'below')
-    assert.ok(o.noNotch)
-    assert.ok(NO_NOTCH_CAPTION.split(/\s+/).length <= 12)
-  })
-  test('a notch, or not known yet (hasNotch false before the helper reads, or if it fails): both places', () => {
-    for (const [has, known] of [[true, true], [undefined, undefined], [false, false], [false, undefined]] as const) {
-      const o = islandPlaces(has, 'notch', known)
-      assert.deepEqual(o.options.map((p) => p.value), ['notch', 'below'])
-      assert.equal(o.value, 'notch')
-      assert.ok(!o.noNotch)
-    }
   })
 })

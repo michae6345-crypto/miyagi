@@ -16,8 +16,8 @@
  * If the hidden window had the keyboard when the lesson started, the keyboard goes back to the learner's last app, but
  * only when that is a lesson app (an editor or terminal, front-app.ts isLessonBundle): the engine opens the editor
  * right after lesson.ready, and handing the keys to Chrome or Finder would race it. Only a running app, never miyagi.
- * A reconnect or an engine restore replays the lesson (lesson.ready replay: true, after lesson.ended 'interrupted' on a
- * deploy): the lesson goes on, nothing hides and the keyboard stays where it is.
+ * A replayed lesson.ready (replay: true: a reconnect or a restore) marks the lesson on but hides nothing and leaves the
+ * keyboard alone. Every lesson.ended, and the engine going away, ends it (the engine no longer resumes by itself).
  * This feature never shows, focuses or activates a miyagi window.
  *
  * MIYAGI_LESSON_HIDE_HOME=0 turns it off.
@@ -78,6 +78,8 @@ export type LessonFocusDeps = {
 export function createLessonFocus(deps: LessonFocusDeps): {
   onLesson(e: LessonEvent): void
   onResignActive(): void
+  /** The engine connection dropped: no lesson until the next lesson.ready. */
+  onDisconnect(): void
   lessonOn(): boolean
 } {
   let lessonOn = false
@@ -105,7 +107,10 @@ export function createLessonFocus(deps: LessonFocusDeps): {
         lessonOn = true
         // A replay (reconnect, wake, engine restore) is the same lesson going on: never hide or move the keyboard.
         if (p.replay !== true) hideNow('lesson-start')
-      } else if (e.type === 'lesson.ended' && p.reason !== 'interrupted') lessonOn = false // interrupted: a replay follows
+      } else if (e.type === 'lesson.ended') lessonOn = false
+    },
+    onDisconnect() {
+      lessonOn = false
     },
     onResignActive() {
       if (lessonOn) hideNow('resigned')
@@ -143,6 +148,9 @@ export default defineMainFeature({
     })
     try {
       ctx.engine.onEvent((e) => focus.onLesson(e))
+      ctx.engine.onStatus((connected) => {
+        if (!connected) focus.onDisconnect()
+      })
     } catch {
       /* a test context without an engine: no lesson ever runs */
     }
