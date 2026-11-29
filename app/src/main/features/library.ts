@@ -2,7 +2,8 @@
  * Feature: library (plan A6). Main-process side of the Library app window (route `library`, main/appWindows.ts).
  * Brief: app/agents/library.md
  *
- *   bridge.invoke('library:caps')        → { list, get, start }: what this engine says it understands (engine.hello)
+ *   bridge.invoke('library:caps')        → { list, get, start, reset, remove }: what this engine says it understands (engine.hello);
+ *                                          reset / remove: the lesson menu's library.reset / library.remove (Nov 28)
  *   bridge.invoke('library:list')        → LibraryItem[] (cleaned), [] on any failure
  *   bridge.invoke('library:get', id)     → { item, steps, overview? }, null when the engine answered without one,
  *                                          rejects when nothing answered (so the window asks again later)
@@ -132,7 +133,13 @@ export default defineMainFeature({
       })
     }
 
-    ctx.handle('library:caps', () => ({ list: engine.can('library.list'), get: engine.can('library.get'), start: engine.can('library.start') }))
+    ctx.handle('library:caps', () => ({
+      list: engine.can('library.list'),
+      get: engine.can('library.get'),
+      start: engine.can('library.start'),
+      reset: engine.can('library.reset'),
+      remove: engine.can('library.remove')
+    }))
 
     ctx.handle('library:list', async (): Promise<LibraryItem[]> => {
       if (engine.connected && engine.can('library.list')) {

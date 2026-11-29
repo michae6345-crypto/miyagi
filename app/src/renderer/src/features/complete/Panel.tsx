@@ -26,6 +26,13 @@
  *            lesson (next.id + library.start, zero model calls), or the goal outside the browser stage. Otherwise it
  *            is shown disabled. With no next lesson, Done is the primary.
  * Every number on the card comes from the engine's card, its metric lines or its network diagrams.
+ *
+ * Where (Michael's Nov 28 live test, the YC demo's last screen): while the right lesson panel is open the finished
+ * state lives IN that panel (CompleteBody where="panel", features/drawer/v2/LessonPanel), so there is one finished
+ * state and nothing hangs over the editor and terminal; the island card is only the fallback with no panel (collapsed
+ * to the Mini pill, or yielded), capped at ISLAND_MAX_H. The panel form drops the miyagi header (the panel has its own)
+ * and folds the step list to its count line unless a step did not pass. Labels never clip: the primary's label is
+ * fitted to its button (fit.ts), the full text in its tooltip.
  */
 import { motion, useReducedMotion } from 'motion/react'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -39,6 +46,7 @@ import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
 import { StatusGlyph, type StatusState } from '../../core/ui/status'
 import { color, fill, font, radius2, spring, surface, type2 } from '../../core/theme'
 import { useOverlayWidth, useSeries } from '../cards/store'
+import { fitLabel, fitsChars, resultLead } from './fit'
 import { lossStat, plain } from './net'
 import { useRoom } from './room'
 import { endLesson, startCached, startLesson, useComplete, type CompleteCard, type LessonResult } from './store'
@@ -49,7 +57,11 @@ import { nextLabel } from '../skills/extras/recap'
 import type { SkillGraphPick } from '../skills/model'
 
 export const COMPLETE_W = 408
+/** The island card never grows past this, so it reads as a card out of the notch, not a slab down the screen. */
+export const ISLAND_MAX_H = 640
 const PAD = 24
+/** Inside the lesson panel: the panel's own 20 px gutter. */
+const PANEL_PAD = 20
 /** Step rows that tick in one after another (26 px each); any later rows arrive with the last of them. */
 const ROWS = 8
 
@@ -145,9 +157,9 @@ function Header(): ReactNode {
   )
 }
 
-function Result({ card }: { card: CompleteCard }): ReactNode {
+function Result({ card, recap }: { card: CompleteCard; recap: boolean }): ReactNode {
   const run = useRunNumber()
-  const lead = card.title && card.title !== 'Lesson complete' ? card.title : ''
+  const lead = resultLead(card.title, recap)
   if (!lead && !run && !card.body) return null
   return (
     <div data-complete-result className="flex flex-col gap-[4px]" style={{ padding: 16, borderRadius: radius2.chip, background: surface.row, boxShadow: `inset 0 0 0 1px ${fill.chipBorder}` }}>
@@ -171,9 +183,13 @@ function Result({ card }: { card: CompleteCard }): ReactNode {
   )
 }
 
-function Steps({ counts, from = 0 }: { counts?: LessonResult; from?: number }): ReactNode {
-  const steps = useSteps()
+function Steps({ counts, from = 0, compact = false }: { counts?: LessonResult; from?: number; compact?: boolean }): ReactNode {
+  const all = useSteps()
+  // Compact (inside the lesson panel, whose header already shows every step's dot): only the steps that did not pass.
+  const steps = compact ? all.filter((s) => s.state !== 'passed') : all
   const enter = useEnter()
+  // Compact and every step passed: the hero's line already says "6 of 6 passed".
+  if (compact && !steps.length) return null
   if (!steps.length && !counts) return null
   return (
     <div className="flex flex-col gap-[4px]" data-complete-steps>
@@ -307,7 +323,7 @@ function Actions({ next, pick, pickStart }: { next?: Next; pick?: SkillGraphPick
           <QuietButton label="Done" size="lg" block busy={ending} onClick={endLesson} />
         </div>
         <div className="min-w-0 flex-1" data-complete-skill-next={pick.skillId}>
-          <PrimaryButton label={nextLabel(pick)} size="lg" block disabled={!pickStart} title={pickStart ? pick.why : 'miyagi can’t start this lesson from here yet'} onClick={() => pickStart?.()} />
+          <FitPrimary label={nextLabel(pick)} disabled={!pickStart} why={pickStart ? pick.why : 'miyagi can’t start this lesson from here yet'} onClick={() => pickStart?.()} />
         </div>
       </div>
     )
@@ -320,17 +336,77 @@ function Actions({ next, pick, pickStart }: { next?: Next; pick?: SkillGraphPick
         <QuietButton label="Done" size="lg" block busy={ending} onClick={endLesson} />
       </div>
       <div className="min-w-0 flex-1">
-        <PrimaryButton label="Start next lesson" size="lg" block disabled={!start} title={start ? next.goal : 'miyagi can’t start this lesson from here yet'} onClick={() => start?.()} />
+        <FitPrimary label="Start next lesson" disabled={!start} why={start ? next.goal : 'miyagi can’t start this lesson from here yet'} onClick={() => start?.()} />
       </div>
     </div>
   )
 }
 
+/** The lg primary's text: 15 px / 600 in the app face, 24 px padding each side. */
+const PRIMARY_FONT = `600 ${type2.body}px ${font.ui}`
+const PRIMARY_PAD = 48
+let canvas: HTMLCanvasElement | undefined
+function textWidth(s: string): number | undefined {
+  if (typeof document === 'undefined') return undefined
+  canvas ??= document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  ctx.font = PRIMARY_FONT
+  return ctx.measureText(s).width
+}
+
+/**
+ * The one primary, its label fitted to the room it has (fit.ts): "Next: Learning rate & optimizers (Adam)" in a 248 px
+ * button reads "Next: Learning rate" instead of "xt: Learning rate & optimizers (Ada" (Michael, Nov 28). The tooltip
+ * keeps the full label.
+ */
+function FitPrimary({ label, disabled, why, onClick }: { label: string; disabled?: boolean; why?: string; onClick: () => void }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(0)
+  // Fit again once the app face has loaded: a fallback font measured first could fit the label too wide.
+  const [, setFonts] = useState(0)
+  useEffect(() => {
+    let on = true
+    void document.fonts?.ready.then(() => on && setFonts((n) => n + 1))
+    return () => {
+      on = false
+    }
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = (): void => setW(el.clientWidth)
+    read()
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const room = w - PRIMARY_PAD
+  const shown = w ? fitLabel(label, (s) => { const m = textWidth(s); return m === undefined ? fitsChars(room)(s) : m <= room }) : label
+  const title = shown === label ? why : why ? `${label}. ${why}` : label
+  return (
+    <div ref={ref} className="min-w-0" data-complete-primary={shown === label ? 'full' : 'fitted'}>
+      <PrimaryButton label={shown} size="lg" block disabled={disabled} title={title} onClick={onClick} />
+    </div>
+  )
+}
+
+/** The island card (the fallback when no lesson panel is open). */
 export function CompletePanel(): ReactNode {
-  const card = useComplete((s) => s.card)
+  return <CompleteBody where="island" />
+}
+
+export function CompleteBody({ where }: { where: 'island' | 'panel' }): ReactNode {
+  const inPanel = where === 'panel'
+  const live = useComplete((s) => s.card)
+  // In the panel the screen fades out after the card closes (Esc, Back): it keeps the last card while it leaves,
+  // instead of going blank under the incoming screen.
+  const last = useRef(live)
+  if (live) last.current = live
+  const card = inPanel ? (live ?? last.current) : live
   const lessonTitle = useLesson((s) => s.lesson?.title)
   const counts = useCounts(card?.result)
-  const w = panelWidth(useOverlayWidth((s) => s.w))
+  const overlayW = panelWidth(useOverlayWidth((s) => s.w))
   const enter = useEnter()
   // The blocks after the step rows wait for the last visible row, so the replay reads top to bottom.
   const rows = useSteps().length
@@ -341,14 +417,20 @@ export function CompletePanel(): ReactNode {
   if (!card) return null
   // Green only when every counted step passed; no counts, a skip or a missed pass all get the plain ring.
   const clean = !!counts && counts.skipped === 0 && counts.passed >= counts.total
-  const subtitle = card.result?.title || lessonTitle || card.map?.track || ''
+  // The panel's header already names the lesson: its hero line carries the count instead.
+  const subtitle = inPanel ? (counts ? countLine(counts) : '') : card.result?.title || lessonTitle || card.map?.track || ''
   const minutes = card.result?.minutes
   const next = readNext(card)
   const pick = leadPick(recap?.next, pickStart, next)
   return (
-    <section aria-label="Lesson complete" data-complete="panel" className="flex flex-col" style={{ width: w, maxHeight: room, padding: PAD, gap: 20 }}>
+    <section
+      aria-label="Lesson complete"
+      data-complete={inPanel ? 'panel-body' : 'panel'}
+      className="flex flex-col"
+      style={inPanel ? { width: '100%', padding: PANEL_PAD, gap: 20 } : { width: overlayW, maxHeight: Math.min(room, ISLAND_MAX_H), padding: PAD, gap: 20 }}
+    >
       <div className="flex shrink-0 flex-col" style={{ gap: 20 }}>
-        <Header />
+        {!inPanel && <Header />}
         {/* Overlay round: the check sits beside the title (it was a 40 px glyph on its own line), so the card is shorter. */}
         <div className="flex flex-col gap-[6px]">
           <div className="flex items-center gap-[10px]">
@@ -364,12 +446,12 @@ export function CompletePanel(): ReactNode {
           )}
         </div>
       </div>
-      <Middle room={room}>
+      <Middle room={room} still={inPanel}>
         <motion.div className="empty:hidden" {...enter(2)}>
-          <Result card={card} />
+          <Result card={card} recap={!!recap} />
         </motion.div>
         <motion.div className="empty:hidden" {...enter(3)}>
-          <Steps counts={counts} from={4} />
+          <Steps counts={counts} from={4} compact={inPanel} />
         </motion.div>
         {recap ? (
           <motion.div {...enter(after)}>
@@ -415,7 +497,7 @@ function fadeMask(top: boolean, bottom: boolean): string | undefined {
  * actions, so Done / Start next lesson never leave the screen (round 3 review: an 8-step lesson with skills ran past
  * 900 px and the overlay clipped the primary).
  */
-function Middle({ room, children }: { room: number; children: ReactNode }): ReactNode {
+function Middle({ room, still, children }: { room: number; still?: boolean; children: ReactNode }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ top: false, bottom: false })
   // Tight: the full middle didn't fit, so Skills folds to one row. Sticky until the room changes, so folding (which
@@ -450,6 +532,13 @@ function Middle({ room, children }: { room: number; children: ReactNode }): Reac
       clearTimeout(late)
     }
   }, [tight, measure])
+  // Inside the lesson panel the panel's own body scrolls: the middle is a plain column.
+  if (still)
+    return (
+      <div data-complete-middle className="flex flex-col" style={{ gap: 20 }}>
+        {children}
+      </div>
+    )
   const scrolls = edges.top || edges.bottom
   const mask = fadeMask(edges.top, edges.bottom)
   return (

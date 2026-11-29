@@ -200,9 +200,11 @@ def canonical_params(text: str, sigs: dict[str, list[str]]) -> str:
 _COMMENT_PATTERN = re.compile(r"#|//|/\\\*|\bcomments?\b", re.I)
 
 
-def code_view(text: str, check: dict, filename: str | None = None, sigs: dict[str, list[str]] | None = None) -> str:
+def code_view(text: str, check: dict, filename: str | None = None, sigs: dict[str, list[str]] | None = None,
+              equivalent: bool = True) -> str:
     """What a code check should search: ``text`` without comments (unless the check is about a comment), with the
-    step's parameter names, narrowed to the function the check names when ``text`` defines it."""
+    step's parameter names, narrowed to the function the check names when ``text`` defines it. ``equivalent=False``:
+    without code_equiv's canonical copy appended (py_canon reads the code once, never twice)."""
     pattern, label = str(check.get("pattern") or ""), str(check.get("label") or "")
     lang = lang_of(filename or check.get("file"))
     if not _COMMENT_PATTERN.search(pattern) and not re.search(r"\bcomments?\b", label, re.I):
@@ -215,6 +217,6 @@ def code_view(text: str, check: dict, filename: str | None = None, sigs: dict[st
     # the same code in its canonical form too (import aliases, one name per import, <Fragment> as <>): code_equiv
     from .code_equiv import equivalent_view
 
-    if (same := equivalent_view(text, filename or check.get("file"), check.get("_root"))) is not None:
+    if equivalent and (same := equivalent_view(text, filename or check.get("file"), check.get("_root"))) is not None:
         text = text + "\n" + same
     return text

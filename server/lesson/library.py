@@ -5,6 +5,7 @@
     library.item("text-nn-...")   -> {"item": LibraryDetail} | None                          GET /library/{id}, library.get
     library.load_graph(id)        -> the cached step graph | None                            library.start (engine only)
     library.valid_id(id) / library.resolve(id)                                               id check + containment
+    library.remove(id)            -> the moved lesson's id | None (recoverable)              library.remove (lesson menu)
     library.scrub(obj)                                                                       payload safety net
 
 Source: the builder's cache (server/lesson/builder.CACHE_DIR, demo/cache/lessons/<id>.json; MIYAGI_LIBRARY_DIR
@@ -479,3 +480,37 @@ def item(lid: Any, root: Path | None = None) -> dict | None:
     except OSError:
         mtime = None
     return {"item": scrub(detail(g, p.stem, mtime))}
+
+
+# ------------------------------------------------------------------------------------------------ remove (lesson menu)
+def removed_dir(root: Path | None = None) -> Path | None:
+    """Where library.remove puts a lesson: a sibling of the cache dir (`<cache>-removed`), so it is never listed and a
+    copy back brings it back. None when there is no cache dir."""
+    r = _root(root)
+    return r.parent / f"{r.name}-removed" if r is not None else None
+
+
+def remove(lid: Any, root: Path | None = None) -> dict | None:
+    """Nov 28 (lesson menu): take lesson `lid` off the library. Its cache file moves to removed_dir() (never deleted; a
+    second removal of the same id keeps both copies). The lesson folder is never touched. Returns {"id", "lessonId"}
+    of what moved, or None (bad id, not in the cache). Blocking (file I/O)."""
+    p = resolve(lid, root)
+    if p is None:
+        return None
+    g = _read_graph(p)
+    les_id = ((g or {}).get("lesson") or {}).get("id")
+    dest_dir = removed_dir(root)
+    if dest_dir is None:
+        return None
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / p.name
+        n = 1
+        while dest.exists():
+            dest, n = dest_dir / f"{p.stem}.{n}{p.suffix}", n + 1
+        os.replace(p, dest)
+    except OSError as e:
+        log.warning("library: could not move %s aside: %s", p.name, e)
+        return None
+    log.info("library: %s removed (kept in %s)", p.stem, dest_dir.name)
+    return {"id": p.stem, "lessonId": les_id if isinstance(les_id, str) else None}

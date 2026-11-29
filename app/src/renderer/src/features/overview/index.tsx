@@ -15,6 +15,7 @@ import { clock, color, fill } from '../../core/theme'
 import { useDrawer } from '../drawer/store'
 import { parseYouTube, thumbnailFor } from '../launcher/youtube'
 import { CARD_W, LayoutProbe, setCardHeight, useOverviewActive } from './clear'
+import { closedHeight } from './calm'
 import { Gear } from './Gear'
 import { GoalNote, Instructions, Meta, StepSnippet } from './Lines'
 import { Stats } from './Stats'
@@ -74,12 +75,17 @@ function Overview(): ReactNode {
   // with Meta. The shortcut bar is up for the whole lesson (features/shortcut-bar shows it while a lesson is on).
   const drawerOpen = useDrawer((x) => x.open)
   const barUp = useLesson((x) => !!x.lesson)
-  // Measure for ./clear.ts (is there room for the card next time?).
+  // Measure for ./clear.ts (is there room for the card next time?): the closed card only. An open "All steps" fold
+  // (data-fold, ./Plan.tsx) is left out, so opening it never closes the card under the pointer (calm.ts closedHeight).
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = root.current
     if (!el) return
-    const measure = (): void => setCardHeight(el.offsetHeight)
+    const measure = (): void => {
+      const f = el.querySelector<HTMLElement>('[data-fold]')
+      const fold = f ? { height: f.offsetHeight, marginTop: parseFloat(getComputedStyle(f).marginTop) || 0 } : undefined
+      setCardHeight(closedHeight(el.offsetHeight, fold))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)

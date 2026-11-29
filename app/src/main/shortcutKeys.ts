@@ -133,17 +133,20 @@ export function createShortcutKeys(deps: ShortcutKeysDeps): ShortcutKeys {
     const before = JSON.stringify(takenNow())
     for (const k of SHORTCUT_KINDS) {
       const o = overrides[k]
+      // '' records the platform default itself not registering (no override): Nov 28, a tester's ⌥Space did nothing
+      // (another app owns it) and nothing said so. Settings > Shortcuts and its "Open miyagi" row now say why.
+      const want = o ?? defaults[k]
       const rec = taken.get(k)
-      if (!o || (rec && rec.override !== o)) taken.delete(k)
-      if (!o || !deps.live(k)) continue
+      if (rec && rec.override !== (o ?? '')) taken.delete(k)
+      if (!want || !deps.live(k)) continue
       const b = bound[k]
-      if (b === o) {
+      if (b === want) {
         taken.delete(k)
         continue
       }
       const fallback: ShortcutFallback = b ? 'default' : 'none'
-      if (taken.get(k)?.fallback !== fallback) warn(`[keys] ${k} shortcut ${o} is taken by another app; ${b ? `using ${b}` : 'no key bound'}`)
-      taken.set(k, { override: o, fallback })
+      if (taken.get(k)?.fallback !== fallback) warn(`[keys] ${k} shortcut ${want} is taken by another app; ${b ? `using ${b}` : 'no key bound'}`)
+      taken.set(k, { override: o ?? '', fallback })
     }
     const now = takenNow()
     if (JSON.stringify(now) !== before) deps.onTaken?.(now)

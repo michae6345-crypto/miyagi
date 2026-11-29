@@ -89,7 +89,7 @@ describe('permissionProbe (pure)', () => {
 })
 
 describe('main/permissions.ts', { skip: process.platform !== 'darwin' && 'macOS reads only' }, () => {
-  test('one source: relaunch when only a fresh process sees the grant; front events and the AX notification read at once; the poll stops once granted', async () => {
+  test('one source: on (no restart) when only a fresh process sees the grant; front events and the AX notification read at once; the poll stops once granted', async () => {
     // The fake's reads, switchable; count the reads to see the poll stop.
     const sp = electron.systemPreferences as Record<string, unknown>
     let screen = 'not-determined'
@@ -101,14 +101,16 @@ describe('main/permissions.ts', { skip: process.platform !== 'darwin' && 'macOS 
     sp.subscribeNotification = (name: string, fn: () => void) => (subs.set(name, fn), 1)
 
     const { setupPermissions } = await import('../src/main/permissions')
-    const sent: Array<{ screen: string; accessibility: string; relaunch?: string[] }> = []
+    const sent: Array<{ screen: string; accessibility: string; relaunch?: string[]; stale?: string[] }> = []
     let fresh: Fresh | undefined = { screen: 'denied', accessibility: 'denied' }
     let probes = 0
+    const freshGrants: string[] = []
     const perms = setupPermissions({
       engineExternal: () => false,
       broadcast: (ch, p) => ch === 'permissions' && sent.push(p as (typeof sent)[number]),
       trusted: () => true,
-      probe: async () => (probes++, fresh)
+      probe: async () => (probes++, fresh),
+      onFreshGrant: (k) => void freshGrants.push(k)
     })
     const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
     const first = await perms.readFull()
@@ -130,10 +132,15 @@ describe('main/permissions.ts', { skip: process.platform !== 'darwin' && 'macOS 
     for (const fn of front) fn()
     await wait(20)
     assert.equal(sent.at(-1)!.accessibility, 'granted')
-    assert.deepEqual(sent.at(-1)!.relaunch, ['screen'])
+    // Nov 28 checkoff: the row is on with no restart; main's own answer is marked stale and the engine restart hook ran once.
+    assert.equal(sent.at(-1)!.screen, 'granted')
+    assert.deepEqual(sent.at(-1)!.stale, ['screen'])
+    assert.equal(sent.at(-1)!.relaunch, undefined)
     // permissions:get answers the same full read.
-    const got = (await handlers.get('feat:permissions:get')!({ sender })) as { relaunch?: string[] }
-    assert.deepEqual(got.relaunch, ['screen'])
+    const got = (await handlers.get('feat:permissions:get')!({ sender })) as { screen: string; relaunch?: string[] }
+    assert.equal(got.screen, 'granted')
+    assert.equal(got.relaunch, undefined)
+    assert.deepEqual(freshGrants, ['screen'], 'the engine restart runs once per off-to-on, not on every read')
     assert.ok(probes >= 2)
 
     // The Accessibility notification reads without waiting for the poll.
@@ -193,10 +200,12 @@ describe('main/permissions.ts', { skip: process.platform !== 'darwin' && 'macOS 
     const { setupPermissions } = await import('../src/main/permissions')
     const grantsFile = join(mkdtempSync(join(tmpdir(), 'miyagi-perm-')), 'perm-grants.json')
     let relaunched = 0
-    const deps = { engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async (): Promise<Fresh> => ({ screen: 'granted', accessibility: 'granted' }), grantsFile, build: 'b1', place: 'applications' as const, relaunch: () => void relaunched++ }
+    // No fresh answer (an older helper, a timeout): the asked-then-pane fallback is what offers the restart now.
+    const deps = { engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async (): Promise<Fresh | undefined> => undefined, asked: (k: string) => k === 'screen', grantsFile, build: 'b1', place: 'applications' as const, relaunch: () => void relaunched++ }
     const sender = { id: 31, once: () => undefined }
     const first = setupPermissions(deps)
     await handlers.get('feat:permissions:watch')!({ sender }, true)
+    await handlers.get('feat:permissions:open')!({ sender }, 'screen')
     assert.deepEqual((await first.refresh()).relaunch, ['screen'])
     assert.equal(await handlers.get('feat:permissions:relaunch')!({ sender }), true)
     assert.equal(relaunched, 1)
@@ -205,6 +214,7 @@ describe('main/permissions.ts', { skip: process.platform !== 'darwin' && 'macOS 
     // "After the restart" (same build, same file): macOS still says no here.
     const second = setupPermissions(deps)
     await handlers.get('feat:permissions:watch')!({ sender }, true)
+    await handlers.get('feat:permissions:open')!({ sender }, 'screen')
     const p = await second.refresh()
     assert.equal(p.relaunch, undefined)
     assert.equal(p.hint?.screen, 'reset')

@@ -73,6 +73,7 @@ import { CONSENT_VERSION, consentCurrent, makeConsent } from '../../common/conse
 import { cleanGate } from '../../common/gate'
 import { defineMainFeature } from '../context'
 import { createPromptGate, setPromptGate } from '../promptGate'
+import { latestPermissions } from '../permissions'
 import { gateIsOpen, gateView, onGate, setGatePart } from '../gate'
 import { getPrefs, onPrefsChange, patchPrefs } from '../prefs'
 import { needsLogin, onLoginDone } from './auth'
@@ -403,7 +404,11 @@ export default defineMainFeature({
     })
 
     const prompts = createPromptGate({
-      granted: (k) => (k === 'screen' ? systemPreferences.getMediaAccessStatus('screen') === 'granted' : systemPreferences.isTrustedAccessibilityClient(false)),
+      // A fresh process seeing the grant counts (permissions.ts latestPermissions): this process's own answer for
+      // Screen Recording is cached until it restarts, and a capture with a stale "no" makes macOS ask again.
+      granted: (k) =>
+        latestPermissions()?.[k] === 'granted' ||
+        (k === 'screen' ? systemPreferences.getMediaAccessStatus('screen') === 'granted' : systemPreferences.isTrustedAccessibilityClient(false)),
       request: async (k) => {
         if (k === 'accessibility') return systemPreferences.isTrustedAccessibilityClient(true)
         // The smallest capture there is: it exists to make macOS ask (and list miyagi in the pane).

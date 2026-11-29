@@ -5,6 +5,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { color } from '../../core/theme'
+import { readable } from '../drawer/readable'
 
 export function Clamp({ text, lines, className = '', style }: { text: string; lines: number; className?: string; style?: CSSProperties }): ReactNode {
   const ref = useRef<HTMLDivElement>(null)
@@ -26,7 +27,7 @@ export function Clamp({ text, lines, className = '', style }: { text: string; li
   return (
     <>
       <div ref={ref} dir="auto" data-clamp={open ? 'open' : over ? 'folded' : undefined} className={`${className} ${can ? 'cursor-pointer' : ''}`} style={{ ...style, ...clamp }} onClick={toggle}>
-        {text}
+        {open ? <Pieces text={text} /> : text}
       </div>
       {can && (
         <button
@@ -42,6 +43,37 @@ export function Clamp({ text, lines, className = '', style }: { text: string; li
         </button>
       )}
     </>
+  )
+}
+
+/**
+ * The opened text in short pieces (drawer/readable.ts, Eyuel Nov 28: an opened explanation was one long paragraph):
+ * the engine's breaks, lists as lists, a long paragraph split every two sentences. Folded, it stays one clamped run.
+ */
+function Pieces({ text }: { text: string }): ReactNode {
+  const blocks = readable(text)
+  if (blocks.length < 2 && blocks[0]?.kind !== 'list') return text
+  return (
+    <span data-prose className="flex flex-col gap-[8px]" style={{ maxWidth: '62ch' }}>
+      {blocks.map((b, i) =>
+        b.kind === 'p' ? (
+          <span key={i} className="block">
+            {b.text}
+          </span>
+        ) : (
+          <span key={i} className="flex flex-col gap-[3px]">
+            {b.items.map((t, j) => (
+              <span key={j} className="flex items-baseline gap-[8px]">
+                <span aria-hidden className="shrink-0" style={{ minWidth: b.ordered ? '1.4em' : '0.8em', color: color.faint }}>
+                  {b.ordered ? `${t.n ?? j + 1}.` : '•'}
+                </span>
+                <span className="min-w-0">{t.text}</span>
+              </span>
+            ))}
+          </span>
+        )
+      )}
+    </span>
   )
 }
 

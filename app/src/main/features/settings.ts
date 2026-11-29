@@ -25,7 +25,8 @@
  * No settings:save / settings:test any more: an older renderer calling them gets a rejected invoke.
  * Broadcasts: settings:open {from, section}, settings:section {section}, settings:close (blur).
  */
-import { safeStorage, screen, type BrowserWindow } from 'electron'
+import { screen, type BrowserWindow } from 'electron'
+import { secureStorageAvailable } from '../secureStore'
 import { cmd } from '../../common/wire'
 import { defineMainFeature } from '../context'
 import { focusPanel, holdKeyboard, returnFocus } from '../platform'
@@ -36,12 +37,8 @@ import { OWN_KEY_FILES, removeFiles, SIGN_IN_FILES } from './settings/erase'
 const CATCH_MS = 400
 import { emptyView, fullPayload, isSection, type AboutView, type DeleteResult, type KeyStatus, type KeysView, type Section } from '../../renderer/src/features/settings/keys'
 
-/** Linux can fall back to a hard-coded password ("basic_text"): that's not secure storage. */
-function secureStorage(): boolean {
-  if (!safeStorage.isEncryptionAvailable()) return false
-  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false
-  return true
-}
+/** Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run. */
+const secureStorage = secureStorageAvailable
 
 export default defineMainFeature({
   id: 'settings',

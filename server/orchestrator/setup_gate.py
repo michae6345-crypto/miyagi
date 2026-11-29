@@ -133,6 +133,21 @@ class SetupGate:
             r.log = str(res.get("log") or "")
         return r
 
+    def missing(self, tool: str, label: str, error: str, code: str = "not_installed") -> Row:
+        """A required package the step needs isn't installed (notebook_deps: nothing ran, nothing failed): a failed
+        row, so the lesson waits and Retry (the panel's Install) installs it. A new round: Continue anyway is cleared."""
+        r = self.rows.get(tool)
+        if r is None:
+            r = self.rows[tool] = Row(tool, label or tool)
+        elif r.status in (QUEUED, INSTALLING):
+            return r
+        if self.started is None or not self.active():
+            self.started, self.started_wall = self.clock(), self.wall()
+        r.status, r.error, r.error_code, r.log, r.progress, r.note = FAILED, error, code, "", {}, ""
+        r.optional, r.ended = False, self.clock()
+        self.continued = False
+        return r
+
     def skip(self, tool: str) -> bool:
         """An optional row: skipped (the caller cancels it if it was installing). A required row can't be."""
         r = self.rows.get(tool)

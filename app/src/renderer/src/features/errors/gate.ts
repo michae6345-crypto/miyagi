@@ -13,6 +13,7 @@
 import { create } from 'zustand'
 import { notify, useLesson } from '../../core/lesson'
 import { sendAction } from '../../core/shortcuts'
+import { handBackAfterCheck } from '../drawer/checkFocus'
 import { useOnboarding } from '../onboarding/store'
 import { reconnectTry, TRIES, useErrors } from './store'
 
@@ -118,6 +119,7 @@ export function queueCheck(): void {
   if (!stepId) return
   if (useQueuedCheck.getState().stepId === stepId) return
   useQueuedCheck.setState({ stepId })
+  handBackAfterCheck() // the press itself: the learner's app gets the keyboard back, never the home window
   // One string for the queued state: the panel's caption and this pill line both come from the gate.
   notify(`Check queued. ${gateNow().queued ?? 'Runs when miyagi is back'}.`, 'info', { id: 'err-queued-check' })
 }
@@ -131,6 +133,7 @@ function settleQueue(): void {
   if (gateNow().kind !== 'ok' || !s.connected) return
   useQueuedCheck.setState({ stepId: undefined })
   sendAction('check_step')
+  handBackAfterCheck() // like every Check press (Eyuel, Nov 25: Check brought the dashboard over Blender)
 }
 useErrors.subscribe(settleQueue)
 useLesson.subscribe(settleQueue)

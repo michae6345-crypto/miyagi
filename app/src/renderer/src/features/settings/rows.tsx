@@ -86,8 +86,9 @@ export const SETTINGS: readonly Setting[] = [
     panel: 'appearance',
     group: 'Look',
     label: 'Theme',
-    caption: 'Applies everywhere.',
-    keywords: 'dark light system appearance mode',
+    // Eyuel's test, Nov 28: light mode was hard to find. The caption names both words; the keywords catch how people ask.
+    caption: 'Light, dark, or match your Mac.',
+    keywords: 'theme light dark mode night day system appearance colors color scheme',
     control: { kind: 'segmented', options: APPEARANCES, use: () => [usePrefs((s) => s.appearance), (v) => setPrefs({ appearance: v as Appearance })] }
   },
   {
@@ -96,7 +97,7 @@ export const SETTINGS: readonly Setting[] = [
     group: 'Look',
     label: 'Text size',
     caption: 'Scales the home window and its pages.',
-    keywords: 'font zoom bigger smaller accessibility',
+    keywords: 'font zoom bigger smaller accessibility appearance',
     control: { kind: 'segmented', options: opts(TEXT_SIZES), use: () => [useLocal((s) => s.textSize), (v) => setLocal({ textSize: v as never })] }
   },
   {
@@ -105,7 +106,7 @@ export const SETTINGS: readonly Setting[] = [
     group: 'Look',
     label: 'Density',
     caption: 'Compact fits more rows on screen.',
-    keywords: 'spacing rows tight comfortable',
+    keywords: 'spacing rows tight comfortable appearance',
     control: { kind: 'segmented', options: opts(DENSITIES), use: () => [useLocal((s) => s.density), (v) => setLocal({ density: v as never })] }
   },
   {

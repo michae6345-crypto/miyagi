@@ -5,6 +5,8 @@
  *   - the panel says Checking from the press until the check's own answer, even when another card arrives on the way
  *   - "Not yet" / "Couldn't check" cards (verdict not_done, checkIssue, checkedAt) are the panel's, with their reason
  *   - a press hands the keyboard back to the lesson's app ONCE (open -b), and never opens or focuses a miyagi window
+ *   - (Eyuel, Nov 25) the app in front before the press gets it back, lesson app or not (Blender, a CAD app the engine
+ *     never named), and the home window in front never makes miyagi the target; a queued Check hands back too
  * Offline: no engine, no window, no `open` is ever run.
  */
 import assert from 'node:assert/strict'
@@ -143,7 +145,7 @@ describe('a Check press hands focus back, never home', () => {
     assert.deepEqual(invokes, [{ channel: 'check:handback', args: [{ lesson: 'com.microsoft.VSCode', last: { bundle: 'com.microsoft.VSCode', lesson: true } }] }])
   })
 
-  test('main hands back only to a lesson app that was in front, once per press, and only when it runs', async () => {
+  test('main hands back to the app that was in front, once per press, and only when it runs', async () => {
     const VS = 'com.microsoft.VSCode'
     const activated: string[] = []
     let now = 0
@@ -156,7 +158,7 @@ describe('a Check press hands focus back, never home', () => {
     assert.equal(await hb(vsFront), undefined, 'a double press is one activation, never a loop')
     now += ONCE_MS
     prev = 'com.apple.Safari' // the learner went to the docs, then pressed Check
-    assert.equal(await hb({ lesson: VS, last: { bundle: 'com.apple.Safari', lesson: false } }), undefined, 'never VS Code over Safari')
+    assert.equal(await hb({ lesson: VS, last: { bundle: 'com.apple.Safari', lesson: false } }), 'com.apple.Safari', 'Safari, the app in front, gets it back: never VS Code over it')
     now += ONCE_MS
     prev = undefined // nothing else was in front since miyagi started: the renderer's lesson app
     assert.equal(await hb({ lesson: VS }), VS)
@@ -165,7 +167,7 @@ describe('a Check press hands focus back, never home', () => {
     assert.equal(await hb({ lesson: VS }), undefined)
     now += ONCE_MS
     assert.equal(await hb({ lesson: 'dev.sandhacks.miyagi' }), undefined, 'miyagi itself is never the target')
-    assert.deepEqual(activated, [VS, VS])
+    assert.deepEqual(activated, [VS, 'com.apple.Safari', VS])
     assert.equal(pickTarget('org.blenderfoundation.blender', { lesson: 'org.blenderfoundation.blender' }), 'org.blenderfoundation.blender')
     assert.equal(validBundle('com.github.Electron'), undefined)
     assert.equal(validBundle('-a /Applications/Calculator.app'), undefined)
@@ -199,5 +201,57 @@ describe('a Check press hands focus back, never home', () => {
       .map((f) => readFileSync(join(__dirname, '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))
       .join('\n')
     assert.doesNotMatch(src, /openWindow|openLibrary|window:open|window:focus|\.show\(|\.focus\(|app\.focus/)
+  })
+})
+
+describe('Eyuel, Nov 25: Check never leaves the dashboard over the learner\'s app', () => {
+  const VS = 'com.microsoft.VSCode'
+  const BLENDER = 'org.blenderfoundation.blender'
+
+  test('an app the engine never named (Blender, CAD) still gets the keyboard back', () => {
+    assert.equal(pickTarget(BLENDER, { last: { bundle: BLENDER, lesson: false } }), BLENDER)
+    assert.equal(pickTarget('com.autodesk.fusion360', {}), 'com.autodesk.fusion360')
+  })
+
+  test('the dashboard (miyagi\'s own bundle) is never "previous": the lesson app wins', () => {
+    assert.equal(pickTarget('dev.sandhacks.miyagi', { lesson: VS }), VS)
+    assert.equal(pickTarget('com.github.Electron', { lesson: VS, last: { bundle: VS, lesson: true } }), VS)
+    assert.equal(pickTarget(undefined, { last: { bundle: BLENDER, lesson: false } }), BLENDER, 'no lesson app known: the last non-miyagi app')
+    assert.equal(pickTarget(undefined, {}), undefined)
+  })
+
+  test('VS Code, then the home window in front, then Check: the press names VS Code, never miyagi', () => {
+    const front = features.get('front:app')!
+    front({ known: true, bundle: VS, lesson: true, miyagi: false })
+    front({ known: true, bundle: 'dev.sandhacks.miyagi', lesson: true, miyagi: true })
+    invokes.length = 0
+    focus.handBackAfterCheck()
+    assert.deepEqual(invokes, [{ channel: 'check:handback', args: [{ lesson: VS, last: { bundle: VS, lesson: true } }] }])
+  })
+
+  test('main with the home window in front hands back to the lesson app', async () => {
+    const activated: string[] = []
+    // front-app.ts's previousApp skips miyagi, so with the dashboard in front it still says VS Code.
+    const hb = createHandBack({ activate: (b) => activated.push(b), running: async () => true, previous: () => VS, allowed: () => true, now: () => 0 })
+    assert.equal(await hb({ lesson: VS, last: { bundle: VS, lesson: true } }), VS)
+    assert.deepEqual(activated, [VS])
+  })
+
+  test('every renderer path that sends check_step also hands back', () => {
+    const files = [
+      'src/renderer/src/features/drawer/v2/LessonPanel.tsx',
+      'src/renderer/src/features/drawer/Teach.tsx',
+      'src/renderer/src/features/player/Player.tsx',
+      'src/renderer/src/features/errors/gate.ts'
+    ]
+    for (const f of files) {
+      const src = readFileSync(join(__dirname, '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+      const sends = src.split("sendAction('check_step')").length - 1
+      const backs = src.split('handBackAfterCheck()').length - 1
+      assert.ok(sends > 0, `${f} sends check_step`)
+      assert.ok(backs >= sends, `${f}: ${sends} check_step sends, ${backs} hand-backs`)
+    }
+    const cards = readFileSync(join(__dirname, '..', 'src/renderer/src/features/cards/store.ts'), 'utf8')
+    assert.match(cards, /if \(kind === 'check_step'\) handBackAfterCheck\(\)/, 'Check again on a card hands back')
   })
 })

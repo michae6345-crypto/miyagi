@@ -147,6 +147,11 @@ def check_on_editor(check: dict, paths: list[Path], bufs: EditorBuffers, search:
             try:
                 pieces = [sc.text for _, sc in windows(text)] if windows is not None else [text]
                 hit = any(search(pattern, piece) is not None for piece in pieces)
+                if not hit and p.suffix.lower() in (".py", ".pyw"):  # the same code spelled another way
+                    from server.checks import py_canon  # range(20_000), epochs = 20000 + range(epochs), X.dot(W1)
+
+                    hit = any(search(pattern, piece) is not None for v in py_canon.views(text, "py")
+                              for piece in ([sc.text for _, sc in windows(v)] if windows is not None else [v]))
             except re.error as e:
                 return _result(check, "fail", f"invalid pattern: {e}"), False
             if hit:

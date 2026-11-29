@@ -63,6 +63,8 @@ export type Permissions = Record<PermissionKind, PermissionState> & {
   relaunch?: RelaunchKind[]
   place?: InstallPlace
   hint?: Partial<Record<RelaunchKind, PermissionHint>>
+  /** Granted, but only a fresh process sees it (Nov 28 checkoff): the row is on; this process's own answer is stale. */
+  stale?: RelaunchKind[]
 }
 
 const KINDS: PermissionKind[] = ['screen', 'accessibility', 'automation']
@@ -72,6 +74,17 @@ const TCC_SERVICE: Record<PermKind, string> = { screen: 'ScreenCapture', accessi
 const BUNDLE_ID = 'dev.sandhacks.miyagi'
 /** Accessibility is live in main: a restart is flagged for it only if main still disagrees with the fresh process this long. */
 export const AX_RESTART_AFTER_MS = 2000
+/**
+ * While a window watches and nothing reads off: a fresh read this often. Screen Recording switched off mid-lesson is
+ * otherwise never seen (this process keeps its cached "granted" until it restarts). One ~40 ms helper run.
+ */
+export const GUARD_MS = 30_000
+
+/** The last published read, for main's own callers (the prompt gate: never ask macOS for a grant a fresh process sees). */
+let latest: Permissions | undefined
+export function latestPermissions(): Permissions | undefined {
+  return latest
+}
 
 /** Where this miyagi runs from (packaged: the .app; a dev copy reads 'other'). Never throws. */
 export function placeNow(): InstallPlace {
@@ -120,8 +133,23 @@ export function setupPermissions(deps: {
   /** Tests: this build and where it runs from. */
   build?: string
   place?: InstallPlace
+  /**
+   * A fresh process just saw Screen Recording go on (off before, or first seen while this process reads off). The
+   * engine reads the screen in its own process with its own cached answer: index.ts restarts it, so no miyagi restart
+   * is needed. Called once per off → on.
+   */
+  onFreshGrant?: (kind: 'screen') => void
+  /** Tests: a packaged app (default app.isPackaged). Only there does main's first read seed the revocation edge. */
+  packaged?: boolean
 }): { read(): Permissions; readFull(): Promise<Permissions>; refresh(): Promise<Permissions>; relaunch(): boolean } {
   const place = deps.place ?? placeNow()
+  const packaged = deps.packaged ?? ((): boolean => {
+    try {
+      return app.isPackaged
+    } catch {
+      return false
+    }
+  })()
   const build = deps.build ?? buildKey()
   const grantsFile = ((): string | undefined => {
     if (deps.grantsFile) return deps.grantsFile
@@ -203,6 +231,14 @@ export function setupPermissions(deps: {
   )
   /** Since when main's Accessibility has disagreed with a fresh process that reads it on (undefined: it doesn't). */
   let axSince: number | undefined
+  /** The revocation guard's clock (GUARD_MS): the first guard read comes GUARD_MS after launch. */
+  let guardAt = Date.now()
+  /** The last fresh answer for Screen Recording (undefined: none yet), for the off → on and on → off edges. */
+  let freshScreen: 'granted' | 'denied' | undefined
+  /** Screen Recording switched off while this process still reads on: off until a fresh process reads it on again. */
+  let revoked = false
+  /** The engine restart for a fresh grant ran (at most once per launch: after it the engine's own answer is on). */
+  let grantRestarted = false
   /**
    * read() plus `relaunch` (a fresh process sees a grant this one doesn't), `place` and `hint`. The probe runs only
    * while something reads off here, a window watches, and not every off kind is already known to need a restart.
@@ -211,15 +247,42 @@ export function setupPermissions(deps: {
     const p = read()
     if (process.platform !== 'darwin' || p.external) return p
     const out: Permissions = { ...p, place }
-    const off = GRANTS.filter((k) => p[k] !== 'granted')
-    let f: Fresh | undefined
-    if (!off.length) {
-      fresh.reset()
-      axSince = undefined
-    } else {
-      const known = fresh.peek()
-      const settled = !!known && off.every((k) => known[k] === 'granted')
-      f = watchers.size > 0 && !settled ? await fresh.get().catch(() => undefined) : known
+    const off = GRANTS.filter((k) => p[k] !== 'granted' || (k === 'screen' && revoked))
+    if (!off.length) axSince = undefined
+    const known = fresh.peek()
+    let f: Fresh | undefined = known
+    if (watchers.size > 0) {
+      // settled: every off kind already reads on in a fresh process (or nothing is off). Then only the slow guard runs.
+      const settled = off.every((k) => known?.[k] === 'granted')
+      if (!settled) f = await fresh.get().catch(() => undefined)
+      else if (Date.now() - guardAt >= GUARD_MS) {
+        guardAt = Date.now()
+        f = await fresh.get(true).catch(() => undefined)
+      }
+    }
+    // Screen Recording (Nov 28 checkoff): a fresh process is the truth. On there and off here = on (the row turns green
+    // with no click and no restart; the engine, which reads the screen, is restarted by onFreshGrant). Off there after it
+    // was on there this launch, while this process still says on = switched off (a revocation main can't see).
+    // main's first read is itself a fresh answer (the cache starts with it): "on at launch, off at the first guard read"
+    // is a revocation too. Packaged only: a dev copy's helper answers for Terminal/Electron, not for miyagi.
+    if (freshScreen === undefined && p.screen === 'granted' && packaged) freshScreen = 'granted'
+    const wasFresh = freshScreen
+    if (f?.screen) freshScreen = f.screen
+    if (f?.screen === 'granted') revoked = false
+    else if (f?.screen === 'denied' && wasFresh === 'granted' && p.screen === 'granted') revoked = true
+    if (f?.screen === 'granted' && (out.screen === 'denied' || out.screen === 'not-determined')) {
+      out.screen = 'granted'
+      out.stale = ['screen']
+    } else if (revoked && out.screen === 'granted') out.screen = 'denied'
+    // The engine restart only helps a process whose cached answer is "no": this one still reads off. Never after a
+    // mid-lesson off-and-on with main (and the engine) still on: a restart there would end the lesson.
+    if (f?.screen === 'granted' && wasFresh !== 'granted' && p.screen !== 'granted' && !grantRestarted) {
+      grantRestarted = true
+      try {
+        deps.onFreshGrant?.('screen')
+      } catch {
+        /* best effort: the row is on either way */
+      }
     }
     // Accessibility: main's read may have lagged the switch by a moment. Read again after the probe; a restart is only
     // flagged when main still disagrees AX_RESTART_AFTER_MS after it first did.
@@ -243,7 +306,8 @@ export function setupPermissions(deps: {
     if (kinds.length) out.relaunch = kinds
     for (const k of GRANTS) {
       const here = out[k]
-      if (here === 'granted' || f?.[k] === 'granted') noteGranted(k, here === 'granted')
+      // `here` for the restart-loop guard is this process's own read, not the fresh one.
+      if (here === 'granted' || f?.[k] === 'granted') noteGranted(k, p[k] === 'granted')
       if (hint[k]) continue
       const v = judgePermission(k, { main: here, probe: f?.[k], place, build, lastGrantedBuild: mem.granted[k] })
       if (v.action === 'move-to-applications') hint[k] = 'move'
@@ -269,7 +333,8 @@ export function setupPermissions(deps: {
   let lastPerms: Permissions | undefined
   const publish = (p: Permissions): Permissions => {
     lastPerms = p
-    const key = JSON.stringify([KINDS.map((k) => p[k]), p.external, p.relaunch ?? [], p.place ?? '', p.hint ?? {}])
+    latest = p
+    const key = JSON.stringify([KINDS.map((k) => p[k]), p.external, p.relaunch ?? [], p.place ?? '', p.hint ?? {}, p.stale ?? []])
     if (key !== last) {
       last = key
       deps.broadcast('permissions', p)
@@ -284,7 +349,9 @@ export function setupPermissions(deps: {
   const schedule = (): void => {
     clearTimeout(timer)
     timer = undefined
-    const ms = nextPollMs({ visible: watchers.size > 0, pending, sinceOpenMs: openedAt === undefined ? null : Date.now() - openedAt, focused: false })
+    let ms = nextPollMs({ visible: watchers.size > 0, pending, sinceOpenMs: openedAt === undefined ? null : Date.now() - openedAt, focused: false })
+    // Nothing left to wait for but a window still watches (setup, Settings, a lesson): the slow revocation guard.
+    if (ms === null && watchers.size > 0 && process.platform === 'darwin') ms = GUARD_MS
     if (ms === null) return
     timer = setTimeout(() => void tick(), ms)
     timer.unref?.()
@@ -294,8 +361,13 @@ export function setupPermissions(deps: {
   // Back from System Settings: read now, not on the next poll. Cheap (two in-process reads; the probe is rate-limited
   // and runs only while something is off). Never prompts.
   const now = (): void => void tick()
-  app.on('did-become-active', now)
-  app.on('browser-window-focus', now)
+  // Back from System Settings, the learner may just have flipped a switch: no probe back-off for this read.
+  const front = (): void => {
+    fresh.hurry()
+    now()
+  }
+  app.on('did-become-active', front)
+  app.on('browser-window-focus', front)
   // An Accessibility switch flipped anywhere: macOS posts this distributed notification (no polling needed for it). It
   // can land a moment before the change is committed: read at each AX_NOTE_RECHECKS_MS offset. Unsubscribed on quit.
   try {
@@ -342,6 +414,7 @@ export function setupPermissions(deps: {
     if (!deps.trusted(e) || !KINDS.includes(kind as PermissionKind)) return false
     // The learner is on their way to the switch: poll fast for a while (#286 P2).
     openedAt = Date.now()
+    fresh.hurry()
     schedule()
     return openSystemSettings(kind)
   })

@@ -24,7 +24,8 @@
  *     region at once (bridge.invoke('ptt:capture', region)), and sends it as the ask's `capture` only if it already
  *     settled ok for the very region asked about. Never waits for it; releases every ok capture it will not send;
  *   - streams the answer: answer.delta text for the ask on screen fills the answer card as it comes ("Looking" until
- *     the first words). The final card replaces it. Esc, the card's X or a new hold drops the stream.
+ *     the first words). answer.done replaces the streamed text with the cleaned whole (a refusal clears it); the
+ *     final card replaces it. Esc, the card's X or a new hold drops the stream.
  *
  * Inert until the layer mounts (setLayout): features/cards and features/tips import this even when the circle feature
  * is off, and a hold must never take the screen's mouse with nothing there to draw on. Overlay window only (Electron):
@@ -240,6 +241,13 @@ onMessage('card', (c) => {
 onMessage('answer.delta', (d) => {
   if (!d || typeof d.askId !== 'string') return
   feed({ t: 'delta', askId: d.askId, text: typeof d.text === 'string' ? d.text : '', done: d.done === true })
+})
+
+// The stream is over (contract answer.done): its text is the whole cleaned answer and replaces the deltas; a refusal
+// (complete false, text "") clears them. Without an askId there is no ask to match, so it is dropped.
+onMessage('answer.done', (d) => {
+  if (!d || typeof d.askId !== 'string') return
+  feed({ t: 'done', askId: d.askId, text: typeof d.text === 'string' ? d.text : '', complete: d.complete === false ? false : undefined })
 })
 
 /** For tests: the early capture's newest state. */
