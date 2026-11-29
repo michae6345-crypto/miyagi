@@ -17,7 +17,7 @@
  */
 import { motion, type TargetAndTransition, type Transition } from 'motion/react'
 import { ArrowUpRight, Check, ChevronRight, Play, RotateCcw, SquarePlay, X } from 'lucide-react'
-import { useEffect, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { color, copy, elevation, fill, highlight, radius2, scrim, surface, type2 } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { enter, fade } from '../../core/ui/motion'
@@ -36,8 +36,16 @@ const LINE_ID = 'lesson-card-line'
 const meta: CSSProperties = { fontSize: type2.sm, lineHeight: '18px', color: color.label, fontVariantNumeric: 'tabular-nums' }
 const value: CSSProperties = { fontSize: type2.md, lineHeight: '20px', color: color.text, minWidth: 0 }
 const hair = `1px solid ${color.hairline}`
-/** The quiet text controls' look (All steps, the plan link, Up next): a row-style hover and the focus ring. */
-const textControl = 'cursor-pointer rounded-[6px] outline-offset-1 transition-colors hover:bg-[var(--s-row-hover)] focus-visible:outline-2 focus-visible:outline-solid'
+/** The quiet text controls' look (All steps, the plan link, Up next): the rows' hover fill (CardStyle) and the focus ring. */
+const textControl = 'mg-lc-text cursor-pointer rounded-[6px] border-0 outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid'
+
+/** The text controls' hover fill from the theme token, as the v4 rows get theirs (plans/ui RowStyle). */
+function CardStyle(): ReactNode {
+  return <style>{`.mg-lc-text{background:transparent;transition:background-color .12s}.mg-lc-text:hover{background:${surface.rowHover}}`}</style>
+}
+
+/** The card's frame: one look for the card, its skeleton and the gone line. */
+const frame: CSSProperties = { borderRadius: radius2.panel, background: surface.sheet, boxShadow: `${highlight.top}, inset 0 0 0 1px ${surface.border}, ${elevation.overlay}`, color: color.text }
 
 /**
  * The dim behind the card. A press on the dim itself (not on the card) closes it: click-outside. Hook-free, so the
@@ -80,6 +88,8 @@ export function AddToPlaylistSlot(): null {
 export type CardProps = {
   view: LessonCardView
   reduced: boolean
+  /** It takes the skeleton's place: no second rise. */
+  settled?: boolean
   busy: boolean
   /** Another lesson is starting (one start at a time). */
   blocked?: boolean
@@ -112,12 +122,13 @@ export function LessonCard(p: CardProps): ReactNode {
       aria-describedby={view.build ? LINE_ID : undefined}
       data-lesson-card={view.key}
       className="flex w-full flex-col overflow-hidden"
-      style={{ maxWidth: 560, maxHeight: '100%', borderRadius: radius2.panel, background: surface.sheet, boxShadow: `${highlight.top}, inset 0 0 0 1px ${surface.border}, ${elevation.overlay}`, color: color.text }}
-      initial={m.initial}
+      style={{ ...frame, maxWidth: 560, maxHeight: '100%' }}
+      initial={p.settled ? false : m.initial}
       animate={m.animate}
       exit={m.exit}
       transition={m.transition}
     >
+      <CardStyle />
       <Head {...p} />
       <div data-lesson-card-body className="min-h-0 flex-1 overflow-y-auto" style={{ padding: '18px 24px 20px', scrollbarWidth: 'thin', scrollbarColor: `${fill.track} transparent` }}>
         <Facts {...p} />
@@ -134,7 +145,7 @@ function Head({ view, onClose, onPlan, onPlanPage }: CardProps): ReactNode {
     <div className="flex shrink-0 flex-col" style={{ padding: '18px 16px 0 24px' }}>
       <div className="flex items-center justify-between" style={{ gap: 12, minHeight: 28 }}>
         {k?.planId && !onPlanPage ? (
-          <button type="button" data-lesson-card-plan onClick={() => onPlan(k.planId!)} className={`inline-flex min-w-0 items-center gap-[2px] ${textControl}`} style={{ ...meta, background: 'none', border: 0, padding: '2px 6px', margin: '-2px -6px', outlineColor: color.text }}>
+          <button type="button" data-lesson-card-plan onClick={() => onPlan(k.planId!)} className={`inline-flex min-w-0 items-center gap-[2px] ${textControl}`} style={{ ...meta, padding: '2px 6px', margin: '-2px -6px', outlineColor: color.text }}>
             <span className="truncate">{k.text}</span>
             <ChevronRight aria-hidden size={14} strokeWidth={1.8} className="shrink-0" />
           </button>
@@ -143,17 +154,7 @@ function Head({ view, onClose, onPlan, onPlanPage }: CardProps): ReactNode {
             {k?.text ?? ''}
           </span>
         )}
-        <button
-          type="button"
-          data-lesson-card-close
-          aria-label="Close"
-          title="Close"
-          onClick={onClose}
-          className="mg-press grid shrink-0 cursor-pointer place-items-center outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid"
-          style={{ width: 28, height: 28, borderRadius: radius2.control, background: fill.clear, border: 0, padding: 0, color: color.label, outlineColor: color.text }}
-        >
-          <X aria-hidden size={16} strokeWidth={1.8} />
-        </button>
+        <CloseButton onClose={onClose} />
       </div>
       <h2 id={TITLE_ID} className="m-0" style={{ marginTop: 4, paddingRight: 8, fontSize: type2.xl, lineHeight: '26px', fontWeight: 650, letterSpacing: '-0.3px', color: color.text }}>
         {view.title}
@@ -164,6 +165,22 @@ function Head({ view, onClose, onPlan, onPlanPage }: CardProps): ReactNode {
         </p>
       )}
     </div>
+  )
+}
+
+function CloseButton({ onClose }: { onClose: () => void }): ReactNode {
+  return (
+    <button
+      type="button"
+      data-lesson-card-close
+      aria-label="Close"
+      title="Close"
+      onClick={onClose}
+      className="mg-press grid shrink-0 cursor-pointer place-items-center outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid"
+      style={{ width: 28, height: 28, borderRadius: radius2.control, background: fill.clear, border: 0, padding: 0, color: color.label, outlineColor: color.text }}
+    >
+      <X aria-hidden size={16} strokeWidth={1.8} />
+    </button>
   )
 }
 
@@ -266,7 +283,7 @@ function Facts({ view, onOpenRef }: CardProps): ReactNode {
     rows.push([
       'Up next',
       n.ref ? (
-        <button key="v" type="button" data-lesson-card-next onClick={() => onOpenRef(n.ref!)} className={`inline-flex max-w-full items-center gap-[2px] text-left ${textControl}`} style={{ ...value, background: 'none', border: 0, padding: '0 6px', margin: '0 -6px', outlineColor: color.text }}>
+        <button key="v" type="button" data-lesson-card-next onClick={() => onOpenRef(n.ref!)} className={`inline-flex max-w-full items-center gap-[2px] text-left ${textControl}`} style={{ ...value, padding: '0 6px', margin: '0 -6px', outlineColor: color.text }}>
           <span className="truncate">{n.title}</span>
           <ChevronRight aria-hidden size={14} strokeWidth={1.8} className="shrink-0" style={{ color: color.faint }} />
         </button>
@@ -320,7 +337,7 @@ function Steps({ steps, loading }: { steps?: string[]; loading: boolean }): Reac
         ))}
       </ol>
       {(fold.hidden > 0 || all) && (
-        <button type="button" data-lesson-card-all-steps aria-expanded={all} onClick={() => setAll(!all)} className={textControl} style={{ ...meta, marginTop: 6, marginLeft: 22, height: 28, padding: '0 6px', background: 'none', border: 0, outlineColor: color.text }}>
+        <button type="button" data-lesson-card-all-steps aria-expanded={all} onClick={() => setAll(!all)} className={textControl} style={{ ...meta, marginTop: 6, marginLeft: 22, height: 28, padding: '0 6px', outlineColor: color.text }}>
           {all ? 'Fewer steps' : `All ${steps.length} steps`}
         </button>
       )}
@@ -328,7 +345,7 @@ function Steps({ steps, loading }: { steps?: string[]; loading: boolean }): Reac
   )
 }
 
-/** How long Restart stays armed for its second tap (the lesson menu's ARM_MS). */
+/** How long Restart stays armed for its second tap. A copy of library/LessonMenu.tsx ARM_MS: export from menuOptions after #343. */
 const ARM_MS = 10_000
 
 function Actions({ view, busy, blocked, error, canReset, onStart, onOpenSource, onReset }: CardProps): ReactNode {
@@ -336,6 +353,8 @@ function Actions({ view, busy, blocked, error, canReset, onStart, onOpenSource, 
   const [armed, setArmed] = useState<number | undefined>()
   const [resetting, setResetting] = useState(false)
   const [line, setLine] = useState<string | undefined>()
+  /** The Reset click's count (e.detail, as LessonMenu passes it): QuietButton's onClick gets no event. */
+  const tapDetail = useRef(0)
   useEffect(() => {
     if (armed === undefined) return
     const t = setTimeout(() => setArmed(undefined), ARM_MS)
@@ -357,30 +376,32 @@ function Actions({ view, busy, blocked, error, canReset, onStart, onOpenSource, 
           </Ring>
         )}
         {restart && (
-          <Ring>
-            <QuietButton
-              label={armed !== undefined ? MENU_COPY.resetArmed : MENU_COPY.reset}
-              icon={RotateCcw}
-              busy={resetting}
-              onClick={() => {
-                if (resetting) return
-                // The lesson menu's two-tap rule: the first tap arms, a second (not the same double-click) resets.
-                const tap = tapOutcome('reset', armed !== undefined ? 'reset' : undefined, armed ?? 0, Date.now())
-                if (tap === 'ignore') return
-                if (tap === 'arm') {
-                  setArmed(Date.now())
-                  setLine(undefined)
-                  return
-                }
-                setResetting(true)
-                void onReset().then((err) => {
-                  setResetting(false)
-                  setArmed(undefined)
-                  setLine(err)
-                })
-              }}
-            />
-          </Ring>
+          <span className="contents" onClickCapture={(e) => void (tapDetail.current = e.detail)}>
+            <Ring>
+              <QuietButton
+                label={armed !== undefined ? MENU_COPY.resetArmed : MENU_COPY.reset}
+                icon={RotateCcw}
+                busy={resetting}
+                onClick={() => {
+                  if (resetting) return
+                  // The lesson menu's two-tap rule: the first tap arms, a second (not the same double-click) resets.
+                  const tap = tapOutcome('reset', armed !== undefined ? 'reset' : undefined, armed ?? 0, Date.now(), tapDetail.current)
+                  if (tap === 'ignore') return
+                  if (tap === 'arm') {
+                    setArmed(Date.now())
+                    setLine(undefined)
+                    return
+                  }
+                  setResetting(true)
+                  void onReset().then((err) => {
+                    setResetting(false)
+                    setArmed(undefined)
+                    setLine(err)
+                  })
+                }}
+              />
+            </Ring>
+          </span>
         )}
         <AddToPlaylistSlot />
       </div>
@@ -393,8 +414,56 @@ function Actions({ view, busy, blocked, error, canReset, onStart, onOpenSource, 
   )
 }
 
+type FrameProps = { reduced: boolean; onClose: () => void; boxRef?: Ref<HTMLDivElement> }
+
+/**
+ * A saved lesson on its way (its preview asked for, or the list not back yet): the card's frame with the Library's
+ * placeholder rows (their pulse stops with Reduce Motion) and Close. No spinner, no button that does nothing.
+ */
+export function LoadingCard({ reduced, onClose, boxRef }: FrameProps): ReactNode {
+  const m = cardMotion(reduced)
+  return (
+    <motion.div
+      ref={boxRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={TITLE_ID}
+      aria-busy="true"
+      data-lesson-card="loading"
+      className="flex w-full flex-col overflow-hidden"
+      style={{ ...frame, maxWidth: 560, maxHeight: '100%' }}
+      initial={m.initial}
+      animate={m.animate}
+      exit={m.exit}
+      transition={m.transition}
+    >
+      <div className="flex shrink-0 flex-col" style={{ padding: '18px 16px 0 24px' }}>
+        <div className="flex items-center justify-between" style={{ gap: 12, minHeight: 28 }}>
+          <Skeleton h={10} w={160} />
+          <CloseButton onClose={onClose} />
+        </div>
+        <h2 id={TITLE_ID} className="sr-only">
+          Lesson details
+        </h2>
+        <div aria-hidden className="flex flex-col" style={{ marginTop: 8, gap: 10 }}>
+          <Skeleton h={18} w="52%" />
+          <Skeleton h={12} w="70%" />
+        </div>
+      </div>
+      <div aria-hidden className="grid" style={{ padding: '22px 24px 24px', gridTemplateColumns: '108px minmax(0,1fr)', columnGap: 16, rowGap: 14 }}>
+        {[64, 48, 72, 40].map((w, i) => (
+          <div key={i} className="contents">
+            <Skeleton h={10} w={w} />
+            <Skeleton h={12} w={`${82 - i * 12}%`} />
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  )
+}
+
 /** The lesson the ref names is gone (a plan removed, a lesson deleted): one calm line and Close. */
-export function GoneCard({ reduced, onClose, boxRef }: { reduced: boolean; onClose: () => void; boxRef?: Ref<HTMLDivElement> }): ReactNode {
+export function GoneCard({ reduced, onClose, boxRef }: FrameProps): ReactNode {
   const m = cardMotion(reduced)
   return (
     <motion.div
@@ -404,7 +473,7 @@ export function GoneCard({ reduced, onClose, boxRef }: { reduced: boolean; onClo
       aria-labelledby={TITLE_ID}
       data-lesson-card="gone"
       className="flex w-full flex-col"
-      style={{ maxWidth: 420, padding: '22px 24px 20px', gap: 16, borderRadius: radius2.panel, background: surface.sheet, boxShadow: `${highlight.top}, inset 0 0 0 1px ${surface.border}, ${elevation.overlay}`, color: color.text }}
+      style={{ ...frame, maxWidth: 420, padding: '22px 24px 20px', gap: 16 }}
       initial={m.initial}
       animate={m.animate}
       exit={m.exit}

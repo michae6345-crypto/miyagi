@@ -1,7 +1,8 @@
 // Headless shots for the lesson card lane (app/agents/app-lesson-card.md). Headless Chromium only, never headed.
-// usage (from anywhere):  node app/agents/lesson-card-shots.mjs <base url> <out dir> [before]
+// usage (from anywhere):  node app/agents/lesson-card-shots.mjs <base url> <out dir> [before|loading]
 //   base     the web stage, e.g. http://localhost:5823 (npm run dev:web -- --port 5823 --strictPort)
 //   before   only today's inline strip on Intro to C lesson 6 (run on the code before this lane)
+//   loading  only the skeleton card (a saved lesson the list doesn't have, its preview still on its way)
 // Playwright comes from PW_DIR (default ~/miyagi/tools/playwright, which has @playwright/test installed).
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -64,8 +65,32 @@ async function measure(p, label) {
   log(label, JSON.stringify(r), 'centered:', dx <= 1 && dy <= 1, 'inside:', r.x >= 0 && r.y >= 0 && r.x + r.w <= r.vw && r.y + r.h <= r.vh)
 }
 
+/** A saved lesson the list doesn't have (a Skills link, a click before library.list answers): the skeleton card. */
+async function loadingShot() {
+  const { p, errs } = await open({ w: 1440, h: 900, theme: 'light', plan: '' })
+  await p.evaluate(async () => {
+    // The stage's own modules (Vite serves src/renderer at the root): a library:get that never answers keeps the skeleton.
+    const { registerWebHandler } = await import('/src/bridge.ts')
+    registerWebHandler('library:get', () => new Promise(() => {}))
+    const { openLessonCard } = await import('/src/features/lesson-card/store.ts')
+    openLessonCard({ kind: 'library', id: 'not_in_the_list' })
+  })
+  await p.locator('[data-lesson-card=loading]').waitFor({ timeout: 4000 })
+  await shot(p, 'lesson-card-loading-light-1440')
+  await measure(p, 'loading-light')
+  const d = await p.evaluate(() => {
+    const el = document.querySelector('[data-lesson-card=loading]')
+    const id = el?.getAttribute('aria-labelledby')
+    return { role: el?.getAttribute('role'), modal: el?.getAttribute('aria-modal'), busy: el?.getAttribute('aria-busy'), title: id ? document.getElementById(id)?.textContent : null, focus: document.activeElement?.getAttribute('aria-label'), primary: !!el?.querySelector('[data-button=primary]') }
+  })
+  log('loading dialog:', JSON.stringify(d))
+  log('loading', errs.length ? 'ERRORS ' + errs.slice(0, 3).join(' | ') : 'no page errors')
+  await p.close()
+}
+
 try {
-  if (mode === 'before') {
+  if (mode === 'loading') await loadingShot()
+  else if (mode === 'before') {
     const { p, errs } = await open({ w: 1440, h: 900, theme: 'light' })
     await row6(p).waitFor({ timeout: 8000 })
     await row6(p).click()
@@ -188,6 +213,7 @@ try {
       await shot(p, 'lesson-card-closed-light-1440')
       await p.close()
     }
+    await loadingShot()
   }
 } finally {
   await b.close()

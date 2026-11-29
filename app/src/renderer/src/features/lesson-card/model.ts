@@ -13,7 +13,7 @@ import { appForTool, lessonApp, toolIndex } from '../apps/model'
 import { pageSource } from '../anylink/link'
 import { TOOL_NAME } from '../library/parts'
 import { resetPayload, type MenuTarget } from '../library/menuOptions'
-import { youtubeId, youtubeWatchUrl, type LibraryDetail } from '../library/sanitize'
+import { isLibraryId, youtubeId, youtubeWatchUrl, type LibraryDetail } from '../library/sanitize'
 import { planById, planForLesson, playlistById, PLANS, skillLabel } from '../plans/catalog'
 import { lessonGate } from '../plans/lessonRow'
 
@@ -297,6 +297,20 @@ const TOOLS = toolIndex(PLANS)
 /** The card for a ref, or undefined when the lesson isn't there (a plan removed, a lesson deleted). */
 export function cardFor(ref: LessonRef, src: CardSources): LessonCardView | undefined {
   return ref.kind === 'plan' ? cardForPlan(ref, src) : cardForLibrary(ref, src)
+}
+
+/**
+ * What the card layer shows: the card; a skeleton while a saved lesson the list doesn't have is on its way (its
+ * library:get unanswered, or the list not back yet); the gone line only once that answer failed or was empty. `ask`:
+ * the library id whose preview to ask for (the ref's own, else the plan lesson's built one).
+ */
+export function cardPhase(ref: LessonRef, view: LessonCardView | undefined, lib: { details: CardSources['details']; failed: Readonly<Record<string, boolean>>; listLoaded: boolean }): { show: 'card' | 'loading' | 'gone'; ask?: string } {
+  const own = ref.kind === 'library' && isLibraryId(ref.id) ? ref.id : undefined
+  const ask = own ?? view?.libraryId
+  if (view) return { show: 'card', ask }
+  if (!own) return { show: 'gone' }
+  const answered = lib.details[own] !== undefined || !!lib.failed[own]
+  return { show: answered && lib.listLoaded ? 'gone' : 'loading', ask }
 }
 
 /** "Not started", "Step 3 of 6", "Finished on Nov 21". `day`: the date in words (the card passes "Today", "Nov 21"). */

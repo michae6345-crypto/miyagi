@@ -7,9 +7,10 @@
  *   - Esc / Tab / Shift+Tab / click-outside rules, and focus back to the opener (or its stand-in) on close;
  *   - Start uses the row's own start (plan: {id, index}) or library.start with continue only for an in-progress lesson;
  *   - each entry point (plan table, App page, Library row, Home Up next, Skills) opens the card on the right lesson;
+ *   - a saved lesson the Library list doesn't have is asked for by id: a skeleton, then its card (or the gone line);
  *   - the NN demo path (Home's Continue / Start here, the launcher, the notch home) never goes through the card.
  * Components with hooks are walked with a tiny stand-in dispatcher (`walk`): it expands function components, calls no
- * effects, and lets a test fire the onClick a row really has.
+ * effects (unless a test turns `runEffects` on), and lets a test fire the onClick a row really has.
  */
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -53,7 +54,7 @@ const tut = {
 }
 g.window = { tut, devicePixelRatio: 2, innerWidth: 1440, innerHeight: 900, addEventListener: () => {}, removeEventListener: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) }
 g.document = { documentElement: { dataset: { route: 'library' }, classList: { add: () => {}, remove: () => {} } }, getElementById: () => ({}), createElement: () => ({}), head: { prepend: () => undefined }, addEventListener: () => {}, querySelector: () => null, hidden: false, activeElement: null }
-g.location = { search: '' }
+g.location = { search: '', hash: '' }
 g.requestAnimationFrame = (f: (t: number) => void): number => (f(0), 0)
 ;(globalThis as { React?: unknown }).React = React
 const h = React.createElement
@@ -71,12 +72,15 @@ const { useLibrary } = require('../src/renderer/src/features/library/store') as 
 const { useDash } = require('../src/renderer/src/features/dashboard/store') as typeof import('../src/renderer/src/features/dashboard/store')
 const { PathView, Peek } = require('../src/renderer/src/features/skills/flat/views') as typeof import('../src/renderer/src/features/skills/flat/views')
 const { buildSkillGraph } = require('../src/renderer/src/features/skills/model') as typeof import('../src/renderer/src/features/skills/model')
+const { QuietButton } = require('../src/renderer/src/core/ui/buttons') as typeof import('../src/renderer/src/core/ui/buttons')
 const { useShell } = require('../src/renderer/src/features/shell/store') as typeof import('../src/renderer/src/features/shell/store')
 const model = require('../src/renderer/src/features/lesson-card/model') as typeof import('../src/renderer/src/features/lesson-card/model')
 const card = require('../src/renderer/src/features/lesson-card/Card') as typeof import('../src/renderer/src/features/lesson-card/Card')
 const focus = require('../src/renderer/src/features/lesson-card/focus') as typeof import('../src/renderer/src/features/lesson-card/focus')
 const store = require('../src/renderer/src/features/lesson-card/store') as typeof import('../src/renderer/src/features/lesson-card/store')
 const link = require('../src/renderer/src/features/lesson-card/Link') as typeof import('../src/renderer/src/features/lesson-card/Link')
+const host = require('../src/renderer/src/features/lesson-card/Host') as typeof import('../src/renderer/src/features/lesson-card/Host')
+const { bridge } = require('../src/renderer/src/bridge') as typeof import('../src/renderer/src/bridge')
 const { theme } = { theme: require('../src/renderer/src/core/theme') as typeof import('../src/renderer/src/core/theme') }
 
 type Seg = { type: string; payload: Record<string, unknown> }
@@ -103,12 +107,14 @@ const src = (over: Partial<import('../src/renderer/src/features/lesson-card/mode
 
 // ---- a shallow walk with a stand-in hooks dispatcher -------------------------------------------------------------------
 type El = React.ReactElement<Record<string, unknown> & { children?: React.ReactNode }>
+/** On: the stand-in useEffect runs each effect once, right away (cleanups are dropped). */
+let runEffects = false
 const internals = (React as unknown as { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown } }).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
 const hooks = {
   useState: (i: unknown) => [typeof i === 'function' ? (i as () => unknown)() : i, () => {}],
   useReducer: (_r: unknown, i: unknown, init?: (x: unknown) => unknown) => [init ? init(i) : i, () => {}],
   useRef: (v: unknown) => ({ current: v }),
-  useEffect: () => {},
+  useEffect: (f: () => unknown) => void (runEffects && f()),
   useLayoutEffect: () => {},
   useInsertionEffect: () => {},
   useMemo: (f: () => unknown) => f(),
@@ -150,6 +156,22 @@ const dataOf = (el: El): Record<string, string> => (el.props.data as Record<stri
 const click = (el: El | undefined): void => {
   assert.ok(el, 'the element to click is there')
   ;(el!.props.onClick as (e: unknown) => void)({ stopPropagation: () => {}, preventDefault: () => {}, currentTarget: null, target: null })
+}
+
+const clickWith = (el: El | undefined, over: Record<string, unknown>): void => {
+  assert.ok(el, 'the element to click is there')
+  ;(el!.props.onClick as (e: unknown) => void)({ stopPropagation: () => {}, preventDefault: () => {}, currentTarget: null, target: null, detail: 1, ...over })
+}
+/** The lesson link (its button) with this text, inside `within`. */
+const linkIn = (within: El | El[] | undefined, text: string): El | undefined =>
+  walk(within as React.ReactNode).find((e) => e.type === 'button' && e.props['data-lesson-card-link'] !== undefined && e.props.children === text)
+const rowOf = (els: El[], id: string): El | undefined => els.find((e) => e.type === 'tr' && e.props['data-skills-row'] === id)
+type GraphLesson = import('../src/renderer/src/features/skills/model').SkillGraphLesson
+/** The ui-v4 skill graph, with these skills' lessons replaced. */
+const graph = (lessons: Record<string, GraphLesson[]> = {}): import('../src/renderer/src/features/skills/model').SkillGraph => {
+  const g0 = buildSkillGraph(PROGRESS, Date.now())!
+  const nodes = g0.nodes.map((n) => (lessons[n.id] ? { ...n, lessons: lessons[n.id] } : n))
+  return { ...g0, nodes, byId: Object.fromEntries(nodes.map((n) => [n.id, n])) }
 }
 
 const reset = (): void => {
@@ -409,8 +431,10 @@ describe('focus goes back to what opened the card', () => {
   })
   test('the lesson starting (lesson.ready) closes the card', () => {
     store.openLessonCard(STRINGS, { opener: null })
-    dispatch({ type: 'lesson.ready', payload: {} } as never)
+    // A payload core/lesson.ts takes as it is (a lesson and its steps), so its own handler logs nothing.
+    dispatch({ type: 'lesson.ready', payload: { lesson: { id: 'lc-c-strings', title: 'Strings' }, steps: [] } } as never)
     assert.equal(store.useLessonCard.getState().ref, undefined)
+    useLesson.setState({ lesson: undefined, steps: [], building: false })
   })
 })
 
@@ -518,26 +542,56 @@ describe('entry points open the card for the right lesson', () => {
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
     assert.equal(sends.length, 0)
   })
-  test('Skills: the Lesson cell is a link to the card; it stops at the link so the row peek does not open', () => {
+  test('Skills table: the Lesson cell opens THAT lesson card; the row itself still opens the peek', () => {
     useLibrary.setState({ items: [] })
-    const graph = buildSkillGraph(PROGRESS, Date.now())!
-    const els = walk(h(PathView, { g: graph, query: '', onOpen: () => assert.fail('the row opened') }))
-    const links = els.filter((e) => e.type === link.LessonCardLink && e.props.lesson)
-    assert.ok(links.length > 0, 'a Lesson cell links to its card')
-    const first = links[0]
-    const btn = walk(render(() => link.LessonCardLink(first.props as never)))[0]
+    const opened: string[] = []
+    const els = walk(h(PathView, { g: graph(), query: '', onOpen: (id: string) => opened.push(id) }))
+    // ui-v4's pick is Broadcasting, to continue at "The forward pass": a catalog lesson (Neural networks, lesson 4).
+    const row = rowOf(els, 'np.broadcast')
     let stopped = false
-    ;(btn.props.onClick as (e: unknown) => void)({ stopPropagation: () => (stopped = true), currentTarget: null })
-    assert.equal(stopped, true)
-    assert.deepEqual(store.useLessonCard.getState().ref, first.props.lesson)
-    assert.equal(btn.props['aria-haspopup'], 'dialog')
+    clickWith(linkIn(row, 'The forward pass, step 5'), { stopPropagation: () => (stopped = true) })
+    assert.equal(stopped, true) // the link stops at itself: the row's peek does not open too
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: 'neural-networks', index: 3 })
+    assert.equal(planById('neural-networks')!.lessons[3].title, 'The forward pass')
+    assert.deepEqual(opened, [])
+    // The row's own click is what it was: the skill's peek.
+    click(row)
+    assert.deepEqual(opened, ['np.broadcast'])
   })
-  test('Skills peek: its lessons link to their cards; Start stays a start', () => {
-    const graph = buildSkillGraph(PROGRESS, Date.now())!
-    const withLessons = graph.nodes.find((n) => n.kind === 'skill' && n.lessons.some((l) => l.title))
-    if (!withLessons) return
-    const els = walk(h(Peek, { g: graph, id: withLessons.id, now: Date.now(), onClose: () => {}, onOpen: () => {} }))
-    assert.ok(els.some((e) => e.type === link.LessonCardLink))
+  test('Skills table: a skill whose lesson is saved opens the saved lesson card by its library id', () => {
+    useLibrary.setState({ items: [] })
+    const g2 = graph({ 'nn.layer': [{ lessonId: 'lc-c-strings', libraryId: 'lc_c_strings', title: 'Strings', stepIds: [], inProgress: true }] })
+    const els = walk(h(PathView, { g: g2, query: '', onOpen: () => assert.fail('the row opened') }))
+    click(linkIn(rowOf(els, 'nn.layer'), 'Strings'))
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
+  })
+  test('Skills peek: each lesson opens its own card; Continue still starts the saved lesson in one click', async () => {
+    useLibrary.setState({ items: [] })
+    const g2 = graph({
+      'nn.layer': [
+        { lessonId: 'lc-c-strings', libraryId: 'lc_c_strings', title: 'Strings', stepIds: [], inProgress: true },
+        { lessonId: 'lesson-fwd', title: 'The forward pass', stepIds: [], inProgress: false }
+      ]
+    })
+    const els = walk(h(Peek, { g: g2, id: 'nn.layer', now: Date.now(), onClose: () => {}, onOpen: () => assert.fail('a lesson link opened a skill') }))
+    click(linkIn(els, 'Strings'))
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
+    click(linkIn(els, 'The forward pass'))
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: 'neural-networks', index: 3 })
+    store.closeLessonCard(false)
+    // Continue (nn.layer is practicing) is the skill's start, never the card: library.start on the lesson in progress.
+    const go = els.find((e) => e.type === QuietButton && e.props.label === 'Continue')
+    assert.ok(go, 'the peek still has its Continue')
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+      click(go)
+      await new Promise((r) => setImmediate(r))
+      assert.deepEqual(invokes.filter((a) => a[0] === 'library:start'), [['library:start', 'lc_c_strings', false]])
+      assert.equal(store.useLessonCard.getState().ref, undefined)
+      mock.timers.tick(15_000) // the start's wait for lesson.ready runs out
+    } finally {
+      mock.timers.reset()
+    }
   })
   test('a skill row with no lesson to point at stays plain text', () => {
     const el = link.LessonCardLink({ children: 'x' }) as unknown as El
@@ -549,6 +603,76 @@ describe('entry points open the card for the right lesson', () => {
     const uses = (t: string): number => PLANS.reduce((n, p) => n + p.lessons.filter((l) => l.title.toLowerCase() === t.toLowerCase()).length, 0)
     const i = introC.lessons.findIndex((l) => uses(l.title) === 1)
     assert.deepEqual(link.refForTitle(introC.lessons[i].title, []), { kind: 'plan', planId: 'intro-c', index: i })
+  })
+})
+
+// ---- a saved lesson the Library list doesn't have ---------------------------------------------------------------------
+
+describe('a saved lesson the list does not have is asked for by id', () => {
+  beforeEach(reset)
+  const ID = 'lc_c_strings'
+  const REF = { kind: 'library', id: ID } as const
+  const lib = (over: Partial<{ details: Record<string, null>; failed: Record<string, boolean>; listLoaded: boolean }> = {}) => ({ details: {}, failed: {}, listLoaded: true, ...over })
+  test('the phase: a skeleton until its preview (and the list) answered, the gone line only after a failed or empty answer', () => {
+    assert.deepEqual(model.cardPhase(REF, undefined, lib()), { show: 'loading', ask: ID })
+    assert.deepEqual(model.cardPhase(REF, undefined, lib({ failed: { [ID]: true }, listLoaded: false })), { show: 'loading', ask: ID })
+    assert.deepEqual(model.cardPhase(REF, undefined, lib({ failed: { [ID]: true } })), { show: 'gone', ask: ID })
+    assert.deepEqual(model.cardPhase(REF, undefined, lib({ details: { [ID]: null } })), { show: 'gone', ask: ID })
+    // A plan lesson that is gone, or an id the engine could never have: no ask, the gone line.
+    assert.deepEqual(model.cardPhase({ kind: 'plan', planId: 'no-such-plan', index: 0 }, undefined, lib()), { show: 'gone' })
+    assert.deepEqual(model.cardPhase({ kind: 'library', id: 'not an id' }, undefined, lib()), { show: 'gone' })
+    // A plan lesson with a built lesson asks for that preview (its steps).
+    const v = model.cardFor(STRINGS, src({ mine: [LC_PLAN] }))!
+    assert.deepEqual(model.cardPhase(STRINGS, v, lib()), { show: 'card', ask: 'lc_c_strings' })
+  })
+  const shown = (): string[] => walk(h(host.CardLayer, { lessonRef: REF })).flatMap((e) => (typeof e.props['data-lesson-card'] === 'string' ? [e.props['data-lesson-card'] as string] : []))
+  /** Walk once with effects on (the layer's window key listener lands on a stand-in). */
+  const mount = (): string[] => {
+    g.addEventListener = () => {}
+    g.removeEventListener = () => {}
+    runEffects = true
+    try {
+      return shown()
+    } finally {
+      runEffects = false
+      delete g.addEventListener
+      delete g.removeEventListener
+    }
+  }
+  const answer = (detail: () => Promise<unknown>) =>
+    mock.method(bridge, 'invoke', (...a: unknown[]) => (invokes.push(a), a[0] === 'library:get' ? detail() : Promise.resolve(null)))
+  test('unknown to the list: the card asks library:get, shows the skeleton, then that lesson', async () => {
+    const m = answer(async () => ({ item: LC_DETAIL.item, steps: LC_DETAIL.steps, overview: LC_DETAIL.overview }))
+    try {
+      assert.deepEqual(mount(), ['loading'])
+      assert.deepEqual(invokes.filter((a) => a[0] === 'library:get'), [['library:get', ID]])
+      await new Promise((r) => setImmediate(r))
+      assert.deepEqual(shown(), [`lib:${ID}`])
+      const html = renderToStaticMarkup(h(card.LessonCard, props(model.cardFor(REF, src({ details: useLibrary.getState().details }))!)))
+      assert.match(html, /<h2 id="lesson-card-title"[^>]*>Strings<\/h2>/)
+    } finally {
+      m.mock.restore()
+    }
+  })
+  test('unknown to the list and its library:get fails: the gone line', async () => {
+    const m = answer(() => Promise.reject(new Error('no engine')))
+    try {
+      assert.deepEqual(mount(), ['loading'])
+      await new Promise((r) => setImmediate(r))
+      assert.equal(useLibrary.getState().detailFailed[ID], true)
+      assert.deepEqual(shown(), ['gone'])
+    } finally {
+      m.mock.restore()
+    }
+  })
+  test('the skeleton is the card frame: a labelled modal dialog, Close, no primary and no spinner', () => {
+    const html = renderToStaticMarkup(h(card.LoadingCard, { reduced: false, onClose: () => {} }))
+    assert.match(html, /role="dialog"/)
+    assert.match(html, /aria-modal="true"/)
+    assert.match(html, /aria-labelledby="lesson-card-title"/)
+    assert.match(html, /<h2 id="lesson-card-title"/)
+    assert.match(html, /data-lesson-card-close/)
+    assert.doesNotMatch(html, /data-button="primary"|spinner|animate-spin/)
   })
 })
 

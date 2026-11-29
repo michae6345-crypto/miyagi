@@ -352,7 +352,7 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
     }
   }
   return (
-    <TableRow template={layout.template} gap={GAP} onClick={() => openLessonCard({ kind: 'library', id: item.id })} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id, 'aria-haspopup': 'dialog' }}>
+    <TableRow template={layout.template} gap={GAP} onClick={() => openLessonCard({ kind: 'library', id: item.id })} label={`${item.title}. Lesson details.`} height={48} data={{ 'data-lesson': item.id, 'aria-haspopup': 'dialog' }}>
       <span className="flex min-w-0 items-center gap-[12px]">
         {page ? <SourceTile kind={page.kind} w={56} h={32} radius={radius2.keycap} glyph={15} /> : <Thumb art={artOf(item)} w={56} h={32} radius={radius2.keycap} />}
         <span className="flex min-w-0 items-center gap-[10px]">
