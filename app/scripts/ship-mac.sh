@@ -9,7 +9,8 @@
 #                                       # then title it "miyagi <version>" and rewrite its notes (scripts/release-notes.sh)
 #
 # Every build gets its own version, <major>.<minor>.<N> from scripts/build-version.sh (major.minor from package.json,
-# N = first-parent commit count; SHIP.md, "Versions"). It is stamped into the app, so the update check can tell it apart.
+# N = the number of commits in HEAD's history; SHIP.md, "Versions"). It is stamped into the app, so the update check
+# can tell it apart.
 #
 # Signed release (SHIP.md, "Signed release"): set MIYAGI_DEVID="Developer ID Application: Name (TEAMID)" to sign with
 # the hardened runtime (scripts/sign-mac.sh), plus MIYAGI_NOTARY_PROFILE (or APPLE_API_KEY, APPLE_API_KEY_ID,

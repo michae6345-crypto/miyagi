@@ -1,5 +1,5 @@
 /**
- * build-version lane: scripts/build-version.sh prints <major>.<minor>.<N> (N = first-parent commit count, or
+ * build-version lane: scripts/build-version.sh prints <major>.<minor>.<N> (N = every commit in HEAD's history, or
  * MIYAGI_BUILD_NUMBER), and scripts/ship-mac.sh stamps it into the app and the release title.
  *
  * Every git command here runs in a temp repo under os.tmpdir(), with git cut off from this machine: HOME is the temp
@@ -95,7 +95,7 @@ function fails(r: Run, why: RegExp): void {
   assert.match(r.stderr, why)
 }
 
-describe('build-version.sh: <major>.<minor>.<first-parent count>', () => {
+describe('build-version.sh: <major>.<minor>.<commit count>', () => {
   test('linear history: N is the commit count, major.minor from package.json', () => {
     const b = box('0.1.1')
     repo(b, 2)
@@ -105,7 +105,7 @@ describe('build-version.sh: <major>.<minor>.<first-parent count>', () => {
     ok(run(b), '2.7.3')
   })
 
-  test('a merge counts once: first parent only, not the side branch commits', () => {
+  test('a merge counts every commit it brings in, not only the first-parent chain', () => {
     const b = box('0.1.1')
     repo(b, 2)
     git(b, b.root, 'checkout', '-q', '-b', 'side')
@@ -115,7 +115,7 @@ describe('build-version.sh: <major>.<minor>.<first-parent count>', () => {
     git(b, b.root, 'merge', '-q', '--no-ff', '-m', 'merge side', 'side')
     assert.equal(count(b, b.root), 8, 'all commits: init, c1, c2, s1-s3, m1, the merge')
     assert.equal(count(b, b.root, '--first-parent'), 5, 'first parent: init, c1, c2, m1, the merge')
-    ok(run(b), '0.1.5')
+    ok(run(b), '0.1.8')
   })
 
   test('every merge into main makes a newer version', () => {
@@ -131,7 +131,54 @@ describe('build-version.sh: <major>.<minor>.<first-parent count>', () => {
       assert.ok(compareSemver(now, last) > 0, `${now} is newer than ${last}`)
       last = now
     }
-    assert.equal(last, '0.1.5')
+    assert.equal(last, '0.1.17', '2 commits, then 3 lanes of 4 commits and a merge')
+  })
+
+  // 0d3d1f9e on main (Nov 25): a local "Merge PR #288" (first-parent count 419) was pushed after a retry merged
+  // origin/main into it ("Merge remote-tracking branch 'origin/main' into HEAD"). origin/main was 6051ca9c, count 422;
+  // the pushed merge's first parent is the local side, count 420. The push is a fast-forward, so the ruleset lets it in.
+  test('a pushed "merge origin/main into HEAD" retry still makes a newer version (the 0d3d1f9e case)', () => {
+    const b = box('0.1.1')
+    repo(b, 1)
+    const local = join(b.root, 'local')
+    git(b, b.root, 'clone', '-q', `file://${b.root}`, local)
+    // origin/main moves on while the local merge is made on the old main.
+    commits(b, b.root, 3, 'o')
+    const remote = run(b).stdout.trim()
+    assert.equal(remote, '0.1.5')
+    git(b, local, 'checkout', '-q', '-b', 'lane')
+    commits(b, local, 2, 'l')
+    git(b, local, 'checkout', '-q', 'main')
+    git(b, local, 'merge', '-q', '--no-ff', '-m', 'Merge PR: lane', 'lane')
+    // A push now is not a fast-forward and is refused, so the retry merges origin/main into HEAD, local side first.
+    git(b, local, 'fetch', '-q', 'origin')
+    assert.throws(() => git(b, local, 'merge-base', '--is-ancestor', 'origin/main', 'HEAD'), 'not a fast-forward yet')
+    git(b, local, 'merge', '-q', '-m', "Merge remote-tracking branch 'origin/main' into HEAD", 'origin/main')
+    assert.equal(git(b, local, 'rev-parse', 'HEAD^2').trim(), git(b, local, 'rev-parse', 'origin/main').trim(), 'origin/main is the second parent')
+    git(b, local, 'merge-base', '--is-ancestor', 'origin/main', 'HEAD') // throws if the push would not fast-forward
+    assert.ok(count(b, local, '--first-parent') < count(b, b.root, '--first-parent'), 'the first-parent count drops (4 after 5)')
+    // The push lands on main as a fast-forward.
+    git(b, b.root, 'fetch', '-q', local, 'main')
+    git(b, b.root, 'merge', '-q', '--ff-only', 'FETCH_HEAD')
+    const pushed = run(b).stdout.trim()
+    assert.equal(run(b, {}, local).stdout.trim(), pushed, 'the clone and main say the same')
+    assert.ok(compareSemver(pushed, remote) > 0, `${pushed} is newer than ${remote}, the version at the old remote tip`)
+    assert.equal(pushed, '0.1.9', 'init, c1, o1-o3, l1, l2, and the two merges')
+  })
+
+  test('a branch build is ahead of main until main merges that commit, then main is above it', () => {
+    const b = box('0.1.1')
+    repo(b, 2)
+    git(b, b.root, 'checkout', '-q', '-b', 'lane')
+    commits(b, b.root, 5, 'l')
+    const lane = run(b).stdout.trim()
+    git(b, b.root, 'checkout', '-q', 'main')
+    commits(b, b.root, 1, 'm')
+    const before = run(b).stdout.trim()
+    assert.ok(compareSemver(lane, before) > 0, `the lane build ${lane} is ahead of main's ${before}`)
+    git(b, b.root, 'merge', '-q', '--no-ff', '-m', 'merge lane', 'lane')
+    const merged = run(b).stdout.trim()
+    assert.ok(compareSemver(merged, lane) > 0, `main ${merged} is above the lane build ${lane} once it merges it`)
   })
 
   test('stdout is only the version, even from a detached HEAD', () => {
@@ -204,7 +251,7 @@ describe('build-version.sh: <major>.<minor>.<first-parent count>', () => {
 
   test('the version always fits the update parser (SEMVER_RE in manifest.ts)', () => {
     const b = box('0.1.1')
-    for (const n of ['2', '469', '999999']) {
+    for (const n of ['2', '469', '3105', '999999']) {
       const v = run(b, { MIYAGI_BUILD_NUMBER: n }).stdout.trim()
       assert.equal(findVersion(v), v, `${v} round-trips`)
     }
@@ -222,18 +269,19 @@ describe('the update check on a stamped release', () => {
     assets: [{ name: 'Miyagi-Mac.dmg', state: 'uploaded', size: 182_000_000, browser_download_url: DMG }]
   })
 
-  test('"miyagi 0.1.469" is newer than 0.1.1 and not newer than itself or a later build', () => {
-    const r = readRelease(release('miyagi 0.1.469'), 'mac', 'arm64')
+  test('"miyagi 0.1.3105" is newer than 0.1.1 and not newer than itself or a later build', () => {
+    const r = readRelease(release('miyagi 0.1.3105'), 'mac', 'arm64')
     assert.ok(r, 'a release')
-    assert.equal(r.version, '0.1.469')
+    assert.equal(r.version, '0.1.3105')
     assert.equal(isNewer(r, '0.1.1'), true, 'testers on 0.1.1 are offered it')
-    assert.equal(isNewer(r, '0.1.468'), true)
-    assert.equal(isNewer(r, '0.1.469'), false, 'the build that published it is not')
-    assert.equal(isNewer(r, '0.1.470'), false)
+    assert.equal(isNewer(r, '0.1.3104'), true)
+    assert.equal(isNewer(r, '0.1.999'), true, '4 digits sort above 3 as numbers, not text')
+    assert.equal(isNewer(r, '0.1.3105'), false, 'the build that published it is not')
+    assert.equal(isNewer(r, '0.1.3106'), false)
   })
 
   test('a 0.2 bump sorts above every 0.1.N', () => {
-    const r = readRelease(release('miyagi 0.2.471'), 'mac', 'arm64')
+    const r = readRelease(release('miyagi 0.2.3110'), 'mac', 'arm64')
     assert.ok(r)
     assert.equal(isNewer(r, '0.1.999999'), true)
   })

@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # This build's version, printed on stdout and nothing else (ship-mac.sh stamps it into the app; SHIP.md, "Versions"):
 #
-#   bash scripts/build-version.sh            # 0.1.469
+#   bash scripts/build-version.sh            # 0.1.3105
 #
 # The scheme is <major>.<minor>.<N>:
 #   major.minor  from app/package.json "version" (0.1.1 gives 0.1). Bump it there (0.2.0) and every new build sorts
 #                above every 0.1.N.
-#   N            git rev-list --count --first-parent HEAD. Every merge into main adds at least one first-parent commit,
-#                and main can't be force-pushed (ruleset "trunk safety rails"), so N only grows on main.
+#   N            git rev-list --count HEAD: every commit HEAD has in its history, not only the first-parent chain.
+#                main can't be force-pushed (ruleset "trunk safety rails"), so each new main holds the old one and more
+#                commits, and N grows on every push, whichever side of a merge comes first. A first-parent count can
+#                drop: 0d3d1f9e ("Merge remote-tracking branch 'origin/main' into HEAD", pushed Nov 25) took main's
+#                first-parent count from 422 to 420.
 #   MIYAGI_BUILD_NUMBER=<1 to 6 digits, no leading 0> replaces N (a CI run with its own counter). It needs no git.
 #
 # It fails (exit 1, the reason on stderr, nothing on stdout) when:
@@ -40,7 +43,7 @@ else
   SHALLOW="$(git rev-parse --is-shallow-repository 2>/dev/null)" || die "git can't say if this checkout is shallow"
   [ "$SHALLOW" = false ] \
     || die "this checkout is shallow, so the commit count would go backwards: git fetch --unshallow (CI: fetch-depth: 0) or set MIYAGI_BUILD_NUMBER=<n>"
-  N="$(git rev-list --count --first-parent HEAD 2>/dev/null)" || die "git rev-list --count --first-parent HEAD failed"
+  N="$(git rev-list --count HEAD 2>/dev/null)" || die "git rev-list --count HEAD failed"
   [[ "$N" =~ ^[1-9][0-9]{0,5}$ ]] || die "the commit count '$N' isn't 1 to 6 digits: set MIYAGI_BUILD_NUMBER=<n>"
 fi
 
