@@ -74,18 +74,22 @@ describe('activity (ui-v4 mock)', () => {
     assert.equal(b[6].now, true)
     assert.equal(b.filter((x) => x.now).length, 1)
   })
-  it('12 weeks are Monday-to-Sunday sums of the 84 days', () => {
+  it('12 week slots are Monday-to-Sunday sums, from the first active week', () => {
     const w = weeks12(v, Date.now())
     assert.equal(w.length, 12)
-    // The mock's today is a Sunday, so the 84 days are exactly 12 Monday-to-Sunday weeks.
+    // The mock's today is a Sunday, so the 84 days are exactly 12 Monday-to-Sunday weeks; its first week is empty, so
+    // the chart starts a week later and the last slot is a week still to come.
     const sums = Array.from({ length: 12 }, (_, i) => DAYS.slice(i * 7, i * 7 + 7).reduce((n, d) => n + d.minutes, 0))
+    const lead = sums.findIndex((s) => s > 0)
     assert.deepEqual(
-      w.map((x) => x.value),
-      sums
+      w.filter((x) => !x.future).map((x) => x.value),
+      sums.slice(lead)
     )
     assert.equal(new Date(`${w[0].key}T12:00:00`).getDay(), 1)
-    assert.equal(w[11].label, 'Now')
-    assert.equal(w[11].value, 108)
+    const now = w.findIndex((x) => x.now)
+    assert.equal(w[now].label, 'Now')
+    assert.equal(w[now].value, 108)
+    assert.ok(w.slice(now + 1).every((x) => x.future && x.value === 0 && x.label === ''))
   })
   it('the week numbers and the totals are the engine\'s', () => {
     assert.deepEqual(weekNums(v, Date.now()), { minutes: 108, steps: 6, mastered: 2 })

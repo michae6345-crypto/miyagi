@@ -46,15 +46,18 @@ import {
   GOAL_PICKS,
   goalLine,
   guide,
+  guideLabel,
   hm,
   lastPassed,
   plain,
   railGoal,
+  textBox,
   STARTER_PLANS,
   STARTERS,
   weekBars,
   weekNums,
   weeks12,
+  weeksTitle,
   whenLabel,
   type Bar,
   type Starter,
@@ -313,27 +316,34 @@ function Bars({ bars, minutes, weekly, height, empty }: { bars: Bar[]; minutes: 
   const gap = (W - bars.length * bw) / (bars.length - 1)
   const peak = bars.reduce((p, b, i) => (b.value > bars[p].value ? i : p), 0)
   const unit = minutes ? 'minutes' : 'steps'
+  const xOf = (i: number): number => i * (bw + gap)
+  const hOf = (b: Bar): number => (b.value / scale) * (base - top)
+  const shows = (b: Bar, i: number): boolean => !empty && !b.future && b.value > 0 && (!weekly || b.now || i === peak)
+  // The guide's label keeps clear of the values over the bars (model.ts guideLabel): the other end, or under the line.
+  const lineY = g ? base - (g.at / scale) * (base - top) : 0
+  const values = bars.flatMap((b, i) => (shows(b, i) ? [textBox(xOf(i) + bw / 2, base - hOf(b) - 7, String(b.value), 'middle')] : []))
+  const place = g ? guideLabel(lineY, g.label, { width: W, top, base, prefer: weekly ? 'start' : 'end', avoid: values }) : undefined
   return (
     <svg
       role="img"
-      aria-label={`${weekly ? 'Last 12 weeks' : 'This week'}, ${unit} ${weekly ? 'a week' : 'a day'}`}
+      aria-label={weekly ? weeksTitle(bars, unit).label : `This week, ${unit} a day`}
       viewBox={`0 0 ${W} ${height}`}
       className="block h-auto w-full"
       style={{ overflow: 'visible' }}
     >
       <path d={`M0 ${base}H${W}`} stroke={fill.track} />
-      {g && (
-        <>
-          <path d={`M0 ${base - (g.at / scale) * (base - top)}H${W}`} stroke={color.hairline} strokeDasharray="2 4" />
-          <text x={weekly ? 0 : W} y={base - (g.at / scale) * (base - top) - 5} textAnchor={weekly ? 'start' : 'end'} style={{ fontSize: 11.5, fill: color.label }}>
-            {g.label}
-          </text>
-        </>
+      {g && place?.line && <path d={`M0 ${lineY}H${W}`} stroke={color.hairline} strokeDasharray="2 4" />}
+      {g && place?.at && (
+        <text x={place.at.x} y={place.at.y} textAnchor={place.at.anchor} style={{ fontSize: 11.5, fill: color.label }}>
+          {g.label}
+        </text>
       )}
       {bars.map((b, i) => {
-        const x = i * (bw + gap)
-        const h = (b.value / scale) * (base - top)
-        const showValue = !empty && b.value > 0 && (!weekly || b.now || i === peak)
+        const x = xOf(i)
+        const h = hOf(b)
+        const showValue = shows(b, i)
+        // A week still to come (the chart starts at the learner's first week): an empty slot, nothing drawn.
+        if (b.future) return <g key={b.key} data-future />
         return (
           <g key={b.key}>
             <title>{`${b.label || b.key}: ${b.value} ${unit}`}</title>
@@ -818,7 +828,7 @@ function Main({ data, v4, now, wide }: { data: DashData; v4: V4; now: number; wi
       {any12 && (
         <>
           <Sec first={!week} link={minutes ? 'minutes a week' : 'steps a week'}>
-            Last 12 weeks
+            {weeksTitle(w12, minutes ? 'minutes' : 'steps').heading}
           </Sec>
           <Bars bars={w12} minutes={minutes} weekly height={122} />
           <Stats

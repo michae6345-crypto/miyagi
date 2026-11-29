@@ -142,7 +142,7 @@ export function General4(): ReactNode {
       left={
         <>
           <Group label="Appearance">
-            <SettingRowById id="theme" caption="" />
+            <SettingRowById id="theme" />
             <SettingRowById id="text-size" caption="" />
             <SettingRowById id="density" caption="How much room each row gets." />
             <SettingRowById id="sidebar-compact" caption="Icons only, at any window size." />
