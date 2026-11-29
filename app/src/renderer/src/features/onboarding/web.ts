@@ -32,6 +32,7 @@
  */
 import { cmd } from '../../../../common/wire'
 import { bridge, isElectron, registerWebHandler } from '../../bridge'
+import { useLesson } from '../../core/lesson'
 import { openWindow } from '../../core/surfaces'
 import { windowSize } from '../../core/theme'
 import { markAsked, refreshCloud, useOnboarding, type CloudView } from './store'
@@ -64,6 +65,23 @@ export function stageFlowStep(): FlowStep | undefined {
   const q = new URLSearchParams(location.search)
   if (q.get('flow') !== '1') return undefined
   return FLOW_STEPS.find((s) => s === q.get('step')) ?? 'intro'
+}
+
+/**
+ * ?cloud=paused|quota|unauthorized|offline (MIC-108): what the engine's config.status says about this install's cloud
+ * access, held for the whole visit (the mock engine never sends it), so setup, Home and the sidebar can be walked with
+ * the cloud paused, used up, turned off or unreachable.
+ */
+function stageCloudSays(): void {
+  const say = new URLSearchParams(location.search).get('cloud')
+  if (say !== 'paused' && say !== 'quota' && say !== 'unauthorized' && say !== 'offline') return
+  const apply = (): void => {
+    const k = useLesson.getState().keyStatus
+    if (k?.cloud === say) return
+    useLesson.setState({ keyStatus: { anthropic: 'cloud', gemini: 'cloud', elevenlabs: 'missing', tigerUrl: 'missing', ...k, cloud: say } })
+  }
+  apply()
+  useLesson.subscribe(apply)
 }
 
 function setupWeb(): void {
@@ -126,6 +144,7 @@ function setupWeb(): void {
     return true
   })
   registerWebHandler('onboarding:install-companion', () => ({ ok: false, reason: 'no-vsix' }))
+  stageCloudSays()
 
   const variant = variant0
   if (!variant) return
