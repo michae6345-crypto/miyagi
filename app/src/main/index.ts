@@ -17,7 +17,7 @@ import { EngineLink } from './engine'
 import { setShortcutCheck, setupPrefs, trackWindowBackground, windowBackground } from './prefs'
 import { createShortcutKeys } from './shortcutKeys'
 import { quitAccelerator, SHORTCUT_KINDS } from '../common/shortcuts'
-import { ENGINE_TOKEN, localEngineState, QUIT_CONFIRM_MS, QUIT_GRACE_MS, setupLocalEngine } from './localEngine'
+import { ENGINE_TOKEN, localEngineState, QUIT_CONFIRM_MS, QUIT_GRACE_MS, restartLocalEngine, setupLocalEngine } from './localEngine'
 import { serveRenderer } from './serve'
 import { servePlayerHost } from './playerHost'
 import playerHostScript from './playerHost.page.js?raw'
@@ -864,7 +864,25 @@ app.whenReady().then(async () => {
     trusted: trustedSender,
     frontApp: previousApp
   })
-  setupPermissions({ engineExternal: () => localEngineState() === 'external', broadcast: broadcastAll, trusted: trustedSender, helperBin: helperPath })
+  setupPermissions({
+    engineExternal: () => localEngineState() === 'external',
+    broadcast: broadcastAll,
+    trusted: trustedSender,
+    helperBin: helperPath,
+    // Nov 28 checkoff: Screen Recording just went on. The engine reads the screen with the answer it cached at its own
+    // start: restart it (ours, running) so it sees the grant. No miyagi restart, and the row is already green.
+    // An engine still starting cached its answer at spawn: restart it once it is up (checked for up to 2 minutes).
+    // 'checking' / 'installing' come before the spawn: that engine starts with the grant, nothing to do.
+    onFreshGrant: () => {
+      let tries = 0
+      const go = (): void => {
+        const s = localEngineState()
+        if (s === 'running') restartLocalEngine()
+        else if (s === 'starting' && ++tries < 60) setTimeout(go, 2000).unref?.()
+      }
+      go()
+    }
+  })
   ipcMain.handle('feat:open:external', (e, url: unknown) => (trustedSender(e) ? safeOpenExternal(url) : false))
 
   loadFeatures({
