@@ -29,7 +29,8 @@
 # Admin rate limit is 20 requests/hour/IP and 5 wrong tokens lock the IP out for an hour (app.py RateLimit), so a
 # run makes at most 5 admin calls and stops at the first 401/403/429/503.
 
-set -u -o pipefail
+set -euo pipefail
+umask 077   # temp files (and any response body we must parse) are owner-only
 
 CLOUD_URL="${MIYAGI_CLOUD_URL:-https://miyagi-cloud.onrender.com}"
 RELEASE_REPO="${MIYAGI_RELEASE_REPO:-adrian-erlikhman/miyagi}"
@@ -66,6 +67,19 @@ fi
 SB_URL="${SUPABASE_URL:-}"; SB_URL="${SB_URL%/}"
 SB_KEY="${SUPABASE_SERVICE_ROLE_KEY:-}"
 
+# Strip CR/LF (a pasted or keychain value often ends in a newline); refuse anything still holding a control
+# character (it could inject extra lines into the curl config we feed on stdin).
+clean_secret() { # clean_secret VALUE LABEL -> prints the cleaned value, or nothing (and a note) if unusable
+  local v
+  v="$(printf '%s' "$1" | tr -d '\r\n')" || true
+  if [ -n "$(printf '%s' "$v" | LC_ALL=C tr -d '[:print:]' || true)" ]; then
+    note "$2 ignored: it contains control characters"; return 0
+  fi
+  printf '%s' "$v"
+}
+ADMIN_TOKEN="$(clean_secret "$ADMIN_TOKEN" "admin token")"
+SB_KEY="$(clean_secret "$SB_KEY" "SUPABASE_SERVICE_ROLE_KEY")"
+
 # curl config line escaping: backslash and double quote.
 cfg_esc() { local s="$1"; s="${s//\\/\\\\}"; printf '%s' "${s//\"/\\\"}"; }
 
@@ -80,7 +94,8 @@ cloud_get() {
   fi
   [ -n "$CLOUD_DEAD" ] && return 1
   code="$(printf 'header = "X-Admin-Token: %s"\n' "$(cfg_esc "$ADMIN_TOKEN")" |
-    curl -sS -K - --max-time 25 -o "$out" -w '%{http_code}' "$CLOUD_URL$path" 2>/dev/null)" || code="000"
+    curl -sS -K - --max-time 25 -o "$out" -w '%{http_code}' "$CLOUD_URL$path" 2>/dev/null)" || true
+  case "$code" in [0-9][0-9][0-9]) ;; *) code="000" ;; esac   # curl failed before any status: empty or odd
   if [ "$code" = "200" ] && jq -e . "$out" >/dev/null 2>&1; then return 0; fi
   case "$code" in
     401|403) CLOUD_DEAD="the admin token was rejected (HTTP $code); stopped to avoid the 5-failure lockout" ;;
@@ -110,33 +125,38 @@ fi
 # --- Supabase (count only; response bodies never reach the terminal) -----------------------------------------------
 # sb_curl OUTFILE HDRFILE [curl args...] : authenticated request, prints the HTTP status.
 sb_curl() {
-  local out="$1" hdr="$2"; shift 2
-  printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$(cfg_esc "$SB_KEY")" "$(cfg_esc "$SB_KEY")" |
-    curl -sS -K - --max-time 25 -o "$out" -D "$hdr" -w '%{http_code}' "$@" 2>/dev/null || printf 000
+  local out="$1" hdr="$2" code
+  shift 2
+  code="$(printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$(cfg_esc "$SB_KEY")" "$(cfg_esc "$SB_KEY")" |
+    curl -sS -K - --max-time 25 -o "$out" -D "$hdr" -w '%{http_code}' "$@" 2>/dev/null)" || true
+  case "$code" in [0-9][0-9][0-9]) printf '%s' "$code" ;; *) printf 000 ;; esac
 }
-hdr_value() { tr -d '\r' <"$1" | awk -F': *' -v k="$2" 'tolower($1)==k {print $2; exit}'; }
+hdr_value() { { tr -d '\r' <"$1" | awk -F': *' -v k="$2" 'tolower($1)==k {print $2; exit}'; } || true; }
 
 SB_USERS=""
 if [ -n "$FIXTURE" ]; then
-  if [ -f "$FIXTURE/supabase_users.json" ]; then SB_USERS="$(jq -r '.total // empty' "$FIXTURE/supabase_users.json" 2>/dev/null)"; fi
+  if [ -f "$FIXTURE/supabase_users.json" ]; then SB_USERS="$(jq -r '.total // empty' "$FIXTURE/supabase_users.json" 2>/dev/null || true)"; fi
   [ -n "$SB_USERS" ] || note "sign-ins: no fixture supabase_users.json, skipped"
 elif [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
-  code="$(sb_curl "$TMP/sb_users.body" "$TMP/sb_users.hdr" "$SB_URL/auth/v1/admin/users?page=1&per_page=1")"
+  # The body holds user records (emails): the first call discards it (the count is in the header).
+  code="$(sb_curl /dev/null "$TMP/sb_users.hdr" "$SB_URL/auth/v1/admin/users?page=1&per_page=1")"
   if [ "$code" = "200" ]; then
     SB_USERS="$(hdr_value "$TMP/sb_users.hdr" x-total-count)"
-    [ -n "$SB_USERS" ] || SB_USERS="$(jq -r '.total // empty' "$TMP/sb_users.body" 2>/dev/null)"
-    if [ -z "$SB_USERS" ]; then  # no total anywhere: count pages of 1000
+    if [ -z "$SB_USERS" ]; then  # no total header: count pages of 1000, each body parsed then deleted at once
       n=0; p=1
       while [ "$p" -le 50 ]; do
         c="$(sb_curl "$TMP/sb_page.body" "$TMP/sb_page.hdr" "$SB_URL/auth/v1/admin/users?page=$p&per_page=1000")"
-        [ "$c" = "200" ] || { n=""; break; }
-        k="$(jq '.users | length' "$TMP/sb_page.body" 2>/dev/null || echo 0)"; n=$((n + k))
-        [ "$k" -lt 1000 ] && break; p=$((p + 1))
+        k=""
+        [ "$c" = "200" ] && k="$(jq '.users | length' "$TMP/sb_page.body" 2>/dev/null || true)"
+        rm -f "$TMP/sb_page.body"
+        case "$k" in ''|*[!0-9]*) n=""; break ;; esac
+        n=$((n + k))
+        [ "$k" -lt 1000 ] && break
+        p=$((p + 1))
       done
       SB_USERS="$n"
     fi
   else note "sign-ins: Supabase answered HTTP $code, skipped"; fi
-  rm -f "$TMP"/sb_*.body
 else
   note "sign-ins: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for the Supabase count, skipped"
 fi
@@ -174,9 +194,13 @@ jq -n \
   --argjson f1 "$(fj funnel_1d)" --argjson f7 "$(fj funnel_7d)" --argjson f14 "$(fj funnel_14d)" --argjson fall "$(fj funnel_all)" \
   --argjson usage "$(fj usage)" \
   --rawfile notes "$NOTES" '
-  def steps: if . == null then null else (.steps | map({name, installs, share})) end;
+  def steps: if . == null then null else ((.steps // []) | map({name, installs, share})) end;
   def win: if . == null then null else {installs, steps: steps} end;
-  def reached($n): if . == null then null else ([.steps[] | select(.name == $n) | .installs][0] // 0) end;
+  def reached($n): if . == null then null else ([(.steps // [])[] | select(.name == $n) | .installs][0] // 0) end;
+  # Installs older than the funnel retention (store.funnel_report: pruned_totals, per step) belong to "all time":
+  # add them to the all-time window so it is not silently short.
+  def with_pruned($pr): if . == null then null
+    else .steps |= ((. // []) | map(.installs += ($pr[.name] // 0))) | .installs = ((.installs // 0) + ($pr.first_launch // 0)) end;
   def pct($a; $b): if $a == null or $b == null or $b == 0 then null else (($a - $b) / $b * 100 | . * 10 | round / 10) end;
   def wow($now7; $prev): {this_week: $now7, prev_week: $prev, pct: pct($now7; $prev)};
   def ndays($n): ($now - $n * 86400) | strftime("%Y-%m-%d");
@@ -185,14 +209,16 @@ jq -n \
   | ($f14 | reached("first_launch")) as $l14
   | ($f7 | reached("lesson_finished")) as $d7
   | ($f14 | reached("lesson_finished")) as $d14
-  | ($fall | reached("lesson_finished")) as $dall
+  | (($fall // {}) | (.pruned_totals // {}) | if type == "object" then . else {} end) as $pr
+  | ($fall | reached("lesson_finished")) as $dlive
+  | (if $dlive == null then null else $dlive + ($pr.lesson_finished // 0) end) as $dall
   | (if $usage == null then null else $usage.total.usd end) as $usd_all
-  | (if $usage == null then null else ([$usage.by_day[] | select(.day > ndays(7)) | .usd] | add // 0) end) as $usd7
-  | (if $usage == null then null else ([$usage.by_day[] | select(.day > ndays(14) and .day <= ndays(7)) | .usd] | add // 0) end) as $usd_prev7
+  | (if $usage == null then null else ([($usage.by_day // [])[] | select(.day > ndays(7)) | .usd] | add // 0) end) as $usd7
+  | (if $usage == null then null else ([($usage.by_day // [])[] | select(.day > ndays(14) and .day <= ndays(7)) | .usd] | add // 0) end) as $usd_prev7
   | {
       generated_at: ($now | todate),
       downloads: (if $dl == null then null else
-        ([$dl.assets[] | select(.name | test("\\.dmg$"; "i"))] ) as $d
+        ([($dl.assets // [])[] | select(.name | test("\\.dmg$"; "i"))] ) as $d
         | {dmg_total: ($d | map(.downloadCount) | add // 0), assets: ($d | map({name, count: .downloadCount}))} end),
       signins: {
         supabase_users: (if $sb == "" then null else ($sb | tonumber) end),
@@ -200,13 +226,13 @@ jq -n \
         installs_minted: ($fall.installs_minted? // null)
       },
       waitlist: (if $wl == "" then null else ($wl | tonumber) end),
-      funnel: {"1d": ($f1 | win), "7d": ($f7 | win), "all": ($fall | win)},
+      funnel: {"1d": ($f1 | win), "7d": ($f7 | win), "all": ($fall | win | with_pruned($pr))},
       finished_lessons: {"1d": ($f1 | reached("lesson_finished")), "7d": $d7, "all": $dall},
       spend: {
         usd_total: $usd_all, usd_7d: $usd7,
         usd_today: ($usage.usd_today? // null),
-        usd_per_finished_lesson: (if $usd_all == null or $dall == null or $dall == 0 then null else ($usd_all / $dall * 10000 | round / 10000) end),
-        note: "proxy estimate, all installs (not only opted-in), last 365 days at most"
+        usd_per_finished_lesson: (if $usd_all == null or $dlive == null or $dlive == 0 then null else ($usd_all / $dlive * 10000 | round / 10000) end),
+        note: "proxy estimate, all installs (not only opted-in). usd covers the last 365 days; per-lesson divides it by finished lessons still in the live funnel (pruned installs excluded), so both sides cover roughly the same recent window (usage 365d, funnel retention 400d)"
       },
       wow: {
         new_installs: wow($l7; (if $l7 == null or $l14 == null then null else $l14 - $l7 end)),
@@ -251,7 +277,7 @@ jq -r '
     "",
     "Finished lessons:  \($r.finished_lessons["1d"] | num) (1d)   \($r.finished_lessons["7d"] | num) (7d)   \($r.finished_lessons["all"] | num) (all)",
     "$ spent:           \($r.spend.usd_7d | usd) (7d)   \($r.spend.usd_total | usd) (all, max 365d)   \($r.spend.usd_today | usd) (today)",
-    "$ / finished lesson: \($r.spend.usd_per_finished_lesson | usd4)  (all-time spend / all-time finished lessons)",
+    "$ / finished lesson: \($r.spend.usd_per_finished_lesson | usd4)  (spend, max 365d / finished lessons in the live funnel, pruned installs excluded)",
     "",
     "Week over week (last 7d vs the 7d before)",
     "  new installs:      \($r.wow.new_installs | growth)",
