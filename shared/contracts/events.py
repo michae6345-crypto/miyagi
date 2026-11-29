@@ -228,6 +228,14 @@ class MissingLine(_Model):
     state: Literal["ok", "missing"]
 
 
+class CheckReadFrom(_Model):
+    """Nov 28: what a manual Check read, in plain words ("Read nn.py in VS Code"). editor: VS Code's live text of the
+    step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (the file isn't saved yet)."""
+    source: Literal["editor", "disk", "screen"]
+    file: str | None = None
+    text: str
+
+
 class SelfCheck(_Model):
     """Nov 25: the engine's self-check on a manual Check (orchestrator/check_health.py); cloud = GET /healthz, free."""
     screen: Literal["ok", "off", "error", "paused", "asleep", "stale", "none"] | None = None
@@ -1011,6 +1019,7 @@ class Card(_Model):
     result: LessonResult | None = None  # kind "complete"
     checkIssue: CheckIssue | None = None  # Nov 25: what a manual Check couldn't see (blocking: "Couldn't check")
     checkedAt: int | None = None  # Nov 25: epoch ms of the manual Check this card answers
+    readFrom: CheckReadFrom | None = None  # Nov 28: a "Not yet": what the check read ("Read nn.py in VS Code")
 
 
 class NetworkDiagram(_Model):

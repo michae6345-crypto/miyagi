@@ -95,6 +95,7 @@ class Resumer:
         self._started_at: dict[str, float] = {}
         self._last_activity: float | None = None
         self._restoring = False  # resume() is reloading: its lesson.ready must not overwrite the saved step
+        self._continue: str | None = None  # library.start's Continue: the lesson id whose save the next load restores
         if (old := store.load()) is not None and is_demo(store.load_graph(old)):
             store.clear()  # a Demo take saved by an older engine: never offered back
         self._pending = store.load() is not None  # saved before this engine started, not answered yet
@@ -172,6 +173,8 @@ class Resumer:
                 self.save_now()
             elif type_ == "step.passed":
                 p = payload or {}
+                if p.get("already") and not p.get("nextStepId") and not p.get("pending"):
+                    return  # a reconnect's replay of a pass already recorded (session.snapshot): nothing new to save
                 rev = review.review_of(self.s.graph)  # a spaced review replays old steps: its result goes to the schedule
                 if rev is not None and p.get("skipped"):
                     review.record_result_safely(rev["key"], False)  # a failed check: back to the 1-day box at once
@@ -246,19 +249,38 @@ class Resumer:
         return resume_offer(st, self.clock()) if st else self._resume_card()
 
     # ------------------------------------------------------------------ resume
+    def continue_next(self, lesson_id: str | None) -> None:
+        """library.start from the launcher's Continue row (main.Engine._load_library, cont): the next load of this
+        lesson continues at the learner's save (store.saved_for: also one the bar's End kept `stopped`, or one on the
+        recent list) instead of starting at step 1."""
+        self._continue = lesson_id or None
+
     async def load_graph(self, graph: dict) -> None:
         """Every load goes through here. While a pre-restart save is pending, the same lesson loaded
         again continues at the saved step (not one the bar's End kept: only Continue restores that); any other
-        lesson replaces the save."""
+        lesson replaces the save. After continue_next(id) (the library's Continue), that lesson continues at its save
+        whatever kept it (Nov 28: it started over at step 1, its passed steps unfinished)."""
+        lid = (graph.get("lesson") or {}).get("id")
+        cont, self._continue = self._continue, None
         if self._pending:
             saved = store.load()
             self._pending = False
-            lid = (graph.get("lesson") or {}).get("id")
             if (saved is not None and lid and lid == saved.get("lessonId") and not saved.get("stopped")
                     and not is_demo(graph)):  # a Demo start is always step 1, never a save's step
                 old = store.load_graph(saved)
                 if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
                     graph = old  # a partial rebuild: keep the full saved graph (later parts merge by id)
+                await self._restore(saved, graph)
+                return
+        if cont and lid and cont == lid and not is_demo(graph):
+            saved = store.saved_for(lid)
+            if saved is not None and int(saved.get("stepIndex") or 0) >= 1:
+                old = store.load_graph(saved) if saved is not None and saved.get("graphFile") else None
+                if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
+                    old.setdefault("lesson", {})["workdir"] = (graph.get("lesson") or {}).get("workdir")
+                    graph = old  # the saved graph has more steps (later parts): keep them
+                log.info("continue: %s at step %s (%s)", lid, int(saved["stepIndex"]) + 1,
+                         "stopped" if saved.get("stopped") else "saved")
                 await self._restore(saved, graph)
                 return
         await self._load_graph(graph)

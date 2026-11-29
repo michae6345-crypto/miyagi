@@ -172,6 +172,7 @@ export interface EngineEvents {
             waiting?: string;              // v2 (Err-KernelInContext): the footer while the engine waits ("Watching for a kernel to start")
             checkIssue?: CheckIssue;       // Nov 25 (Check again): what a manual Check couldn't see (Screen Recording off, the checks failed, the cloud, the VS Code extension). blocking: the card is "Couldn't check" (title/body/next say why and what to do), never "Not yet"; else a note on the "Not yet"
             checkedAt?: number;            // Nov 25: epoch ms of the manual Check this card answers (a "Not yet" / "Couldn't check"): each press is a new answer, even with the same words
+            readFrom?: CheckReadFrom;      // Nov 28 (additive): a "Not yet": what the check read, in plain words ("Read nn.py in VS Code"); the app may show text under the reason
             result?: LessonResult };       // v2: kind "complete": what the lesson counted (never invented)
   "diagram": {
     kind: "network" | "gradients" | "heatmap" | "graph";
@@ -290,6 +291,8 @@ export type BuildFailCode = "unreadable_code" | "no_steps" | "too_long" | "no_ca
 /** A way out of a failed build: transcript only (learn_url {url, transcriptOnly: true}) or a cached library lesson (library.start {id}). */
 export interface BuildAlternative { kind: "transcript" | "library"; title: string; meta?: string; id?: string; url?: string }
 export interface MissingLine { text: string; state: "ok" | "missing" }
+/** Nov 28: what a manual Check read. editor: VS Code's live text of the step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (not saved yet). */
+export interface CheckReadFrom { source: "editor" | "disk" | "screen"; file?: string; text: string }
 /** Nov 25: the engine's self-check on a manual Check (server/orchestrator/check_health.py; GET /health selfCheck, GET /selfcheck).
  *  No paid call: cloud is GET <cloud>/healthz. screen: is capture returning frames; ocr: does the frame have text; vscode: is the companion extension connected. */
 export interface SelfCheck {

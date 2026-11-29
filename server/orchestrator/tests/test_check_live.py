@@ -1,0 +1,278 @@
+"""Check my work reads what the learner sees (tester report, Nov 28: "Just teach me" neural net in VS Code).
+
+Pasted word for word from the panel, step 3 said "The loop runs 20,000 epochs" was missing while it was on screen,
+and only Do it for me (which writes the file on disk) passed it. Cause: with no VS Code companion text at hand, the
+code gate (code_gate.review) and the hidden-window fallback graded the step on the file on DISK, which still held the
+code from before the paste (unsaved). Fixes covered here:
+  * every lesson folder autosaves (files.autoSave afterDelay), the learner's own setting wins;
+  * Check saves through the companion, else waits once (bounded) for the autosave when the screen is ahead of the disk;
+  * a screen ahead of the disk counts as unsaved: "Save to finish", never a false "Not yet" from the stale disk;
+  * OCR's letter O among digits ("range(2000O)") reads as 0 in code checks;
+  * the Not yet card says what it read (card.readFrom).
+And: every curated step's panel code, pasted as the learner pastes it, passes its own checks.
+
+Offline: no model, no screen capture, no companion, no editor. Run:
+  env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY pytest server/orchestrator/tests/test_check_live.py -q"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+
+import pytest
+
+from server.checks import evaluator as ev
+from server.checks.screen import search_wrapped
+from server.orchestrator import code_gate, curated
+from server.orchestrator.tests.test_check_verdicts import _rig
+from server.orchestrator.tests.test_nn_demo_lesson import MARKS
+from server.orchestrator.tests.test_session import run
+from server.workspace import core
+
+CODE_STEPS = ["nn1", "nn2", "nn3", "nn5"]
+
+
+@pytest.fixture(autouse=True)
+def _no_user_settings(tmp_path, monkeypatch):
+    """Never this Mac's VS Code user settings: a learner with no files.autoSave of their own."""
+    monkeypatch.setenv("MIYAGI_VSCODE_USER_SETTINGS", str(tmp_path / "no-user-settings.json"))
+
+
+def _nn_rig(tmp_path, monkeypatch):
+    rig, screen = _rig(tmp_path, monkeypatch)
+    graph = curated.lesson_for("a neural network", force=True)
+
+    async def build(goal, workdir, on_update=None, **kw):
+        return copy.deepcopy(graph)
+
+    rig.s.m.build_text_lesson = build
+    return rig, screen
+
+
+def _panel_codes(tmp_path, monkeypatch) -> dict[str, str]:
+    """Each step's code exactly as the panel shows and its Copy chip copies it (step.started.code)."""
+    rig, _ = _nn_rig(tmp_path, monkeypatch)
+    out = {}
+
+    async def go():
+        await rig.s.learn("a neural network", mode="lesson")
+        await rig.settle()
+        for st in rig.s.steps:
+            out[st["id"]] = rig.s._step_started_payload(st).get("code")
+
+    run(go())
+    return out
+
+
+def _pasted(codes: dict[str, str], upto: str, where: str) -> str:
+    """nn.py after the learner pasted each code step's panel code up to `upto`: under its section comment (the
+    caption says "Paste ... under this line"), or at the end of the file."""
+    src = curated._starter()
+    for sid in CODE_STEPS[: CODE_STEPS.index(upto) + 1]:
+        if where == "under":
+            src = src.replace(MARKS[sid] + "\n", MARKS[sid] + "\n" + codes[sid] + "\n", 1)
+        else:
+            src = src.rstrip("\n") + "\n\n" + codes[sid] + "\n"
+    return src
+
+
+# ------------------------------------------------------------------------------------- panel code passes its step
+
+@pytest.mark.parametrize("where", ["under", "end"])
+@pytest.mark.parametrize("sid", CODE_STEPS)
+def test_panel_code_pasted_word_for_word_passes_its_own_step(tmp_path, monkeypatch, sid, where):
+    codes = _panel_codes(tmp_path, monkeypatch)
+    step = next(s for s in json.loads(curated.LESSON_FILE.read_text(encoding="utf-8"))["steps"] if s["id"] == sid)
+    assert codes[sid] == step["code"].strip()  # what the Copy chip copies is the step's code
+    text = _pasted(codes, sid, where)
+    folder = tmp_path / f"{sid}-{where}"
+    folder.mkdir()
+    (folder / "nn.py").write_text(text, encoding="utf-8")
+    seen = ev.RunContext(workdir=str(folder), screen={"Code": text.splitlines()})
+    screen = ev.evaluate_step(step, seen, which="checks")
+    files = ev.evaluate_step(step, ev.RunContext(workdir=str(folder)), which="precision")
+    assert screen and {r["status"] for r in screen} == {"pass"}, screen
+    assert files and {r["status"] for r in files} == {"pass"}, files
+    rows, bad = code_gate.review(step, screen, text, "nn.py", syntax=True, whole=True)
+    assert bad == [] and {r["status"] for r in rows} == {"pass"}, bad
+    # the same code read by OCR with a 0 seen as the letter O still passes on screen
+    ocr = text.replace("20000", "2000O").replace("0.1", "O.1")
+    seen = ev.RunContext(workdir=str(folder), screen={"Code": ocr.splitlines()})
+    assert {r["status"] for r in ev.evaluate_step(step, seen, which="checks")} == {"pass"}
+
+
+def test_ocr_letter_o_among_digits_reads_as_zero_only_there():
+    loop = r"for\s+epoch\s+in\s+range\(\s*20000\s*\)"
+    assert search_wrapped(loop, "for epoch in range(2000O):")
+    assert search_wrapped(r"lr\s*=\s*0\.1", "lr = O.1")
+    assert not search_wrapped(loop, "for epoch in range(2000):")  # a real mistake still fails
+    assert not search_wrapped(r"O\(n\)0", "O(n)")  # a letter O in a word stays a letter
+    assert search_wrapped(r"TODO1", "TODO1") and not search_wrapped(r"TOD01", "TODO1")
+
+
+# ------------------------------------------------------------------------------------- Check on unsaved code
+
+async def _to_step(rig, screen, sid: str) -> tuple[str, str]:
+    """The lesson at `sid`, nn.py on disk and on screen with every earlier step's code (saved)."""
+    from server.orchestrator.tests.test_nn_demo_lesson import nn_py
+
+    await rig.s.learn("a neural network", mode="lesson")
+    await rig.settle()
+    i = CODE_STEPS.index(sid)
+    before = nn_py(CODE_STEPS[i - 1]) if i else curated._starter()
+    (rig.workdir / "nn.py").write_text(before, encoding="utf-8")
+    screen.text["Code"] = ["nn.py", *before.splitlines()]
+    await rig.s.goto_step([s["id"] for s in rig.s.steps].index(sid))
+    await rig.settle()
+    return before, nn_py(sid)
+
+
+def _check_cards(rig, mark: int) -> list[dict]:
+    return [e["payload"] for e in rig.since(mark) if e["type"] == "card"]
+
+
+def test_unsaved_paste_without_the_companion_never_says_the_loop_is_missing(tmp_path, monkeypatch):
+    """The tester's case: step 3's loop pasted, on screen, not saved, no VS Code companion. Before: "Not yet: The loop
+    runs 20,000 epochs" (graded on the stale disk). Now: "Save to finish", and the save passes the step."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    rig.s.AUTOSAVE_WAIT_S = 0.2  # no autosave comes (the learner turned it off): a short bounded wait
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        screen.text["Code"] = ["nn.py", *after.splitlines()]  # pasted, unsaved
+        mark = rig.mark()
+        await rig.s.action("check_step")
+        await rig.settle()
+        cards = _check_cards(rig, mark)
+        assert cards and cards[-1]["title"] == "Save to finish" and "Save nn.py" in cards[-1]["body"]
+        assert not any("20,000" in (c.get("body") or "") for c in cards)
+        assert not [p for p in rig.of("check.updated") if p["checkId"] == "nn3c1" and p["status"] == "fail"]
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py"  # the screen is ahead of the disk: unsaved
+        (rig.workdir / "nn.py").write_text(after, encoding="utf-8")  # ⌘S
+        await rig.s.on_file_change([str(rig.workdir / "nn.py")])
+        await rig.settle()
+        assert "nn3" in [p["stepId"] for p in rig.of("step.passed")]
+
+    run(go())
+
+
+def test_check_waits_for_the_autosave_and_passes(tmp_path, monkeypatch):
+    """VS Code's autosave writes about a second after the paste: Check waits for it once and passes on it."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        screen.text["Code"] = ["nn.py", *after.splitlines()]
+
+        async def autosave():
+            await asyncio.sleep(0.3)
+            (rig.workdir / "nn.py").write_text(after, encoding="utf-8")
+
+        saver = asyncio.ensure_future(autosave())
+        t0 = asyncio.get_running_loop().time()
+        await rig.s.action("check_step")
+        await rig.settle()
+        await saver
+        assert "nn3" in [p["stepId"] for p in rig.of("step.passed")]
+        assert asyncio.get_running_loop().time() - t0 < rig.s.AUTOSAVE_WAIT_S + 1.0  # bounded
+
+    run(go())
+
+
+def test_check_does_not_wait_when_the_disk_already_matches(tmp_path, monkeypatch):
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    waited = []
+    real = rig.s._await_autosave
+
+    async def spy(step):
+        r = await real(step)
+        waited.append(r)
+        return r
+
+    rig.s._await_autosave = spy
+
+    async def go():
+        before, _after = await _to_step(rig, screen, "nn3")  # nothing new pasted: screen == disk
+        t0 = asyncio.get_running_loop().time()
+        await rig.s.action("check_step")
+        await rig.settle()
+        assert waited == [False] and asyncio.get_running_loop().time() - t0 < 0.5
+
+    run(go())
+
+
+def test_not_yet_says_what_it_read(tmp_path, monkeypatch):
+    """VS Code not on screen and the file on disk without the step's code: a Not yet that says it read the saved file."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        await _to_step(rig, screen, "nn3")
+        screen.text = {"Miyagi": ["Check my work"]}
+        mark = rig.mark()
+        await rig.s.action("check_step")
+        await rig.settle()
+        card = [c for c in _check_cards(rig, mark) if c.get("title") == "Not yet"][-1]
+        assert card["readFrom"] == {"source": "disk", "file": "nn.py", "text": "Read nn.py as saved"}
+
+    run(go())
+
+
+def test_read_from_names_the_editor_when_vs_code_text_is_at_hand(tmp_path, monkeypatch):
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        await _to_step(rig, screen, "nn3")
+        rig.s._buffers.text = lambda p: "x = 1\n"  # the companion's live buffer of nn.py
+        assert rig.s.read_from(rig.s.step) == {"source": "editor", "file": "nn.py", "text": "Read nn.py in VS Code"}
+        nn4 = next(s for s in rig.s.steps if s["id"] == "nn4")
+        assert rig.s.read_from(nn4) is None  # a run step is graded on its run
+
+    run(go())
+
+
+# ------------------------------------------------------------------------------------- autosave settings
+
+def _settings(folder) -> dict:
+    return json.loads((folder / ".vscode" / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_every_lesson_folder_autosaves(tmp_path):
+    assert core.ensure_autosave(tmp_path) is True
+    assert _settings(tmp_path)["files.autoSave"] == "afterDelay"
+    assert core.ensure_autosave(tmp_path) is False  # once
+
+
+def test_the_folders_own_autosave_choice_wins(tmp_path):
+    (tmp_path / ".vscode").mkdir()
+    (tmp_path / ".vscode" / "settings.json").write_text(json.dumps({"files.autoSave": "off", "x": 1}), encoding="utf-8")
+    assert core.ensure_autosave(tmp_path) is False
+    assert _settings(tmp_path) == {"files.autoSave": "off", "x": 1}
+
+
+def test_the_learners_user_setting_wins(tmp_path, monkeypatch):
+    user = tmp_path / "user-settings.json"
+    user.write_text('{\n  // mine\n  "files.autoSave": "onFocusChange"\n}\n', encoding="utf-8")  # JSONC
+    monkeypatch.setenv("MIYAGI_VSCODE_USER_SETTINGS", str(user))
+    folder = tmp_path / "lesson"
+    folder.mkdir()
+    assert core.ensure_autosave(folder) is False
+    assert not (folder / ".vscode" / "settings.json").exists()
+    assert core.ensure_notebook_autosave(folder) is True  # a notebook still needs it for its outputs (t9 V3)
+
+
+def test_code_lesson_settings_turn_autosave_on(tmp_path):
+    core._write_vscode_settings(tmp_path)
+    assert _settings(tmp_path)["files.autoSave"] == "afterDelay"
+
+
+def test_loading_a_lesson_turns_autosave_on_in_its_folder(tmp_path, monkeypatch):
+    from server.orchestrator import workspace as wsmod
+
+    root = tmp_path / "lessons"
+    folder = root / "nn-abc"
+    folder.mkdir(parents=True)
+    monkeypatch.setenv("MIYAGI_LESSONS_DIR", str(root))
+    assert wsmod.lesson_autosave(folder) is True
+    assert _settings(folder)["files.autoSave"] == "afterDelay"
+    assert wsmod.lesson_autosave(tmp_path) is False  # never a folder outside the lessons root

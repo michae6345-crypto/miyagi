@@ -2515,19 +2515,24 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self.load_graph(graph)
 
     @staticmethod
-    def _continues_save(graph: dict) -> bool:
+    def _continues_save(graph: dict, cont: bool = False) -> bool:
         """Will this build pick up a saved place (sessions.Resumer.load_graph: an engine restart's save of THIS lesson
         that the learner never ended)? Then its files stay as they are. A save the learner ended (`stopped`: only the
-        resume card's Continue restores it, never a build) or none at all: a fresh build. Unknown: keep the files."""
+        resume card's Continue restores it, never a build) or none at all: a fresh build. Unknown: keep the files.
+        cont (Nov 28): the library's Continue row (library.start): any save of this lesson past step 1 continues,
+        also one the bar's End kept or one on the recent list (store.saved_for)."""
         lid = (graph.get("lesson") or {}).get("id")
         if curated.is_curated(graph):  # its own rule: a save at step 1 (a restart right after Start) is a fresh start
-            return curated.resumable_save(graph) is not None
+            return curated.resumable_save(graph, cont=cont) is not None
         try:
             from server.sessions import store
             from server.sessions.resume import is_demo
         except Exception:  # noqa: BLE001 - no saves at all: every build is fresh
             return False
         try:
+            if cont:
+                saved = store.saved_for(lid)
+                return bool(saved and int(saved.get("stepIndex") or 0) >= 1 and not is_demo(graph))
             saved = store.load()
             return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph))
         except Exception:  # noqa: BLE001
@@ -2579,14 +2584,15 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 and stage.on_graph(self.graph) == stage.on_graph(graph)
                 and self.step is not None and self.phase == "active" and not lesson_end.finished(self))
 
-    async def _curated_folder(self, graph: dict, fresh: bool = False) -> str | None:
+    async def _curated_folder(self, graph: dict, fresh: bool = False, cont: bool = False) -> str | None:
         """The curated lesson's folder for a start ("Just teach me", a Demo take, the library's cached copy).
         A save the learner never ended at step 2 or later (an engine restart mid-lesson): that folder, its nn.py kept
         byte for byte (the Resumer continues at the saved step). Anything else is a fresh start: step 1, the save
         dropped, the clean starter in nn.py (the last attempt kept in .miyagi-state/attempts) and VS Code's open
-        nn.py reset to it too (never the last run's unsaved code). None: the folder failed (the caller's default)."""
+        nn.py reset to it too (never the last run's unsaved code). None: the folder failed (the caller's default).
+        cont: the library's Continue row: a save the bar's End kept continues too (curated.resumable_save)."""
         demo = stage.on_graph(graph)  # a Demo take never continues a save: step 1, clean nn.py, every time
-        kept = None if demo else await asyncio.to_thread(curated.resumable_save, graph)  # Nov 15: an engine
+        kept = None if demo else await asyncio.to_thread(curated.resumable_save, graph, cont)  # Nov 15: an engine
         if kept:  # restart / deploy mid-lesson: its nn.py stays and the Resumer continues at the saved step
             return kept
         await asyncio.to_thread(curated.forget_saved, graph)  # starts at step 1, never a pre-restart save's step
@@ -3066,6 +3072,73 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             self._buffers.clear()  # the next read sees it saved
             await self._buffers.refresh([p], self.workdir)
         return ok
+
+    AUTOSAVE_WAIT_S = 1.2  # VS Code's files.autoSave afterDelay writes after 1 s (files.autoSaveDelay's default)
+
+    def _screen_ahead(self, step: dict) -> str | None:
+        """Without VS Code's live text: the step's file name when the screen (VS Code's OCR) shows a line of the step's
+        code that the file on disk lacks, i.e. the learner pasted or typed it and it isn't saved yet. The disk is then
+        stale and must not grade the step (Nov 28: "a loop over 20,000 epochs was missing" while it was on screen).
+        None otherwise (a run step, a notebook, no screen text, the companion answering). Blocking (one small read)."""
+        if not self.lesson_mode or self.notebook_lesson or self._run_command(step):
+            return None
+        file = self._step_file(step) or step.get("file") or ""
+        want = {_norm_line(ln) for ln in code_lines(step.get("code"))} - {""}
+        if not file or not want or self.screen is None:
+            return None
+        from . import workspace as wsmod
+
+        p = wsmod.resolve_file(self.workdir, file)
+        if p is None or self._buffers.text(p) is not None:  # VS Code's exact text is at hand: it decides
+            return None
+        text_of = self._checks_fn("screen_text")
+        try:
+            lines = self.screen.lines()
+            shown = text_of(lines, "Code") if text_of is not None and lines else None
+        except Exception:  # noqa: BLE001
+            shown = None
+        if not shown:
+            return None
+        on_screen = {_norm_line(x) for x in shown.splitlines()} & want
+        if not on_screen:
+            return None
+        try:
+            disk = {_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines()}
+        except OSError:
+            disk = set()
+        return Path(file).name if on_screen - disk else None
+
+    async def _await_autosave(self, step: dict) -> bool:
+        """Check pressed, no companion to save with: while the screen shows step code the disk lacks, wait once for
+        VS Code's autosave (about a second, bounded by AUTOSAVE_WAIT_S). -> the disk caught up."""
+        if not await asyncio.to_thread(self._screen_ahead, step):
+            return False
+        t_end = time.monotonic() + self.AUTOSAVE_WAIT_S
+        while time.monotonic() < t_end:
+            await asyncio.sleep(0.1)
+            if not await asyncio.to_thread(self._screen_ahead, step):
+                log.info("check_step: %s saved by VS Code's autosave before the check", step.get("id"))
+                return True
+        log.info("check_step: %s still unsaved after %.1f s: the save decides", step.get("id"), self.AUTOSAVE_WAIT_S)
+        return False
+
+    def read_from(self, step: dict) -> dict | None:
+        """card.readFrom (additive): what the check read, in plain words. editor: VS Code's live text of the step's
+        file; disk: the file as saved; screen: what VS Code shows (no file to read). None when the step has no file."""
+        from . import workspace as wsmod
+
+        file = self._step_file(step) or step.get("file") or ""
+        if not file or self._run_command(step):  # a run step is graded on its run, not the file
+            return None
+        name = Path(file).name
+        p = wsmod.resolve_file(self.workdir, file) if self.workdir else None
+        if p is not None and self._buffers.text(p) is not None:
+            return {"source": "editor", "file": name, "text": f"Read {name} in VS Code"}
+        if p is not None and p.is_file():
+            unsaved = self._dirty_step_file(step)
+            return {"source": "disk", "file": name,
+                    "text": f"Read {name} as saved" + (f" (save {name} so I see your newest code)" if unsaved else "")}
+        return {"source": "screen", "file": name, "text": f"Read VS Code's screen ({name} isn't saved yet)"}
 
     def _save_then_run(self, step: dict, name: str | None = None) -> dict | None:
         """A run step whose file holds unsaved edits: the one card that says so ({title, body}); None otherwise."""
@@ -3635,6 +3708,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
             wsmod.notebook_autosave(new_wd)
             lesson_notebook.create(self)  # t10: the lesson's notebook (mnist.ipynb) exists before step 1 starts
+        elif self.lesson_mode:  # Nov 28: every lesson file saves itself (~1 s): the disk matches the screen
+            from . import workspace as wsmod
+
+            wsmod.lesson_autosave(new_wd)
         _refresh_readme(new_wd, graph)  # t10: the README tells the steps as they run (after the .venv / notebook fixes)
         self.m.set_lesson(graph)
         if not stage.on_graph(graph):  # a Demo lesson never calls the coach
@@ -7198,8 +7275,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         cloud_job = check_health.start_cloud_probe()
         fresh_ok: bool | None = None
         self._eval_error = None
-        if self.lesson_mode and self._run_command(step):  # a run step checks the code that will run: saved first
-            await self._save_step_file(step)
+        if self.lesson_mode:
+            # Nov 28 (tester: pasted code failed, "it's checking something saved somewhere"): the check reads what is
+            # on screen. VS Code saves the step's file first (the companion); without it, the folder's autosave gets
+            # one bounded wait when the screen shows the step's code the disk doesn't have yet. A run step checks
+            # the code that will run: saved first, as before.
+            if not await self._save_step_file(step):
+                await self._await_autosave(step)
         if self.screen is not None:  # a new frame, not one from before their last keystroke
             if (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
                 fresh_ok = bool(await fresh(self.check_wait_s))  # returns as soon as that frame is in (was a flat 1.2 s sleep)
@@ -7360,6 +7442,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             teach = ["hint", "show_me", "explain"]
         card = {"stepId": step["id"], "kind": "answer", "title": title, "body": body, "actions": teach + ["skip_step"],
                 "verdict": "not_done", "checkedAt": self._wall_ms()}  # the panel shows it (Les-NotYet) with its reason
+        if rf := await asyncio.to_thread(self.read_from, step):  # Nov 28: what this check read ("Read nn.py in VS Code")
+            card["readFrom"] = rf
         if issue is not None:  # half-blind (no screen, the cloud, the extension): the reason, and why it may be partial
             card["body"] = f"{body}\n{issue['body']}"
             card["checkIssue"] = issue
@@ -7910,7 +7994,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         names = dirty_files(self.last_obs)
         if file and Path(file).name in names:
             return Path(file).name
-        return None
+        # Nov 28: no companion and no ● read in the title: the step's code on screen that the disk lacks is unsaved
+        return self._screen_ahead(step) if file else None
 
     def _other_folder(self, step: dict, any_window: bool = False) -> str | None:
         """VS Code edits the step's file in ANOTHER folder (another lesson's) -> that folder's name. S2's detector
@@ -8965,6 +9050,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 elif st.get("detail"):
                     p["detail"] = st["detail"]
                 out.append(("check.updated", p))
+            if self.passed:  # Nov 28 (tester: a reopened finished lesson showed its passed step unfinished): the
+                # step.started above makes the app list this step as current; its pass goes too, quietly (already:
+                # no green flash, no card), so the app marks it done again. A skipped step stays a skip.
+                skip = step["id"] in (getattr(self, "skipped_steps", None) or ())
+                out.append(("step.passed", {"stepId": step["id"], "already": True, **({"skipped": True} if skip else {})}))
             if self.last_offtrack and not self.passed and not held and getattr(self, "paused", None) is None:
                 out.append(("offtrack", {k: v for k, v in self.last_offtrack.items() if k != "targets"}))  # no stale box on reconnect
         if done:  # a reconnecting app gets the ending again (its End lesson closes the lesson)

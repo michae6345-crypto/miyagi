@@ -621,6 +621,18 @@ def _library_folder(graph: dict) -> str:
     return str(path)
 
 
+def _saved_folder(graph: dict) -> str | None:
+    """The folder of the learner's save of this lesson (store.saved_for), when it still exists. Blocking."""
+    try:
+        from server.sessions import store
+
+        saved = store.saved_for((graph.get("lesson") or {}).get("id"))
+        folder = (saved or {}).get("workdir")
+        return str(folder) if folder and Path(folder).is_dir() else None
+    except Exception:  # noqa: BLE001 - the library's folder then
+        return None
+
+
 READ_TTL_S = 1.0  # library.list / progress.get repeats inside this window share one disk read
 
 
@@ -1150,7 +1162,7 @@ class Engine:
         s.query = title
         s.results, s.pending_pick = {}, None
         log.info("library.start: %s (lesson %s)", lid, lesson.get("id"))
-        await s._run_build("", title, factory=lambda: self._load_library(graph, title))
+        await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=True))
 
     async def plan_lesson(self, ref: Any, library_id: str | None = None) -> None:
         """A learn / learn_url / library.start carrying plan {id, index}: that plan lesson is now in progress (every app
@@ -1284,9 +1296,13 @@ class Engine:
             graph["lesson"].pop("workdir", None)
         return graph
 
-    async def _load_library(self, graph: dict, title: str, folder: str | None = None) -> None:
+    async def _load_library(self, graph: dict, title: str, folder: str | None = None, cont: bool = False) -> None:
         """Mirrors the curated start (session._load_curated): the folder, the last run's files set aside on a fresh
-        start, "Lesson ready", then the lesson."""
+        start, "Lesson ready", then the lesson.
+        cont (library.start, Nov 28): the launcher's Continue row starts a lesson the learner has a save of (left with
+        End, replaced by another lesson, or an engine restart): it continues at the saved step in its folder, the
+        learner's files kept, its passed steps passed (sessions.Resumer.continue_next). It used to start over at step
+        1 with nn.py reset whenever the save was `stopped`, so a passed step showed as unfinished."""
         from . import workspace as wsmod
 
         s = self.session
@@ -1299,16 +1315,21 @@ class Engine:
         try:
             s.build_progress = {"message": "Setting up your project folder", "progress": 0.5}
             await s.emit("lesson.building", s.build_progress)
+            keep = cont and folder is None and await asyncio.to_thread(s._continues_save, graph, True)
             if folder is None and curated_mod.is_curated(graph):
                 # Nov 24 (the 1517 demo): the library's copy of the curated lesson starts as "Just teach me" does: a
                 # fresh start puts the clean nn.py back (step 1 passed at once on the last run's code), a save the
                 # learner never ended past step 1 continues in its folder with its nn.py kept
                 graph["lesson"]["builtBy"] = curated_mod.BUILT_BY  # hand-written, never "Claude wrote this lesson"
-                folder = await s._curated_folder(graph) or await asyncio.to_thread(_library_folder, graph)
+                folder = await s._curated_folder(graph, cont=keep) or await asyncio.to_thread(_library_folder, graph)
             elif folder is None:
                 folder = await asyncio.to_thread(_library_folder, graph)
-                if not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
+                if keep:  # Continue: the saved place's own folder when it is still there
+                    folder = _saved_folder(graph) or folder
+                elif not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
                     await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
+            if keep and self.resumer is not None:
+                self.resumer.continue_next((graph.get("lesson") or {}).get("id"))
             else:  # a review (review_start): the learner's own files are what its checks look at: never set aside
                 await asyncio.to_thread(Path(folder).mkdir, parents=True, exist_ok=True)
             graph["lesson"]["workdir"] = folder
