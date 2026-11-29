@@ -1,6 +1,6 @@
 # auto-install
 
-**Status:** first pass done, review round 1 fixed (Nov 29), not run in Electron (Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
+**Status:** review passed (round 2), follow-up hardening reviewed (Nov 29), not run in Electron (Michael's side) · **Branch:** `michael/app-auto-install` · **Stage port:** 5611 · **Owner after review:** Adrian (app core, releases)
 **Do not merge before the Dec 1 interview:** it can replace /Applications/miyagi.app on quit.
 Supersedes the electron-updater design in #245 (`michael/app-auto-update`, draft, never merged).
 
@@ -45,7 +45,9 @@ Today's `off | idle | checking | current | available | failed`, plus `downloadin
    CFBundleShortVersionString equals `latest.version` and is newer than `app.getVersion()`; `Contents/Resources/engine`
    exists.
 6. Any failure: delete that version's folder, one log line `[updates] auto-install: <step> failed`, phase `available`
-   (the check-only card's Download, as today). Try auto again at the next 6 h check, never in a loop.
+   (the check-only card's Download, as today). The next check tries that version once more (a dropped connection);
+   after 2 failures it waits for the next launch, so a release that keeps failing never pulls the DMG every 6 h.
+   Never in a loop.
 7. Verified: phase `ready`; `updates.json` keeps `staged: {version, notes}`; older version folders removed. A newer
    release while one is staged: download and verify it, then it replaces the staged one.
 8. Next launch: staged version <= current (it went in, or someone installed a DMG) → delete staging. Still newer and
@@ -64,7 +66,8 @@ roots so tests use fakes.
   (`quitFor('restart to update', () => ctx.app.quit())`, crashLog), so R44's will-quit stops the engine first.
 - **Install on quit**: phase `ready`, auto on, `selfUpdate` holds, not offline-safe: on `before-quit`, spawn the helper
   once with relaunch off.
-- **The swap helper**: bash text from the pure module, written to `<userData>/updates/swap.sh` (0700), started with
+- **The swap helper**: bash text from the pure module, written to `<userData>/updates/swap.sh.<pid>.tmp` (0700) and
+  renamed over `swap.sh` (a helper left from an earlier run keeps reading the old file), started with
   `spawn('/bin/bash', [script, ...args], {detached: true, stdio: 'ignore'}).unref()`. Values go in as argv, never
   pasted into the script text. It:
   1. waits for the old pid to exit (≤ 60 s), then for no process running from `<bundle>/Contents/` for 2 s
@@ -75,7 +78,7 @@ roots so tests use fakes.
      delete staging; relaunch if asked; stop; then looks once more for anything running from the bundle (the checks
      take seconds; miyagi may have been opened again): if so, keep the staging and stop;
   4. `mv <bundle> <bundle>.old.<pid>`, then `mv <staged> <bundle>` (or `ditto` across volumes); on failure put the old
-     one back;
+     one back. HUP, INT and TERM are ignored between the two moves (a logout can't leave no miyagi.app);
   5. removes the `.old` copy, appends one line to `<userData>/updates/swap.log` (keep 50 lines);
   6. `open <bundle>` only when relaunch is on (the learner pressed Restart).
   It never uses sudo and touches only the bundle, its `.old.*` sibling and the staging folder.
@@ -199,9 +202,22 @@ Review round 1 (Nov 29) needed no new core change: all three fixes are in this l
 - The refused-Restart line made the card 13 words; now 12 ("Not now. It installs when you quit."), and the words test
   checks the title with it.
 
-**Not checked** (no Electron run, no real dmg, per the lane rules): real codesign / spctl / hdiutil output on a
-notarized build, Apple's online notarization check for the staged app, the GitHub redirect to its asset host, App
-Management (Core request 4), the R44 quit path (Core request 1), `open` relaunching the new version.
+**Follow-up hardening (Nov 29, from the review nits, reviewed again)**
+- swap.sh is written beside itself and renamed over (`autoInstall.test.ts`: the inode changes, no temp file left).
+- The helper ignores HUP/INT/TERM between its two moves (`swapScript.test.ts`: a SIGTERM during a slow move of the
+  staged app; the swap still finishes and logs "installed"). Both tests fail with their fix taken out.
+- A failing version is tried once more, then waits for the next launch.
+- Whole suite on the stacked whats-new tip (this code included): 2118 pass. This lane's two files: 81 pass.
+
+**Checked on the real notarized app (Nov 29, read-only, offline):** on /Applications/miyagi.app and the hourly DMG,
+- `codesign -R=APP_DR` (app) and `-R=TEAM_DR` (dmg) pass, and Claude.app and VS Code fail both;
+- `spctl --assess` prints `accepted` and `source=Notarized Developer ID` for the app (execute) and the dmg (open
+  primary-signature);
+- `plutil -convert json` reads the version.
+
+**Not checked** (no Electron run, no real dmg mount, per the lane rules): a real hidden mount and copy (hdiutil,
+ditto), Apple's online notarization check for the staged copy, the GitHub redirect to its asset host, App Management
+(Core request 4), the R44 quit path (Core request 1), `open` relaunching the new version.
 
 Shots: `app/agents/shots/auto-install-*.png` (ready card, ready card after a refused Restart, check-only offer and
 steps, Settings downloading / auto off / ready / About, home notice; light and dark), from

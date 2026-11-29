@@ -30,7 +30,7 @@ type World = {
   script: string
   ctl: (name: string, on?: boolean) => void
   calls: () => string[]
-  run: (o: { pid: number; relaunch: boolean; version?: string; staged?: string; bundle?: string }) => Promise<{ code: number; stderr: string }>
+  run: (o: { pid: number; relaunch: boolean; version?: string; staged?: string; bundle?: string; onStart?: (pid: number) => void }) => Promise<{ code: number; stderr: string }>
 }
 
 function plist(id: string, version: string): string {
@@ -103,7 +103,16 @@ v="$(/usr/bin/grep -A1 "<key>$key</key>" "$3" 2>/dev/null | /usr/bin/sed -n 's:.
 [ -n "$v" ] || exit 1
 printf '%s\\n' "$v"`
   )
-  fake(bin, 'mv', guarded('mv', '/bin/mv', '[ -f "$FAKE_ROOT/ctl/mv-fail-staged" ] && [ "${1:-}" = "$FAKE_STAGED" ] && exit 1'))
+  // mv-slow: the move of the staged app takes a second (a logout signal can land in it); in-mv says it started.
+  fake(
+    bin,
+    'mv',
+    guarded(
+      'mv',
+      '/bin/mv',
+      '[ -f "$FAKE_ROOT/ctl/mv-fail-staged" ] && [ "${1:-}" = "$FAKE_STAGED" ] && exit 1\n[ -f "$FAKE_ROOT/ctl/mv-slow" ] && [ "${1:-}" = "$FAKE_STAGED" ] && { : > "$FAKE_ROOT/ctl/in-mv"; /bin/sleep 1; }'
+    )
+  )
   fake(bin, 'rm', guarded('rm', '/bin/rm'))
   fake(bin, 'ditto', guarded('ditto', '/usr/bin/ditto'))
 
@@ -131,10 +140,11 @@ printf '%s\\n' "$v"`
           SWAP_QUIET_TICKS: '2',
           SWAP_BUSY_TICKS: '8'
         }
-        execFile('/bin/bash', [script, ...args], { env, timeout: 20_000 }, (err, _stdout, stderr) => {
+        const cp = execFile('/bin/bash', [script, ...args], { env, timeout: 20_000 }, (err, _stdout, stderr) => {
           const code = !err ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1
           resolve({ code, stderr: String(stderr) })
         })
+        if (cp.pid) o.onStart?.(cp.pid)
       })
   }
 }
@@ -222,6 +232,22 @@ describe('the swap helper, for real in a temp folder', () => {
     assert.deepEqual(siblings(), ['miyagi.app'], 'the .old copy went back in place')
     assert.match(swapLog(), /kept 0\.1\.1: the swap to 0\.1\.5 failed\n$/)
     assert.deepEqual(opens(), [`open ${w.bundle}`], 'Restart still brings miyagi back (the old one)')
+  })
+
+  test('a logout signal between the two moves is ignored: the swap still finishes', async () => {
+    w.ctl('mv-slow')
+    let helper = 0
+    const done = w.run({ pid: 999_999, relaunch: false, onStart: (pid) => (helper = pid) })
+    const inMv = join(w.root, 'ctl', 'in-mv')
+    const end = Date.now() + 10_000
+    while (!existsSync(inMv) && Date.now() < end) await new Promise((r) => setTimeout(r, 20))
+    assert.ok(existsSync(inMv), 'the helper reached the move of the staged app')
+    process.kill(helper, 'SIGTERM')
+    const r = await done
+    assert.equal(r.code, 0, `the helper was not killed mid-swap: ${r.stderr}`)
+    assert.equal(marker(w.bundle), 'new')
+    assert.deepEqual(siblings(), ['miyagi.app'], 'no .old copy left behind')
+    assert.match(swapLog(), /installed 0\.1\.5 over 0\.1\.1\n$/)
   })
 
   test('a new instance runs from the bundle: give up, keep the staging for the next quit, open nothing', async () => {
