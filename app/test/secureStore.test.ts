@@ -90,7 +90,7 @@ test('auth and cloud never call the sync safeStorage API (it reads the Keychain 
   }
 })
 
-test('a key rotation re-encrypts only when nothing wrote the file during the read', async () => {
+test('a read never writes, even when the key was rotated: a newer write is never overwritten with old text', async () => {
   const f = fake(true)
   const file = join(dir(), 'auth.bin')
   writeFileSync(file, 'enc:old')
@@ -105,5 +105,5 @@ test('a key rotation re-encrypts only when nothing wrote the file during the rea
   release()
   assert.equal(await read, 'old')
   await new Promise((r) => setTimeout(r, 10))
-  assert.equal(readFileSync(file, 'utf8'), 'enc:new', 'the newer write is never overwritten with the old text')
+  assert.equal(readFileSync(file, 'utf8'), 'enc:new')
 })

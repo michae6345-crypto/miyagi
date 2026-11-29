@@ -65,8 +65,12 @@ export default defineMainFeature({
     }
 
     onSignedIn(() => void client.sync({ force: true }))
-    // auth.bin is read off the main thread (main/secureStore.ts): a restore after the launch look below still syncs.
-    onSessionRestored(() => check(true))
+    // auth.bin is read off the main thread (main/secureStore.ts): a restore that lands after the launch look below
+    // (a slow Keychain prompt) still syncs; one before it is covered by the look itself (one forced sync per launch).
+    let looked = false
+    onSessionRestored(() => {
+      if (looked) check(true)
+    })
     onSignedOut(() => {
       client.signedOut()
       publish()
@@ -76,7 +80,12 @@ export default defineMainFeature({
       off()
       client.dispose()
     })
-    void ctx.app.whenReady().then(() => setTimeout(() => check(true), LAUNCH_DELAY_MS).unref?.())
+    void ctx.app.whenReady().then(() =>
+      setTimeout(() => {
+        looked = true
+        check(true)
+      }, LAUNCH_DELAY_MS).unref?.()
+    )
 
     ctx.handle('session:get', () => {
       const rec = client.current()
