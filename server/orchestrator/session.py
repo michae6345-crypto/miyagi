@@ -494,19 +494,36 @@ def missing_lines(code: str | None, have: str | None) -> list[dict] | None:
 _ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 
 
-def fix_caption(rows: list[dict] | None, *, notebook: bool = False) -> str | None:
-    """card.fixCaption: what to do about the missing lines ("Add the first line, then run the cell")."""
+NEAR_LINE = 0.75  # a learner's line this alike a missing one is that line written wrong (card_copy._step_mismatch)
+
+
+def _written_wrong(line: str, have: str | None) -> bool:
+    """The learner's text has a line almost `line` (another version of it, not another line of the step)."""
+    import difflib
+
+    want = _norm_line(line)
+    return bool(want) and any(difflib.SequenceMatcher(None, want, h, autojunk=False).ratio() >= NEAR_LINE
+                              for h in {_norm_line(x) for x in str(have or "").splitlines() if x.strip()} if h != want)
+
+
+def fix_caption(rows: list[dict] | None, *, notebook: bool = False, have: str | None = None) -> str | None:
+    """card.fixCaption: what to do about the missing lines ("Add the first line, then run the cell"). `have`: the
+    learner's text; a missing line they wrote another way there is fixed, not added (Nov 29: "Add the third line"
+    under `d_h2 = d_out @ W3 * ...` asked for a second d_h2 line)."""
     if not rows:
         return None
     miss = [i for i, r in enumerate(rows) if r.get("state") == "missing"]
     if not miss:
         return None
+    others = {_norm_line(r.get("text") or "") for r in rows if r.get("state") != "missing"}
+    rest = "\n".join(x for x in str(have or "").splitlines() if _norm_line(x) not in others)
+    verb = "Fix" if have is not None and all(_written_wrong(rows[i].get("text") or "", rest) for i in miss) else "Add"
     if len(miss) == 1:
-        what = f"Add the {_ORDINALS[miss[0]]} line" if miss[0] < len(_ORDINALS) else f"Add line {miss[0] + 1}"
+        what = f"{verb} the {_ORDINALS[miss[0]]} line" if miss[0] < len(_ORDINALS) else f"{verb} line {miss[0] + 1}"
     elif len(miss) == len(rows):
-        what = "Add these lines"
+        what = f"{verb} these lines"
     else:
-        what = "Add the missing lines"
+        what = f"{verb} the missing lines" if verb == "Add" else "Fix the marked lines"
     return f"{what}, then run the cell" if notebook else f"{what}, then check again"
 
 
@@ -1743,10 +1760,14 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     payload["hintStep"] = hs
             elif (payload.get("title") == "Not yet" or payload.get("verdict") == "not_done") \
                     and "missingLines" not in payload and not self._run_command(step):
-                rows = missing_lines(step.get("code"), await asyncio.to_thread(self._learner_text, step))
+                have = await asyncio.to_thread(self._learner_text, step)
+                rows = missing_lines(step.get("code"), have)
                 if rows:
                     payload["missingLines"] = rows
-                    if cap := fix_caption(rows, notebook=bool(self.notebook_lesson)):
+                    known = {_norm_line(ln) for st in self.steps for ln in code_lines(st.get("code"))}
+                    mine = None if have is None else "\n".join(
+                        x for x in have.splitlines() if _norm_line(x) not in known)
+                    if cap := fix_caption(rows, notebook=bool(self.notebook_lesson), have=mine):
                         payload.setdefault("fixCaption", cap)
             if "kernel" in self.blockers and payload.get("kind") in ("step", "hint", "where") \
                     and "waiting" not in payload:
@@ -6436,7 +6457,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                                 "The next part is still being built." if self.waiting_more else
                                                 "Moving on to the next step.")
         elif kind == "check_step" and step is not None:  # replaces the off-track card in the app: keep its buttons
-            body = (self.last_offtrack or {}).get("title") or body  # the off-track card may have been covered
+            # the off-track card may have been covered. Nov 29: its title AND body (the title alone, "All weights start
+            # at zero", was the whole Not yet: what's wrong without the fix)
+            off = self.last_offtrack or {}
+            said = [str(off.get(k) or "").strip() for k in ("title", "body")
+                    if off.get("stepId") in (None, step.get("id"))]
+            body = "\n".join(x if x[-1] in ".!?" else x + "." for x in said if x) or body
             actions = ((["run_command"] if self._run_command(step) else ["apply_fix"]) if self.lesson_mode else [])
             actions += ["hint", "show_me", "explain", "skip_step"]  # t10 / Nov 25: every Not yet keeps its teach buttons
         log.info("action %s: nothing to do; notice %r", kind, title)
@@ -7512,7 +7538,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._check_issue_card(step, {**issue, "blocking": True})  # nothing specific to say, and the check
             return  # was blind (no screen / no judge): say why it couldn't tell, never a bare "Not yet"
         ids = {r.get("checkId") for r in self.last_failed if r.get("checkId")}
-        if ids and ids <= self._offtracked_checks and self.last_offtrack and issue is None:
+        covered = bool(ids and ids <= self._offtracked_checks and self.last_offtrack and issue is None)
+        if covered and code_gate.explained(rows) is None:  # Nov 29: a known mistake's own two lines beat the card's
             await self._status("offtrack", check=True)  # the offtrack card on screen already says what's missing
             return
         self._carded_checks |= ids
@@ -7524,7 +7551,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         # it for me) is on every one: running it is the step itself, not the answer (t7: the Demo had no rerun button)
         n = self._not_yet_n[1] + 1 if getattr(self, "_not_yet_n", (None, 0))[0] == self.step_gen else 1
         # Nov 25: Explain too (contract CardAction "explain", additive): a learner stuck on "Not yet" asked for one
-        teach = (["run_command"] if self._run_command(step) else ["apply_fix"] if n > 1 else []) + ["hint", "show_me", "explain"]
+        # (an off-track card already said it: this Not yet takes its place and keeps its Do it for me, as _notice does)
+        teach = (["run_command"] if self._run_command(step) else ["apply_fix"] if n > 1 or covered else []) + [
+            "hint", "show_me", "explain"]
         if not self.lesson_mode:  # t10 (CP11, CP15): a video lesson's Not yet had only Skip step; s2's had all three
             teach = ["hint", "show_me", "explain"]
         card = {"stepId": step["id"], "kind": "answer", "title": title, "body": body, "actions": teach + ["skip_step"],
