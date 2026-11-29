@@ -1,0 +1,41 @@
+{
+ "id": "jupyter-mnist-s2-tuple-normalize-reordered-imports",
+ "kind": "jupyter",
+ "trap": "false_fail",
+ "heldOut": true,
+ "expected": "pass",
+ "why": "Both image arrays are divided by 255 in one tuple assignment (no astype, the arrays are float64 then, which Keras accepts), imports are in another order, and the cell ran with count 1.",
+ "step": {
+  "lesson": "demo/cache/lessons/5c0ea8a49f419487.json",
+  "id": "s2"
+ },
+ "workspace": {
+  "files": {
+   "mnist.ipynb": {
+    "notebook": {
+     "cells": [
+      {
+       "source": "import numpy as np\nimport matplotlib.pyplot as plt\nimport tensorflow as tf\nfrom tensorflow.keras import models, layers\n\n(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()\ntrain_images, test_images = train_images / 255.0, test_images / 255.0",
+       "count": 1,
+       "run": true
+      }
+     ],
+     "kernel": ".venv (3.12.16)",
+     "kernel_version": "3.12.16"
+    }
+   }
+  },
+  "screen": {
+   "Code": [
+    "mnist.ipynb",
+    "import numpy as np",
+    "import matplotlib.pyplot as plt",
+    "import tensorflow as tf",
+    "from tensorflow.keras import models, layers",
+    "(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()",
+    "train_images, test_images = train_images / 255.0, test_images / 255.0"
+   ]
+  },
+  "segment_done": true
+ }
+}

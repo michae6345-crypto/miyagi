@@ -190,9 +190,11 @@ def _pieces(code: str) -> list[dict]:
     return out
 
 
-def missing_code(code: str, text: str) -> list[dict]:
+def missing_code(code: str, text: str, ref: str | None = None, pinned: frozenset[str] = frozenset()) -> list[dict]:
     """Statements of the step's (Python) code whose pieces aren't all in `text`:
-    [{"line": statement, "needs": [shown piece, ...]}] (a piece inside a missing outer piece is not repeated)."""
+    [{"line": statement, "needs": [shown piece, ...]}] (a piece inside a missing outer piece is not repeated).
+    ``ref`` (the step's code after the lesson's earlier steps') and ``pinned``: the file read in the step's names
+    and operand order too (py_align: X_train for x_train, b + a for a + b; never a name the step's words give)."""
     norm = _norm(text or "")
     from server.checks import py_canon  # the file's code in its canonical spelling too: X.shape[0] is len(X)
 
@@ -201,7 +203,7 @@ def missing_code(code: str, text: str) -> list[dict]:
     def spelled(needle: str) -> bool:
         nonlocal alts
         if alts is None:
-            alts = [_norm(v) for v in py_canon.views(text or "", "py")]
+            alts = [_norm(v) for v in py_canon.views(text or "", "py", ref or code, pinned)]
         return any(re.search(needle, a) for a in alts)
 
     out = []
@@ -261,7 +263,10 @@ def review(step: dict, results: list[dict], text: str | None, name: str, *, synt
     defs = {c["id"]: c for c in (step.get("checks") or []) + (step.get("precision_checks") or [])
             if c.get("id") and c.get("type") in ("screen_contains", "file_contains")}  # rows about the code
     loose = []
-    for item in missing_code(code, text) if code.strip() else []:
+    from server.checks import py_align
+
+    ref, pinned = py_align.step_reference(step), py_align.pinned_names(step)
+    for item in missing_code(code, text, ref, pinned) if code.strip() else []:
         claimed = False
         for i, r in enumerate(out):
             c = defs.get(r.get("checkId")) or {}

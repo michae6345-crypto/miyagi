@@ -1,0 +1,35 @@
+{
+ "id": "vscode-pinn-conv-s2-xs-ts-speed-c",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "heldOut": true,
+ "expected": "pass",
+ "why": "pde_residual takes xs, ts and the speed c, gets u_t from the derivative with respect to ts and u_x with respect to xs (not swapped), keeps create_graph=True and returns c * u_x + u_t, which equals u_t + beta * u_x.",
+ "step": {
+  "lesson": "demo/cache/lessons/8032bf0cabe0e287.json",
+  "id": "s2"
+ },
+ "workspace": {
+  "files": {
+   "pinn_convection.py": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nclass PINN(nn.Module):\n    def __init__(self, hidden=64):\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(2, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, 1),\n        )\n\n    def forward(self, x, t):\n        return self.net(torch.cat([x, t], dim=1))\n\n\ndef pde_residual(model, xs, ts, c):\n    u = model(xs, ts)\n    u_t = torch.autograd.grad(outputs=u, inputs=ts, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    u_x = torch.autograd.grad(outputs=u, inputs=xs, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    return c * u_x + u_t\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_convection.py",
+    "nn.Linear(hidden, hidden),",
+    "nn.Tanh(),",
+    "nn.Linear(hidden, 1),",
+    ")",
+    "def forward(self, x, t):",
+    "return self.net(torch.cat([x, t], dim=1))",
+    "def pde_residual(model, xs, ts, c):",
+    "u = model(xs, ts)",
+    "u_t = torch.autograd.grad(outputs=u, inputs=ts, grad_outputs=torch.ones_like(u), create_graph=True)[0]",
+    "u_x = torch.autograd.grad(outputs=u, inputs=xs, grad_outputs=torch.ones_like(u), create_graph=True)[0]",
+    "return c * u_x + u_t"
+   ]
+  },
+  "segment_done": true
+ }
+}

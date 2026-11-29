@@ -34,7 +34,7 @@ from typing import Any, Literal, TypedDict
 from server.safety import regex_worker
 from server.safety.patterns import MAX_PATTERN_LEN, pattern_problem, safe_compile  # noqa: F401 - re-exported
 
-from . import blocks, code_equiv, model_files, py_canon
+from . import blocks, code_equiv, model_files, py_align, py_canon
 from .code_text import code_view, lang_of, signatures, strip_comments
 from .notebook import Notebook, find_notebook, read_notebook
 from .screen import extract_metrics, screen_lines, screen_text, search_screen, search_wrapped
@@ -313,16 +313,48 @@ def _search_file(rx: Any, text: str, accept: Any = None) -> tuple[Any, int] | No
 
 
 def search_respelled(pattern: str, code: str, lang: str | None = "py", search: Any = None,
-                     limit: int | None = None) -> re.Match[str] | None:
+                     limit: int | None = None, check: dict | None = None) -> re.Match[str] | None:
     """``search`` (search_wrapped) on the other spellings of the learner's ``code`` (py_canon.views: ``range(20_000)``,
-    ``range(0, 20000)``, ``epochs = 20000`` + ``range(epochs)``, ``X.dot(W1)``, curly OCR quotes ...), for when the
-    code as typed didn't match. ``code`` is code_view(..., equivalent=False): read once, never with a copy appended.
-    A rewrite never changes what the program does, so a wrong program still fails. ``limit``: scan_text's limit."""
+    ``range(0, 20000)``, ``epochs = 20000`` + ``range(epochs)``, ``X.dot(W1)``, curly OCR quotes ...; with the
+    ``check``'s step code (code_context), the learner's names and operand order aligned to the step's: py_align), for
+    when the code as typed didn't match. ``code`` is code_view(..., equivalent=False): read once, never with a copy
+    appended. A rewrite never changes what the program does, so a wrong program still fails. ``limit``: scan_text's
+    limit."""
     search = search or search_wrapped
-    for v in py_canon.views(code, lang):
+    for v in respellings(code, lang, check):
         if m := search(pattern, scan_text(v, limit) if limit else v):
             return m
     return None
+
+
+def respellings(code: str, lang: str | None, check: dict | None) -> list[str]:
+    """py_canon.views of the learner's ``code``, aligned to the step's code a ``check`` carries (code_context)."""
+    c = check or {}
+    return py_canon.views(code, lang, c.get("_ref"), c.get("_pinned") or frozenset())
+
+
+def code_context(step: dict, check: dict) -> dict:
+    """``check`` with what a code check reads the learner's code against: the step's parameter names (``_sigs``:
+    ``add(x, y)`` read as ``add(a, b)``) and its code after the lesson's earlier steps' (``_ref``, ``_pinned``: py_align
+    aligns the learner's names and operand order to it, never a name the step's words ask for). Only a VS Code /
+    file ``screen_contains`` / ``file_contains``; any other check as it is. The orchestrator's own file and buffer
+    reads (screen_check_on_file, editor_text.check_on_editor) take a check through this too."""
+    if check.get("type") not in ("screen_contains", "file_contains") or check.get("app") in _TERMINAL_APPS:
+        return check
+    out = dict(check)
+    if sigs := signatures(step.get("code")):
+        out["_sigs"] = sigs
+    if ref := py_align.step_reference(step):
+        out["_ref"], out["_pinned"] = ref, py_align.pinned_names(step)
+    return out
+
+
+def with_lesson_code(step: dict, steps: list[dict] | None) -> dict:
+    """``step`` with the Python code of the lesson's steps before it (``_prior_code``), so a name an earlier step
+    made (``x_train`` in s2) anchors the learner's own name for it in a later step's checks (s5's
+    ``model.fit(x_train``). ``step`` itself when there is none."""
+    prior = py_align.prior_code(steps or [], step.get("id"))
+    return {**step, "_prior_code": prior} if prior else step
 
 
 def read_for_scan(path: str | os.PathLike) -> str:
@@ -679,7 +711,7 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
             hit = _search_file(rx, r, accept)
         if hit is None and lang_of(rel) == "py":  # the same code spelled another way (py_canon): no line to give
             code = code_view(full, check, rel, check.get("_sigs"), equivalent=False)
-            if any(_search_file(rx, v) is not None for v in py_canon.views(code, "py")):
+            if any(_search_file(rx, v) is not None for v in respellings(code, "py", check)):
                 return _result(check, "pass", f"found in {rel}{on}")
         if hit is None and rel.lower().endswith(".json"):
             for alt in model_files.alt_views(view, str(check.get("_subject") or "")):  # the same model, read
@@ -1256,7 +1288,7 @@ def _screen(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
                 src = printed_forms(src)
             if search_wrapped(pattern, scan_text(src)) or (not output and search_respelled(
                     pattern, code_view(nb.source_text, check, ".py", check.get("_sigs"), equivalent=False),
-                    limit=FILE_SCAN_CHARS)):
+                    limit=FILE_SCAN_CHARS, check=check)):
                 return _result(check, "pass", f"{'printed' if output else 'typed'} in {nb.path.name}")
             if output and _plotted(pattern, nb):
                 return _result(check, "pass", f"plotted in {nb.path.name}")
@@ -1292,7 +1324,7 @@ def _screen(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
             return by_block  # a terminal's (or AutoCAD's) history: read per command and its own output
         m = _absent_hit(pattern, text) if absent else search_wrapped(pattern, text)
         if not m and code is not None:  # the same code spelled another way
-            m = search_respelled(pattern, code, lang_of(check.get("file")), limit=SCREEN_SCAN_CHARS)
+            m = search_respelled(pattern, code, lang_of(check.get("file")), limit=SCREEN_SCAN_CHARS, check=check)
     except re.error as exc:
         return _result(check, "fail", f"invalid pattern: {exc}")
     if output and not m:
@@ -2384,9 +2416,8 @@ def evaluate_step(step: dict, ctx: RunContext | None = None, types: Iterable[str
     if rc and not _CELL_ACTION.search(rc):  # a hidden terminal's output only counts when it is this command's run
         checks = [{**c, "_run_command": rc} if c.get("app") in _TERMINAL_APPS
                   and c.get("type") in ("screen_contains", "screen_absent") else c for c in checks]
-    if sigs := signatures(step.get("code")):  # the step's own parameter names: a check reads add(x, y) as add(a, b)
-        checks = [{**c, "_sigs": sigs} if c.get("type") in ("screen_contains", "file_contains")
-                  and c.get("app") not in _TERMINAL_APPS else c for c in checks]
+    # the step's own parameter names (a check reads add(x, y) as add(a, b)) and code (py_align: X_train for x_train)
+    checks = [code_context(step, c) for c in checks]
     ctx = _with_step_notebook(step, ctx)
     if isinstance(ctx.notebook, Notebook) and not str(step.get("code") or "").strip():
         # t10-flow's s1 (select the .venv kernel) has no cell of its own: the screen decides, never "when the cell runs"
@@ -3494,6 +3525,23 @@ def code_mistakes(step: dict, ctx: RunContext | None) -> str | None:
     return None
 
 
+def code_deviation(step: dict, ctx: RunContext | None) -> str | None:
+    """The step's code says one thing and the learner's says nearly the same with one of the lesson's variables in
+    place of another, a value the step's words state changed, or another name where the step names one
+    (py_align.deviation): read in the step's notebook (every cell) or its Python files. Why, else None."""
+    if ctx is None or py_align.step_reference(step) is None:
+        return None
+    if is_notebook_step(step):
+        nb = _step_notebook(step, ctx)
+        texts = ["\n".join(c.source for c in nb.cells)] if nb is not None else []
+    else:
+        texts = [text for name, text in _step_code_files(step, ctx) if code_equiv.kind_of(name) == "py"]
+    for text in texts:
+        if why := py_align.deviation(text, step):
+            return why
+    return None
+
+
 def editor_problems(step: dict, ctx: RunContext | None) -> str | None:
     """A TypeScript step (it compiles with tsc, or its code is a .ts / .tsx file it says must have no errors) whose
     VS Code status bar counts errors (``⊗ 1``): tsc reports the same errors, whatever the terminal shows now (cleared,
@@ -3803,6 +3851,12 @@ def evaluate_gate(step: dict, ctx: RunContext | None = None, screen: Any = None,
         checks = [*checks, {"checkId": f"{step.get('id', '')}-code", "label": "The code does what the step asks",
                             "status": "fail", "detail": wrong}]
         return {"passed": False, "via": None, "checks": checks, "precision": prec}
+    if (step_passed(checks) or step_passed(prec)) and (off := code_deviation(step, ctx)):
+        # every row passes, but a line of the step's code is there with another of the lesson's variables, another
+        # value than the step's words give, or another name than the step asks for (py_align.deviation)
+        checks = [*checks, {"checkId": f"{step.get('id', '')}-as-step", "label": "The code does what the step says",
+                            "status": "fail", "detail": off}]
+        return {"passed": False, "via": None, "checks": checks, "precision": prec}
     if (step_passed(checks) or step_passed(prec)) and (left := renamed_leftover(step, ctx)):
         checks = [*checks, {"checkId": f"{step.get('id', '')}-renamed", "label": "The old name is gone",
                             "status": "fail", "detail": left}]
@@ -3858,7 +3912,7 @@ def screen_check_on_file(check: dict, path: str | os.PathLike | None, window_ope
             if m := search_screen(pattern, sc.text):
                 break
         if not m and text and lang_of(name) in (None, "py"):  # the same code spelled another way (py_canon)
-            m = next((h for v in py_canon.views(text, lang_of(name)) for _, sc in scan_windows(v)
+            m = next((h for v in respellings(text, lang_of(name), check) for _, sc in scan_windows(v)
                       if (h := search_screen(pattern, sc.text))), None)
     except re.error as exc:
         return _result(check, "fail", f"invalid pattern: {exc}")

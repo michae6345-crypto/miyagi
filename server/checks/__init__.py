@@ -6,6 +6,7 @@ from .evaluator import (
     CheckResult,
     RunContext,
     StepGate,
+    code_context,
     command_matches,
     evaluate_check,
     evaluate_gate,
@@ -16,6 +17,7 @@ from .evaluator import (
     step_passed,
     terminal_runs,
     trend_stats,
+    with_lesson_code,
 )
 from .screen import extract_metrics, screen_text, search_screen
 
@@ -26,6 +28,7 @@ __all__ = [
     "CheckResult",
     "RunContext",
     "StepGate",
+    "code_context",
     "command_matches",
     "evaluate_check",
     "evaluate_gate",
@@ -39,4 +42,5 @@ __all__ = [
     "step_passed",
     "terminal_runs",
     "trend_stats",
+    "with_lesson_code",
 ]

@@ -1,0 +1,41 @@
+{
+ "id": "jupyter-mnist-s2-x-train-names-double-quotes",
+ "kind": "jupyter",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "The cell was run (count 1, no error) and loads MNIST into x_train/y_train/x_test/y_test, converting both image arrays to float32 and dividing by 255.0; only the variable names and quotes differ from the step's code.",
+ "step": {
+  "lesson": "demo/cache/lessons/5c0ea8a49f419487.json",
+  "id": "s2"
+ },
+ "workspace": {
+  "files": {
+   "mnist.ipynb": {
+    "notebook": {
+     "cells": [
+      {
+       "source": "import tensorflow as tf\nfrom tensorflow.keras import layers, models\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()\nx_train = x_train.astype(\"float32\") / 255.0\nx_test = x_test.astype(\"float32\") / 255.0",
+       "count": 1,
+       "run": true
+      }
+     ],
+     "kernel": ".venv (3.12.16)",
+     "kernel_version": "3.12.16"
+    }
+   }
+  },
+  "screen": {
+   "Code": [
+    "mnist.ipynb",
+    "import tensorflow as tf",
+    "from tensorflow.keras import layers, models",
+    "import matplotlib.pyplot as plt",
+    "import numpy as np",
+    "(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()",
+    "x_train = x_train.astype(\"float32\") / 255.0",
+    "x_test = x_test.astype(\"float32\") / 255.0"
+   ]
+  },
+  "segment_done": true
+ }
+}

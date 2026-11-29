@@ -211,17 +211,28 @@ class _Canon(ast.NodeTransformer):
         return node
 
 
-def canonical(text: str) -> str | None:
-    """The program printed back in one canonical spelling (see the module docstring), or None when it doesn't parse
-    (even dedented) or is too big."""
+def canonical_tree(text: str) -> ast.Module | None:
+    """The program's AST with the equivalences above rewritten (what ``canonical`` prints), or None when it doesn't
+    parse (even dedented) or is too big. py_align unifies two of these."""
     if not text or len(text) > MAX_CHARS:
         return None
     tree = _parse(text)  # as typed: a file that doesn't compile (curly quotes pasted from a page too) gets no view
     if tree is None:
         return None
     try:
-        tree = _Canon(_numpy_names(tree), _constants(tree)).visit(tree)
-        return _bare_tuples(ast.unparse(ast.fix_missing_locations(tree)))
+        return ast.fix_missing_locations(_Canon(_numpy_names(tree), _constants(tree)).visit(tree))
+    except (RecursionError, ValueError, TypeError, AttributeError, SyntaxError):
+        return None
+
+
+def canonical(text: str) -> str | None:
+    """The program printed back in one canonical spelling (see the module docstring), or None when it doesn't parse
+    (even dedented) or is too big."""
+    tree = canonical_tree(text)
+    if tree is None:
+        return None
+    try:
+        return _bare_tuples(ast.unparse(tree))
     except (RecursionError, ValueError, TypeError, AttributeError, SyntaxError):
         return None
 
@@ -244,9 +255,12 @@ def _bare_tuples(src: str) -> str:
     return "\n".join(ln.decode("utf-8") for ln in lines)
 
 
-def views(text: str, lang: str | None = "py") -> list[str]:
+def views(text: str, lang: str | None = "py", ref: str | None = None,
+          pinned: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """The other spellings of ``text`` worth searching when it doesn't match as typed: ``light`` (any language),
-    then ``canonical`` (Python, or a language not known). Each differs from ``text``; none repeats."""
+    then ``canonical`` (Python, or a language not known), then, given the step's own code as ``ref``, the learner's
+    code in the step's names and operand order (py_align: ``X_train`` for ``x_train``, ``b + a`` for ``a + b``; never
+    a name in ``pinned``). Each differs from ``text``; none repeats."""
     if not text or len(text) > MAX_CHARS:
         return []
     from .code_text import strip_comments  # a commented-out line is not code in any spelling
@@ -257,4 +271,8 @@ def views(text: str, lang: str | None = "py") -> list[str]:
         out.append(lt)
     if lang in (None, "py") and (cn := canonical(text)) is not None and cn != text and cn not in out:
         out.append(cn)
+    if lang in (None, "py") and ref:
+        from . import py_align
+
+        out += [v for v in py_align.views(text, ref, frozenset(pinned)) if v != text and v not in out]
     return out

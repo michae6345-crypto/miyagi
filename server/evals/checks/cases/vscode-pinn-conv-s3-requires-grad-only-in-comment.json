@@ -1,0 +1,32 @@
+{
+ "id": "vscode-pinn-conv-s3-requires-grad-only-in-comment",
+ "kind": "vscode",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "sample_points returns plain tensors: requires_grad appears only in a TODO comment, so pde_residual's autograd.grad would fail with 'does not require grad'; the step asks for gradient tracking.",
+ "step": {
+  "lesson": "demo/cache/lessons/8032bf0cabe0e287.json",
+  "id": "s3"
+ },
+ "workspace": {
+  "files": {
+   "pinn_convection.py": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nclass PINN(nn.Module):\n    def __init__(self, hidden=64):\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(2, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, 1),\n        )\n\n    def forward(self, x, t):\n        return self.net(torch.cat([x, t], dim=1))\n\n\ndef pde_residual(model, x, t, beta):\n    u = model(x, t)\n    du_dt = torch.autograd.grad(u, t, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    du_dx = torch.autograd.grad(u, x, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    return du_dt + beta * du_dx\n\n\ndef sample_points(n, device=\"cpu\"):\n    x = (torch.rand(n, 1, device=device) * 2 * np.pi)\n    # TODO: requires_grad_(True) on x and t\n    t = torch.rand(n, 1, device=device)\n    return x, t\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_convection.py",
+    "u = model(x, t)",
+    "du_dt = torch.autograd.grad(u, t, grad_outputs=torch.ones_like(u), create_graph=True)[0]",
+    "du_dx = torch.autograd.grad(u, x, grad_outputs=torch.ones_like(u), create_graph=True)[0]",
+    "return du_dt + beta * du_dx",
+    "def sample_points(n, device=\"cpu\"):",
+    "x = (torch.rand(n, 1, device=device) * 2 * np.pi)",
+    "# TODO: requires_grad_(True) on x and t",
+    "t = torch.rand(n, 1, device=device)",
+    "return x, t"
+   ]
+  },
+  "segment_done": true
+ }
+}

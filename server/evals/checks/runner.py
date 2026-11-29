@@ -111,6 +111,9 @@ def resolve_step(case: dict) -> dict:
             step = copy.deepcopy(next(s for s in steps if s.get("id") == spec["id"]))
         except StopIteration:
             raise ValueError(f"{case['id']}: no step {spec['id']!r} in {path}") from None
+        from server.checks import with_lesson_code  # the lesson's earlier code, as the session hands it over
+
+        step = with_lesson_code(step, steps)
     else:
         step = {k: copy.deepcopy(v) for k, v in spec.items() if k not in ("patch", "drop_checks", "adapt")}
     step.update(copy.deepcopy(spec.get("patch") or {}))

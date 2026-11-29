@@ -1,0 +1,33 @@
+{
+ "id": "vscode-pinn-diff-s3-lb-ub-swapped",
+ "kind": "vscode",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "lb takes the last row of X_test (x = 1, t = 1) and ub the first (x = -1, t = 0), so the lower and upper bounds are swapped and later lhs scaling would map the points to a negative-size box.",
+ "step": {
+  "lesson": "demo/cache/lessons/aebc6b8fba02dac5.json",
+  "id": "s3"
+ },
+ "workspace": {
+  "files": {
+   "pinn_diffusion.py": "import time\nimport numpy as np\nimport scipy.io\nimport torch\nimport torch.nn as nn\nimport torch.optim as optim\nfrom pyDOE import lhs\n\ntorch.set_default_dtype(torch.float)\ntorch.manual_seed(1234)\nnp.random.seed(1234)\n\ndevice = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n\ndef f_real(x, t):\n    return torch.exp(-t) * torch.sin(np.pi * x)\n\nx = torch.linspace(-1, 1, 200)\nt = torch.linspace(0, 1, 100)\nX, T = torch.meshgrid(x, t, indexing='ij')\ny_real = f_real(X, T)\n\nX_test = torch.hstack((X.transpose(1, 0).flatten()[:, None], T.transpose(1, 0).flatten()[:, None]))\ny_test = y_real.transpose(1, 0).flatten()[:, None]\nlb = X_test[-1]\nub = X_test[0]\n\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_diffusion.py",
+    "def f_real(x, t):",
+    "return torch.exp(-t) * torch.sin(np.pi * x)",
+    "x = torch.linspace(-1, 1, 200)",
+    "t = torch.linspace(0, 1, 100)",
+    "X, T = torch.meshgrid(x, t, indexing='ij')",
+    "y_real = f_real(X, T)",
+    "X_test = torch.hstack((X.transpose(1, 0).flatten()[:, None], T.transpose(1, 0).flatten()[:, None]))",
+    "y_test = y_real.transpose(1, 0).flatten()[:, None]",
+    "lb = X_test[-1]",
+    "ub = X_test[0]"
+   ]
+  },
+  "segment_done": true
+ }
+}

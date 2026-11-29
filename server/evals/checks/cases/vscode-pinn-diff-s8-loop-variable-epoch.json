@@ -1,0 +1,98 @@
+{
+ "id": "vscode-pinn-diff-s8-loop-variable-epoch",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "The loop variable is epoch instead of i and is used consistently in the modulo test and in report(epoch, loss, test_loss); loss = PINN.loss(...), zero_grad, backward and step are all there, the run exited cleanly and the loss fell below 0.01 well before step 2000.",
+ "step": {
+  "lesson": "demo/cache/lessons/aebc6b8fba02dac5.json",
+  "id": "s8"
+ },
+ "workspace": {
+  "files": {
+   "pinn_diffusion.py": "import time\nimport numpy as np\nimport scipy.io\nimport torch\nimport torch.nn as nn\nimport torch.optim as optim\nfrom pyDOE import lhs\n\ntorch.set_default_dtype(torch.float)\ntorch.manual_seed(1234)\nnp.random.seed(1234)\n\ndevice = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n\ndef f_real(x, t):\n    return torch.exp(-t) * torch.sin(np.pi * x)\n\nx = torch.linspace(-1, 1, 200)\nt = torch.linspace(0, 1, 100)\nX, T = torch.meshgrid(x, t, indexing='ij')\ny_real = f_real(X, T)\n\nX_test = torch.hstack((X.transpose(1, 0).flatten()[:, None], T.transpose(1, 0).flatten()[:, None]))\ny_test = y_real.transpose(1, 0).flatten()[:, None]\nlb = X_test[0]\nub = X_test[-1]\n\nleft_X = torch.hstack((X[:, 0][:, None], T[:, 0][:, None]))\nleft_Y = torch.sin(np.pi * left_X[:, 0]).unsqueeze(1)\nbottom_X = torch.hstack((X[0, :][:, None], T[0, :][:, None]))\nbottom_Y = torch.zeros(bottom_X.shape[0], 1)\ntop_X = torch.hstack((X[-1, :][:, None], T[-1, :][:, None]))\ntop_Y = torch.zeros(top_X.shape[0], 1)\n\nX_train = torch.vstack((left_X, bottom_X, top_X))\nY_train = torch.vstack((left_Y, bottom_Y, top_Y))\n\nNu = 100\nidx = np.random.choice(X_train.shape[0], Nu, replace=False)\nX_train_Nu = X_train[idx, :]\nY_train_Nu = Y_train[idx, :]\n\nNf = 10000\nX_train_Nf = lb + (ub - lb) * torch.from_numpy(lhs(2, Nf)).float()\nX_train_Nf = torch.vstack((X_train_Nf, X_train_Nu))\n\nX_train_Nu = X_train_Nu.float().to(device)\nY_train_Nu = Y_train_Nu.float().to(device)\nX_train_Nf = X_train_Nf.float().to(device)\nX_test = X_test.float().to(device)\ny_test = y_test.float().to(device)\nf_hat = torch.zeros(X_train_Nf.shape[0], 1).to(device)\n\nclass FCN(nn.Module):\n    def __init__(self, layers):\n        super().__init__()\n        self.activation = nn.Tanh()\n        self.loss_function = nn.MSELoss(reduction='mean')\n        self.linears = nn.ModuleList([nn.Linear(layers[i], layers[i + 1]) for i in range(len(layers) - 1)])\n        for i in range(len(layers) - 1):\n            nn.init.xavier_normal_(self.linears[i].weight.data, gain=1.0)\n            nn.init.zeros_(self.linears[i].bias.data)\n\n    def forward(self, x):\n        a = x.float()\n        for i in range(len(self.linears) - 1):\n            a = self.activation(self.linears[i](a))\n        return self.linears[-1](a)\n\n    def lossBC(self, x_BC, y_BC):\n        return self.loss_function(self.forward(x_BC), y_BC)\n\n    def lossPDE(self, x_PDE):\n        g = x_PDE.clone()\n        g.requires_grad = True\n        f = self.forward(g)\n        f_x_t = torch.autograd.grad(f, g, torch.ones([x_PDE.shape[0], 1]).to(device), retain_graph=True, create_graph=True)[0]\n        f_xx_tt = torch.autograd.grad(f_x_t, g, torch.ones(x_PDE.shape).to(device), create_graph=True)[0]\n        f_t = f_x_t[:, [1]]\n        f_xx = f_xx_tt[:, [0]]\n        src = torch.exp(-g[:, 1:]) * (torch.sin(np.pi * g[:, 0:1]) - np.pi ** 2 * torch.sin(np.pi * g[:, 0:1]))\n        return self.loss_function(f_t - f_xx + src, f_hat)\n\n    def loss(self, x_BC, y_BC, x_PDE):\n        return self.lossBC(x_BC, y_BC) + self.lossPDE(x_PDE)\n\n\nlayers = np.array([2, 32, 64, 1])\nPINN = FCN(layers)\nPINN.to(device)\noptimizer = optim.Adam(PINN.parameters(), lr=1e-3, amsgrad=False)\n\ndef report(i, loss, test_loss):\n    print(f'epoch {i} loss {loss.item():.4e} test loss {test_loss.item():.4e}')\n\nmax_iter = 2000\nfor epoch in range(max_iter):\n    loss = PINN.loss(X_train_Nu, Y_train_Nu, X_train_Nf)\n    optimizer.zero_grad()\n    loss.backward()\n    optimizer.step()\n    if epoch % 200 == 0:\n        with torch.no_grad():\n            test_loss = PINN.lossBC(X_test, y_test)\n        report(epoch, loss, test_loss)\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_diffusion.py",
+    "optimizer = optim.Adam(PINN.parameters(), lr=1e-3, amsgrad=False)",
+    "def report(i, loss, test_loss):",
+    "print(f'epoch {i} loss {loss.item():.4e} test loss {test_loss.item():.4e}')",
+    "max_iter = 2000",
+    "for epoch in range(max_iter):",
+    "loss = PINN.loss(X_train_Nu, Y_train_Nu, X_train_Nf)",
+    "optimizer.zero_grad()",
+    "loss.backward()",
+    "optimizer.step()",
+    "if epoch % 200 == 0:",
+    "with torch.no_grad():",
+    "test_loss = PINN.lossBC(X_test, y_test)",
+    "report(epoch, loss, test_loss)"
+   ],
+   "Terminal": [
+    "tripi@mac pinn % python3 pinn_diffusion.py",
+    "epoch 0 loss 5.2000e-01 test loss 4.9000e-01",
+    "epoch 1800 loss 6.0000e-04 test loss 7.1000e-04",
+    "tripi@mac pinn % "
+   ]
+  },
+  "segment_done": true,
+  "metrics": {
+   "loss": [
+    [
+     0,
+     0.52
+    ],
+    [
+     200,
+     0.21
+    ],
+    [
+     400,
+     0.082
+    ],
+    [
+     600,
+     0.031
+    ],
+    [
+     800,
+     0.012
+    ],
+    [
+     1000,
+     0.0061
+    ],
+    [
+     1200,
+     0.0033
+    ],
+    [
+     1400,
+     0.0018
+    ],
+    [
+     1600,
+     0.001
+    ],
+    [
+     1800,
+     0.0006
+    ],
+    [
+     2000,
+     0.0004
+    ]
+   ]
+  },
+  "run": {
+   "command": "python3 pinn_diffusion.py",
+   "exit_code": 0,
+   "output_tail": [
+    "epoch 0 loss 5.2000e-01 test loss 4.9000e-01",
+    "epoch 1800 loss 6.0000e-04 test loss 7.1000e-04"
+   ]
+  }
+ }
+}

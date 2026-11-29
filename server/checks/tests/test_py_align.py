@@ -1,0 +1,183 @@
+"""py_align: the learner's Python in the step's names and operand order (MIC-82), and the step's statement written
+with another variable or a stated value changed. Pure functions: no files, no model."""
+from __future__ import annotations
+
+import re
+import time
+
+from server.checks import py_align as pa
+
+
+def hit(pattern: str, learner: str, ref: str, pinned=frozenset()) -> bool:
+    """The check's regex finds the learner's code as typed or in an aligned view."""
+    return any(re.search(pattern, v) for v in [learner, *pa.views(learner, ref, frozenset(pinned))])
+
+
+CALC = "def add(a, b):\n    return a + b\n\nprint(add(2, 3))"
+
+
+# ---------------------------------------------------------------- correct code in the learner's own spelling
+
+def test_other_parameter_names_and_the_sum_the_other_way_round():
+    learner = "def add(x, y):\n    return y + x\n\nprint(add(2, 3))\n"
+    assert hit(r"def\s+add\(a,\s*b\):", learner, CALC)
+    assert hit(r"return\s+a\s*\+\s*b", learner, CALC)
+
+
+def test_names_made_by_an_earlier_line_follow_into_later_lines():
+    ref = ("(x_train, y_train), (x_test, y_test) = mnist.load_data()\nx_train = x_train / 255\n"
+           "history = model.fit(x_train, y_train, epochs=5, batch_size=32)")
+    learner = ("(X_train, Y_train), (X_test, Y_test) = mnist.load_data()\nX_train = X_train / 255\n"
+               "hist = model.fit(X_train, Y_train, batch_size=32, epochs=5)\n")
+    assert hit(r"x_train\s*=\s*x_train\s*/\s*255", learner, ref)
+    assert hit(r"history\s*=\s*model\.fit\(x_train,\s*y_train,\s*epochs=5", learner, ref)
+
+
+def test_loop_with_and_except_names():
+    ref = "for epoch in range(5):\n    print(epoch)\nwith open(p) as f:\n    data = f.read()"
+    learner = "for i in range(5):\n    print(i)\nwith open(p) as fh:\n    data = fh.read()\n"
+    assert hit(r"for\s+epoch\s+in\s+range\(5\)", learner, ref)
+    assert hit(r"data\s*=\s*f\.read\(\)", learner, ref)
+
+
+def test_commutative_orders_keywords_and_updates():
+    assert hit(r"y\s*=\s*2\s*\*\s*x", "x = 3\ny = x * 2\n", "x = 3\ny = 2 * x")
+    assert hit(r"if\s+n\s*%\s*2\s*==\s*0", "n = 4\nif 0 == n % 2:\n    pass\n", "n = 4\nif n % 2 == 0:\n    pass")
+    assert hit(r"if\s+lo\s*<\s*hi", "lo, hi = 1, 2\nif hi > lo:\n    pass\n", "lo, hi = 1, 2\nif lo < hi:\n    pass")
+    assert hit(r"total\s*=\s*total\s*\+\s*k", "total = 0\nfor k in range(3):\n    total += k\n",
+               "total = 0\nfor k in range(3):\n    total = total + k")
+    assert hit(r"n\s*\+=\s*1", "n = 0\nn = n + 1\n", "n = 0\nn += 1")
+
+
+def test_ocr_lines_without_their_indents():
+    shown = "calculator.py\ndef add(x, y):\nreturn y + x\nprint(add(2, 3))"
+    assert hit(r"def\s+add\(a,\s*b\):", shown, CALC)
+    assert hit(r"return\s+a\s*\+\s*b", shown, CALC)
+
+
+def test_a_notebooks_magics_dont_stop_it():
+    ref = "%pip install numpy\nimport numpy as np\nvals = np.arange(5)\ntotal = vals.sum()"
+    learner = "!pip install numpy\nimport numpy as np\nv = np.arange(5)\ntotal = v.sum()\n"
+    assert hit(r"total\s*=\s*vals\.sum\(\)", learner, ref)
+
+
+# ---------------------------------------------------------------- wrong code stays wrong
+
+def test_roles_decide_never_a_swap_of_two_names():
+    ref = "first = input()\nlast = input()\nfull = first + ' ' + last"
+    for learner in ("first = input()\nlast = input()\nfull = last + ' ' + first",
+                    "a = input()\nb = input()\nfull = b + ' ' + a"):
+        assert not hit(r"full\s*=\s*first\s*\+\s*' '\s*\+\s*last", learner, ref), learner
+
+
+def test_a_name_the_step_uses_keeps_its_meaning():
+    ref = "lb = X_test[0]\nub = X_test[-1]"
+    learner = "lb = X_test[-1]\nub = X_test[0]\n"  # bounds swapped: never "aligned" by trading lb and ub
+    assert not hit(r"lb\s*=\s*X_test\[0\]", learner, ref)
+
+
+def test_order_that_matters_stays():
+    assert not hit(r"return\s+a\s*-\s*b", "def sub(x, y):\n    return y - x\n", "def sub(a, b):\n    return a - b")
+    assert not hit(r"return\s+a\s*/\s*b", "def div(x, y):\n    return y / x\n", "def div(a, b):\n    return a / b")
+    assert not hit(r"msg\s*=\s*'Hi '\s*\+\s*name", "name = 'x'\nmsg = name + 'Hi '\n", "name = 'x'\nmsg = 'Hi ' + name")
+    # += on a list mutates it; = + makes a new list
+    assert not hit(r"xs\s*=\s*xs\s*\+\s*\[1\]", "xs = []\nxs += [1]\n", "xs = []\nxs = xs + [1]")
+
+
+def test_a_name_the_steps_words_ask_for_is_never_renamed():
+    step = {"title": "Rename x to total", "instructions": "Put the cursor on x and press F2."}
+    pinned = pa.pinned_names(step)
+    assert {"x", "total"} <= pinned
+    assert not hit(r"total\s*=\s*5", "x = 5\nprint(x)\n", "total = 5\nprint(total)", pinned)
+    assert "model" in pa.pinned_names({"instructions": "Build `model` with models.Sequential."})
+    assert "a" not in pa.pinned_names({"what": "An add function that adds two numbers"})
+
+
+def test_a_rename_onto_a_name_the_learner_still_uses_is_dropped():
+    ref = "result = compute()\nprint(result)"
+    learner = "out = compute()\nresult = 'other'\nprint(out)\n"
+    assert all("result = compute()" not in v for v in pa.views(learner, ref))
+
+
+def test_def_names_attributes_keywords_and_strings_are_never_renamed():
+    ref = "def add(a, b):\n    return a + b\nnum = 4"
+    learner = "def plus(a, b):\n    return a + b\nn = 4\nobj.n = n\nf(n=n)\nprint('n')\n"
+    views = pa.views(learner, ref)
+    assert views and all("def add" not in v for v in views)
+    typed = views[0]
+    assert "obj.n = num" in typed and "f(n=num)" in typed and "print('n')" in typed
+
+
+def test_comments_stay_out_in_every_view():
+    learner = "def add(x, y):\n    # return x + y\n    return x - y\n"
+    assert not hit(r"return\s+a\s*\+\s*b", learner, CALC)
+
+
+def test_bounded_and_never_raises():
+    big = "x = 1\n" * 3000
+    t0 = time.perf_counter()
+    assert isinstance(pa.views(big, "y = 1\nz = y"), list)
+    assert time.perf_counter() - t0 < 5
+    assert pa.views("def (:\n", CALC) == [] and pa.views(CALC, "def (:") == [] and pa.views("", CALC) == []
+
+
+# ---------------------------------------------------------------- the lesson's earlier code
+
+def test_prior_code_is_the_python_of_the_steps_before():
+    steps = [{"id": "s1", "code": "python3 -m venv .venv"}, {"id": "s2", "code": "x = load()"},
+             {"id": "s3", "code": "y = f(x)"}, {"id": "s4", "code": "z = y"}]
+    assert pa.prior_code(steps, "s3") == "x = load()"
+    assert pa.prior_code(steps, "nope") == ""
+    assert pa.step_reference({"id": "s3", "code": "y = f(x)", "_prior_code": "x = load()"}) == "x = load()\ny = f(x)"
+    assert pa.step_reference({"id": "s1", "code": "python3 -m venv .venv"}) is None
+
+
+# ---------------------------------------------------------------- the step's statement with something else in it
+
+MNIST = {"title": "Import libraries and load MNIST",
+         "instructions": "Load MNIST and divide both image arrays by 255.",
+         "code": "(train_images, train_labels), (test_images, test_labels) = mnist.load_data()\n"
+                 "train_images = train_images / 255\ntest_images = test_images / 255"}
+
+
+def test_one_of_the_lessons_variables_in_place_of_another():
+    learner = MNIST["code"].replace("test_images = test_images", "test_images = train_images")
+    why = pa.deviation(learner, MNIST)
+    assert why and "uses train_images where the step uses test_images" in why
+    assert pa.deviation(MNIST["code"], MNIST) is None
+    renamed = MNIST["code"].replace("train_images", "X_tr").replace("test_images", "X_te")
+    assert pa.deviation(renamed, MNIST) is None  # the learner's own names, used right
+
+
+def test_a_guard_on_the_wrong_parameter():
+    step = {"title": "Guard against dividing by zero", "code": 'if b == 0:\n    raise ValueError("no")',
+            "_prior_code": "def divide(a, b):\n    return a / b"}
+    wrong = 'def divide(a, b):\n    if a == 0:\n        raise ValueError("no")\n    return a / b\n'
+    assert "uses a where the step uses b" in (pa.deviation(wrong, step) or "")
+    assert pa.deviation(wrong.replace("if a ==", "if b =="), step) is None
+
+
+def test_a_value_the_steps_words_state_and_one_they_dont():
+    step = {"instructions": "Train with `history = model.fit(x, y, epochs=5)`.",
+            "code": "history = model.fit(x, y, epochs=5, batch_size=64)"}
+    assert "2" in (pa.deviation("history = model.fit(x, y, epochs=2, batch_size=64)\n", step) or "")
+    assert pa.deviation("history = model.fit(x, y, epochs=5, batch_size=32)\n", step) is None  # 64 is not stated
+    words = {"instructions": "Compile with adam and accuracy metrics.",
+             "code": "model.compile(optimizer='adam', metrics=['accuracy'])"}
+    assert pa.deviation("model.compile(optimizer='adam', metrics=['acc'])\n", words) is None  # described, not fixed
+    fixed = {"instructions": "Compile with `metrics=['accuracy']`.", "code": words["code"]}
+    assert pa.deviation("model.compile(optimizer='adam', metrics=['acc'])\n", fixed)
+
+
+def test_another_name_where_the_step_names_one():
+    step = {"instructions": "Build `model` with models.Sequential.",
+            "code": "model = models.Sequential([layers.Dense(10)])"}
+    assert "the step names it model" in (pa.deviation("network = models.Sequential([layers.Dense(10)])\n", step)
+                                         or "")
+    unnamed = {"instructions": "Build a Sequential model.", "code": step["code"]}
+    assert pa.deviation("network = models.Sequential([layers.Dense(10)])\n", unnamed) is None
+
+
+def test_print_lines_and_imports_are_the_learners_to_word():
+    step = {"code": "import numpy as np\nx = np.ones(3)\nprint('x is', x)"}
+    assert pa.deviation("import numpy as np\nx = np.ones(3)\nprint('the x:', x)\n", step) is None
