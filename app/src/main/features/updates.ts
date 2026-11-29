@@ -218,11 +218,16 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     /* a test context without an engine: no lesson ever runs */
   }
 
+  /**
+   * Offline-safe now: at launch, or turned on since (~/miyagi/offline-safe made while miyagi runs, for a demo). One
+   * lstat, so it is read again wherever it matters: no check, no new download, no swap, a stage left on disk as is.
+   */
+  const offlineNow = (): boolean => offline || d.offlineSafe()
   const ability = (): Ability =>
     selfUpdateAbility({
       packaged: ctx.app.isPackaged === true,
       platform: d.platform,
-      offlineSafe: offline,
+      offlineSafe: offlineNow(),
       bundle: here.bundle,
       allowed: here.allowed,
       writable: here.writable,
@@ -230,24 +235,27 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     })
   const autoOn = (): boolean => saved.auto !== false
   /** This copy installs updates itself (else everything is the check-only path, unchanged). */
-  const selfUpdate = (): boolean => !offline && !!source && autoOn() && ability().able
+  const selfUpdate = (): boolean => !offlineNow() && !!source && autoOn() && ability().able
   const ready = (): boolean => phase === 'ready' && !!staged && selfUpdate()
 
   const view = (): UpdateView => {
     const ab = ability()
+    // Offline-safe turned on since launch looks the same as at launch: off, no offer, no ready card.
+    const off = offlineNow()
+    const shown = off ? undefined : latest
     return {
-      phase,
+      phase: off ? 'off' : phase,
       current,
       // Kept through a re-check ('checking'), so the card does not blink every 6 h.
-      latest: latest
-        ? { version: latest.version, notes: latest.notes, host: hostOf(latest.url), size: latest.size, file: latest.file, sha256: latest.sha256 }
+      latest: shown
+        ? { version: shown.version, notes: shown.notes, host: hostOf(shown.url), size: shown.size, file: shown.file, sha256: shown.sha256 }
         : undefined,
       snoozedUntil: saved.snoozedUntil && saved.snoozedUntil > d.now() ? saved.snoozedUntil : undefined,
-      opened: !!latest && saved.openedVersion === latest.version,
+      opened: !!shown && saved.openedVersion === shown.version,
       checkedAt: saved.checkedAt,
       os,
       auto: { on: autoOn(), able: ab.able, ...(ab.why ? { why: ab.why } : {}) },
-      ready: phase === 'ready' && staged ? { version: staged.version, notes: [...staged.notes] } : undefined,
+      ready: !off && phase === 'ready' && staged ? { version: staged.version, notes: [...staged.notes] } : undefined,
       release: release ? { version: release.version, notes: [...release.notes] } : undefined
     }
   }
@@ -292,7 +300,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
   }
 
   function check(manual: boolean): Promise<UpdateView> {
-    if (!source) return Promise.resolve(view())
+    if (!source || offlineNow()) return Promise.resolve(view())
     if (inFlight) return inFlight
     clearTimeout(retryTimer)
     // A staged or downloading update keeps its phase through a re-check (the ready card and Restart stay).
@@ -421,7 +429,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
 
   /** Start the swap helper (install.ts swapScript): it waits for this process to end. */
   function launchSwap(relaunch: boolean): boolean {
-    if (!here.bundle || !staged || helper) return false
+    if (!here.bundle || !staged || helper || offlineNow()) return false
     const app = join(dir, staged.version, APP_NAME)
     if (!existsSync(app)) {
       dropStaged()
@@ -458,7 +466,8 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
   /** A stage from an earlier run, still newer than this app: codesign it again, then it is ready. */
   async function resume(): Promise<void> {
     const s = staged
-    if (!s || installing || phase === 'ready') return
+    // Offline-safe since launch: leave the stage on disk as it is (it is checked again at the next launch).
+    if (!s || installing || phase === 'ready' || offlineNow()) return
     if (!selfUpdate() || !(await checkSigned())) {
       dropStaged()
       publish()
@@ -511,7 +520,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     return true
   })
   ctx.handle('updates:auto', (on) => {
-    if (typeof on !== 'boolean' || offline) return view()
+    if (typeof on !== 'boolean' || offlineNow()) return view()
     save({ auto: on })
     if (!on) {
       // Off: no download, nothing staged; a newer release is the check-only offer again.
@@ -551,7 +560,8 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     clearTimeout(resumeTimer)
     clearInterval(tick)
     installing?.ac.abort()
-    // Install on quit: once per quit (a quit that is called off leaves the helper to give up after 60 s).
+    // Install on quit: once per quit (a quit that is called off leaves the helper to give up after 60 s). ready() reads
+    // offline-safe again: a flag made since launch means no swap.
     if (ready() && !helper) launchSwap(false)
   })
 }

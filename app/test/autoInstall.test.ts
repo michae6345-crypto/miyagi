@@ -232,6 +232,8 @@ type App = {
   beforeQuit: () => void
   lesson: (e: LessonEvent) => void
   setRelease: (v: string) => void
+  /** Offline-safe turned on or off while miyagi runs (~/miyagi/offline-safe made or removed). */
+  setOffline: (on: boolean) => void
 }
 
 type Opts = {
@@ -362,6 +364,7 @@ function makeApp(o: Opts = {}): App {
 
   const spawned: App['spawned'] = []
   const exits: (() => void)[] = []
+  let offline = !!o.offline
   createUpdates(ctx, {
     exec,
     spawn: (file, args, env) => {
@@ -376,7 +379,7 @@ function makeApp(o: Opts = {}): App {
     platform: 'darwin',
     allowed: o.inApplications === false ? ['/Applications/miyagi.app'] : [bundle],
     writable: () => o.writable ?? true,
-    offlineSafe: () => !!o.offline,
+    offlineSafe: () => offline,
     resumeMs: 0,
     restartMs: 0
   })
@@ -395,6 +398,9 @@ function makeApp(o: Opts = {}): App {
     lesson: (e) => events.forEach((f) => f(e)),
     setRelease: (v) => {
       release = v
+    },
+    setOffline: (on) => {
+      offline = on
     }
   }
 }
@@ -576,6 +582,37 @@ describe('the state machine', () => {
     assert.equal(existsSync(stagedApp(a, '0.1.9')), true)
     assert.deepEqual(savedOf(a), saved)
     assert.equal(updateReady(), false)
+  })
+
+  test('offline-safe turned on while miyagi runs (the flag made for a demo): no swap on quit, Restart refused', async () => {
+    const a = makeApp()
+    await toReady(a)
+    const fetched = a.fetched.length
+    const calls = a.calls.length
+    a.setOffline(true)
+    a.beforeQuit()
+    assert.deepEqual(a.spawned, [], 'no swap helper on quit')
+    assert.equal(await a.invoke('updates:restart'), false)
+    assert.deepEqual(a.spawned, [])
+    assert.equal(a.quits(), 0)
+    assert.equal(updateReady(), false, 'no menu bar item')
+    const v = a.view()
+    assert.equal(v.phase, 'off')
+    assert.equal(v.ready, undefined, 'no ready card')
+    assert.equal(v.latest, undefined, 'no check-only card')
+    assert.deepEqual(v.auto, { on: true, able: false, why: AUTO_WHY.off })
+    await a.invoke('updates:check')
+    assert.equal(((await a.invoke('updates:auto', false)) as UpdateView).auto.on, true, 'the toggle does nothing')
+    assert.equal(a.fetched.length, fetched, 'no check')
+    assert.equal(a.calls.length, calls, 'nothing run')
+    assert.equal(existsSync(stagedApp(a, '0.2.0')), true, 'the stage stays on disk')
+    assert.equal((savedOf(a).staged as { version?: string } | undefined)?.version, '0.2.0')
+    // The flag removed again: the update is ready as before and goes in on the next quit.
+    a.setOffline(false)
+    assert.equal(a.view().phase, 'ready')
+    a.beforeQuit()
+    assert.equal(a.spawned.length, 1)
+    assert.equal(a.spawned[0].args[5], '0')
   })
 
   test('auto off keeps the check-only card; on again installs; off again drops the stage', async () => {
