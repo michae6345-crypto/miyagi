@@ -47,11 +47,11 @@ def test_no_keys_status_validates():
     _valid(status)
 
 
-def test_byok_and_env_status_validates(monkeypatch):
+def test_app_key_ignored_and_env_status_validates(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "env-gemini")
-    config.set_app_keys({"anthropic": "sk-ant-direct"})
+    config.set_app_keys({"anthropic": "sk-ant-direct"})  # ignored: no own key (Nov 29)
     status = key_status()
-    assert status["anthropic"] == "ok" and status["gemini"] == "env"
+    assert status["anthropic"] == "missing" and status["gemini"] == "env"
     _valid(status)
 
 

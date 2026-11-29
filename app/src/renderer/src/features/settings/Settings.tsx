@@ -1,6 +1,6 @@
 /**
  * Feature: settings. The Settings sheet, born from the notch island (its own focusable window, route `settings`).
- * v2 (A4): a 912x576 sheet (clamped to the screen) with a sidebar: General, Permissions, Privacy, Your own key, Shortcuts
+ * v2 (A4): a 912x576 sheet (clamped to the screen) with a sidebar: General, Permissions, Privacy, Shortcuts
  * (Shell.tsx). It grows out of the black island, then takes the app windows' surface (surface.window + hairline) and their
  * three window lights, so it reads as one family with Onboarding, Home and Progress. Focus starts on the active section
  * and stays inside the sheet (Tab wraps).

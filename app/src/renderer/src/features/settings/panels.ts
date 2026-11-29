@@ -3,9 +3,8 @@
  * core/surfaces SettingsSection stays the five ids that `openSettings(section)` and main know; PanelId is that set plus
  * the panels added here, so an old open request still lands on a valid panel.
  */
-import { Bell, Code2, Database, Eye, Info, Plug, KeyRound, Keyboard, Lock, Palette, ShieldCheck, SlidersHorizontal, GraduationCap, type LucideIcon } from 'lucide-react'
+import { Bell, Code2, Database, Eye, Info, Plug, Keyboard, Lock, Palette, ShieldCheck, SlidersHorizontal, GraduationCap, type LucideIcon } from 'lucide-react'
 import type { SettingsSection } from './env'
-import { OWN_KEY } from './words'
 
 export type PanelId = SettingsSection | 'appearance' | 'lessons' | 'editor' | 'notifications' | 'storage' | 'about' | 'apps' | 'data'
 
@@ -35,8 +34,7 @@ export const GROUPS: readonly PanelGroup[] = [
     panels: [
       { id: 'permissions', label: 'Permissions', icon: ShieldCheck, caption: 'What macOS lets miyagi do.' },
       { id: 'privacy', label: 'Privacy', icon: Lock, caption: 'What miyagi sees, and what stays here.' },
-      { id: 'storage', label: 'Storage and data', icon: Database, caption: 'Export your progress, reset tips.' },
-      { id: 'account', label: OWN_KEY, icon: KeyRound, caption: 'Bring your own API key.' }
+      { id: 'storage', label: 'Storage and data', icon: Database, caption: 'Export your progress, reset tips.' }
     ]
   },
   { label: 'miyagi', panels: [{ id: 'about', label: 'About', icon: Info, caption: 'Version, updates and feedback.' }] }

@@ -82,12 +82,15 @@ test('a missing file is no ask at all; a file we cannot decrypt reads as none (n
   assert.equal(await readSecure(junk, f as never), undefined)
 })
 
-test('auth and cloud never call the sync safeStorage API (it reads the Keychain on the main thread)', () => {
+test('auth and cloud never call the sync safeStorage API (it reads the Keychain on the main thread); settings never touches it', () => {
   for (const f of ['auth', 'cloud']) {
     const src = readFileSync(join(__dirname, '..', 'src', 'main', 'features', `${f}.ts`), 'utf8')
     assert.doesNotMatch(src, /safeStorage\.(isEncryptionAvailable|decryptString|encryptString)\(/, f)
     assert.match(src, /readSecure/, f)
   }
+  // No own key since Nov 29 (#312): settings never touches the Keychain at all.
+  const settings = readFileSync(join(__dirname, '..', 'src', 'main', 'features', 'settings.ts'), 'utf8')
+  assert.doesNotMatch(settings, /safeStorage|secureStorageAvailable|secureReady|readSecure|writeSecure/, 'settings')
 })
 
 test('a read never writes, even when the key was rotated: a newer write is never overwritten with old text', async () => {

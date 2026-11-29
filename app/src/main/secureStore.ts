@@ -1,6 +1,6 @@
 /**
  * Main: miyagi's encrypted files (auth.bin in features/auth.ts, install.bin in features/cloud.ts) through Electron's
- * ASYNC safeStorage. Never throws, never blocks the main process.
+ * ASYNC safeStorage. settings.ts stores no key since Nov 29 (#312) and never touches the Keychain. Never throws, never blocks the main process.
  *
  * Why (Nov 29, Eyuel: "it would open the starting window, immediately close, and ask for the miyagi Safe Storage login,
  * again and again", three times, then it opened): the sync safeStorage calls read the "miyagi Safe Storage" Keychain item

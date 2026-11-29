@@ -1,5 +1,7 @@
 # settings
 
+> **Nov 29 (Michael): Your own key is removed.** No key field, no Settings › Your own key section, no settings:save / settings:test. Every model call goes through miyagi-cloud. main/features/settings.ts deletes an old userData/keys.bin at launch (unread, no prompt); the packaged engine is pinned MIYAGI_CLOUD_ONLY=1. Lane michael/app-no-byok. The notes below about the key flow are history.
+
 **Status:** v2 (A4) implemented on `michael/app-settings`, typecheck green, stage-verified (headless shots below); Electron unrun · **Priority:** P1 · **Port:** 5189 · **Branch:** `michael/app-settings` · **PR:** #164 (draft, into `adrian/shell`)
 
 ## v2 (A4, miyagi-v2 BUILD-PLAN)

@@ -13,6 +13,7 @@ import { cmd } from '../../../../common/wire'
 import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
+import { libraryStartPayload } from './libraryStart'
 import type { YouTubeLink } from './youtube'
 import { parseYouTube } from './youtube'
 
@@ -35,9 +36,9 @@ export function refreshLibrary(): void {
 }
 
 /** Start a cached lesson. false when this engine can't (no library.start capability). */
-export function startLibraryLesson(id: string): boolean {
+export function startLibraryLesson(id: string, cont = false): boolean {
   if (!canSend('library.start')) return false
-  bridge.send(cmd('library.start', { id }))
+  bridge.send(cmd('library.start', libraryStartPayload(id, cont)))
   return true
 }
 

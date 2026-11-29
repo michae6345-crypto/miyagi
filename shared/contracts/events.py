@@ -228,6 +228,15 @@ class MissingLine(_Model):
     state: Literal["ok", "missing"]
 
 
+class CheckReadFrom(_Model):
+    """Nov 28: what a manual Check read, in plain words ("Read nn.py in VS Code"). editor: VS Code's live text of the
+    step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (the file isn't saved yet)."""
+    source: Literal["editor", "disk", "screen"]
+    file: str | None = None
+    folder: str | None = None  # Nov 29: the lesson folder it read, in full (~/miyagi/lessons/a-neural-net-...)
+    text: str
+
+
 class SelfCheck(_Model):
     """Nov 25: the engine's self-check on a manual Check (orchestrator/check_health.py); cloud = GET /healthz, free."""
     screen: Literal["ok", "off", "error", "paused", "asleep", "stale", "none"] | None = None
@@ -1011,6 +1020,7 @@ class Card(_Model):
     result: LessonResult | None = None  # kind "complete"
     checkIssue: CheckIssue | None = None  # Nov 25: what a manual Check couldn't see (blocking: "Couldn't check")
     checkedAt: int | None = None  # Nov 25: epoch ms of the manual Check this card answers
+    readFrom: CheckReadFrom | None = None  # Nov 28: a "Not yet": what the check read ("Read nn.py in VS Code")
 
 
 class NetworkDiagram(_Model):
@@ -1116,7 +1126,7 @@ class LessonEnded(_Model):
     reason: str
 
 
-CloudState = Literal["ok", "missing", "paused", "quota", "unauthorized", "offline", "off"]  # v2: missing = a proxy but no token yet; off = no proxy (BYOK or the engine's .env)
+CloudState = Literal["ok", "missing", "paused", "quota", "unauthorized", "offline", "off"]  # v2: missing = a proxy but no token yet; off = no proxy (a dev engine on .env keys, or the engine's .env)
 KeyState = Literal["ok", "missing", "invalid", "env", "cloud"]  # "env" = the engine's .env; "cloud" = the miyagi cloud
 
 
@@ -1964,13 +1974,16 @@ class OverlayBounds(_Model):
 
 
 class ConfigKeys(_Model):
-    """Bring-your-own-key. Keep in memory only; never log or echo these. Unknown names (from older app builds) are ignored."""
+    """Memory only; never log or echo these. Unknown names (from older app builds) are ignored.
+
+    Deprecated (Nov 29, no own key): anthropic / gemini / elevenlabs. The app sends them empty and the engine ignores any
+    value (server/config.py APP_PROVIDER_KEYS). Kept so older app builds still validate. miyagiToken + miyagiCloud are live."""
 
     model_config = ConfigDict(extra="ignore")
 
-    anthropic: str | None = None
-    gemini: str | None = None
-    elevenlabs: str | None = None
+    anthropic: str | None = None  # deprecated: ignored (no own key)
+    gemini: str | None = None  # deprecated: ignored (no own key)
+    elevenlabs: str | None = None  # deprecated: ignored (no own key)
     tigerUrl: str | None = None
     miyagiToken: str | None = None  # v2: the app's anonymous install token ("mi_...") for the miyagi cloud proxy; memory only
     miyagiCloud: str | None = None  # v2: the cloud proxy's https base URL
@@ -2019,6 +2032,9 @@ class LibraryStart(_Model):
 
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
     plan: PlanLessonRef | None = None  # ui-v4: as Learn.plan
+    # Nov 28 (additive): sent true only by a Continue row (the launcher's Continue rows, Home's Continue): the lesson
+    # continues at the learner's save, files kept. Absent / false: a fresh start at step 1, as before.
+    continue_: bool | None = Field(default=None, alias="continue")
 
 
 class LibraryReset(_Model):

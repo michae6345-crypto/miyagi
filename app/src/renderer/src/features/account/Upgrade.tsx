@@ -1,12 +1,10 @@
 /**
  * Plan-Upgrade: this month's free help is used up. It never blocks the lesson: the copy says the lesson stays open and
- * checks keep working, and Not now (Esc) just closes it. Upgrade is the one primary (it opens Pricing); Use my own key
- * opens Settings › Account.
+ * checks keep working, and Not now (Esc) just closes it. Upgrade is the one primary (it opens Pricing).
  */
 import type { ReactNode } from 'react'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { GlassCard } from '../../core/ui/GlassCard'
-import { openSettings } from '../../core/surfaces'
 import { color, layer, type2 } from '../../core/theme'
 import type { Account, View } from './model'
 import { MeterGroup, WINDOW_CARD_SHADOW } from './ui'
@@ -30,10 +28,7 @@ export function Upgrade({ account, go, close }: { account: Account | null; go: (
 
         <div className="flex flex-col gap-[8px]">
           <PrimaryButton size="lg" block label={price ? `Upgrade to Pro, ${price} a month` : 'Upgrade to Pro'} onClick={() => go('pricing')} />
-          <div className="grid grid-cols-2 gap-[8px]">
-            <QuietButton size="lg" block label="Use my own key" onClick={() => void openSettings('account')} />
-            <QuietButton size="lg" block label="Not now" keyName="dismiss" onClick={close} />
-          </div>
+          <QuietButton size="lg" block label="Not now" keyName="dismiss" onClick={close} />
         </div>
       </section>
     </GlassCard>

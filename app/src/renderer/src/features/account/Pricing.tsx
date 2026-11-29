@@ -1,18 +1,16 @@
 /**
- * Plan-Pricing, on the paper tokens (theme.paper): ink text, ink primary, ink meter, no hue. Four plans: Free, Pro
- * (the one primary, outlined in ink), Teams, Bring your own key (dashed). Prices come from the catalog the account
- * carries; with no catalog a paid plan shows no number (never invented). No payments here: Upgrade, Talk to us and
- * Restore open main's fixed miyagi.study links in the browser; Add a key opens Settings › Account.
+ * Plan-Pricing, on the paper tokens (theme.paper): ink text, ink primary, ink meter, no hue. Three plans: Free, Pro
+ * (the one primary, outlined in ink), Teams. No own-key tier: every call goes through miyagi-cloud (Nov 29). Prices
+ * come from the catalog the account carries; with no catalog a paid plan shows no number (never invented). No payments here: Upgrade, Talk to us and
+ * Restore open main's fixed miyagi.study links in the browser.
  *
- * Four columns from 1100 px (the mockup's 1200 window), two below (the account window's 720), scrolling if needed.
+ * Three columns from 1100 px (the mockup's 1200 window), two below (the account window's 720), scrolling if needed.
  */
 import { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
-import { bridge } from '../../bridge'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { Segmented } from '../../core/ui/controls'
 import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
-import { openSettings } from '../../core/surfaces'
 import { paper, radius2, type2 } from '../../core/theme'
 import { resetDay, type Account, type PlanId } from './model'
 import { openLink } from './store'
@@ -21,7 +19,7 @@ import { Chip, Meter, Rule, TextLink } from './ui'
 type Period = 'monthly' | 'yearly'
 
 type PlanCard = {
-  id: PlanId | 'byok'
+  id: PlanId
   name: string
   price?: string
   per: string
@@ -76,16 +74,6 @@ export function Pricing({ account, width }: { account: Account | null; width: nu
       features: ['Publish your tutorials as lessons', 'Progress for every learner', 'Seats and billing in one place', 'Everything in Pro'],
       action: current === 'teams' ? currentButton : <QuietButton surface="paper" size="lg" block label="Talk to us" onClick={() => openLink('teams')} />,
       look: 'plain'
-    },
-    {
-      id: 'byok',
-      name: 'Bring your own key',
-      price: '$0',
-      per: 'plus your model bill',
-      blurb: 'Use your own model key. Pay your provider.',
-      features: ['No monthly help limit', bridge.platform.os === 'mac' ? "Key kept in your Mac's Keychain" : 'Key kept in secure storage', 'Every shared lesson', cat?.providers ? `Works with ${cat.providers} keys` : 'Works with your provider key'],
-      action: <QuietButton surface="paper" size="lg" block label="Add a key" onClick={() => void openSettings('account')} />,
-      look: 'dashed'
     }
   ]
 
@@ -128,7 +116,7 @@ export function Pricing({ account, width }: { account: Account | null; width: nu
         />
       </section>
 
-      <section className="grid gap-[16px]" style={{ gridTemplateColumns: wide ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))' }}>
+      <section className="grid gap-[16px]" style={{ gridTemplateColumns: wide ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))' }}>
         {cards.map((c) => (
           <Plan key={c.id} card={c} />
         ))}

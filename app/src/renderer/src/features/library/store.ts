@@ -144,7 +144,7 @@ export function itemFor(s: State, id: string): LibraryItem | undefined {
  * Start a cached lesson: library.start {id} (zero model calls engine side). Waits for lesson.ready, then closes the
  * window so the lesson panel has the screen. Never falls back to `learn` (that would build with model calls).
  */
-export async function start(id: string): Promise<void> {
+export async function start(id: string, cont = false): Promise<void> {
   const s = get()
   // One start at a time across the window: Home's dashboard parts (Up next, skills) keep their own flag in useDash.
   if (s.starting || useDash.getState().starting || !isLibraryId(id)) return
@@ -154,7 +154,7 @@ export async function start(id: string): Promise<void> {
   const release = (): void => {
     if (useDash.getState().starting === id) useDash.setState({ starting: undefined })
   }
-  const sent = await bridge.invoke<boolean>('library:start', id).catch(() => false)
+  const sent = await bridge.invoke<boolean>('library:start', id, cont).catch(() => false)  // cont: Continue (Nov 28)
   if (!sent) {
     release()
     set({ starting: undefined, startError: { id, text: 'This engine can’t start saved lessons yet.' } })

@@ -49,9 +49,11 @@ def test_a_question_the_cloud_refused_says_the_clouds_line(code):
     assert "API" not in card["body"]
 
 
-def test_a_question_with_a_rejected_key_points_at_settings():
+def test_a_question_with_a_rejected_key_never_points_at_a_key_setting():
+    """No own key (Nov 29): there is no key to fix in Settings, so the card says to reopen miyagi."""
     card = _ask_card(CoachUnavailable("explanation unavailable: explain: API 401: invalid x-api-key"))
-    assert card["title"] == "Claude isn't set up" and "Settings" in card["body"] and card["actions"] == ["retry"]
+    assert card["title"] == "Claude isn't set up" and "reopen miyagi" in card["body"] and card["actions"] == ["retry"]
+    assert "Settings" not in card["body"] and "key" not in card["body"].lower()
     assert "401" not in card["body"]
 
 

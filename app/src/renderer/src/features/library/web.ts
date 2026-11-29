@@ -13,6 +13,7 @@ import type { LibraryItem } from '../../../../../../shared/contracts/events'
 import { bridge, engineMode, isElectron, registerWebHandler } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
+import { libraryStartPayload } from '../launcher/libraryStart'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from './sanitize'
 
 const STAGE_ITEMS: LibraryItem[] = [
@@ -99,9 +100,9 @@ function setupWeb(): void {
     return stageDetail(id) ?? null
   })
 
-  registerWebHandler('library:start', (id) => {
+  registerWebHandler('library:start', (id, cont) => {
     if (!isLibraryId(id) || !can('library.start')) return false
-    bridge.send(cmd('library.start', { id }))
+    bridge.send(cmd('library.start', libraryStartPayload(id, cont === true)))
     return true
   })
 }
