@@ -1,6 +1,6 @@
 /**
  * Feature: drawer (v2, A1). The panel's header (Les-Anatomy "Collapse to pill" and "Step dots"): the tree and the
- * lowercase wordmark text, the Hide button (every overlay, tester Eyuel Nov 25), the collapse button, the lesson's title, the step dots and "Step N of M".
+ * lowercase wordmark text, "Fit VS Code beside" (only while VS Code reaches under the panel, fitBeside.ts), the Hide button (every overlay, tester Eyuel Nov 25), the collapse button, the lesson's title, the step dots and "Step N of M".
  */
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
@@ -11,6 +11,7 @@ import { MiyagiMark } from '../../../core/ui/Mark'
 import { StepDots } from '../../../core/ui/StepDots'
 import { Tip, tone } from './ui'
 import { hideAllOverlays, hideTip } from '../hideOverlays'
+import { FIT_LABEL, fitBeside, useFitOffered } from './fitBeside'
 
 export function Header({
   lessonTitle,
@@ -28,6 +29,7 @@ export function Header({
   onCollapse: () => void
 }): ReactNode {
   const n = Math.min(total, Math.max(1, index + 1))
+  const fit = useFitOffered()
   return (
     <div data-part="panel-header" className="shrink-0">
       <div className="flex items-center gap-[8px]" style={{ padding: '12px 12px 0 20px' }}>
@@ -35,6 +37,20 @@ export function Header({
         <span className="flex-1 truncate" style={{ fontFamily: font.brand, fontSize: type2.body, fontWeight: 600, letterSpacing: '-0.02em' }}>
           {copy.name}
         </span>
+        {fit && (
+          <motion.button
+            type="button"
+            data-part="panel-fit-beside"
+            className="mg-press shrink-0 cursor-pointer whitespace-nowrap"
+            style={{ borderRadius: radius2.control, color: tone.label, fontSize: type2.xs, padding: '6px 8px' }}
+            whileHover={{ color: tone.text }}
+            {...pressMotion()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={fitBeside}
+          >
+            {FIT_LABEL}
+          </motion.button>
+        )}
         <Tip label={hideTip()}>
           <motion.button
             type="button"

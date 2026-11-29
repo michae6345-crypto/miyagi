@@ -13,7 +13,7 @@ import { setPrefs, usePrefs } from '../../../core/prefs'
 import { openOnboarding } from '../../../core/surfaces'
 import { color, copy, fill, highlight, radius2, type2 } from '../../../core/theme'
 import { Keycap, QuietButton, StatusGlyph, Toggle } from '../../../core/ui/atoms'
-import { useKey } from '../../../core/keys'
+import { useKey, useTaken } from '../../../core/keys'
 import { splitKeys } from './facts'
 import { planLabel } from '../../account/model'
 import { useAccount } from '../../account/store'
@@ -138,12 +138,14 @@ function UpdatesRow(): ReactNode {
 
 export function General4(): ReactNode {
   const launchAtLogin = usePrefs((s) => s.launchAtLogin)
+  // The launcher key would not register (another app owns it, main/shortcutKeys.ts): say so here.
+  const launcherTaken = useTaken((s) => s.launcher) === 'none'
   return (
     <Cols
       left={
         <>
           <Group label="Appearance">
-            <SettingRowById id="theme" caption="" />
+            <SettingRowById id="theme" />
             <SettingRowById id="text-size" caption="" />
             <SettingRowById id="density" caption="How much room each row gets." />
             <SettingRowById id="sidebar-compact" caption="Icons only, at any window size." />
@@ -151,7 +153,7 @@ export function General4(): ReactNode {
             <BuddyRow />
           </Group>
           <Group label="Startup">
-            <Row label={`Open ${copy.name}`} caption="From anywhere on this Mac." right={<KeyCaps k="launcher" />} />
+            <Row label={`Open ${copy.name}`} caption={launcherTaken ? 'Another app uses that key. Pick one in Shortcuts.' : 'From anywhere on this Mac.'} right={<KeyCaps k="launcher" />} />
             <Row
               tight
               label="Launch at login"

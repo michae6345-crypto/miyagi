@@ -82,7 +82,7 @@ export function LessonRecap({ recap, from = 0 }: { recap: Recap; from?: number }
               delay={at(i) + 0.08}
               fraction={r.node.evidence && r.node.evidence.total ? r.node.evidence.done / r.node.evidence.total : undefined}
             />
-            <span className="min-w-0 flex-1 truncate" style={{ color: r.kind === 'away' ? color.label : color.text }}>
+            <span className="min-w-0 flex-1 truncate" title={r.node.label} style={{ color: r.kind === 'away' ? color.label : color.text }}>
               {r.node.label}
             </span>
             <span className="shrink-0" style={{ ...caption, fontVariantNumeric: 'tabular-nums' }}>

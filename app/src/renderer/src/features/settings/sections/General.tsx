@@ -28,17 +28,15 @@ import { PanelRows, Select } from '../rows'
 import { Flat, Group, OnWord, PageHeader, Row } from '../ui'
 import { AmbientSettings } from '../../ambient/Settings'
 import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
+import { islandPlaces, NO_NOTCH_CAPTION } from '../islandPlace'
 
-const PLACES: { value: IslandPlace; label: string }[] = [
-  { value: 'notch', label: 'In the notch' },
-  { value: 'below', label: 'Below the menu bar' }
-]
 
 /** Where the island lives. macOS only. */
 export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactNode {
   const flat = useContext(Flat)
   const place = usePrefs((s) => s.island?.place ?? 'notch')
   const effective = useNotchInfo((s) => s.notch?.place)
+  const island = useNotchInfo((s) => s.notch?.island)
   const mac = bridge.platform.os === 'mac'
   // A short "Saved." after a choice (the row saves as you click; this just says so).
   const [saved, setSaved] = useState(false)
@@ -61,16 +59,18 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
   const where = actual === 'notch' ? 'miyagi is in the notch now.' : 'miyagi is below the menu bar now.'
   const caption = place !== actual ? 'Moving miyagi…' : where
   const pick = (p: IslandPlace): void => setPrefs({ island: { place: p } })
+  // No notch on this display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
+  const offer = islandPlaces(island, place)
   return (
     <Row
       label={label}
-      caption={saved && place === actual ? `Saved. ${where}` : caption}
+      caption={offer.noNotch ? NO_NOTCH_CAPTION : saved && place === actual ? `Saved. ${where}` : caption}
       right={
         // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
         flat ? (
-          <Select label={label} options={PLACES} value={place} onChange={(v) => pick(v as IslandPlace)} />
+          <Select label={label} options={offer.options} value={offer.value} onChange={(v) => pick(v as IslandPlace)} />
         ) : (
-          <Segmented label={label} options={PLACES} value={place} onChange={pick} />
+          <Segmented label={label} options={offer.options} value={offer.value} onChange={pick} />
         )
       }
     />

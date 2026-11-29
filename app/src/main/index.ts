@@ -332,7 +332,10 @@ function layoutFor(win: BrowserWindow): Layout {
   const b = win.getBounds()
   const display = screen.getDisplayMatching(b)
   const wa = display.workArea
-  const notch = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
+  const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
+  // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
+  const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
+  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 
