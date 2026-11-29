@@ -156,7 +156,9 @@ onMessage('selection.explanation', (p) => {
 // own X, and on Esc where the key arrives (the stage; the overlay never has focus in Electron).
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
   window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || (!get().ask && !get().sel)) return
+    if (e.key !== 'Escape' || e.defaultPrevented || (!get().ask && !get().sel)) return
+    const t = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return // Esc in a field is that field's
     hideChip()
     close()
   })

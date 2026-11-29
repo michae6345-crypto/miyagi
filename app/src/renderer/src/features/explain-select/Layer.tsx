@@ -17,7 +17,7 @@ import { toLocal } from '../../core/geometry'
 import { glass, spring } from '../../core/theme'
 import { OptionButton, QuietButton, Spinner } from '../../core/ui/atoms'
 import { MiyagiMark } from '../../core/ui/Mark'
-import { chipSpot, panelSpot, type View } from './model'
+import { chipSpot, panelSpot, type Rect, type View } from './model'
 import { close, explain, useExplainSelect, type Ask } from './store'
 
 const view = (l: Layout): View => ({ width: l.width, height: l.height, workArea: { x: l.workArea.x, y: l.workArea.y, w: l.workArea.width, h: l.workArea.height } })
@@ -33,14 +33,33 @@ export function ExplainSelectLayer({ layout }: { layout: Layout }): ReactNode {
   )
 }
 
+/** The lesson panel's buttons (same overlay window), in local coordinates: the explanation never covers one. */
+function panelControls(dock: Rect | undefined): Rect[] {
+  if (!dock || typeof document === 'undefined') return []
+  const out: Rect[] = []
+  for (const el of Array.from(document.querySelectorAll('button, [role="button"]'))) {
+    if (el.closest('[data-explain-panel], [data-explain-chip]')) continue
+    const r = el.getBoundingClientRect()
+    const cx = r.x + r.width / 2
+    const cy = r.y + r.height / 2
+    if (r.width && r.height && cx >= dock.x && cx <= dock.x + dock.w && cy >= dock.y && cy <= dock.y + dock.h)
+      out.push({ x: r.x, y: r.y, w: r.width, h: r.height })
+  }
+  return out
+}
+
 function Chip({ layout }: { layout: Layout }): ReactNode {
   const sel = useExplainSelect((s) => s.sel)
+  const open = useExplainSelect((s) => !!s.ask)
   const dockRect = useDock((d) => (d.open ? d.rect : undefined))
   const reserved = useReserved()
   const v = view(layout)
   const local = sel?.rect ? toLocal(sel.rect, layout.origin) : undefined
   const dock = dockRect ? toLocal(dockRect, layout.origin) : undefined
-  const at = sel ? chipSpot(v, local, reserved.map((r) => toLocal(r, layout.origin)), dock) : undefined
+  const avoid = reserved.map((r) => toLocal(r, layout.origin))
+  const panel = typeof document !== 'undefined' ? document.querySelector('[data-explain-panel]')?.getBoundingClientRect() : undefined
+  if (open && panel?.width) avoid.push({ x: panel.x, y: panel.y, w: panel.width, h: panel.height }) // never on the open explanation
+  const at = sel ? chipSpot(v, local, avoid, dock) : undefined
   return (
     <AnimatePresence>
       {sel && at && (
@@ -73,7 +92,7 @@ function Panel({ layout }: { layout: Layout }): ReactNode {
     if (el && Math.abs(el.scrollHeight - h) > 2) setH(el.scrollHeight)
   })
   const dock = dockRect ? toLocal(dockRect, layout.origin) : undefined
-  const at = panelSpot(view(layout), dock, h)
+  const at = panelSpot(view(layout), dock, h, ask ? panelControls(dock) : [])
   return (
     <AnimatePresence>
       {ask && (

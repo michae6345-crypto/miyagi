@@ -70,7 +70,12 @@ export function chipSpot(view: View, sel: Rect | undefined, avoid: readonly Rect
   return at
 }
 
-export function panelSpot(view: View, dock: Rect | undefined, wantH: number): Rect {
+/**
+ * `clear`: rects that must stay clickable inside the lesson panel (its buttons, measured by the layer: Check my work,
+ * Next step, Show me ...). With no room under the panel the explanation sits over the panel's upper part, ending above
+ * the first of them; when that leaves under 96 pt, it sits just left of the panel, level with its bottom.
+ */
+export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = []): Rect {
   const wa = view.workArea
   const bottom = wa.y + wa.h - INSET
   const h = clamp(wantH, 96, PANEL_MAX_H)
@@ -79,11 +84,16 @@ export function panelSpot(view: View, dock: Rect | undefined, wantH: number): Re
     const x = dock.x
     const w = dock.w
     const below = dock.y + dock.h + GAP
-    if (bottom - below >= Math.min(h, MIN_ROOM)) return { x, y: below, w, h: Math.min(h, bottom - below) }
-    // No room under the panel: over its middle, leaving its header and its footer (Next step, Check) clear.
+    const room = bottom - below
+    if (room >= Math.min(h, MIN_ROOM) || room >= 96) return { x, y: below, w, h: Math.min(h, room) }
+    // No room under the panel: over its upper part, under its header, ending above its first control.
     const top = dock.y + DOCK_HEADER
-    const maxH = Math.max(96, dock.y + dock.h - DOCK_FOOTER - top)
-    return { x, y: top, w, h: Math.min(h, maxH) }
+    let limit = dock.y + dock.h - DOCK_FOOTER
+    for (const r of clear) if (r.y + r.h > top && r.y - GAP < limit) limit = Math.max(top, r.y - GAP)
+    if (limit - top >= 96) return { x, y: top, w, h: Math.min(h, limit - top) }
+    // Nothing free in the column: just left of the panel, level with its bottom (never on the panel's controls).
+    const ph = Math.min(h, dock.h)
+    return { x: Math.max(wa.x + 8, dock.x - w - GAP), y: Math.max(wa.y + 8, dock.y + dock.h - ph), w, h: ph }
   }
   const x = columnX(view)
   const top = Math.max(COLUMN_TOP, wa.y + GAP)

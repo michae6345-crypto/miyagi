@@ -117,6 +117,27 @@ describe('model: placement', () => {
     assert.ok(p.y >= dock.y + M.DOCK_HEADER, 'header clear')
     assert.ok(p.y + p.h <= dock.y + dock.h - M.DOCK_FOOTER, 'Next step / Check stay clickable')
   })
+  test('1280x800, a tall code step: the explanation ends above the panel\'s Check button (measured), never on it', () => {
+    const v = { width: 1280, height: 800, workArea: { x: 0, y: 25, w: 1280, h: 775 } }
+    const dock = { x: 1280 - 16 - 360, y: 52, w: 360, h: 690 }
+    const check = { x: dock.x + 16, y: 380, w: 328, h: 44 }
+    const p = M.panelSpot(v, dock, 300, [check])
+    assert.ok(!M.overlaps(p, check), 'Check stays clickable')
+    assert.equal(p.x, dock.x)
+    assert.ok(p.h >= 96)
+  })
+  test('no free room in the column: just left of the panel, never on its controls', () => {
+    const dock = dockOf(LAPTOP, 830)
+    const controls = [{ x: dock.x + 16, y: dock.y + 60, w: 328, h: 30 }]
+    const p = M.panelSpot(LAPTOP, dock, 240, controls)
+    assert.ok(!M.overlaps(p, dock), 'off the panel')
+    assert.ok(p.x + p.w <= dock.x)
+  })
+  test('a little room under the panel is used (it scrolls)', () => {
+    const dock = dockOf(LAPTOP, 700)
+    const p = M.panelSpot(LAPTOP, dock, 300)
+    assert.ok(p.y >= dock.y + dock.h && p.h >= 96)
+  })
   test('a dragged or wider lesson panel: the explanation follows its real column', () => {
     const dock = { x: 900, y: 80, w: 380, h: 240 }
     const p = M.panelSpot(LAPTOP, dock, 200)
