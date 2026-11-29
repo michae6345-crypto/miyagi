@@ -503,7 +503,7 @@ test('engineUrl and port are machine settings, ignored in a workspace and in Res
   assert.deepEqual(pkg.capabilities.untrustedWorkspaces.restrictedConfigurations.sort(), ['miyagi.engineUrl', 'miyagi.port']);
 });
 
-test('selection (0.0.9): a settled selection reaches the engine once; cleared once; command selections are ignored', async (t) => {
+test('selection (0.0.9): each settled selection reaches the engine once; cleared once; command selections are ignored', async (t) => {
   const s = await setup(t);
   await s.req('POST', '/open', { file: 'calculator.py', line: 1 });
   const ed = s.vscode.window.activeTextEditor;
@@ -518,12 +518,14 @@ test('selection (0.0.9): a settled selection reaches the engine once; cleared on
   assert.ok(ev.around && ev.around.text);
   await new Promise((r) => setTimeout(r, 450));
   assert.equal(s.engine.events.filter((e) => e.type === 'selection').length, 1, 'one event per settled selection');
-  s.ctl.select(ed, 0, 2); // the same selection again: nothing new
-  await new Promise((r) => setTimeout(r, 450));
-  assert.equal(s.engine.events.filter((e) => e.type === 'selection').length, 1);
+  s.ctl.select(ed, 0, 2); // the same selection made again: reported again (bon's chip comes back)
+  await waitFor(() => s.engine.events.filter((e) => e.type === 'selection').length === 2);
   ed.selection = new s.vscode.Selection(1, 0, 1, 0); // a click: the selection goes
   s.ctl.ev.selection.fire({ textEditor: ed, selections: [ed.selection], kind: 2 });
   await waitFor(() => s.engine.events.find((e) => e.type === 'selection' && e.cleared));
+  s.ctl.ev.selection.fire({ textEditor: ed, selections: [ed.selection], kind: 1 }); // the cursor moves: no second cleared
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(s.engine.events.filter((e) => e.type === 'selection' && e.cleared).length, 1);
   const n = s.engine.events.length;
   s.ctl.select(ed, 0, 2, 3); // miyagi / a command selected it: not reported
   await new Promise((r) => setTimeout(r, 450));

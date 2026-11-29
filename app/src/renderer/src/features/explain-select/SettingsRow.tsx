@@ -15,7 +15,7 @@ export function ExplainSelectSettings(): ReactNode {
         <Row
           tight
           label="Explain what I highlight"
-          caption="Select code in VS Code, then press Explain. Works after a step too."
+          caption="Select code in VS Code, then press Explain. Works anytime."
           right={<Toggle label="Explain what I highlight" on={on} onChange={setOn} />}
         />
       </div>

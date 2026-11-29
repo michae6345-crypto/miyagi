@@ -15,7 +15,7 @@ import { create } from 'zustand'
 import { cmd } from '../../../../common/wire'
 import type { SelectionExplanation, SelectionSeen } from '../../../../../../shared/contracts/events'
 import { bridge } from '../../bridge'
-import { onMessage, onUi } from '../../core/bus'
+import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
 import { ownsEngine } from '../ambient/prefs'
 
@@ -101,9 +101,9 @@ export function hideChip(): void {
 }
 
 /** The chip (style plain, about the selection now), or Simpler / More / Try again (about the one shown). */
-export function explain(style: Style = 'plain'): void {
+export function explain(style: Style = 'plain', from: 'chip' | 'panel' = 'panel'): void {
   const s = get()
-  const sel = style === 'plain' && s.sel ? s.sel : s.shown
+  const sel = from === 'chip' ? s.sel : s.shown
   if (!s.on || !sel || !canSend('selection.explain')) return
   if (s.ask?.pending && s.ask.selId === sel.selId && s.ask.style === style) return // asked already: the answer is coming
   const askId = `sel-ask-${++seq}`
@@ -151,10 +151,12 @@ onMessage('selection.explanation', (p) => {
   else set({ ask: { ...a, pending: false, title: p.title || a.title, lines: (p.lines ?? []).slice(0, 4), error: undefined } })
 })
 
-// Esc closes the panel and the chip (the same 'dismiss' that closes a card).
-onUi('dismiss', () => {
-  if (get().ask || get().sel) {
+// Not onUi('dismiss'): that is every other card's close (core/ui/atoms CloseButton) and the lesson's Esc, and closing one
+// of those must not close this, nor this one close a lesson card (features/circle does the same). The panel closes on its
+// own X, and on Esc where the key arrives (the stage; the overlay never has focus in Electron).
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || (!get().ask && !get().sel)) return
     hideChip()
     close()
-  }
-})
+  })

@@ -182,3 +182,16 @@ def test_engine_calls_to_the_companion_carry_the_link_token(monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_a_selection_is_never_recorded_and_dropped_while_off(engine, monkeypatch):
+    """Explain what I highlight (Nov 28): the companion posts every settled selection; the text may be a secret, so it
+    never reaches the event store (not even vscode_ext's latest-by-type), and with no app watching nothing runs."""
+    monkeypatch.setattr(main, "ENGINE_TOKEN", None)
+    c = TestClient(engine.app, base_url=BASE, client=LOCAL)
+    before = vscode_ext.last_event("selection") if hasattr(vscode_ext, "last_event") else None
+    r = c.post("/vscode/event", json={"type": "selection", "file": "/w/.env", "text": "API_KEY=sk-ant-secret", "startLine": 1})
+    assert r.status_code == 200
+    assert not engine.engine.selwatch.on() and not engine.engine.selwatch._tasks and not engine.engine.selwatch.held
+    assert vscode_ext._latest.get("selection") is None or vscode_ext._latest.get("selection") == before
+    assert not any(e.get("type") == "selection" for e in vscode_ext.recent_events(0))

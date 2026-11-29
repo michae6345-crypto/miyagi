@@ -1041,9 +1041,10 @@ function onSelection(e) {
   clearTimeout(S.selectionTimer);
   S.selectionTimer = setTimeout(() => {
     const ev = selectionEvent(e && e.textEditor);
-    const key = ev.cleared ? '' : `${ev.file}:${ev.startLine}:${ev.endLine}:${ev.text}`;
-    if (key === S.lastSelectionKey) return; // the same selection again, or cleared twice: nothing new
-    S.lastSelectionKey = key;
+    // Every settled selection goes (the same text selected again brings bon's chip back); only a repeated "cleared" is
+    // dropped (each cursor move would otherwise post one). The engine drops them all unless the app turned it on.
+    if (ev.cleared && S.selectionCleared) return;
+    S.selectionCleared = !!ev.cleared;
     postEvent('selection', ev);
   }, SELECTION_SETTLE_MS);
 }

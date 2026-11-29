@@ -14,7 +14,8 @@ opens in a small panel on the right, in every lesson state (a step done, between
                                        Not a `card`: the island, the lesson panel and the lesson status are left alone, so a
                                        passed step stays passed and an answer that lands after Next step is still shown.
 
-Nothing here is written to disk. Selections are redacted (selection._safe: .env values, keys, tokens) before they are held.
+Nothing here is written to disk (a click is counted for the learning stats with the first 300 characters of the
+selection, like VS Code's "Explain this"). Selections are redacted (selection._safe: .env values, keys, tokens) before they are held.
 """
 
 from __future__ import annotations
@@ -66,7 +67,9 @@ def _union(a: dict | None, b: dict | None) -> dict | None:
 
 def _rect_now(sel: dict) -> dict | None:
     """Where the selection's lines are on screen (blocking AX reads: run in a thread). None when it can't tell."""
-    path = sel.get("file") or sel.get("relPath")
+    path = sel.get("file")
+    if not isinstance(path, str) or not path.startswith("/"):
+        return None  # a notebook cell / untitled buffer (a URI, not a file path): its lines are the cell's, so no rect, no OCR
     start, end = sel.get("startLine"), sel.get("endLine") or sel.get("startLine")
     if not path or not start:
         return None
@@ -87,6 +90,7 @@ class SelectionWatch:
         self._ids = itertools.count(1)
         self._inflight: dict[tuple[str, str], asyncio.Future] = {}
         self._latest = 0  # the newest selection event's number: an older one finishing its AX read late is dropped
+        self._tasks: set[asyncio.Task] = set()  # its own, never the lesson's session._tasks (the thinking pill waits on those)
 
     # ------------------------------------------------------------------ state
     def on(self) -> bool:
@@ -120,6 +124,15 @@ class SelectionWatch:
                 log.debug("selection.seen to a closed app")
 
     # ------------------------------------------------------------------ the companion's selection events
+    def offer(self, body: dict) -> None:
+        """POST /vscode/event {type: "selection"}: nothing at all while no app has it on (not kept, no task); else
+        on_vscode in the background (the extension waits 300 ms at most)."""
+        if not self.on():
+            return
+        t = asyncio.get_running_loop().create_task(self.on_vscode(body))
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
     async def on_vscode(self, body: dict) -> None:
         if not self.on():
             return
@@ -144,7 +157,7 @@ class SelectionWatch:
         if n != self._latest or not self.on():
             return  # a newer selection (or off) came while the AX read ran
         out: dict[str, Any] = {"selId": sel_id, "source": "vscode", "title": sel["title"], "text": sel["text"],
-                               "chars": len(str(raw))}
+                               "chars": len(sel["text"])}  # what is held (the companion cuts at SELECTION_MAX_CHARS)
         for k in ("file", "relPath", "startLine", "endLine", "languageId"):
             if sel.get(k) is not None:
                 out[k] = sel[k]

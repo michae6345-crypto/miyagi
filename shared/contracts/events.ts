@@ -652,7 +652,7 @@ export interface AmbientTarget { x: number; y: number; w: number; h: number; dis
 export interface SeenError { id: string; app: string; kind: AmbientErrorKind; title: string; lines: string[]; file?: string; line?: number; col?: number;
                              exitCode?: number; lang?: string; rect?: AmbientTarget; at: string; again?: number }
 /** selection.seen (Nov 28). selId: the engine's id for this selection ("sel-" + counter). source: "vscode" (the companion).
- *  title: "About `<first line…>`". text: the selection, secrets masked, at most SELECTION_MAX_CHARS. chars: its full length.
+ *  title: "About `<first line…>`". text: the selection, secrets masked, at most SELECTION_MAX_CHARS. chars: text's length.
  *  file / relPath / startLine / endLine: where it is. rect: the selection's lines on screen (screen points, the spotlight's
  *  space), absent when Accessibility can't tell: the app then puts the chip at the right edge. */
 export interface SelectionSeen { selId: string; source: "vscode"; title: string; text: string; chars: number; file?: string; relPath?: string;

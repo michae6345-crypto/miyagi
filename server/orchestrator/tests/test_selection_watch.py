@@ -230,3 +230,32 @@ def test_engine_lists_the_commands_and_routes_the_companion_event():
     from server.workspace import vscode_ext
 
     assert "selection" in vscode_ext._NOT_KEPT  # the learner's selected text is never kept in the event history
+
+
+def test_offer_does_nothing_while_off_and_uses_its_own_tasks():
+    s = session()
+    s._tasks = set()
+    hub = Hub()
+    w = sw.SelectionWatch(hub, s, rect_fn=lambda sel: None)
+
+    async def go():
+        w.offer(BODY)  # off: no task at all
+        assert not w._tasks
+        w.set("a", True)
+        w.offer(BODY)
+        assert len(w._tasks) == 1 and not s._tasks  # never the lesson's tasks (the thinking pill waits on those)
+        await asyncio.gather(*w._tasks)
+
+    run(go())
+    assert hub.sent and hub.sent[0][2]["selId"]
+
+
+@pytest.mark.parametrize("file", ["vscode-notebook-cell:/w/nb.ipynb#W1sZmlsZQ", "untitled:Untitled-1", None])
+def test_no_rect_for_notebook_cells_or_untitled(file, monkeypatch):
+    from server.orchestrator import workspace
+
+    calls = []
+    monkeypatch.setattr(workspace, "line_rect", lambda path, line: calls.append(path) or {"x": 1, "y": 2, "w": 3, "h": 4})
+    assert sw._rect_now({"file": file, "startLine": 2, "endLine": 3}) is None
+    assert calls == []
+    assert sw._rect_now({"file": "/w/a.py", "startLine": 2, "endLine": 2}) == {"x": 1, "y": 2, "w": 3, "h": 4}

@@ -56,7 +56,7 @@ function Chip({ layout }: { layout: Layout }): ReactNode {
           style={{ left: at.x, top: at.y, padding: '2px 2px 2px 8px', background: glass.bg, boxShadow: glass.shadow }}
         >
           <MiyagiMark size={16} />
-          <OptionButton action="explain" label="Explain" onClick={() => explain('plain')} />
+          <OptionButton action="explain" label="Explain" onClick={() => explain('plain', 'chip')} />
         </motion.div>
       )}
     </AnimatePresence>

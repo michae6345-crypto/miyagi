@@ -1896,6 +1896,9 @@ async def vscode_event(body: dict = Body(...)) -> dict:
     """The VS Code companion (vscode-ext/) posts editor/save/dirty/focus/command_end events; see server.workspace.vscode_ext."""
     from server.workspace import vscode_ext
 
+    if body.get("type") == "selection":  # explain what I highlight (Nov 28): never recorded (the text may be a secret);
+        engine.selwatch.offer(body)  # dropped at once unless an app turned it on (selection_watch.py)
+        return {"ok": True}
     item = vscode_ext.record_event(body)
     from . import quiet_save  # Nov 15: a dirty / save / editor change of the step file re-grades within ~0.2 s
 
@@ -1920,9 +1923,6 @@ async def vscode_event(body: dict = Body(...)) -> dict:
         box_follow.on_visible(engine.session, item)
     if body.get("type") in ("dirty", "save", "editor", "visible", "command_end", "focus"):
         engine.session.relayout(f"VS Code {body.get('type')}")  # V9: a cell ran / output / edit: the box re-measures
-    if body.get("type") == "selection":  # explain what I highlight (Nov 28): bon's chip, when an app turned it on
-        engine.session._spawn(engine.selwatch.on_vscode(body))
-        return {"ok": True}
     if body.get("type") == "explain_selection":  # "Miyagi: Explain this" -> an Explain card in the overlay (selection.py)
         from .selection import explain_from_vscode
 

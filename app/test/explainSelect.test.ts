@@ -109,11 +109,31 @@ describe('model: placement', () => {
       assert.ok(!M.overlaps({ ...c, w: M.CHIP_W, h: M.CHIP_H }, SEL.rect), 'never over the highlighted code')
     })
   }
-  test('a tall lesson panel: the explanation goes over its lower part, still in its column', () => {
-    const dock = dockOf(LAPTOP, 760)
-    const p = M.panelSpot(LAPTOP, dock, 220)
+  test("a tall lesson panel: the explanation stays in its column and never covers the panel's header or footer", () => {
+    const dock = dockOf(LAPTOP, 830)
+    const p = M.panelSpot(LAPTOP, dock, 300)
     assert.equal(p.x, dock.x)
-    assert.ok(p.y > dock.y + 40 && p.y + p.h <= 900 - 16 + 0.5)
+    assert.equal(p.w, dock.w)
+    assert.ok(p.y >= dock.y + M.DOCK_HEADER, 'header clear')
+    assert.ok(p.y + p.h <= dock.y + dock.h - M.DOCK_FOOTER, 'Next step / Check stay clickable')
+  })
+  test('a dragged or wider lesson panel: the explanation follows its real column', () => {
+    const dock = { x: 900, y: 80, w: 380, h: 240 }
+    const p = M.panelSpot(LAPTOP, dock, 200)
+    assert.equal(p.x, 900)
+    assert.equal(p.w, 380)
+  })
+  test('no rect and no room under the panel: the chip sits left of it, never on it', () => {
+    const dock = dockOf(LAPTOP, 830)
+    const c = M.chipSpot(LAPTOP, undefined, [], dock)
+    assert.ok(!M.overlaps({ ...c, w: M.CHIP_W, h: M.CHIP_H }, dock))
+  })
+  test('stepping off one reserved rect re-checks the others', () => {
+    const a = { x: 1000, y: 100, w: 400, h: 400 }
+    const b = { x: 800, y: 100, w: 190, h: 400 }
+    const c = M.chipSpot(LAPTOP, { x: 900, y: 200, w: 400, h: 20 }, [a, b])
+    const box = { ...c, w: M.CHIP_W, h: M.CHIP_H }
+    assert.ok(!M.overlaps(box, a) && !M.overlaps(box, b))
   })
   test('the chip steps left off the lesson panel', () => {
     const dock = dockOf(LAPTOP)
@@ -170,8 +190,8 @@ describe('store', () => {
   test('highlight -> chip -> one explain -> lines in the panel -> Simpler / More on the same selection', () => {
     msg('selection.seen', SEL)
     assert.equal(S.useExplainSelect.getState().sel?.selId, 'sel-1')
-    S.explain()
-    S.explain() // a double click: still one ask
+    S.explain('plain', 'chip')
+    S.explain('plain', 'chip') // a double click: still one ask
     const asks = of('selection.explain')
     assert.equal(asks.length, 1)
     assert.equal(asks[0].payload.selId, 'sel-1')
@@ -193,7 +213,7 @@ describe('store', () => {
     msg('step.passed', { stepId: 's3' })
     const before = JSON.stringify(lesson.useLesson.getState().stepId)
     msg('selection.seen', SEL)
-    S.explain()
+    S.explain('plain', 'chip')
     const askId = String(of('selection.explain')[0].payload.askId)
     msg('step.started', { stepId: 's4', index: 3, title: 'Next', instructions: '' }) // Next step while Claude answers
     msg('selection.explanation', { askId, selId: 'sel-1', title: SEL.title, lines: ['Still shown after Next step.'] })
@@ -204,7 +224,7 @@ describe('store', () => {
 
   test('a stale answer is ignored; {cleared} hides the chip but keeps the panel', () => {
     msg('selection.seen', SEL)
-    S.explain()
+    S.explain('plain', 'chip')
     const askId = String(of('selection.explain')[0].payload.askId)
     msg('selection.explanation', { askId: 'old', selId: 'sel-0', lines: ['no'] })
     assert.equal(S.useExplainSelect.getState().ask?.lines, undefined)
@@ -216,15 +236,32 @@ describe('store', () => {
     assert.deepEqual(st.ask?.lines, ['yes'])
   })
 
-  test('an error shows a calm line; Try again asks once more; Esc closes; off clears everything', () => {
+  test('Try again asks about the selection the panel shows, not a newer one', () => {
     msg('selection.seen', SEL)
-    S.explain()
+    S.explain('plain', 'chip')
+    const askId = String(of('selection.explain')[0].payload.askId)
+    msg('selection.explanation', { askId, selId: 'sel-1', error: 'failed' })
+    msg('selection.seen', { ...SEL, selId: 'sel-9' }) // the learner selected something else meanwhile
+    S.explain('plain')
+    assert.equal(of('selection.explain')[1].payload.selId, 'sel-1')
+  })
+
+  test("another card's close (the shared dismiss) leaves the explanation open", () => {
+    msg('selection.seen', SEL)
+    S.explain('plain', 'chip')
+    bus.emitUi('dismiss')
+    assert.ok(S.useExplainSelect.getState().ask, 'still open')
+  })
+
+  test('an error shows a calm line; Try again asks once more; X closes; off clears everything', () => {
+    msg('selection.seen', SEL)
+    S.explain('plain', 'chip')
     const askId = String(of('selection.explain')[0].payload.askId)
     msg('selection.explanation', { askId, selId: 'sel-1', error: 'failed' })
     assert.equal(S.useExplainSelect.getState().ask?.error, 'failed')
     S.explain('plain')
     assert.equal(of('selection.explain').length, 2)
-    bus.emitUi('dismiss')
+    S.close()
     assert.equal(S.useExplainSelect.getState().ask, undefined)
     msg('selection.seen', SEL)
     S.setOn(false)
