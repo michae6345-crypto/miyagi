@@ -9,14 +9,17 @@
  *   ?ptt-perm=<p>   granted (default) | mic-undetermined | mic-denied | input-denied   (the Settings rows)
  *   ?ptt-hold=1     keep an error up (no 4 s auto-clear), so a shot can catch it
  *   ?ptt=<script>&ptt-at=<ms> start the script later (default 300)
+ *   ?voice=1        Talk to bon is on (features/voice-ask; main's voice-ask.json stand-in, kept in localStorage)
+ *   talk scripts    talk (hold, words + mic levels) | talk-send (released: Thinking) | talk-happy (the words go to bon) |
+ *                   talk-empty (nothing heard) | talk-call (only "bon")
  *
  * Listening / sending scripts HOLD at that state (for shots); happy / short / empty / cancel / stale play through and end at rest.
  * `window.__ptt(name)` plays a script again from the console.
  */
 import { PTT_REST, reducePtt, type PttInput, type PttState } from '../../../../common/pttState'
-import { parseLine } from '../../../../main/pttProtocol'
+import { parseLevelLine, parseLine } from '../../../../main/pttProtocol'
 import { isElectron, registerWebHandler } from '../../bridge'
-import { finalFromHelper, pauseTail, receive, receiveDown, receivePartial } from './store'
+import { finalFromHelper, pauseTail, receive, receiveDown, receiveLevel, receivePartial } from './store'
 
 type Step = [ms: number, line: object]
 
@@ -30,8 +33,27 @@ const hold = (id: string, upto: number): Step[] => [
   ...PARTIALS.slice(0, upto).map((t, i): Step => [180 + i * 140, { type: 'partial', id, text: t }])
 ]
 
+// Talk to bon (features/voice-ask): a question to bon, with the mic levels the helper sends while it is on.
+const TALK = ['Bon,', 'Bon, what does', 'Bon, what does this part', 'Bon, what does this part mean?']
+const LEVEL_SHAPE = [0.22, 0.58, 0.84, 0.47, 0.92, 0.66, 0.31, 0.74, 0.88, 0.52, 0.2, 0.63]
+const talk = (id: string, upto: number): Step[] => {
+  const out: Step[] = [[0, { type: 'ptt', state: 'down', id }], [260, { type: 'listening', id }]]
+  let li = 0
+  TALK.slice(0, upto).forEach((t, i) => {
+    for (let k = 0; k < 3; k++) out.push([60, { type: 'level', id, v: LEVEL_SHAPE[li++ % LEVEL_SHAPE.length] }])
+    out.push([i === 0 ? 60 : 40, { type: 'partial', id, text: t }])
+  })
+  for (let k = 0; k < 4; k++) out.push([80, { type: 'level', id, v: LEVEL_SHAPE[li++ % LEVEL_SHAPE.length] }])
+  return out
+}
+
 const SCRIPTS: Record<string, Step[]> = {
   idle: [],
+  talk: talk('v1', 4),
+  'talk-send': [...talk('v2', 4), [200, { type: 'ptt', state: 'up', id: 'v2' }]],
+  'talk-happy': [...talk('v3', 4), [200, { type: 'ptt', state: 'up', id: 'v3' }], [250, { type: 'final', id: 'v3', text: TALK[3] }]],
+  'talk-empty': [[0, { type: 'ptt', state: 'down', id: 'v4' }], [260, { type: 'listening', id: 'v4' }], [60, { type: 'level', id: 'v4', v: 0.05 }], [600, { type: 'ptt', state: 'up', id: 'v4' }], [300, { type: 'final', id: 'v4', text: '  ' }]],
+  'talk-call': [...talk('v5', 1), [200, { type: 'ptt', state: 'up', id: 'v5' }], [250, { type: 'final', id: 'v5', text: 'Bon.' }]],
   listen: hold('a1', 4),
   send: [...hold('a2', 5), [200, { type: 'ptt', state: 'up', id: 'a2' }]],
   // Release with no final from the helper (an old helper, a lost line): the safety net (tail.ts) sends the last partial SAFETY_MS after the keys come up.
@@ -69,11 +91,26 @@ if (!isElectron && typeof location !== 'undefined') {
   let state: PttState = PTT_REST
   let prefill: string | null = null
   const timers: ReturnType<typeof setTimeout>[] = []
+  const VOICE_KEY = 'miyagi.voiceAsk.stage'
+  let voiceAsk = params.get('voice') === '1' || (() => {
+    try {
+      return localStorage.getItem(VOICE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })()
+  let levels = false
   let errTimer: ReturnType<typeof setTimeout> | undefined
 
   /** One line from the mock helper, through the real parser and reducer. */
   const emit = (o: object): void => {
-    const ev = parseLine(JSON.stringify(o))
+    const line = JSON.stringify(o)
+    const lv = parseLevelLine(line)
+    if (lv) {
+      if (levels && voiceAsk) receiveLevel(lv) // like main: only while Talk to bon asked for them
+      return
+    }
+    const ev = parseLine(line)
     if (ev) apply(ev)
   }
   const apply = (e: PttInput): void => {
@@ -90,7 +127,7 @@ if (!isElectron && typeof location !== 'undefined') {
 
   const play = (name: string, at = 0): void => {
     for (const t of timers.splice(0)) clearTimeout(t)
-    pauseTail(name === 'send')
+    pauseTail(name === 'send' || name === 'talk-send')
     apply({ type: 'reset' })
     let t = at
     for (const [dt, line] of SCRIPTS[name] ?? []) {
@@ -109,6 +146,21 @@ if (!isElectron && typeof location !== 'undefined') {
   ;(window as unknown as { __ptt: (n: string) => void }).__ptt = (n) => play(n)
 
   registerWebHandler('ptt:get', () => state)
+  registerWebHandler('ptt:voice-ask-get', () => voiceAsk)
+  registerWebHandler('ptt:voice-ask', (on) => {
+    voiceAsk = on === true
+    try {
+      localStorage.setItem(VOICE_KEY, voiceAsk ? '1' : '0')
+    } catch {
+      /* private window */
+    }
+    if (!voiceAsk) levels = false
+    return voiceAsk
+  })
+  registerWebHandler('ptt:levels', (on) => {
+    levels = on === true
+    return levels
+  })
   registerWebHandler('ptt:config', () => true)
   registerWebHandler('ptt:allow', (which) => {
     console.info(`[tut] stage: would ask the helper for ${String(which)}`)

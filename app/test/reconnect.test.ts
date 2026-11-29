@@ -489,6 +489,7 @@ test('ambient help reaches the windows but never the replay log (a reloaded over
     ev('help.steps', { reqId: 'amb-help-1', app: 'Blender', goal: 'g', steps: [], current: 0 }),
     ev('selection.seen', { selId: 'sel-1', source: 'vscode', title: 'About `x`', text: 'x = 1', chars: 5 }),
     ev('selection.explanation', { askId: 'a', selId: 'sel-1', lines: ['x'] }),
+    ev('bon.answer', { askId: 'bon-1', question: 'what is this', title: 't', lines: ['x'] }),
     ev('search.done', { query: 'q' })
   ]
   const e = await server({ snapshot: () => AMBIENT })

@@ -34,9 +34,12 @@ type Store = {
   owned: boolean
   /** The first-use / permission card, if showing. */
   card?: PttCard
+  /** Settings > "Talk to bon" (features/voice-ask), main's voice-ask.json: the learner's opt-in that runs the listener
+   *  while PTT_ENABLED is false. bon's bubble is the face of a hold then, not the island's pill. */
+  voiceAsk: boolean
 }
 
-export const usePtt = create<Store>(() => ({ ptt: PTT_REST, owned: false, card: undefined }))
+export const usePtt = create<Store>(() => ({ ptt: PTT_REST, owned: false, card: undefined, voiceAsk: false }))
 const set = usePtt.setState
 const get = usePtt.getState
 
@@ -161,10 +164,31 @@ onGateOpen(maybeInputCard)
 /** Only the overlay routes the words (every window hears the broadcast; the launcher must not ask twice). */
 const isRouter = (): boolean => !isElectron || document.documentElement.dataset.route === 'overlay'
 
-/** Another feature may take a session's words first (features/circle: the words go with the circled region). */
-let claimer: ((f: { id: string; text: string }) => boolean) | undefined
-export function claimFinals(fn: (f: { id: string; text: string }) => boolean): void {
-  claimer = fn
+/**
+ * Other features may take a session's words first, lowest `order` first: features/circle (0: the words go with the
+ * circled region), then features/voice-ask (10: bon answers in the right-side panel). The first that returns true has
+ * them. Returns an unsubscribe.
+ */
+type Claimer = { fn: (f: { id: string; text: string }) => boolean; order: number }
+const claimers: Claimer[] = []
+export function claimFinals(fn: (f: { id: string; text: string }) => boolean, order = 0): () => void {
+  const c = { fn, order }
+  claimers.push(c)
+  claimers.sort((a, b) => a.order - b.order)
+  return () => {
+    const i = claimers.indexOf(c)
+    if (i >= 0) claimers.splice(i, 1)
+  }
+}
+const claimed = (f: { id: string; text: string }): boolean => {
+  for (const c of [...claimers]) {
+    try {
+      if (c.fn(f)) return true
+    } catch (err) {
+      console.warn('[ptt] a claimer failed', err)
+    }
+  }
+  return false
 }
 
 export function routeFinal(f: { id: string; text: string }): Routed {
@@ -172,7 +196,7 @@ export function routeFinal(f: { id: string; text: string }): Routed {
   if (!isRouter() || seen === f.id) return 'none'
   seen = f.id
   const text = f.text.trim()
-  if (claimer?.({ id: f.id, text })) return 'none'
+  if (claimed({ id: f.id, text })) return 'none'
   const lesson = useLesson.getState()
   const where = routeFor(text, !!lesson.lesson && !!lesson.stepId)
   if (where === 'ask') sendAction('ask', text)
@@ -283,4 +307,47 @@ bridge.onFeature('ptt:down', (p) => {
 bridge.onFeature('ptt:partial', (p) => {
   const f = p as { id?: unknown; text?: unknown } | undefined
   if (f && typeof f.id === 'string' && typeof f.text === 'string') receivePartial({ id: f.id, text: f.text })
+})
+
+// ---- talk to bon (Nov 28, features/voice-ask): the opt-in and the mic levels -------------------------------------------
+
+/** Settings > "Talk to bon": main keeps it (voice-ask.json) and starts or stops the listener with it. */
+export function setVoiceAsk(on: boolean): Promise<boolean> {
+  set({ voiceAsk: on }) // at once, so the row doesn't lag; main's answer (and broadcast) settles it
+  return bridge
+    .invoke<boolean>('ptt:voice-ask', on)
+    .then((v) => {
+      if (typeof v === 'boolean') set({ voiceAsk: v })
+      return get().voiceAsk
+    })
+    .catch(() => get().voiceAsk)
+}
+bridge.onFeature('ptt:voice-ask', (v) => {
+  if (typeof v === 'boolean' && v !== get().voiceAsk) set({ voiceAsk: v })
+})
+bridge
+  .invoke<boolean>('ptt:voice-ask-get')
+  .then((v) => typeof v === 'boolean' && v !== get().voiceAsk && set({ voiceAsk: v }))
+  .catch(() => undefined) // not on a Mac (or the stage without its stand-in): off
+
+/** Ask main for the hold's mic levels (voice-ask, only while Talk to bon is on). */
+export function setLevels(on: boolean): void {
+  bridge.invoke('ptt:levels', on).catch(() => undefined)
+}
+
+type LevelFn = (l: { id: string; v: number }) => void
+const levelFns = new Set<LevelFn>()
+/** Each mic level (0..1) of the hold in flight, ~12 a second while the mic is open. Returns an unsubscribe. */
+export function onPttLevel(fn: LevelFn): () => void {
+  levelFns.add(fn)
+  return () => void levelFns.delete(fn)
+}
+/** main's 'ptt:level' (or the stage's mock). Only the current hold's. */
+export function receiveLevel(l: { id: string; v: number }): void {
+  if (l.id !== get().ptt.id || !Number.isFinite(l.v)) return
+  call(levelFns, { id: l.id, v: Math.min(1, Math.max(0, l.v)) })
+}
+bridge.onFeature('ptt:level', (p) => {
+  const l = p as { id?: unknown; v?: unknown } | undefined
+  if (l && typeof l.id === 'string' && typeof l.v === 'number') receiveLevel({ id: l.id, v: l.v })
 })

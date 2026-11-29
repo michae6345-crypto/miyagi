@@ -88,7 +88,7 @@ describe('lineBuffer', () => {
 
 describe('commands', () => {
   test('config carries the design defaults', () => {
-    assert.deepEqual(JSON.parse(configCommand({ enabled: true, chord: 'fn+control' })), { cmd: 'config', enabled: true, chord: 'fn+control', minHoldMs: 250, maxHoldMs: 60000, locale: 'en-US' })
+    assert.deepEqual(JSON.parse(configCommand({ enabled: true, chord: 'fn+control' })), { cmd: 'config', enabled: true, chord: 'fn+control', minHoldMs: 250, maxHoldMs: 60000, locale: 'en-US', levels: false })
     assert.equal(JSON.parse(configCommand({ enabled: false, chord: 'control+option' })).chord, 'control+option')
     assert.ok(configCommand({ enabled: true, chord: 'fn+control' }).endsWith('\n'))
   })

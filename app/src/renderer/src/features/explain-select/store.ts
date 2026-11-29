@@ -18,6 +18,7 @@ import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
 import { ownsEngine } from '../ambient/prefs'
+import { claimPanel, releasePanel, usePanelSlot } from './slot'
 
 export const KEY = 'miyagi.explainSelect'
 /** No answer by then: the panel says so (the engine's coach call times out at 30 s). */
@@ -39,6 +40,9 @@ export type Ask = {
 type State = {
   on: boolean
   sel?: SelectionSeen
+  /** The last selection seen, kept after the chip goes (until VS Code says it was cleared): what "this part" means in a
+   *  spoken question (features/voice-ask sends its selId). */
+  last?: SelectionSeen
   /** The selection the panel is about (kept when the chip goes). */
   shown?: SelectionSeen
   ask?: Ask
@@ -82,7 +86,8 @@ function apply(on: boolean): void {
   if (!on) {
     clearTimeout(chipTimer)
     clearTimeout(askTimer)
-    set({ on: false, sel: undefined, shown: undefined, ask: undefined })
+    set({ on: false, sel: undefined, last: undefined, shown: undefined, ask: undefined })
+    releasePanel('select')
   } else set({ on: true })
 }
 
@@ -115,18 +120,29 @@ export function explain(style: Style = 'plain', from: 'chip' | 'panel' = 'panel'
     if (a?.askId === askId && a.pending) set({ ask: { ...a, pending: false, error: 'failed' } })
   }, ASK_MAX_MS)
   set({ sel: undefined, shown: sel, ask: { askId, selId: sel.selId, style, title: sel.title, pending: true } })
+  claimPanel('select')
 }
 
 export function close(): void {
   clearTimeout(askTimer)
   set({ ask: undefined, shown: undefined })
+  releasePanel('select')
 }
+
+// A spoken answer took the right-side panel (features/voice-ask): this explanation goes.
+usePanelSlot.subscribe((s) => {
+  if (s.owner !== 'select' && get().ask) {
+    clearTimeout(askTimer)
+    set({ ask: undefined, shown: undefined })
+  }
+})
 
 /** Dev / tests: back to the start (keeps `on`). */
 export function resetExplainSelect(): void {
   clearTimeout(chipTimer)
   clearTimeout(askTimer)
-  set({ sel: undefined, shown: undefined, ask: undefined })
+  set({ sel: undefined, last: undefined, shown: undefined, ask: undefined })
+  releasePanel('select')
 }
 
 // The engine starts with it off: a hello needs selection.watch only when it is on (setOn always tells it).
@@ -138,11 +154,12 @@ onMessage('selection.seen', (p) => {
   if (!get().on) return
   if ('cleared' in p) {
     hideChip()
+    set({ last: undefined })
     return
   }
   clearTimeout(chipTimer)
   chipTimer = setTimeout(hideChip, CHIP_MS)
-  set({ sel: p })
+  set({ sel: p, last: p })
 })
 
 onMessage('selection.explanation', (p) => {

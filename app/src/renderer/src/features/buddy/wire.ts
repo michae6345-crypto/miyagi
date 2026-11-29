@@ -44,6 +44,20 @@ if (typeof window !== 'undefined') {
     .catch(() => undefined)
 }
 
+// Talk to bon (Michael's features/voice-ask, off by default): bon.answer sends no engine status, so the buddy's thinking
+// ends with the voice bubble's (the answer is in the right-side panel, or it couldn't be asked), and it lingers as usual.
+if (typeof window !== 'undefined') {
+  void import('../voice-ask/bubbleState')
+    .then(({ useVoiceBubble }) => {
+      useVoiceBubble.subscribe((s, prev) => {
+        if (s.phase === prev.phase) return
+        if (s.phase === 'thinking') setActivity('thinking')
+        else if (prev.phase === 'thinking' || prev.phase === 'listening') setActivity('idle')
+      })
+    })
+    .catch(() => undefined)
+}
+
 // Today's pointing: a new spotlight box gets the buddy too, until the engine sends its own annotate (pointing.ts
 // spotlit; the same bridge as Michael's features/annotate/store.ts). Read from the spotlight store (read-only), so its
 // calm gate and front-app rule apply here too. Loaded late, for the same reason as push to talk above.

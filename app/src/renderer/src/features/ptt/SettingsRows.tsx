@@ -20,7 +20,8 @@ import { color, type2 } from '../../core/theme'
 import { Group, OnWord, Row } from '../settings/ui'
 import { usePtt } from './store'
 
-export const pttAvailable = (): boolean => PTT_ENABLED && bridge.platform.os === 'mac'
+/** Built in (PTT_ENABLED), or the learner opted in to Talk to bon (features/voice-ask): then the rows show too. */
+export const pttAvailable = (voiceAsk = usePtt.getState().voiceAsk): boolean => (PTT_ENABLED || voiceAsk) && bridge.platform.os === 'mac'
 
 type Perm = 'granted' | 'denied' | 'undetermined' | 'unknown'
 
@@ -46,7 +47,8 @@ export function PushToTalk(): ReactNode {
   const ptt = usePrefs((s) => s.ptt)
   const perms = usePtt((s) => s.ptt.perms)
   const available = usePtt((s) => s.ptt.available)
-  if (!pttAvailable()) return null
+  const voiceAsk = usePtt((s) => s.voiceAsk)
+  if (!pttAvailable(voiceAsk)) return null
   const chords: { value: PttChord; label: string }[] = [
     { value: 'fn+control', label: keyLabel('ptt') ?? '' },
     { value: 'control+option', label: keyLabel('ptt_alt') ?? '' }
