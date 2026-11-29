@@ -311,8 +311,7 @@ export const ELSEWHERE: readonly Findable[] = [
   { id: 'setup', panel: 'general', label: 'Set up miyagi', caption: 'Check permissions and VS Code again.', keywords: 'onboarding tour' },
   { id: 'permissions', panel: 'permissions', label: 'Permissions', caption: 'Accessibility, screen and microphone.', keywords: 'macos accessibility screen recording' },
   { id: 'privacy', panel: 'privacy', label: 'What miyagi sees', caption: 'And what never leaves this Mac.', keywords: 'data crash reports telemetry' },
-  { id: 'delete-data', panel: 'privacy', label: 'Delete my data', caption: 'Erase keys and local data.', keywords: 'erase remove' },
-  { id: 'api-key', panel: 'account', label: 'Your own key', caption: 'Bring your own Anthropic key.', keywords: 'api anthropic secret' },
+  { id: 'delete-data', panel: 'privacy', label: 'Delete my data', caption: 'Erase your local data and sign-in.', keywords: 'erase remove' },
   { id: 'keyboard', panel: 'shortcuts', label: 'Keyboard shortcuts', caption: 'The keys that reach miyagi from anywhere.', keywords: 'keys hotkey' }
 ]
 

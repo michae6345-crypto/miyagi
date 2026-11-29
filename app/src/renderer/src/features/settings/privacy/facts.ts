@@ -29,7 +29,6 @@
  *             (user id, no token), removed by Delete my data; the cloud's row stays (no cloud delete yet).
  *   cloud     cloud/app.py + store.py (claude/eng-proxy): passes AI calls on and keeps per-install daily counts
  *             (requests, tokens, cost by model and role, lesson builds by month); never the request or answer bodies
- *   keys      main/features/settings.ts (userData/keys.bin, safeStorage; memory only without secure storage)
  *   progress  server/sessions/store.py, checks/tiger.py (local SQLite under ~/miyagi/state), lesson folders in
  *             ~/miyagi/lessons (server/workspace/core.py)
  *   crash     main/features/telemetry.ts + telemetry/core.ts crashEvent: only {kind, app_version}, the error text stays
@@ -38,8 +37,8 @@
  *             and step counts, numbers and enums only; no cost, never code, files or screen text). The cloud
  *             (POST /v1/events) keeps them as daily counts per install.
  *
- * AI calls go through miyagi-cloud (main/features/cloud.ts, the hosted proxy) unless the learner added their own key,
- * which goes straight to its provider (server/config.py). NOT done, so never claimed in the panel: cropping to the work
+ * AI calls go through miyagi-cloud (main/features/cloud.ts, the hosted proxy), always: there is no own-key option since
+ * Nov 29 (server/config.py ignores a key the app sends). NOT done, so never claimed in the panel: cropping to the work
  * area (5.1), a "see what was sent" log. Key and token redaction (5.2, server/redact.py on integration/live) matches by
  * shape and can miss some, so the panel never promises it; the policy describes it with that caveat.
  *
@@ -60,7 +59,6 @@ export type FactId =
   | 'account'
   | 'link'
   | 'cloud'
-  | 'keys'
   | 'progress'
   | 'crash'
   | 'usage'
@@ -96,14 +94,11 @@ export const FACTS: readonly Fact[] = [
   { id: 'account', label: 'Your sign-in', line: 'Google sign-in through Supabase. The session stays encrypted here.', where: 'To Supabase', leaves: true },
   { id: 'link', label: 'Account link', line: 'When you sign in, miyagi’s server ties this Mac to your account.', where: 'To miyagi', leaves: true },
   { id: 'cloud', label: 'miyagi’s server', line: 'Passes AI calls on. Keeps counts and cost, never your work.', where: 'To miyagi', leaves: true },
-  { id: 'keys', label: 'Your API keys', line: 'Locked by your Keychain, sent only to their provider.', where: STAYS, leaves: false },
   { id: 'progress', label: 'Lesson progress', line: 'Lesson folders and progress, kept in ~/miyagi on this Mac.', where: STAYS, leaves: false },
   { id: 'crash', label: 'Crash reports', line: 'Only the kind of error, never its text. Off unless you share.', where: 'To miyagi, if on', leaves: true },
   { id: 'usage', label: 'Usage counts', line: 'Lesson and step counts. Never your code or screen.', where: 'To miyagi, if on', leaves: true }
 ]
 
-/** The keys line when this Mac has no secure storage (settings.ts keeps them in memory for this run). */
-export const KEYS_NO_KEYCHAIN = 'Kept in memory for this run, sent only to their provider.'
 
 /**
  * The Windows build shows these lines about its own machine: "this computer", never "this Mac" or the Keychain
@@ -113,7 +108,6 @@ export const KEYS_NO_KEYCHAIN = 'Kept in memory for this run, sent only to their
 export function onThisComputer(text: string, mac: boolean): string {
   if (mac) return text
   return text
-    .replace(/Locked by your Keychain/g, 'Kept encrypted on this computer')
     .replace(/this Mac/g, 'this computer')
     .replace(/your Mac/g, 'your computer')
 }

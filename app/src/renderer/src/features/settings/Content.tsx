@@ -19,7 +19,6 @@ import { About, LicensesBack } from './LicensesView'
 import { CodePreview } from './Preview'
 import { PanelRows } from './rows'
 import { SearchResults } from './Search'
-import { Account } from './sections/Account'
 import { General } from './sections/General'
 import { Permissions } from './sections/Permissions'
 import { Privacy } from './sections/Privacy'
@@ -90,7 +89,7 @@ function BigBody({ panel, flow, live }: { panel: PanelId; flow: Flow; live: bool
     case 'storage':
       return <Data4 live={live} onDeleted={flow.replaceView} />
     case 'privacy':
-      return <Sees4 secure={flow.view?.secure} />
+      return <Sees4 />
     case 'lessons':
       return (
         <div className="flex flex-col" style={{ maxWidth: 684 }}>
@@ -114,13 +113,12 @@ function Body({ panel, flow, live }: { panel: PanelId; flow: Flow; live: boolean
     case 'data':
       return <Data4 live={live} onDeleted={flow.replaceView} />
     case 'general':
+    case 'account': // Your own key is gone (Nov 29): an old openSettings('account') lands on General
       return <General live={live} />
     case 'permissions':
       return <Permissions live={live} />
     case 'privacy':
-      return <Privacy secure={flow.view?.secure} onDeleted={flow.replaceView} />
-    case 'account':
-      return <Account flow={flow} live={live} />
+      return <Privacy onDeleted={flow.replaceView} />
     case 'shortcuts':
       return <Shortcuts />
     case 'about':

@@ -374,19 +374,22 @@ export function enginePins(env: NodeJS.ProcessEnv, packaged: boolean, platform: 
  * Launch build (Adrian, Nov 21; launch register R17, R31, R45), packaged only, whatever the inherited environment says:
  * - COACH_WEB=0: the coach's web search (DuckDuckGo plus a fetch of the pages) stays off until it's disclosed.
  * - ORCH_RECORD=0: no recording of every lesson event to demo/runs/*.jsonl, which kept screen text on disk forever.
+ * - MIYAGI_CLOUD_ONLY=1: provider keys in the environment are ignored; miyagi-cloud is the only path (Nov 29).
  * - MIYAGI_NET_PROBE: the network check asks the host lessons really use (our cloud), not api.anthropic.com, which a
  *   school filter can block while the cloud works (a false "you're offline").
  * `npm run dev` keeps the engine's own defaults.
  */
 export function launchPins(env: NodeJS.ProcessEnv): Record<string, string> {
   const probe = netProbe(env)
-  return { COACH_WEB: '0', ORCH_RECORD: '0', ...(probe ? { MIYAGI_NET_PROBE: probe } : {}) }
+  // MIYAGI_CLOUD_ONLY=1 (Michael, Nov 29: no own key): the engine ignores provider keys from the environment, so a
+  // packaged app's calls always go through miyagi-cloud (server/config.py CLOUD_ONLY).
+  return { COACH_WEB: '0', ORCH_RECORD: '0', MIYAGI_CLOUD_ONLY: '1', ...(probe ? { MIYAGI_NET_PROBE: probe } : {}) }
 }
 
 /**
  * host:port of the cloud a packaged app uses: always our hosted proxy (features/cloud.ts DEFAULT_CLOUD_URL), because a
- * packaged app ignores an environment-set cloud host (envCloudUrl, risk A12). Undefined with the cloud off (own keys
- * only): the engine's own probe is right then.
+ * packaged app ignores an environment-set cloud host (envCloudUrl, risk A12). Undefined with the cloud off (a dev
+ * setting): the engine's own probe is right then.
  */
 export function netProbe(env: NodeJS.ProcessEnv): string | undefined {
   if (/^(off|0|false|no)$/i.test((env.MIYAGI_CLOUD_URL || '').trim())) return undefined

@@ -13,7 +13,7 @@ test('SIGN_IN_FILES: the session, the login choice and the account-link note, wi
   for (const f of ['auth.bin', 'login.json', 'auth.bin.tmp', 'login.json.tmp', 'cloud-link.json', 'cloud-link.json.tmp', 'session.json', 'session.json.tmp']) {
     assert.ok(SIGN_IN_FILES.includes(f as never), f)
   }
-  assert.ok(!SIGN_IN_FILES.includes('keys.bin' as never)) // the keys go through settings.ts persist()
+  assert.ok(!SIGN_IN_FILES.includes('keys.bin' as never)) // own keys: OWN_KEY_FILES, wiped at launch
   assert.ok(!SIGN_IN_FILES.includes('install.bin' as never)) // the anonymous cloud token is not the sign-in
 })
 

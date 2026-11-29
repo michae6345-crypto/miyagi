@@ -33,7 +33,7 @@ engine, so it takes no screenshots and reads no code; say so, or drop the Window
   text to Google Gemini. [DECIDE: Gemini for adults only, or not at all; see "Children and teens".]
 - Videos play in YouTube's own player, so YouTube sees what you watch.
 - These AI calls go through miyagi-cloud, our server, which keeps counts (requests, cost) but not your screenshots,
-  code or answers. If you add your own API key, calls go straight to that provider.
+  code or answers. Every AI call goes through miyagi-cloud; you can't add your own API key.
 - Sign-in is optional, through Google and Supabase. If you sign in, miyagi-cloud links this Mac's install to your
   account ID.
 - Crash reports and usage counts are off unless you turn them on. A crash report says only what kind of error it was.
@@ -53,7 +53,6 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your sign-in | Google sign-in through Supabase. The session stays encrypted here. | Supabase |
 | Account link | When you sign in, miyagi’s server ties this Mac to your account. | miyagi |
 | miyagi’s server | Passes AI calls on. Keeps counts and cost, never your work. | miyagi |
-| Your API keys | Locked by your Keychain, sent only to their provider. | On this Mac |
 | Lesson progress | Lesson folders and progress, kept in ~/miyagi on this Mac. | On this Mac |
 | Crash reports | Only the kind of error, never its text. Off unless you share. | miyagi, if on |
 | Usage counts | Lesson and step counts. Never your code or screen. | miyagi, if on |
@@ -171,7 +170,7 @@ signed in). Turning the switch off stops sending at once and drops anything not 
 
 ### What stays on this Mac
 
-Your API keys, your sign-in session, your install token, the note of your account link and your settings (encrypted
+Your sign-in session, your install token, the note of your account link and your settings (encrypted
 where they're secret); your
 lesson folders (~/miyagi/lessons) and lesson progress (~/miyagi/state); cached searches, lessons and video captions;
 the engine's log; and the local error log and crash reports, which never leave this Mac (crash sharing sends only the
@@ -190,10 +189,6 @@ kind of error). We don't receive these.
 
 Anthropic, Google (for the paid Gemini API), Supabase and Render process this data for us under their data
 processing terms. YouTube and GitHub act on their own.
-
-**If you use your own API key,** calls go straight from your Mac to that provider under your own agreement with them,
-and their terms decide how long they keep it and whether they train on it. On Google's free tier, Google may use what
-you send to improve its products, and people may read it.
 
 ## What we do not do
 

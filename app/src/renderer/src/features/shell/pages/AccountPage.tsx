@@ -39,21 +39,15 @@ import { useLibrary } from '../../library/store'
 import { thisDevice } from '../../onboarding/device'
 import { setPagePanel } from '../../settings/nav'
 import type { PanelId } from '../../settings/panels'
-import type { KeysView } from '../../settings/keys'
 import { DeleteAccount, OutlineButton } from '../../settings/sections/Privacy'
-import { OWN_KEY } from '../../settings/words'
 import { Flat, Group, OnWord, Plain, Row } from '../../settings/ui'
 import { FOOT4, NAV4 } from '../../settings/v4/PageNav'
 import { Cols } from '../../settings/v4/Panels'
 import { openSheet } from '../sheet'
-import { setPage, setSettingsSection, useShell } from '../store'
+import { setPage, useShell } from '../store'
 import { Bar, PageFrame, PageHeader, setSidebarList, type SidebarList } from '../ui'
 import { planFeatures } from './planFeatures'
 
-const toYourKey = (): void => {
-  setSettingsSection('account')
-  setPage('settings')
-}
 
 
 /**
@@ -94,22 +88,6 @@ function Page({ left, right, foot }: { left: ReactNode; right: ReactNode; foot?:
       </Flat.Provider>
       {foot}
     </PageFrame>
-  )
-}
-
-/** A quiet value that opens another page ("Off ›"), the way Settings links to a panel. */
-function LinkValue({ label, onClick, aria }: { label: ReactNode; onClick: () => void; aria: string }): ReactNode {
-  return (
-    <button
-      type="button"
-      aria-label={aria}
-      className="mg-press flex shrink-0 cursor-pointer items-center gap-[6px] whitespace-nowrap outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
-      style={{ fontSize: type2.sm, color: color.label, background: 'none', border: 0, padding: 0, minHeight: 24, outlineColor: color.text, borderRadius: 4 }}
-      onClick={onClick}
-    >
-      {label}
-      <ChevronRight size={14} strokeWidth={1.8} aria-hidden />
-    </button>
   )
 }
 
@@ -161,10 +139,9 @@ function SessionPlanRow(): ReactNode {
   )
 }
 
-function KeyRow(): ReactNode {
-  const ownKey = useAccount((s) => s.ownKey)
-  const word = ownKey === undefined ? 'Set up' : ownKey ? 'On' : 'Off'
-  return <Row label={OWN_KEY} caption="Bring your own API key." right={<LinkValue label={word} aria={`${OWN_KEY}: ${word}`} onClick={toYourKey} />} />
+/** Where lessons get their help: always miyagi's cloud (Nov 29: no own key any more). Nothing to set up. */
+function CloudRow(): ReactNode {
+  return <Row label="AI help" caption={`Runs on ${copy.name}'s cloud. No key needed.`} />
 }
 
 /** What is on this Mac: where miyagi runs and how many lessons are saved. Real counts from the library. */
@@ -179,8 +156,6 @@ function ThisMac(): ReactNode {
   )
 }
 
-/** The keys are gone after a delete: "Your own key" reads Off (Settings' Your data panel does the same). */
-const keysCleared = (v: KeysView): void => useAccount.setState({ ownKey: Object.values(v.keys).some((k) => k?.set === true) })
 
 /**
  * Sign out (asks first, in the sheet) and Delete my account (its in-place two-step confirm). Signed in only. Both are
@@ -191,7 +166,6 @@ function YourAccount({ onBusy }: { onBusy?: (busy: boolean) => void }): ReactNod
     <Group label="Your account">
       <Row label="Sign out" caption={`Your lessons and progress stay on ${thisDevice()}.`} right={<OutlineButton label="Sign out" aria="Sign out" onClick={() => openSheet('signout')} />} />
       <DeleteAccount
-        onDeleted={keysCleared}
         onBusy={onBusy}
         label="Delete my account"
         row={`Your account, and everything ${copy.name} keeps on this Mac.`}
@@ -246,7 +220,6 @@ function LoginAccount(): ReactNode {
   const user = live ?? held
   useEffect(() => {
     void loadAuth()
-    void loadAccount() // only for the "Your own key" On / Off (settings:get); account:get is null here
     void loadSession() // MIC-30: main refreshes from the cloud in the background when its answer is old
   }, [])
 
@@ -257,8 +230,8 @@ function LoginAccount(): ReactNode {
         left={
           <>
             <SignInGroup />
-            <Group label="Keys">
-              <KeyRow />
+            <Group label="AI help">
+              <CloudRow />
             </Group>
           </>
         }
@@ -275,7 +248,7 @@ function LoginAccount(): ReactNode {
           </Group>
           <Group label="Plan and usage">
             <SessionPlanRow />
-            <KeyRow />
+            <CloudRow />
           </Group>
         </>
       }
@@ -299,8 +272,8 @@ function NoCloud(): ReactNode {
               <Row label="No account needed" caption={`${copy.name} runs on ${thisDevice()}. Your lessons and progress stay here.`} />
             </div>
           </Group>
-          <Group label="Keys">
-            <KeyRow />
+          <Group label="AI help">
+            <CloudRow />
           </Group>
         </>
       }
@@ -366,7 +339,7 @@ function CloudAccount(): ReactNode {
           </Group>
           <Group label="Plan and usage">
             {CloudPlanRows({ account })}
-            <KeyRow />
+            <CloudRow />
           </Group>
         </>
       }

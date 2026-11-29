@@ -8,13 +8,13 @@
  *   err-crash (90)           "miyagi closed unexpectedly" (Esc = Don't save) (launch only, local only)     Err-CrashConsent
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, KeyRound } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { cmd } from '../../../../common/wire'
 import { bridge } from '../../bridge'
 import { canSend, notify, startBuild, useCapability, useCurrentStep, useLesson } from '../../core/lesson'
 import { sendAction } from '../../core/shortcuts'
 import { setPrefs } from '../../core/prefs'
-import { openAccount, openSettings } from '../../core/surfaces'
+import { openAccount } from '../../core/surfaces'
 import { color, copy, fill, font, radius2, surface, type2 } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
@@ -366,10 +366,7 @@ export function LimitCard(): ReactNode {
       title="You have used today's free checks"
       body="Your progress is saved. Free checks reset tomorrow."
     >
-      <ButtonPair>
-        <QuietButton size="lg" block icon={KeyRound} label="Your own key" onClick={() => void openSettings('account')} />
-        <PrimaryButton size="lg" block label="See plans" onClick={() => void openAccount('upgrade')} />
-      </ButtonPair>
+      <PrimaryButton size="lg" block label="See plans" onClick={() => void openAccount('upgrade')} />
       <Caption>Lessons stay free to read. Only checks and help count.</Caption>
     </CardFrame>
   )

@@ -1,19 +1,18 @@
 /**
  * Plan-AccountMenu: who is signed in, the plan, this month's help meter, Upgrade (the one primary, Free only), then
- * My lessons, Settings (keycap from the platform), Use your own key (opens Settings › Account), Sign out.
+ * My lessons, Settings (keycap from the platform), Sign out. No own-key row: every call goes through miyagi-cloud (Nov 29).
  */
 import type { ReactNode } from 'react'
-import { Folder, KeyRound, LogOut, Settings } from 'lucide-react'
+import { Folder, LogOut, Settings } from 'lucide-react'
 import { PrimaryButton } from '../../core/ui/buttons'
 import { GlassCard } from '../../core/ui/GlassCard'
 import { openLibrary, openSettings } from '../../core/surfaces'
 import { color, fill, layer, radius2, type2 } from '../../core/theme'
 import { planLabel, type Account, type View } from './model'
-import { signOut, useAccount } from './store'
+import { signOut } from './store'
 import { Chip, MenuRow, MeterGroup, PersonGlyph, Rule, WINDOW_CARD_SHADOW } from './ui'
 
 export function Menu({ account, go }: { account: Account; go: (v: View) => void }): ReactNode {
-  const ownKey = useAccount((s) => s.ownKey)
   const help = account.help
   return (
     <GlassCard surface="panel" width={340} padding={16} className="flex flex-col gap-[12px]" style={{ display: 'flex', background: layer.overlay.background, boxShadow: WINDOW_CARD_SHADOW }}>
@@ -44,7 +43,6 @@ export function Menu({ account, go }: { account: Account; go: (v: View) => void 
         <div className="flex flex-col">
           <MenuRow icon={Folder} label="My lessons" onClick={() => void openLibrary()} />
           <MenuRow icon={Settings} label="Settings" keyName="settings" onClick={() => void openSettings()} />
-          <MenuRow icon={KeyRound} label="Use your own key" right={ownKey === undefined ? undefined : ownKey ? 'On' : 'Off'} onClick={() => void openSettings('account')} />
           <MenuRow
             icon={LogOut}
             label="Sign out"
