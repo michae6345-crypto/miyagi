@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { belowTop, islandAnchor, parseScreens, type IslandPlace, type NotchGeom, type NotchLayout, type ScreenInfo } from '../common/notch'
 
-export { belowTop, effectivePlace, islandAnchor, menuBarBottom, notchFor, parseScreens, type IslandPlace, type NotchGeom, type NotchLayout, type ScreenInfo } from '../common/notch'
+export { belowTop, effectivePlace, islandAnchor, islandFact, menuBarBottom, notchFor, parseScreens, type IslandPlace, type NotchGeom, type NotchLayout, type ScreenInfo } from '../common/notch'
 
 const HELPER_TIMEOUT_MS = 2000
 /** Display events, wake and unlock come in bursts: one read, this long after the last. */

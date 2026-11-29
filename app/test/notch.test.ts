@@ -85,7 +85,7 @@ test('island pref is validated', () => {
 })
 
 test('stage notch presets', () => {
-  assert.deepEqual(stageNotch(null, 1600), { hasNotch: true, x: 700, width: 200, height: 32, place: 'notch', coexist: false })
+  assert.deepEqual(stageNotch(null, 1600), { hasNotch: true, x: 700, width: 200, height: 32, place: 'notch', coexist: false, island: { hasNotch: true, known: true } })
   assert.equal(stageNotch('fake', 1600).hasNotch, false)
   assert.equal(stageNotch('below', 1600).place, 'below')
 })

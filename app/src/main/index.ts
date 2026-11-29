@@ -50,7 +50,7 @@ import {
 } from './platform'
 import type { Layout, UiSignal } from '../preload/api'
 import { VOICE_ENABLED } from '../common/flags'
-import { belowTop, notchFor, recheckThenResend, startNotch, type NotchService } from './notch'
+import { belowTop, islandFact, notchFor, recheckThenResend, startNotch, type NotchService } from './notch'
 import { appendRotating, createIslandDiag, type IslandDiag } from './features/islandDiag'
 import { helperPath } from './features/ptt'
 import { quitFor } from './features/crashLog'
@@ -335,8 +335,12 @@ function layoutFor(win: BrowserWindow): Layout {
   const wa = display.workArea
   const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
   // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
-  const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
-  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
+  // MIC-106: an external main display is a known "no notch" even without the helper, and a notch on another attached
+  // display (a MacBook open beside it) lets Settings say why miyagi isn't in it.
+  const main = displayNow()
+  const isl = notchService?.layoutFor(main, getPrefs().island.place)
+  const others = screen.getAllDisplays().filter((d) => d.id !== main.id).map((d) => notchService?.layoutFor(d, getPrefs().island.place))
+  const notch = { ...own, island: islandFact(main, isl, others) }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 

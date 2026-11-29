@@ -25,9 +25,9 @@ import type { HealthItem } from '../../../../../../../shared/contracts/events'
 import { PushToTalk } from '../../ptt/SettingsRows'
 import { useHealth } from '../permissions'
 import { PanelRows, Select } from '../rows'
-import { Flat, Group, OnWord, PageHeader, Row } from '../ui'
+import { Flat, Group, OnWord, PageHeader, Plain, Row } from '../ui'
 import { AmbientSettings } from '../../ambient/Settings'
-import { islandPlaces, NO_NOTCH_CAPTION } from '../islandPlace'
+import { islandPlaces } from '../islandPlace'
 
 
 /** Where the island lives. macOS only. */
@@ -58,14 +58,17 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
   const where = actual === 'notch' ? 'miyagi is in the notch now.' : 'miyagi is below the menu bar now.'
   const caption = place !== actual ? 'Moving miyagi…' : where
   const pick = (p: IslandPlace): void => setPrefs({ island: { place: p } })
-  // No notch on this display: only "Below the menu bar", with the reason (never a notch choice that can't happen).
+  // No notch that miyagi can use (MIC-106): "Below the menu bar" as plain text with the reason, never a one-choice
+  // control or a notch choice that can't happen.
   const offer = islandPlaces(island, place)
   return (
     <Row
       label={label}
-      caption={offer.noNotch ? NO_NOTCH_CAPTION : saved && place === actual ? `Saved. ${where}` : caption}
+      caption={offer.fixed ? offer.why : saved && place === actual ? `Saved. ${where}` : caption}
       right={
-        // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
+        offer.fixed ? (
+          <Plain>{offer.options[0]?.label}</Plain>
+        ) : // The v4 page's narrow columns take a menu (Adrian's mock); the sheet keeps the two segments.
         flat ? (
           <Select label={label} options={offer.options} value={offer.value} onChange={(v) => pick(v as IslandPlace)} />
         ) : (

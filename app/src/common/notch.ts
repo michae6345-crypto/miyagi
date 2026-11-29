@@ -17,7 +17,27 @@ export type NotchGeom = { hasNotch: boolean; x: number; width: number; height: n
  * known: the notch helper has read this display, so hasNotch is a fact (false before that, or if the helper fails, is a
  * guess). island: the same two facts for the display the island lives on (the overlay's), whatever window this is.
  */
-export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; known?: boolean; island?: { hasNotch: boolean; known: boolean } }
+export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; known?: boolean; island?: IslandFact }
+
+/**
+ * What Settings knows about the notch on the island's display (the overlay's, always the main display).
+ *   known     the notch helper read this display, or it is an external display (none has a notch)
+ *   elsewhere no notch here, but another attached display has one (a notched MacBook open beside an external main display)
+ */
+export type IslandFact = { hasNotch: boolean; known: boolean; elsewhere?: boolean }
+
+type NotchRead = { hasNotch?: boolean; known?: boolean }
+
+/**
+ * The island display's notch fact (MIC-106). `read`: the service's layout for that display. `display.internal` is
+ * Electron's built-in flag: an external display never has a notch, so that is a fact even without the helper (lid
+ * closed, helper missing). `others`: the service's layouts for the other attached displays.
+ */
+export function islandFact(display: { internal?: boolean }, read: NotchRead | undefined, others: readonly (NotchRead | undefined)[] = []): IslandFact {
+  if (read?.known && read.hasNotch) return { hasNotch: true, known: true }
+  if (!read?.known && display.internal !== false) return { hasNotch: false, known: false }
+  return others.some((o) => o?.known && o.hasNotch) ? { hasNotch: false, known: true, elsewhere: true } : { hasNotch: false, known: true }
+}
 
 type R = { x: number; y: number; w: number; h: number }
 /** One entry of `miyagi-listen --screens` (native/listen/Screens.swift). */
@@ -169,9 +189,15 @@ export function parseScreens(text: string): ScreenInfo[] {
   }
 }
 
-/** The browser stage's notch: `?notch=fake|real|below` (default real-ish 200x32, notch place). */
-export function stageNotch(mode: string | null, width: number): NotchLayout {
+/**
+ * The browser stage's notch: `?notch=fake|real|below` (default real-ish 200x32, notch place). `?island=` sets what
+ * Settings knows about the island's display (MIC-106 shots): `none` a Mac without a notch, `elsewhere` an external main
+ * display beside a notched MacBook, `unknown` the helper has not read it. Default: the stage's own notch, known.
+ */
+export function stageNotch(mode: string | null, width: number, island: string | null = null): NotchLayout {
   const real = mode !== 'fake'
   const w = mode === 'fake' ? FAKE_NOTCH_WIDTH : 200
-  return { hasNotch: real, x: (width - w) / 2, width: w, height: 32, place: mode === 'below' ? 'below' : 'notch', coexist: false }
+  const fact: IslandFact =
+    island === 'none' ? { hasNotch: false, known: true } : island === 'elsewhere' ? { hasNotch: false, known: true, elsewhere: true } : island === 'unknown' ? { hasNotch: false, known: false } : { hasNotch: real, known: true }
+  return { hasNotch: real, x: (width - w) / 2, width: w, height: 32, place: mode === 'below' ? 'below' : 'notch', coexist: false, island: fact }
 }
