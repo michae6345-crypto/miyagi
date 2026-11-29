@@ -269,7 +269,7 @@ def test_engine_route_records_events(monkeypatch):
     monkeypatch.setattr(main, "host_allowed", lambda _h: True)  # TestClient's Host is "testserver"
     client = TestClient(main.app)  # no `with`: the lifespan (screen reader, watcher) doesn't start
     r = client.post("/vscode/event", json={"type": "save", "file": "/x/calculator.py", "port": 8791})
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200 and r.json() == {"ok": True, "selectionWatch": False}
     assert vx.last_event("save")["port"] == 8791
 
 

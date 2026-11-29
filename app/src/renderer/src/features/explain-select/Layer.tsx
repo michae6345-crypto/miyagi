@@ -83,7 +83,6 @@ function Chip({ layout }: { layout: Layout }): ReactNode {
 
 function Panel({ layout }: { layout: Layout }): ReactNode {
   const ask = useExplainSelect((s) => s.ask)
-  const selRect = useExplainSelect((s) => s.shown?.rect)
   const dockRect = useDock((d) => (d.open ? d.rect : undefined))
   const stepId = useLesson((s) => s.stepId)
   const ref = useRef<HTMLDivElement>(null)
@@ -106,8 +105,7 @@ function Panel({ layout }: { layout: Layout }): ReactNode {
     if (el && Math.abs(el.scrollHeight - h) > 2) setH(el.scrollHeight)
   })
   const dock = dockRect ? toLocal(dockRect, layout.origin) : undefined
-  const sel = selRect ? toLocal(selRect, layout.origin) : undefined
-  const at = panelSpot(view(layout), dock, h, ask ? panelControls(dock) : [], sel)
+  const at = panelSpot(view(layout), dock, h, ask ? panelControls(dock) : [])
   return (
     <AnimatePresence>
       {ask && (

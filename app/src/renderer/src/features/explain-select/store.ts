@@ -129,7 +129,10 @@ export function resetExplainSelect(): void {
   set({ sel: undefined, shown: undefined, ask: undefined })
 }
 
-onMessage('engine.hello', (p) => syncEngine(p.capabilities))
+// The engine starts with it off: a hello needs selection.watch only when it is on (setOn always tells it).
+onMessage('engine.hello', (p) => {
+  if (get().on) syncEngine(p.capabilities)
+})
 
 onMessage('selection.seen', (p) => {
   if (!get().on) return
@@ -153,12 +156,21 @@ onMessage('selection.explanation', (p) => {
 
 // Not onUi('dismiss'): that is every other card's close (core/ui/atoms CloseButton) and the lesson's Esc, and closing one
 // of those must not close this, nor this one close a lesson card (features/circle does the same). The panel closes on its
-// own X, and on Esc where the key arrives (the stage; the overlay never has focus in Electron).
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
-  window.addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || (!get().ask && !get().sel)) return
-    const t = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return // Esc in a field is that field's
-    hideChip()
-    close()
-  })
+// own X, and on Esc where the key arrives (the stage; the overlay never has focus in Electron). The listener exists
+// only while the setting is on.
+function onKey(e: KeyboardEvent): void {
+  if (e.key !== 'Escape' || e.defaultPrevented || (!get().ask && !get().sel)) return
+  const t = (typeof document !== 'undefined' ? document.activeElement : null) as HTMLElement | null
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return // Esc in a field is that field's
+  hideChip()
+  close()
+}
+let listening = false
+function listen(on: boolean): void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function' || on === listening) return
+  listening = on
+  if (on) window.addEventListener('keydown', onKey)
+  else window.removeEventListener('keydown', onKey)
+}
+listen(get().on)
+useExplainSelect.subscribe((s) => listen(s.on))

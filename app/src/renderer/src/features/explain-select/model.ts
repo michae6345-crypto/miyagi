@@ -24,8 +24,6 @@ const GAP = 10
 /** Below this much room under the lesson panel, the explanation sits over the panel's lower part instead. */
 export const MIN_ROOM = 170
 export const PANEL_MAX_H = 320
-/** The least room the explanation takes over the lesson panel: its title, two lines and Simpler / More. */
-export const OVER_MIN = 150
 
 export function overlaps(a: Rect, b: Rect, pad = 0): boolean {
   return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad
@@ -74,10 +72,11 @@ export function chipSpot(view: View, sel: Rect | undefined, avoid: readonly Rect
 
 /**
  * `clear`: rects that must stay clickable inside the lesson panel (its buttons, measured by the layer: Check my work,
- * Next step, Show me ...). With no room under the panel the explanation sits over the panel's upper part, ending above
- * the first of them; when that leaves under 96 pt, it sits just left of the panel, level with its bottom.
+ * Next step, Show me ...). With no room under the panel the explanation sits over the panel, in the LARGEST free gap
+ * between its header, its controls and its footer. It never leaves the right column (left of it is the editor, which
+ * layout.fit puts right beside the panel); when even the largest gap is short it takes that gap anyway and scrolls.
  */
-export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = [], sel?: Rect): Rect {
+export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = []): Rect {
   const wa = view.workArea
   const bottom = wa.y + wa.h - INSET
   const h = clamp(wantH, 96, PANEL_MAX_H)
@@ -88,24 +87,26 @@ export function panelSpot(view: View, dock: Rect | undefined, wantH: number, cle
     const below = dock.y + dock.h + GAP
     const room = bottom - below
     if (room >= Math.min(h, MIN_ROOM) || room >= 96) return { x, y: below, w, h: Math.min(h, room) }
-    // No room under the panel: over its upper part, under its header, ending above its first control.
-    const top = dock.y + DOCK_HEADER
-    let limit = dock.y + dock.h - DOCK_FOOTER
-    for (const r of clear) if (r.y + r.h > top && r.y - GAP < limit) limit = Math.max(top, r.y - GAP)
-    if (limit - top >= OVER_MIN) return { x, y: top, w, h: Math.min(h, limit - top) }
-    // Nothing free in the column: just left of the panel, level with its bottom, else its top, never on the selection.
-    const ph = Math.min(h, dock.h)
-    const lx = Math.max(wa.x + 8, dock.x - w - GAP)
-    const tries = [Math.max(wa.y + 8, dock.y + dock.h - ph), dock.y, Math.max(wa.y + 8, bottom - ph)]
-    for (const y of tries) {
-      const r = { x: lx, y, w, h: ph }
-      if (!sel || !overlaps(r, sel, 6)) return r
-    }
-    // Every place beside the panel touches the selection: over the panel's upper part after all (its controls may
-    // be covered until the learner closes it, but the code they asked about stays visible).
-    return { x, y: top, w, h: Math.max(OVER_MIN, Math.min(h, limit - top)) }
+    const g = largestGap(dock.y + DOCK_HEADER, dock.y + dock.h - DOCK_FOOTER, clear)
+    const gh = Math.max(96, g.end - g.start) // a short gap still gets a readable box (it scrolls)
+    const y = Math.min(g.start, Math.max(dock.y + DOCK_HEADER, dock.y + dock.h - DOCK_FOOTER - gh))
+    return { x, y, w, h: Math.min(h, gh) }
   }
   const x = columnX(view)
   const top = Math.max(COLUMN_TOP, wa.y + GAP)
   return { x, y: top, w: PANEL_W, h: Math.min(h, bottom - top) }
+}
+
+/** The largest free stretch of [top, end] between `clear` rects (each with GAP around it). */
+export function largestGap(top: number, end: number, clear: readonly Rect[]): { start: number; end: number } {
+  const rs = clear.filter((r) => r.y + r.h > top && r.y < end).sort((a, b) => a.y - b.y)
+  let best = { start: top, end: top }
+  let at = top
+  for (const r of rs) {
+    const stop = r.y - GAP
+    if (stop - at > best.end - best.start) best = { start: at, end: stop }
+    at = Math.max(at, r.y + r.h + GAP)
+  }
+  if (end - at > best.end - best.start) best = { start: at, end }
+  return best
 }

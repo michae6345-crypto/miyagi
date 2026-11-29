@@ -1903,7 +1903,7 @@ async def vscode_event(body: dict = Body(...)) -> dict:
 
     if body.get("type") == "selection":  # explain what I highlight (Nov 28): never recorded (the text may be a secret);
         engine.selwatch.offer(body)  # dropped at once unless an app turned it on (selection_watch.py)
-        return {"ok": True}
+        return {"ok": True, "selectionWatch": engine.selwatch.on()}
     item = vscode_ext.record_event(body)
     from . import quiet_save  # Nov 15: a dirty / save / editor change of the step file re-grades within ~0.2 s
 
@@ -1931,8 +1931,8 @@ async def vscode_event(body: dict = Body(...)) -> dict:
     if body.get("type") == "explain_selection":  # "Miyagi: Explain this" -> an Explain card in the overlay (selection.py)
         from .selection import explain_from_vscode
 
-        return {"ok": True, "explaining": explain_from_vscode(engine.session, body)}
-    return {"ok": True}
+        return {"ok": True, "selectionWatch": engine.selwatch.on(), "explaining": explain_from_vscode(engine.session, body)}
+    return {"ok": True, "selectionWatch": engine.selwatch.on()}  # the companion sends selections only while True
 
 
 @app.post("/end")

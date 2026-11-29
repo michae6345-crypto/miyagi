@@ -33,14 +33,14 @@ function request(port, method, p, body, headers = {}) {
   });
 }
 
-async function fakeEngine() {
+async function fakeEngine(reply = { ok: true }) {
   const events = [];
   const srv = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
     req.on('end', () => {
       if (req.url === '/vscode/event') events.push({ ...JSON.parse(raw), _token: req.headers['x-miyagi-token'] || null });
-      res.end('{"ok":true}');
+      res.end(JSON.stringify(typeof reply === 'function' ? reply() : reply));
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -61,7 +61,7 @@ async function waitFor(fn, ms = 1500) {
 async function setup(t, opts = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'miyagi-ext-')));
   fs.writeFileSync(path.join(dir, 'calculator.py'), CALC);
-  const engine = await fakeEngine();
+  const engine = await fakeEngine(opts.reply);
   const { vscode, ctl } = createFakeVscode({ folders: [dir], config: { port: 0, engineUrl: engine.url, ...(opts.config || {}) }, ...opts.fake });
   const ext = loadExtension(vscode);
   const context = { subscriptions: [] };
@@ -504,7 +504,9 @@ test('engineUrl and port are machine settings, ignored in a workspace and in Res
 });
 
 test('selection (0.0.9): each settled selection reaches the engine once; cleared once; command selections are ignored', async (t) => {
-  const s = await setup(t);
+  const s = await setup(t, { reply: { ok: true, selectionWatch: true } });
+  await waitFor(() => s.engine.events.find((e) => e.type === 'ready'));
+  await waitFor(() => s.ext._internal.S.selectionWatch === true);
   await s.req('POST', '/open', { file: 'calculator.py', line: 1 });
   const ed = s.vscode.window.activeTextEditor;
   s.ctl.select(ed, 0, 0); // a drag, still moving
@@ -530,4 +532,25 @@ test('selection (0.0.9): each settled selection reaches the engine once; cleared
   s.ctl.select(ed, 0, 2, 3); // miyagi / a command selected it: not reported
   await new Promise((r) => setTimeout(r, 450));
   assert.equal(s.engine.events.filter((e, i) => i >= n && e.type === 'selection').length, 0);
+});
+
+test('selection (0.0.9): nothing is sent while the engine says off, or an older engine says nothing', async (t) => {
+  let watch = undefined;
+  const s = await setup(t, { reply: () => (watch === undefined ? { ok: true } : { ok: true, selectionWatch: watch }) });
+  await waitFor(() => s.engine.events.find((e) => e.type === 'ready'));
+  await s.req('POST', '/open', { file: 'calculator.py', line: 1 });
+  const ed = s.vscode.window.activeTextEditor;
+  s.ctl.select(ed, 0, 2); // an older engine: no field
+  await new Promise((r) => setTimeout(r, 450));
+  watch = false; // this engine, setting off
+  s.ctl.ev.windowState.fire({ focused: true }); // any event's reply carries it
+  await waitFor(() => s.engine.events.find((e) => e.type === 'focus'));
+  s.ctl.select(ed, 0, 1);
+  await new Promise((r) => setTimeout(r, 450));
+  assert.equal(s.engine.events.filter((e) => e.type === 'selection').length, 0, 'no selected text left VS Code');
+  watch = true; // Settings: on; the next event's reply says so
+  s.ctl.ev.windowState.fire({ focused: true });
+  await waitFor(() => s.ext._internal.S.selectionWatch === true);
+  s.ctl.select(ed, 0, 2);
+  await waitFor(() => s.engine.events.find((e) => e.type === 'selection'));
 });

@@ -32,6 +32,7 @@ registerHooks({
 type Sent = { type: string; payload: Record<string, unknown> }
 const sent: Sent[] = []
 const store = new Map<string, string>()
+const keyListeners = new Set<unknown>()
 const g = globalThis as Record<string, unknown>
 g.localStorage = {
   getItem: (k: string) => store.get(k) ?? null,
@@ -50,8 +51,8 @@ g.window = {
     invoke: (): Promise<unknown> => Promise.resolve(null),
     onFeature: () => () => {}
   },
-  addEventListener: () => {},
-  removeEventListener: () => {}
+  addEventListener: (t: string, fn: unknown) => void (t === 'keydown' && keyListeners.add(fn)),
+  removeEventListener: (t: string, fn: unknown) => void (t === 'keydown' && keyListeners.delete(fn))
 }
 g.document = { hasFocus: () => true }
 g.location = { hash: '', search: '', pathname: '/' }
@@ -126,19 +127,23 @@ describe('model: placement', () => {
     assert.equal(p.x, dock.x)
     assert.ok(p.h >= 96)
   })
-  test('no free room in the column: just left of the panel, never on its controls', () => {
+  test('no room under the panel: the largest free gap between its controls, never left of the right column', () => {
     const dock = dockOf(LAPTOP, 830)
-    const controls = [{ x: dock.x + 16, y: dock.y + 60, w: 328, h: 30 }]
+    const controls = [
+      { x: dock.x + 16, y: dock.y + 60, w: 328, h: 30 }, // Show me / Hint near the top
+      { x: dock.x + 16, y: dock.y + 560, w: 328, h: 44 } // Check my work
+    ]
     const p = M.panelSpot(LAPTOP, dock, 240, controls)
-    assert.ok(!M.overlaps(p, dock), 'off the panel')
-    assert.ok(p.x + p.w <= dock.x)
+    assert.equal(p.x, dock.x, 'in the column: VS Code fit beside the panel is never covered')
+    for (const c of controls) assert.ok(!M.overlaps(p, c), 'controls stay clickable')
+    assert.ok(p.y > dock.y + 60 + 30 && p.y + p.h < dock.y + 560)
   })
-  test('beside the panel never lands on the highlighted code', () => {
+  test('a crowded panel: still in the column, in its largest gap', () => {
     const dock = dockOf(LAPTOP, 830)
-    const controls = [{ x: dock.x + 16, y: dock.y + 60, w: 328, h: 30 }]
-    const sel = { x: 200, y: 700, w: 860, h: 60 } // a long line near the bottom, running under where the panel would go
-    const p = M.panelSpot(LAPTOP, dock, 240, controls, sel)
-    assert.ok(!M.overlaps(p, sel), 'the selection stays visible')
+    const controls = Array.from({ length: 12 }, (_, i) => ({ x: dock.x + 16, y: dock.y + 60 + i * 60, w: 328, h: 44 }))
+    const p = M.panelSpot(LAPTOP, dock, 240, controls)
+    assert.equal(p.x, dock.x)
+    assert.ok(p.h >= 96)
   })
   test('a little room under the panel is used (it scrolls)', () => {
     const dock = dockOf(LAPTOP, 700)
@@ -195,14 +200,29 @@ function fresh(on = true): void {
 describe('store', () => {
   beforeEach(() => fresh())
 
-  test('off by default: watch off on hello, and selections are ignored', () => {
+  test('off by default: a hello sends nothing (the engine starts off), and selections are ignored', () => {
     store.delete(S.KEY)
     S.setOn(false)
     sent.length = 0
     hello()
-    assert.deepEqual(of('selection.watch').map((m) => m.payload), [{ on: false }])
+    assert.equal(of('selection.watch').length, 0)
+    S.setOn(true)
+    sent.length = 0
+    hello() // on: every hello says so (a restarted engine starts off)
+    assert.deepEqual(of('selection.watch').map((m) => m.payload), [{ on: true }])
+    S.setOn(false)
+    sent.length = 0
     msg('selection.seen', SEL)
     assert.equal(S.useExplainSelect.getState().sel, undefined)
+  })
+
+  test('the Esc listener exists only while the setting is on', () => {
+    S.setOn(true)
+    assert.equal(keyListeners.size, 1)
+    S.setOn(false)
+    assert.equal(keyListeners.size, 0)
+    S.setOn(true)
+    assert.equal(keyListeners.size, 1)
   })
 
   test('the switch tells the engine, and an older engine is never asked', () => {

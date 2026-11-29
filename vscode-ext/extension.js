@@ -860,7 +860,20 @@ function postEvent(type, extra) {
       method: 'POST', timeout: EVENT_TIMEOUT_MS, headers });
     req.on('timeout', () => req.destroy());
     req.on('error', () => { /* engine not running: fine */ });
-    req.on('response', (r) => r.resume());
+    req.on('response', (r) => {
+      // selectionWatch (0.0.9): the engine says whether an app turned "Explain what I highlight" on. Absent (an older
+      // engine) or false: no selection is ever sent. Every reply carries it, so a switch in Settings lands within the
+      // next event (focus, editor, save ...).
+      let raw = '';
+      r.setEncoding('utf8');
+      r.on('data', (c) => { if (raw.length < 4096) raw += c; });
+      r.on('end', () => {
+        try {
+          const j = JSON.parse(raw);
+          if (j && typeof j === 'object') S.selectionWatch = j.selectionWatch === true;
+        } catch (_) { /* not JSON: leave it */ }
+      });
+    });
     req.end(body);
   } catch (_) { /* best effort */ }
 }
@@ -1025,8 +1038,8 @@ function explainSelection() {
 // ---------------------------------------------------------------- `selection` (0.0.9): explain what I highlight
 
 // The settled editor selection -> postEvent('selection', selectionPayload) (the same fields as explain_selection), or
-// {cleared: true} once when it goes. The engine drops these unless the app turned "Explain what I highlight" on
-// (selection.watch); then bon offers an Explain chip beside it. Mouse and keyboard selections only (not a selection a
+// {cleared: true} once when it goes. Only while the engine's last reply said selectionWatch: true (an app turned
+// "Explain what I highlight" on with selection.watch); then bon offers an Explain chip beside it. Mouse and keyboard selections only (not a selection a
 // command or miyagi itself made). Shows nothing in VS Code.
 function selectionEvent(ed) {
   if (!ed || !ed.document || !ed.selection || ed.selection.isEmpty) return { cleared: true };
@@ -1038,8 +1051,13 @@ function selectionEvent(ed) {
 function onSelection(e) {
   const kinds = vscode.TextEditorSelectionChangeKind;
   if (e && kinds && e.kind === kinds.Command) return;
+  if (!S.selectionWatch) { // off (or an engine that doesn't know it): no selected text ever leaves VS Code
+    clearTimeout(S.selectionTimer);
+    return;
+  }
   clearTimeout(S.selectionTimer);
   S.selectionTimer = setTimeout(() => {
+    if (!S.selectionWatch) return; // turned off while it settled
     const ev = selectionEvent(e && e.textEditor);
     // Every settled selection goes (the same text selected again brings bon's chip back); only a repeated "cleared" is
     // dropped (each cursor move would otherwise post one). The engine drops them all unless the app turned it on.

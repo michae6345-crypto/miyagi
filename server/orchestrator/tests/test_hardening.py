@@ -192,6 +192,8 @@ def test_a_selection_is_never_recorded_and_dropped_while_off(engine, monkeypatch
     before = vscode_ext.last_event("selection") if hasattr(vscode_ext, "last_event") else None
     r = c.post("/vscode/event", json={"type": "selection", "file": "/w/.env", "text": "API_KEY=sk-ant-secret", "startLine": 1})
     assert r.status_code == 200
+    assert r.json()["selectionWatch"] is False  # the companion sends no selection while this is False
+    assert c.post("/vscode/event", json={"type": "focus", "focused": True}).json()["selectionWatch"] is False
     assert not engine.engine.selwatch.on() and not engine.engine.selwatch._tasks and not engine.engine.selwatch.held
     assert vscode_ext._latest.get("selection") is None or vscode_ext._latest.get("selection") == before
     assert not any(e.get("type") == "selection" for e in vscode_ext.recent_events(0))
