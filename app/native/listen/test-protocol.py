@@ -250,6 +250,19 @@ if ready["stt"] == "speechanalyzer":
     fin = [e for e in h.since(m) if e["type"] == "final"]
     check("file-fed real STT through a session -> final mentions tensor flow",
           bool(fin) and "flow" in fin[0]["text"].lower(), str(h.since(m)))
+    check("no level lines unless the app asks (talk to bon off)", not [e for e in h.since(m) if e["type"] == "level"])
+
+    # talk to bon: config levels=true -> level lines with the session id, 0..1, at most ~16 a second
+    h.send(cmd="config", enabled=True, levels=True); time.sleep(0.1)
+    m = h.mark()
+    h.sim("down", file=wav); time.sleep(1.2); h.sim("up")
+    h.wait(lambda e: any(x["type"] in ("final", "cancelled") and x.get("reason") != "short" for x in e), mark=m)
+    ev = h.since(m)
+    lv = [e for e in ev if e["type"] == "level"]
+    sid = next((e["id"] for e in ev if e["type"] == "ptt"), None)
+    check("levels=true -> level lines for this session, 0..1, some above silence",
+          bool(lv) and all(e.get("id") == sid and 0 <= e["v"] <= 1 for e in lv) and max(e["v"] for e in lv) > 0.2, str(lv[:5]))
+    h.send(cmd="config", enabled=True, levels=False); time.sleep(0.1)
 
     # release while the STT is still starting (minHold 0, release 5 ms after the mic opens)
     h.send(cmd="config", enabled=True, minHoldMs=0); time.sleep(0.1)
@@ -266,7 +279,7 @@ else:
     print("SKIP file-fed real STT (no speechanalyzer on this Mac)")
 
 # --- every session event carries an id; closing stdin exits ------------------------------------------------------
-sess_types = {"ptt", "listening", "partial", "final", "cancelled"}
+sess_types = {"ptt", "listening", "partial", "final", "cancelled", "level"}
 bad = [e for _, e in h.events if e["type"] in sess_types and not e.get("id")]
 check("every ptt/listening/partial/final/cancelled event carries an id", not bad, str(bad))
 check("stdin closing makes the helper exit", h.close())

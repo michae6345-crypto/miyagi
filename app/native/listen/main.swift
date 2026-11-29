@@ -140,6 +140,7 @@ func handle(_ obj: [String: Any]) {
         // The release tail's warm cap (Tail.swift, 300...1500 ms; default 1000). finalWaitMs is its old name.
         if let v = (obj["tailMs"] as? Int) ?? (obj["finalWaitMs"] as? Int) { c.tailMs = Tail.clamp(v) }
         if let v = obj["locale"] as? String, !v.isEmpty { c.locale = v }
+        if let v = obj["levels"] as? Bool { c.levels = v }   // talk to bon: mic levels for the voice bubble
         ctl.apply(config: c)
     case "context":
         let terms = (obj["terms"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
