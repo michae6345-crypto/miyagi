@@ -236,6 +236,10 @@ fi
 HAVE="$(plist CFBundleShortVersionString "$BUNDLE")"
 if ver_ge "$HAVE" "$VERSION"; then drop_staging; say "removed $VERSION: $HAVE is installed"; relaunch; exit 0; fi
 
+# The checks above take a while (a deep codesign reads the whole bundle): miyagi may have been opened again meanwhile.
+# Never move a running app: leave everything for the next quit.
+if running; then say "kept $VERSION: miyagi is running again"; exit 0; fi
+
 # 4. Swap: the old one aside, the new one in its place (a rename on one volume, a copy across volumes).
 OLD="$BUNDLE.old.$$"
 if ! mv "$BUNDLE" "$OLD"; then drop_staging; say "removed $VERSION: could not move $HAVE aside"; relaunch; exit 0; fi
