@@ -243,7 +243,14 @@ def _model_line(e: BaseException) -> str | None:
 
 
 BUILD_FAILED = "Couldn't build this lesson. Try again, or pick another video."
-COACH_DOWN = "The coach can't answer right now. It will try again soon."
+# Pill lines (the app's notice line is one line, about 55 characters at most): what happened, then what to do.
+# No "coach" (the learner never meets that word), no exception text, 12 words or fewer (tests/test_error_copy.py).
+COACH_DOWN = "miyagi can't answer right now. It tries again soon."
+REST_FAILED = "Couldn't build the rest. Finish the steps you have."  # a progressive build that stopped part way
+NEXT_PART_FAILED = "Couldn't build the next part. The lesson ends here."  # _finish_partial ends it at the built steps
+NO_LESSON = "No lesson is running. Start one first."
+UNKNOWN_ACTION = "miyagi can't do that yet."  # an action this engine doesn't know (an app newer than the engine)
+FOLDER_FAILED = "Couldn't use that folder. Open this lesson's file instead."
 
 
 def build_deadline_s() -> float:
@@ -291,7 +298,9 @@ def human_build_error(e: BaseException) -> str:
     if "only youtube" in low or "youtube sources" in low:
         return "I can only build lessons from YouTube videos for now. Pick a video result."
     if "api key" in low or "api_key" in low or "authentication" in low or "401" in low:
-        return "miyagi couldn't verify this Mac. Quit and reopen miyagi, then try again."
+        from server.config import CLOUD_ERRORS  # one sentence for "not verified", wherever it shows
+
+        return CLOUD_ERRORS["miyagi_auth"]
     if "transcript" in low:
         return "Couldn't get this video's transcript. Try another video."
     log.warning("lesson build failed: %s", raw[:300])
@@ -494,19 +503,36 @@ def missing_lines(code: str | None, have: str | None) -> list[dict] | None:
 _ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 
 
-def fix_caption(rows: list[dict] | None, *, notebook: bool = False) -> str | None:
-    """card.fixCaption: what to do about the missing lines ("Add the first line, then run the cell")."""
+NEAR_LINE = 0.75  # a learner's line this alike a missing one is that line written wrong (card_copy._step_mismatch)
+
+
+def _written_wrong(line: str, have: str | None) -> bool:
+    """The learner's text has a line almost `line` (another version of it, not another line of the step)."""
+    import difflib
+
+    want = _norm_line(line)
+    return bool(want) and any(difflib.SequenceMatcher(None, want, h, autojunk=False).ratio() >= NEAR_LINE
+                              for h in {_norm_line(x) for x in str(have or "").splitlines() if x.strip()} if h != want)
+
+
+def fix_caption(rows: list[dict] | None, *, notebook: bool = False, have: str | None = None) -> str | None:
+    """card.fixCaption: what to do about the missing lines ("Add the first line, then run the cell"). `have`: the
+    learner's text; a missing line they wrote another way there is fixed, not added (Nov 29: "Add the third line"
+    under `d_h2 = d_out @ W3 * ...` asked for a second d_h2 line)."""
     if not rows:
         return None
     miss = [i for i, r in enumerate(rows) if r.get("state") == "missing"]
     if not miss:
         return None
+    others = {_norm_line(r.get("text") or "") for r in rows if r.get("state") != "missing"}
+    rest = "\n".join(x for x in str(have or "").splitlines() if _norm_line(x) not in others)
+    verb = "Fix" if have is not None and all(_written_wrong(rows[i].get("text") or "", rest) for i in miss) else "Add"
     if len(miss) == 1:
-        what = f"Add the {_ORDINALS[miss[0]]} line" if miss[0] < len(_ORDINALS) else f"Add line {miss[0] + 1}"
+        what = f"{verb} the {_ORDINALS[miss[0]]} line" if miss[0] < len(_ORDINALS) else f"{verb} line {miss[0] + 1}"
     elif len(miss) == len(rows):
-        what = "Add these lines"
+        what = f"{verb} these lines"
     else:
-        what = "Add the missing lines"
+        what = f"{verb} the missing lines" if verb == "Add" else "Fix the marked lines"
     return f"{what}, then run the cell" if notebook else f"{what}, then check again"
 
 
@@ -1743,10 +1769,15 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     payload["hintStep"] = hs
             elif (payload.get("title") == "Not yet" or payload.get("verdict") == "not_done") \
                     and "missingLines" not in payload and not self._run_command(step):
-                rows = missing_lines(step.get("code"), await asyncio.to_thread(self._learner_text, step))
+                have = await asyncio.to_thread(self._learner_text, step)
+                rows = missing_lines(step.get("code"), have)
                 if rows:
                     payload["missingLines"] = rows
-                    if cap := fix_caption(rows, notebook=bool(self.notebook_lesson)):
+                    mine = None  # "Fix" for a line written another way: the curated lesson only (a generated
+                    if have is not None and curated.active(self):  # lesson's caption says "Add", as before)
+                        known = {_norm_line(ln) for st in self.steps for ln in code_lines(st.get("code"))}
+                        mine = "\n".join(x for x in have.splitlines() if _norm_line(x) not in known)
+                    if cap := fix_caption(rows, notebook=bool(self.notebook_lesson), have=mine):
                         payload.setdefault("fixCaption", cap)
             if "kernel" in self.blockers and payload.get("kind") in ("step", "hint", "where") \
                     and "waiting" not in payload:
@@ -1908,7 +1939,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         file = self._step_file(step) if step else None
         what = "the notebook" if self.notebook_lesson else (Path(file).name if file else "the lesson folder")
         title = "VS Code closed. Lesson paused."
-        body = f"Your place is saved. Reopen {what}" + (f" and pick up at {step['title']}." if step else ".")
+        # The app's card already says "Your place is saved" as its title: the body is only the way back (it read
+        # "Your place is saved" twice). The blocker line under the pill shows the title.
+        body = f"Reopen {what}" + (f" and pick up at {step['title']}." if step else ".")
         self.paused = {"reason": reason, "title": title, "body": body, **({"stepId": step["id"]} if step else {})}
         log.info("lesson paused: %s (%s)", reason, nb or file or self.workdir)
         await self.emit("spotlight", {"clear": True})
@@ -2539,7 +2572,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         except BaseException as e:
             if isinstance(e, Exception) and progressive["loaded"] and self.graph is not None:
                 log.exception("building the rest of the lesson failed")  # the lesson keeps its finished parts
-                await self.emit("error", {"message": "Couldn't build the rest of this lesson; you can finish the steps you have."})
+                await self.emit("error", {"message": REST_FAILED})
                 await self._extend_lesson({**self.graph, "lesson": {**self.graph.get("lesson", {}), "complete": True}}, True)
                 ok = True
                 return
@@ -2581,7 +2614,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 saved = store.saved_for(lid)
                 return bool(saved and int(saved.get("stepIndex") or 0) >= 1 and not is_demo(graph))
             saved = store.load()
-            return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph))
+            return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph)
+                        and not store.finished_before(lid))  # Nov 28: a finished lesson's goal is a fresh start
         except Exception:  # noqa: BLE001
             log.exception("reading the lesson save failed: keeping the lesson's files")
             return True
@@ -2763,7 +2797,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         except BaseException as e:
             if isinstance(e, Exception) and state["loaded"] and self.graph is not None:
                 log.exception("building the rest of the text lesson failed")
-                await self.emit("error", {"message": "Couldn't write the rest of this lesson; you can finish the steps you have."})
+                await self.emit("error", {"message": REST_FAILED})
                 await self._extend_lesson({**self.graph, "lesson": {**self.graph.get("lesson", {}), "complete": True}}, True)
                 ok = True
                 return
@@ -4752,7 +4786,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             log.exception("building the next part failed")
             self._extend_failed = True
             if self.graph is not None and self.waiting_more and self.step is not None:
-                await self.emit("error", {"message": f"Couldn't build the next part of this video: {human_build_error(e)}"})
+                # one line (was "...of this video: Couldn't build this lesson. Try again, ..."): why stays in the log
+                await self.emit("error", {"message": NEXT_PART_FAILED})
                 await self._finish_partial(self.step)
             return
         self._extend_task = None
@@ -6341,7 +6376,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             else:
                 await self._open_in_browser((text or "").strip())
             return
-        if kind == "retry":  # the "Couldn't reach Claude" card's Try again: the question that failed, once more
+        if kind == "retry":  # the "Couldn't reach miyagi cloud" card's Try again: the question that failed, once more
             kind, text = self._last_ask or ("explain", None)
             region, ask_id = self._last_ask_region if self._last_ask else (None, None)
             capture = release_t = None  # the helper's crop was used (and deleted) by the first try
@@ -6438,7 +6473,16 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                                 "The next part is still being built." if self.waiting_more else
                                                 "Moving on to the next step.")
         elif kind == "check_step" and step is not None:  # replaces the off-track card in the app: keep its buttons
-            body = (self.last_offtrack or {}).get("title") or body  # the off-track card may have been covered
+            # the off-track card may have been covered. Nov 29: the curated lesson's says its title AND body (the title
+            # alone, "All weights start at zero", was the whole Not yet: what's wrong without the fix); a generated
+            # lesson's says its title, as before
+            off = self.last_offtrack or {}
+            if curated.active(self):
+                said = [str(off.get(k) or "").strip() for k in ("title", "body")
+                        if off.get("stepId") in (None, step.get("id"))]
+                body = "\n".join(x if x[-1] in ".!?" else x + "." for x in said if x) or body
+            else:
+                body = off.get("title") or body
             actions = ((["run_command"] if self._run_command(step) else ["apply_fix"]) if self.lesson_mode else [])
             actions += ["hint", "show_me", "explain", "skip_step"]  # t10 / Nov 25: every Not yet keeps its teach buttons
         log.info("action %s: nothing to do; notice %r", kind, title)
@@ -6507,7 +6551,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                     app_capture=capture, release_t=release_t)
             return
         if step is None:
-            await self.emit("error", {"message": "No lesson is running yet."})
+            await self.emit("error", {"message": NO_LESSON})
             return
         self._touch()
         if kind == "run_command":  # "Run it for me" on a run step
@@ -6744,7 +6788,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if kind == "apply_fix":
             await self._apply_fix(step)
             return
-        await self.emit("error", {"message": f"Unknown action: {kind}"})
+        log.warning("unknown action %r", kind)  # the kind stays in the log, never on the pill
+        await self.emit("error", {"message": UNKNOWN_ACTION})
 
     def _diagram_context(self, step: dict, question: str | None) -> dict:
         ctx = self._explain_context()
@@ -6981,7 +7026,16 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             "setup": setup_apps.context_line(self),
             # server/context: what this lesson already saw and did ("" when memory is off: the context is unchanged)
             **self._memory_kw(self.step, "explain", {file} if file else None),
+            # Nov 28 (Eyuel): an ask after the last step passed answered as if the lesson were still going
+            **({"lesson_status": st} if (st := self._lesson_status()) else {}),
         }
+
+    def _lesson_status(self) -> str | None:
+        """"done": every step of this run passed. None otherwise (the ask's context is unchanged; an earlier finish
+        never shows, or every ask after a rehearsal would say the learner is redoing the lesson)."""
+        from . import lesson_end
+
+        return "done" if lesson_end.finished(self) else None
 
     def _memory_kw(self, step: dict | None, purpose: str, files: Any = None) -> dict:
         """{"memory": block} for a coach call, or {} when memory is off or knows nothing (fakes in tests never see
@@ -6992,7 +7046,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
     CARD_GAP_S = 8.0  # never two automatic cards within 8 s
     ASK_KINDS = ("explain", "ask", "hint")  # the learner asked Miyagi: proactive cards wait for the answer
-    ASK_HOLD_S = 10.0  # ...and for this long after it (or its "Couldn't reach Claude" card) went up
+    ASK_HOLD_S = 10.0  # ...and for this long after it (or its "Couldn't reach miyagi cloud" card) went up
     _asks_in_flight = 0
     _ask_hold_until = -1e9
     _last_ask: tuple[str, str | None] | None = None  # what "retry" re-sends
@@ -7025,14 +7079,16 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         """The learner's question failed after the retries: say so in the answer slot, with Try again (`retry`)."""
         msg = str(e)
         line = _model_line(e)  # the miyagi cloud's own sentence (paused, today's limit, not verified) or offline
+        # The product names itself (BRAND.md: lowercase miyagi), as the check's own issues do ("Couldn't reach miyagi
+        # cloud", "miyagi is busy"): the learner asked miyagi, not a model vendor.
         if line and "connection" not in msg.lower():
-            title, why = "Claude couldn't answer", line
+            title, why = "miyagi couldn't answer", line
         elif "connection" in msg.lower():
-            title, why = "Couldn't reach Claude", "Check your connection, then try again."
+            title, why = "Couldn't reach miyagi cloud", "Check your connection, then try again."
         elif re.search(r"\bAPI 40[13]\b", msg) or "ANTHROPIC_API_KEY" in msg:  # no own key: a 401/403 or no credential
-            title, why = "Claude isn't set up", "Quit and reopen miyagi, then try again."
+            title, why = "miyagi isn't set up", "Quit and reopen miyagi, then try again."
         else:
-            title, why = "Claude couldn't answer", "Try again in a moment."
+            title, why = "miyagi couldn't answer", "Try again in a moment."
         q = " ".join((text or "").split())
         asked = f"“{q[:60]}{'…' if len(q) > 60 else ''}” didn't get an answer. " if kind == "ask" and q else ""
         return {"stepId": (self.step or {}).get("id"), "kind": "answer", "title": title, "body": asked + why,
@@ -7514,7 +7570,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._check_issue_card(step, {**issue, "blocking": True})  # nothing specific to say, and the check
             return  # was blind (no screen / no judge): say why it couldn't tell, never a bare "Not yet"
         ids = {r.get("checkId") for r in self.last_failed if r.get("checkId")}
-        if ids and ids <= self._offtracked_checks and self.last_offtrack and issue is None:
+        covered = bool(ids and ids <= self._offtracked_checks and self.last_offtrack and issue is None)
+        if covered and code_gate.explained(rows) is None:  # Nov 29: a known mistake's own two lines beat the card's
             await self._status("offtrack", check=True)  # the offtrack card on screen already says what's missing
             return
         self._carded_checks |= ids
@@ -7526,7 +7583,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         # it for me) is on every one: running it is the step itself, not the answer (t7: the Demo had no rerun button)
         n = self._not_yet_n[1] + 1 if getattr(self, "_not_yet_n", (None, 0))[0] == self.step_gen else 1
         # Nov 25: Explain too (contract CardAction "explain", additive): a learner stuck on "Not yet" asked for one
-        teach = (["run_command"] if self._run_command(step) else ["apply_fix"] if n > 1 else []) + ["hint", "show_me", "explain"]
+        # (an off-track card already said it: this Not yet takes its place and keeps its Do it for me, as _notice does)
+        teach = (["run_command"] if self._run_command(step) else ["apply_fix"] if n > 1 or covered else []) + [
+            "hint", "show_me", "explain"]
         if not self.lesson_mode:  # t10 (CP11, CP15): a video lesson's Not yet had only Skip step; s2's had all three
             teach = ["hint", "show_me", "explain"]
         card = {"stepId": step["id"], "kind": "answer", "title": title, "body": body, "actions": teach + ["skip_step"],
@@ -8035,17 +8094,24 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         lines name miyagi in System Settings (server.screen.health), never python3.12 or a Terminal."""
         from server.screen import health
 
+        # Inside miyagi.app each line fits the pill's one line (about 55 characters, 12 words): the grant to turn on,
+        # where. macOS itself offers Quit & Reopen once Screen Recording is switched on. A dev engine keeps the long
+        # hint that names the program needing the grant.
         if cls.screen_asleep(reason):
-            return "Your screen is asleep or locked. miyagi picks up again when you're back."
+            return "Your screen is asleep or locked. miyagi picks up when you're back."
         if reason == "no_permission":
+            if health.bundled_app():
+                return "Turn on Screen Recording for miyagi in System Settings."
             return "miyagi can't see your screen. " + health.permission_hint()
         if reason == "no_accessibility":
+            if health.bundled_app():
+                return "Turn on Accessibility for miyagi in System Settings."
             return ("miyagi lost Accessibility access, so it can't read your cursor or the open file. "
                     + health.accessibility_hint() + " Screen reading still works.")
         if "blank frame" in reason:
             return "Your screen looks blank. miyagi keeps watching."
         if health.bundled_app():
-            return "miyagi can't see your screen. Check Screen Recording for miyagi in System Settings."
+            return "Check Screen Recording for miyagi in System Settings."
         return "miyagi can't see your screen. Check Screen Recording in System Settings."
 
     async def _check_screen_health(self) -> None:
@@ -8234,13 +8300,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         wf = self._wrong_folder or {}
         fn = getattr(wsmod._s2(), "adopt_folder", None)
         if fn is None or not wf.get("learner_folder"):
-            await self.emit("error", {"message": "I can't switch to that folder; open this lesson's file instead."})
+            await self.emit("error", {"message": FOLDER_FAILED})
             return
         try:
             res = await asyncio.to_thread(fn, self.workdir, wf["learner_folder"])
         except Exception as e:  # noqa: BLE001
             log.warning("adopt_folder failed: %s", e)
-            await self.emit("error", {"message": "Couldn't use that folder. Open this lesson's file instead."})
+            await self.emit("error", {"message": FOLDER_FAILED})
             return
         new = str(res.get("workdir") or wf["learner_folder"])
         self.workdir = new
@@ -8902,7 +8968,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         except OSError as e:
             await self.ingest({"kind": "run_ended", "run_id": run_id, "exit_code": 127})
-            await self._card(step, f"Couldn't run {cmd}", str(e), kind="answer")
+            log.warning("run_for_me: couldn't start %s: %s", argv[0], e)  # "[Errno 2] ..." stays in the log
+            body = (f"{Path(argv[0]).name} isn't installed here. Install it, then try again."
+                    if isinstance(e, FileNotFoundError) else "Run it in VS Code's terminal instead.")
+            await self._card(step, f"Couldn't run {cmd}", body, kind="answer")
             return
         try:
             out, _ = await asyncio.wait_for(proc.communicate(), self.RUN_TIMEOUT_S)

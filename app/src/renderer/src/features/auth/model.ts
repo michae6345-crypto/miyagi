@@ -53,7 +53,7 @@ export function reasonLine(reason?: string, message?: unknown): string {
       return 'Sign-in could not start. Try again, or continue without an account.'
     case 'denied':
       // Main sends the tester line itself, and only for Google's own not-a-tester error (R20). Without it: neutral.
-      return "This Google account can't sign in yet. Try another, or continue without an account."
+      return "This account can't sign in yet. Try another, or continue without one."
     case 'provider':
       return 'Google sign-in is not set up correctly yet. Continue without an account for now.'
     default:

@@ -364,7 +364,7 @@ def _is_latest_start(started: dict, at: float, c_at: float) -> bool:
 
 
 def _sync(data: dict) -> bool:
-    history = store.finished_rows()  # a lesson the learner un-marked (lesson menu v2) never marks a plan lesson done
+    history = [e for e in store.completed() if not e.get("unmarked")]  # an un-marked lesson (lesson menu v2) never marks a plan lesson done
     current = store.load()
     changed = False
     linked = {str(ent.get("lessonId")) for rec in data["plans"].values()

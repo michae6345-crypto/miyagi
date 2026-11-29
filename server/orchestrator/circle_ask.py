@@ -166,7 +166,7 @@ MOVED_ON = {"kind": "answer", "title": "We moved on", "body": "Circle it again t
 
 
 def failed_card(step: dict | None, region: dict, ask_id: str | None, card: dict | None = None) -> dict:
-    """The ask failed (LessonSession.action's except path): `card` (the session's "Claude couldn't answer", with Try
+    """The ask failed (LessonSession.action's except path): `card` (the session's "miyagi couldn't answer", with Try
     again) or a plain one, stamped with askId and region so the app can match it to the ink and stop waiting."""
     out = dict(card) if card else {**({"stepId": step["id"]} if step else {}), "kind": "answer",
                                    "title": "I couldn't read that", "body": "Try circling it again in a moment."}

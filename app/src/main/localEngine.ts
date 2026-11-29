@@ -548,7 +548,7 @@ export function setupLocalEngine(
   // does); an engine without one configured ignores the header.
   engine.setToken(ENGINE_TOKEN)
   ipcMain.handle('feat:engine-local:get', (e) => (trusted(e) ? status : undefined))
-  // The pill's "Engine didn't start": open its log.
+  // The pill's "miyagi couldn't start": open its log.
   ipcMain.handle('feat:engine-local:logs', async (e) => {
     if (!trusted(e)) return false
     const file = status.logs ?? ''

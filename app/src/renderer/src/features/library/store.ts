@@ -192,7 +192,7 @@ export async function start(id: string, cont = false): Promise<void> {
   release()
   set({
     starting: undefined,
-    startError: { id, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from the engine yet. Try again.' }
+    startError: { id, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from miyagi yet. Try again.' }
   })
 }
 

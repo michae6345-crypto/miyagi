@@ -202,7 +202,8 @@
    ],
    "common_mistakes": [
     "Pasting above import numpy as np, so np isn't defined yet.",
-    "Losing the indentation inside def forward."
+    "Losing the indentation inside def forward.",
+    "Putting tanh on the output too: only the hidden layers use it."
    ],
    "estMinutes": 4
   },
@@ -388,7 +389,9 @@
    ],
    "common_mistakes": [
     "Losing the indentation under for epoch.",
-    "Updating only the weights, not the biases."
+    "Updating only the weights, not the biases.",
+    "Writing += instead of -=, so the weights step uphill.",
+    "Typing range(2000) instead of range(20000), so it trains for too few epochs."
    ],
    "estMinutes": 3
   },

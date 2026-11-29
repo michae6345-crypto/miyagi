@@ -422,8 +422,8 @@ def continuing(index: dict[str, str] | None = None) -> list[dict]:
 
     rows: list[dict] = []
     try:
-        # A lesson finished after it was last active is not "continue" any more (recent.json keeps its entry when
-        # the lesson later finishes). Same rule as progress inProgress; a replay of a finished lesson stays.
+        # A finished lesson is not "continue" any more (recent.json keeps its entry when the lesson later finishes),
+        # nor is a replay of it left part way (Nov 28, demo test 1). Same rule as progress inProgress.
         finished = progress.finished_at([e for e in store.completed() if isinstance(e, dict)])
         cur = store.load()
         if isinstance(cur, dict) and not progress.superseded(cur, finished, is_current=True):

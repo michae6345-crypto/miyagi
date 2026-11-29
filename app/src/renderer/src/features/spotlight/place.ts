@@ -142,3 +142,27 @@ export function placeCaption(target: Rect, size: { w: number; h: number }, bound
   if (best) return best.p
   return fitting.reduce((a, b) => (covered(b.x, b.y) < covered(a.x, a.y) ? b : a))
 }
+
+/** The least width left beside a panel for the caption; less than this and the caption keeps the whole area. */
+export const BESIDE_MIN = 220
+/** Air between the caption's area and the panel. */
+export const BESIDE_GAP = 8
+
+/**
+ * `bounds` cut to the side of a panel (the open drawer, or the docked lesson panel) that the hole is on, judged by the
+ * hole's left edge (a type box may run under the panel). Michael's test 8 (the drawer) and demo test 1, G7 ("Click ▷ to
+ * run nn…" ran under the lesson panel): the caption's area ends BESIDE_GAP short of the panel. A hole under the panel,
+ * or a side narrower than BESIDE_MIN: `bounds` as given.
+ */
+export function besidePanel(bounds: Rect, cut: Rect, panel: Rect): Rect {
+  const end = bounds.x + bounds.w
+  if (cut.x < panel.x) {
+    const w = Math.min(end, panel.x - BESIDE_GAP) - bounds.x
+    return w >= BESIDE_MIN ? { ...bounds, w } : bounds
+  }
+  if (cut.x >= panel.x + panel.w) {
+    const x = Math.max(bounds.x, panel.x + panel.w + BESIDE_GAP)
+    return end - x >= BESIDE_MIN ? { ...bounds, x, w: end - x } : bounds
+  }
+  return bounds
+}

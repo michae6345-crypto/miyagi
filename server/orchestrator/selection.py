@@ -8,7 +8,7 @@ Two ways in, one answer:
            LessonSession._action hands explain-with-text to answer(). Plain explain (no text) is unchanged.
 
 Both run inside LessonSession.action("explain", text), so: proactive cards wait while the learner's question is
-answered (ASK_KINDS), a failure gets the same "Couldn't reach Claude" card with Try again as a typed question, and
+answered (ASK_KINDS), a failure gets the same "Couldn't reach miyagi cloud" card with Try again as a typed question, and
 retry re-sends the same selection (with its file and lines, see remember / recall). One VS Code explanation at a
 time: a press while one is still being answered, or the same selection again within REPEAT_S of its card, is
 dropped (VS Code repeats a held keybinding and shows nothing while Claude thinks, so learners press again; each press

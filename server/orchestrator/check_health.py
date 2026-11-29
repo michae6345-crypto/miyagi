@@ -241,7 +241,7 @@ def screen_issue(rep: dict, *, has_files: bool, file: str | None = None) -> dict
     if st == "off":
         return _issue("screen_off", "Can't see your screen",
                       "Screen Recording is off for miyagi, so I can't see what you did." + only,
-                      "Turn on Screen Recording for miyagi in System Settings, then press Check again.", not has_files, rep)
+                      "Turn on Screen Recording for miyagi, then press Check again.", not has_files, rep)
     if st == "error":
         return _issue("screen_error", "Can't see your screen",
                       "miyagi's screen reader isn't running, so I can't see what you did." + only,
@@ -250,7 +250,7 @@ def screen_issue(rep: dict, *, has_files: bool, file: str | None = None) -> dict
         what = "read any text on" if st == "ok" else "get a fresh look at"
         # A frame with no text at all is odd but not proof of blindness (a blank desktop): a note, never blocking alone
         return _issue("screen_stale", "Couldn't read your screen", f"I couldn't {what} your screen just now." + only,
-                      "Bring the window you're working in to the front, then press Check again.",
+                      "Bring your work window to the front, then press Check again.",
                       not has_files and st == "stale", rep)  # blocks only when stale with no capture running
     return None
 
@@ -278,14 +278,19 @@ def issue_for(rep: dict | None, *, has_files: bool, file: str | None = None, jud
     if judge_error:
         kind = str(judge_error.get("kind") or "")
         if kind in _JUDGE_CLOUD or rep.get("cloud") in ("unauthorized", "paused", "quota", "missing"):
+            # The cloud turned the judge away. Each cause gets the action that helps: a "not verified" install token
+            # (401/403, or none yet) is the app's own business (it mints a new one by itself), never a sign-in, and
+            # sign-in lives on the home window, not in Settings.
             msg = str(judge_error.get("message") or "")
-            why = ("today's free checks are used up" if "quota" in msg or rep.get("cloud") == "quota"
-                   else "your miyagi account isn't signed in" if "auth" in msg or rep.get("cloud") in ("unauthorized", "missing")
-                   else "miyagi cloud is paused")
-            return _issue("cloud_auth", "miyagi cloud said no", f"Only the automatic checks ran: {why}.",
-                          "Open miyagi's Settings to sign in, then press Check again.", False, rep)
+            if "quota" in msg or rep.get("cloud") == "quota":
+                why, nxt = "Today's free checks are used up.", "They reset tomorrow."
+            elif "auth" in msg or rep.get("cloud") in ("unauthorized", "missing"):
+                why, nxt = "miyagi couldn't verify this Mac.", "Press Check again in a moment."
+            else:
+                why, nxt = "miyagi cloud is paused.", "Press Check again in a few minutes."
+            return _issue("cloud_auth", "Only the automatic checks ran", why, nxt, False, rep)
         if kind == "api" and rep.get("cloud") != "unreachable":  # an HTTP error (busy / overloaded): the network is fine
-            return _issue("cloud_unreachable", "Claude is busy",
+            return _issue("cloud_unreachable", "miyagi is busy",
                           "Only the automatic checks ran, so I can't say exactly what's missing.",
                           "Press Check again in a moment.", False, rep)
         if kind in _JUDGE_DOWN or rep.get("cloud") == "unreachable":
@@ -296,5 +301,5 @@ def issue_for(rep: dict | None, *, has_files: bool, file: str | None = None, jud
         name = Path(file).name if file else "your file"
         return _issue("vscode_ext", "VS Code extension not connected",
                       f"I read {name} from disk, so edits you haven't saved don't count yet.",
-                      "Save the file, or reinstall the miyagi extension in VS Code, then press Check again.", False, rep)
+                      "Save it, or reinstall the VS Code companion. Then press Check again.", False, rep)
     return None

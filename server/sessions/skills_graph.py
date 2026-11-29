@@ -168,9 +168,11 @@ def _sources(history: list[dict], current: dict | None, current_graph: dict | No
             out.append({"map": cm, "lessonId": current.get("lessonId"), "title": current.get("title"), "at": _num(current.get("lastActiveAt")),
                         "current": True, "taught": taught, "passed": passed,
                         "stepIndex": current.get("stepIndex"), "stepCount": current.get("stepCount")})
+    from .progress import entry_map  # a provisional (step-built, never attached) map is never shown
+
     for e in reversed([e for e in history or [] if isinstance(e, dict)]):
-        if isinstance(e.get("skillMap"), dict):
-            out.append({"map": e["skillMap"], "lessonId": e.get("lessonId"), "title": e.get("title"),
+        if (emap := entry_map(e)) is not None:
+            out.append({"map": emap, "lessonId": e.get("lessonId"), "title": e.get("title"),
                         "at": _num(e.get("finishedAt")), "current": False, "taught": {}, "passed": set(),
                         "minutes": (e.get("result") or {}).get("minutes") if isinstance(e.get("result"), dict) else None})
     for s in out:

@@ -330,7 +330,7 @@ export interface LibraryItem { id: string; title: string; by?: string; steps: nu
 export type SkillProgressState = "mastered" | "practicing" | "not_started";
 export interface Progress {
   skills: Array<{ track: string; mastered: number; total: number; items: Array<{ label: string; state: SkillProgressState }> }>;
-  completed: Array<{ lessonId: string; title: string; at: string }>;   // at: ISO date
+  completed: Array<{ lessonId: string; title: string; at: string; manual?: boolean }>;   // at: ISO date; manual (Nov 28, additive): marked done by hand, never a real finish
   week?: { minutes?: number | null; streak?: number | null; days: boolean[] } | null;   // absent / null: activity not tracked yet (empty state)
   review?: { due: number; items: Array<{ label: string; file?: string; checks: number; when: string }> } | null;   // absent / null: no review scheduler yet
   /** Nov 22 (Skills page, app/agents/skills.md "Contract"), additive. absent / null: the app draws today's `skills` tracks as short chains. */

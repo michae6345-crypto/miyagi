@@ -283,7 +283,7 @@ async function installCompanion(item?: HealthItem): Promise<void> {
     return
   }
   set({ installing: false })
-  notify("Couldn't install the companion here.", 'info', { id: 'onb-companion' })
+  notify("Couldn't add the companion to VS Code. Try again.", 'info', { id: 'onb-companion' })
 }
 
 export async function runAction(a: RowAction, item?: HealthItem): Promise<void> {

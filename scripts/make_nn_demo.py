@@ -357,7 +357,8 @@ STEPS = [
             "forward returns three things: the two hidden layers h1 and h2, and the output.",
         ],
         common_mistakes=["Pasting above import numpy as np, so np isn't defined yet.",
-                         "Losing the indentation inside def forward."],
+                         "Losing the indentation inside def forward.",
+                         "Putting tanh on the output too: only the hidden layers use it."],
         estMinutes=4,
     ),
     step(
@@ -435,7 +436,9 @@ STEPS = [
             "Copy the loop from the drawer and paste it under # Training, with its indentation.",
             "Inside the loop: forward, backward, then W -= lr * dW for all three weights and all three biases.",
         ],
-        common_mistakes=["Losing the indentation under for epoch.", "Updating only the weights, not the biases."],
+        common_mistakes=["Losing the indentation under for epoch.", "Updating only the weights, not the biases.",
+                         "Writing += instead of -=, so the weights step uphill.",
+                         f"Typing range(2000) instead of range({EPOCHS}), so it trains for too few epochs."],
         estMinutes=3,
     ),
     step(
@@ -598,8 +601,8 @@ COACH = {
         "stepId": "nn4",
         "severity": "fail",
         "title": f"Loss is stuck at {STUCK_LOSS:.2f}",
-        "body": "All eight hidden neurons start with the same weights, so they get the same update and stay copies. "
-                "With zeros nothing moves at all: the network answers 0 for every x. Start W1, W2 and W3 random.",
+        # what's wrong in one sentence, the fix in one (the Not yet after it repeats both, session._notice)
+        "body": "Every hidden neuron starts the same, so the loss can't move. Start W1, W2 and W3 random.",
         "guidingQuestion": "If every hidden neuron starts the same, can they ever become different?",
         "citation": {"label": "Goodfellow et al. 2016, §8.4",
                      "url": "https://www.deeplearningbook.org/contents/optimization.html"},

@@ -1212,7 +1212,7 @@ class Engine:
         same lesson starts again at step 1 through the library loader (_load_library: zero model calls): lesson.ready,
         then step 1. A lesson that is not running is reset only (no start, no window): its save goes, its place stays in
         Recent at step 1 (lesson_menu.restart_place), its files are set aside. Skills, bon, history, Recently passed
-        and activity are never touched; its next passes show in Recently passed again (activity restart).
+        and activity are never touched; its next passes show in Recently passed again (activity repass).
         -> library (+ plans when a plan lesson links it); unknown: error."""
         s = self.session
         s.note_app_v2("library.reset")
@@ -1247,8 +1247,6 @@ class Engine:
             moved = await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
         else:
             moved = await asyncio.to_thread(lesson_menu.set_aside_files, graph)
-        if (feed := getattr(self, "activity", None)) is not None:
-            feed.restart(lesson_id)
         log.info("library.reset: %s starts over at step 1%s", lesson_id, " (files set aside)" if moved else "")
         self.forget_reads()
         await reply("library", await self.library_payload())
@@ -1540,7 +1538,7 @@ class Engine:
     def save_progress(self) -> None:
         if self.resumer is not None and self.session.graph is not None and not self.session.awaiting_resume:
             try:
-                self.resumer.save_now()
+                self.resumer.save_now(interrupted=True)  # an app quit / engine stop / deploy end: marked (done_for)
             except Exception:  # noqa: BLE001
                 log.exception("saving lesson progress failed")
 

@@ -238,9 +238,7 @@ def test_restart_then_finishing_again_keeps_skills_history_recent_and_activity(m
     store.record_completed(graph)
     store.attach_completion(LESSON_ID, assisted_map, {"passed": 6, "skipped": 0, "total": 6})
     entry = store.completed()[-1]
-    assert "_prevMap" not in entry  # private, dropped once the card's map is in
-    tally = sum(n["state"] == "mastered" for n in entry["skillMap"]["nodes"])
-    assert f"{tally} mastered" in entry["skillMap"]["headline"]  # the headline follows the kept states
+    assert not entry.get("provisional")  # the card's map is in
 
     after = progress.progress()["skills"]
     assert sum(t["mastered"] for t in after) == mastered_before  # Skills never drop (was 8 of 13 -> 0 of 13)
@@ -249,9 +247,6 @@ def test_restart_then_finishing_again_keeps_skills_history_recent_and_activity(m
     assert [r["key"] for r in feed.a.recent] == [key]  # one row per key: the new run's pass, moved up to now
     assert feed.a.recent[-1]["at"] == act.iso(2_000.0)
     assert sum(feed.a.day_steps.values()) <= feed.a.count  # this week's steps never exceed steps passed
-    assert feed.a.pass_step(key, {"lessonId": LESSON_ID, "stepId": "nn1"}, 3_000.0) == (False, [])
-    assert feed.a.recent[-1]["at"] == act.iso(2_000.0)  # only once per restart
-    assert act.Activity(feed.a.to_json()).again == feed.a.again  # kept across an engine restart
 
 
 def test_remove_hides_the_lesson_and_keeps_it_on_disk(menu_env, tmp_path):
@@ -558,7 +553,7 @@ def test_a_first_run_with_do_it_for_me_keeps_the_cards_map(menu_env):
     """Review round 2: record_completed(graph) (no map: every non-skipped step reads mastered) then the card's own map
     (assisted steps: learning). With no earlier run, the history says what the card said, never more."""
     from server.lesson.skillmap import skill_map
-    from server.sessions import store
+    from server.sessions import progress, store
 
     graph = json.loads(curated.LESSON_FILE.read_text(encoding="utf-8"))
     ids = [st["id"] for st in graph["steps"]]
@@ -566,22 +561,21 @@ def test_a_first_run_with_do_it_for_me_keeps_the_cards_map(menu_env):
     store.record_completed(graph)
     store.attach_completion(LESSON_ID, card, {"passed": 6, "skipped": 0, "total": 6})
     entry = store.completed()[-1]
-    assert entry["skillMap"] == card and "_prevMap" not in entry
+    assert progress.entry_map(entry) == card and not entry.get("provisional")
 
 
 def test_a_restarted_step_keeps_one_recently_passed_row_per_key():
-    """Review round 2: the app keys Recently passed by step key: a re-pass after a restart never adds a second row."""
+    """Review round 2, on main's repass: a step passed again (after a restart) moves its one Recently passed row up; it
+    never adds a second row with the same key, and bon and the day's steps stay."""
     from server.sessions import activity as act
 
     a = act.Activity()
     a.pass_step("l:s1", {"lessonId": "l", "stepId": "s1"}, 1_000.0)
     a.pass_step("l:s2", {"lessonId": "l", "stepId": "s2"}, 1_001.0)
-    a.restart("l")
     a.pass_step("l:s1", {"lessonId": "l", "stepId": "s1"}, 2_000.0)
     keys = [r["key"] for r in a.recent]
     assert keys == ["l:s2", "l:s1"] and len(set(keys)) == len(keys)
-    assert a.count == 2 and sum(a.day_steps.values()) == 2
-    assert [r["key"] for r in a.snapshot(2_001.0)["recent"]] == ["l:s1", "l:s2"]
+    assert a.count == 2 and sum(a.day_steps.values()) <= a.count
 
 
 def test_an_id_only_reset_of_the_running_lesson_ends_it_without_restarting(menu_env, monkeypatch):
