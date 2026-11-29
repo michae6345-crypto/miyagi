@@ -22,6 +22,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Spinner } from './atoms'
 import { pressMotion } from './motion'
 import { Keycap, type KeyName } from './Keycap'
+import { useKey } from '../keys'
 import { color, elevation, fill, highlight, paper, radius2, surface, type2 } from '../theme'
 
 export type ButtonSize = 'md' | 'lg'
@@ -51,6 +52,8 @@ type Look = { bg: string; fg: string; spin: string; depth: string; light: boolea
 function Base({ label, onClick, icon: I, keyName, disabled, busy, size = 'md', block, title, bg, fg, spin, depth, light, kind, keyOn }: Props & Look): ReactNode {
   const h = H[size]
   const quiet = kind === 'quiet'
+  // The keycap's half padding only while it really shows (a key this platform or window lacks renders nothing).
+  const keyed = !!useKey(keyName)
   return (
     <motion.button
       type="button"
@@ -62,7 +65,7 @@ function Base({ label, onClick, icon: I, keyName, disabled, busy, size = 'md', b
       style={{
         height: h,
         paddingLeft: PAD[size],
-        paddingRight: keyName ? Math.round(PAD[size] / 2) : PAD[size],
+        paddingRight: keyed ? Math.round(PAD[size] / 2) : PAD[size],
         borderRadius: R[size],
         fontSize: quiet || size === 'md' ? type2.sm : type2.body,
         fontWeight: quiet ? 500 : 600,

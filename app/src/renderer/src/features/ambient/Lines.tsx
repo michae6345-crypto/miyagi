@@ -39,7 +39,8 @@ function Chip({ label, onClick, tone, disabled, data }: { label: string; onClick
   )
 }
 
-function Close({ onClick, label }: { onClick: () => void; label: string }): ReactNode {
+/** The quiet ✕ of the ambient surfaces (the chip, the help line, the explain card). */
+export function Close({ onClick, label }: { onClick: () => void; label: string }): ReactNode {
   return (
     <motion.button
       type="button"

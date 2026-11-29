@@ -21,6 +21,7 @@ import { fade } from '../../core/ui/motion'
 import { copyText } from '../drawer/plan'
 import { linkRowAct } from '../drawer/store'
 import { baseName, canRetry, clip, failLine, fixable, readyLine, rowDetail, rowFix, scanError, sortRows, stopLine } from './model'
+import { Close } from './Lines'
 import { muteApp } from './prefs'
 import { closeExplain, closeSetup, fixAll, fixRow, retryExplain, showError, useAmbient, type Install } from './store'
 
@@ -56,7 +57,11 @@ function useCopied(): [boolean, (text: string) => void] {
   return [copied, (text) => void copyText(text).then((ok) => ok && setCopied(true))]
 }
 
-function Header({ title, meta }: { title: string; meta?: string }): ReactNode {
+/**
+ * `onClose`: a visible ✕ beside the Esc keycap. In the app the island never gets the keyboard (the overlay is not
+ * focusable), so Esc can't close a card there and the keycap drops out (core/keys keyReaches): the ✕ is the way out.
+ */
+function Header({ title, meta, onClose }: { title: string; meta?: string; onClose?: () => void }): ReactNode {
   return (
     <div className="flex min-h-[22px] items-center gap-[10px]">
       <MiyagiMark size={18} />
@@ -65,6 +70,7 @@ function Header({ title, meta }: { title: string; meta?: string }): ReactNode {
         {meta && <span>&nbsp;· {meta}</span>}
       </div>
       <Keycap k="dismiss" />
+      {onClose && <Close label="Close" onClick={onClose} />}
     </div>
   )
 }
@@ -133,7 +139,7 @@ export function ExplainCard(): ReactNode {
   return (
     <div data-hit data-ambient="explain" role="dialog" aria-labelledby="ambient-explain-title" className="flex flex-col" style={{ padding: 18, gap: 12, color: color.text }}>
       <motion.div {...part(0)}>
-        <Header title={where} meta={app ? `${clip(app, 20)}` : undefined} />
+        <Header title={where} meta={app ? `${clip(app, 20)}` : undefined} onClose={closeExplain} />
       </motion.div>
       {pending ? (
         <motion.div {...part(1)} className="flex flex-col" style={{ gap: 10 }}>
