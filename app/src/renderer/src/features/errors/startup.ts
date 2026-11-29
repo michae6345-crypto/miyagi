@@ -98,7 +98,8 @@ export function bootOf(i: BootInput): Boot {
   if (!i.connected) {
     if (!i.retryHold) {
       if (i.local === 'failed') return failed(i, 'engine', localDetail(i.localLine))
-      if (i.local === 'missing') return failed(i, 'engine', "The engine isn't installed yet.")
+      // A copy without its engine (main MISSING_LINE): a new download is the way back, never "not installed yet".
+      if (i.local === 'missing') return failed(i, 'engine', `Download ${copy.name} again from miyagi.study.`)
       if (i.stopped) return failed(i, 'engine', 'It stopped answering.')
       // Installing is never a timeout: main is working on it and says when it fails (the clock waits too).
       if (i.timedOut && i.local !== 'installing') return failed(i, 'engine', i.local === 'external' ? `Start the engine in ${shellName()}.` : 'It took too long to start.')
@@ -120,9 +121,9 @@ export function bootOf(i: BootInput): Boot {
   }
   switch (i.cloudStatus) {
     case 'quota':
-      return { phase: 'limited', line: 'Free use is used up', detail: 'It comes back tomorrow.' }
+      return { phase: 'limited', line: 'Free use is used up', detail: 'It resets tomorrow.' }
     case 'paused':
-      return { phase: 'limited', line: `${copy.name} is paused`, detail: 'Try again a little later.' }
+      return { phase: 'limited', line: `${copy.name} is paused`, detail: 'Try again in a few minutes.' }
     case 'unauthorized':
       return { phase: 'limited', line: 'Access is off', detail: `${capFirst(thisDevice())}'s access was turned off.` }
     case 'offline':

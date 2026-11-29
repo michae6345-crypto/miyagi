@@ -135,7 +135,7 @@ export async function startSaved(libraryId: string, route: AppRoute, cont = fals
     void closeWindow(route)
     return
   }
-  set({ startError: { key: libraryId, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from the engine yet. Try again.' } })
+  set({ startError: { key: libraryId, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from miyagi yet. Try again.' } })
 }
 
 /**

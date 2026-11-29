@@ -54,13 +54,14 @@ import { LESSON_SAVED, resumeSaved, retryEngine, undoEnd, UNREACHABLE, useHeldPa
 
 /**
  * Offline, but the app is bringing its own engine up (main/localEngine.ts, built Mac app): say what's happening.
- * "Install the engine" copies Michael's one-liner; "Engine didn't start" opens the engine's log.
+ * "Download miyagi again" says where a copy without its engine gets one (miyagi.study); "miyagi couldn't start" opens
+ * the engine's log. The same words as the home rail and setup (features/errors/startup.ts).
  */
 function offlineLabel(state?: string): { text: string; busy: boolean } | undefined {
   if (state === 'installing') return { text: 'Setting up miyagi', busy: true }
   if (state === 'starting' || state === 'checking') return { text: 'Starting miyagi', busy: true }
-  if (state === 'missing') return { text: 'Install the engine', busy: false }
-  if (state === 'failed') return { text: "Engine didn't start", busy: false }
+  if (state === 'missing') return { text: `Download ${copy.name} again`, busy: false }
+  if (state === 'failed') return { text: `${copy.name} couldn't start`, busy: false }
   return undefined // nothing more to say than "Can't reach miyagi · Retry" (Unreachable)
 }
 
@@ -155,7 +156,7 @@ function Idle(): ReactNode {
     if (ready) return bridge.emit('launcher:toggle')
     if (cont) return resumeSaved()
     if (offline && local?.state === 'missing') {
-      notify(local.line ?? 'Download miyagi again from miyagi.study.')
+      notify(`Download ${copy.name} again from miyagi.study.`) // main's MISSING_LINE is too long for the pill
       return
     }
     if (offline && local?.state === 'failed') {

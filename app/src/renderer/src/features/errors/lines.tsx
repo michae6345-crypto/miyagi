@@ -12,6 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { copy } from '../../core/theme'
 import { useCurrentStep, useLesson } from '../../core/lesson'
+import { actionLabel } from './copy'
 import { PillLine } from './parts'
 import { reconnectTry, restartFromPill, TRIES, useErrors, useNetOffline } from './store'
 
@@ -42,7 +43,7 @@ export function BlockerLine(): ReactNode {
     return <PillLine id="editor-closed" glyph="ring" text={guard(editor?.title, `${name} closed. Lesson paused.`)} mono={count} />
   }
   if (kernel) {
-    const action = guard(kernel.action, '')
+    const action = guard(actionLabel(kernel.action), '')
     return <PillLine id="kernel" glyph="ring" text={guard(kernel.title, 'Pick a kernel so your cells can run')} chip={action ? `${action} ▷` : undefined} />
   }
   return <PillLine id="in-place" glyph="tick" text={inPlace ?? 'Back in place'} />
