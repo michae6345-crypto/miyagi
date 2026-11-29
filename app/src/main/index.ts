@@ -55,6 +55,7 @@ import { belowTop, notchFor, recheckThenResend, startNotch, type NotchService } 
 import { appendRotating, createIslandDiag, type IslandDiag } from './features/islandDiag'
 import { helperPath } from './features/ptt'
 import { quitFor } from './features/crashLog'
+import { pressQuitKey } from './features/quitKey'
 import { offerMoveToApplications } from './features/location'
 import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
@@ -744,7 +745,8 @@ app.whenReady().then(async () => {
 
   // Always-available kill switch: ⌃⌥Q (Mac; ⌥Q alone types "œ" in editors) / Alt+Q (Windows) quits the overlay.
   const quitKey = quitAccelerator(platform.os === 'mac')
-  if (!globalShortcut.register(quitKey, () => quitFor(`the quit key ${quitKey}`))) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
+  // G13: the first press asks on the island, a second within 2 s quits (features/quitKey.ts).
+  if (!globalShortcut.register(quitKey, () => pressQuitKey(quitKey))) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
 
   // Engine link health: after sleep, unlock or a network change the socket may be half open. Ping it (drop + redial
   // when nothing answers) instead of showing a healthy pill that is deaf.
