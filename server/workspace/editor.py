@@ -3,9 +3,10 @@ and, only with Accessibility permission, make room for the overlay's video.
 
 Editor choice: MIYAGI_EDITOR=code (vscode) if that editor is installed, else VS Code (see ALLOW_CURSOR below).
 
-Without Accessibility (always): `<cli> -n <dir> -g <file>` (fallback `open -a <App> <dir> [<file>]`), then
-`open -a <App>` so the editor is frontmost. A full-screen app the learner was in stays as it is; the editor
-gets its own window (macOS switches to it).
+Without Accessibility (always): `<cli> -n <dir> -g <file>` (fallback `open -a <App> <dir> [<file>]`), then, once
+the editor shows a window, `open -a <App>` so the editor is frontmost (bring_to_front: never a bare `open -a` while it
+has no window, which VS Code answers with an extra empty Welcome window). A full-screen app the learner was in stays
+as it is; the editor gets its own window (macOS switches to it).
 With Accessibility (AXIsProcessTrusted) and MIYAGI_ARRANGE != 0: the lesson's window (only the one showing the
 lesson folder) is laid out ONCE on the overlay's display by the pure policy in layout.py: beside the lesson panel
 ("Just teach me"), or on the left with the right column kept for the player and steps drawer (video lessons). Nothing
@@ -164,6 +165,8 @@ Runner = Callable[[list[str]], bool]
 # VS Code start that also loads a notebook and the Jupyter extension on a low-end Mac (the layout never ran); the
 # "Just teach me" layout already waited 20 s.
 ARRANGE_WAIT_S = float(os.environ.get("MIYAGI_ARRANGE_WAIT_S", "20"))
+# How long bringing the editor to the front waits for it to show a window after `code <folder>` (bring_to_front).
+FRONT_WAIT_S = float(os.environ.get("MIYAGI_FRONT_WAIT_S", "20"))
 
 
 # --------------------------------------------------------------------------- which editor
@@ -968,15 +971,62 @@ def _run(argv: list[str]) -> bool:
     return r.returncode == 0
 
 
+# Bringing the editor to the front without an extra empty window (Michael, Nov 28: "A neural net from scratch" opened
+# the lesson's window AND an empty "Welcome" window that came in front). A bare `open -a <App>` to a running app is
+# macOS's reopen event (kAEReopenApplication), and VS Code answers a reopen while it has no visible window by opening an
+# empty window (app.on("activate"): `!hasVisibleWindows` -> openEmptyWindow). Right after `code <folder>` there often
+# is no window yet: on macOS the CLI launches VS Code in the background (`open -n -g -a … --args <folder>`) and returns
+# at once, and "Just teach me" doesn't even wait for the CLI (Workspace._spawn). So: activate only once the editor
+# shows a window.
+
+def _front_argv(ed: dict, folder: Path, *, window_up: Callable[[dict], bool],
+                folder_window: Callable[[Path], bool]) -> list[str] | None:
+    """The command that makes the editor the active app now without a reopen that opens an empty window, or None:
+    - a window of the editor is on screen: `open -a <App>` (a reopen with a visible window only activates);
+    - else the lesson folder's window is open somewhere (another Space, minimized): `open -a <App> <folder>`, an
+      open-documents event (never a reopen) that VS Code answers by focusing that folder's window;
+    - else None: the folder's window is still coming."""
+    if window_up(ed):
+        return ["open", "-a", ed["app"]]
+    if folder_window(folder):
+        return ["open", "-a", ed["app"], str(folder)]
+    return None
+
+
+def bring_to_front(ed: dict, folder: Path, report: dict, *, runner: Runner | None = None,
+                   window_up: Callable[[dict], bool] | None = None, folder_window: Callable[[Path], bool] | None = None,
+                   wait_s: float | None = None, sleep=time.sleep) -> bool:
+    """Wait (up to wait_s) until the editor shows a window, then make it the active app (_front_argv). No window by
+    then: nothing is activated (the CLI's window still comes up; a bare `open -a` would add an empty one).
+    report["frontmost"] = whether the activation ran. Blocking: open_editor_report runs it in a thread unless wait."""
+    run = runner or _run
+    up, has = window_up or editor_window_up, folder_window or lesson_window_open
+    deadline = time.monotonic() + (FRONT_WAIT_S if wait_s is None else wait_s)
+    while (argv := _front_argv(ed, folder, window_up=up, folder_window=has)) is None:
+        if time.monotonic() >= deadline:
+            report["frontmost"] = False
+            log.info("frontmost: no %s window for %s within %.0fs: not activated", ed["label"], folder.name,
+                     FRONT_WAIT_S if wait_s is None else wait_s)
+            return False
+        sleep(0.3)
+    report["frontmost"] = bool(run(argv))
+    return report["frontmost"]
+
+
 def open_editor_report(path: Path | str, file: str | None = None, *, runner: Runner | None = None,
                        editor: dict | None = None, arrange_windows: bool | None = None, wait: bool = False,
                        trusted: Callable[[], bool] = ax_trusted, previous: dict | None = None,
-                       fullscreen: bool = False, reuse_window: bool = False) -> dict:
+                       fullscreen: bool = False, reuse_window: bool = False,
+                       window_up: Callable[[dict], bool] | None = None,
+                       folder_window: Callable[[Path], bool] | None = None, front_wait_s: float | None = None) -> dict:
     """Open the folder in the preferred editor and bring it frontmost; arrange windows when allowed.
 
     fullscreen=True ("Just teach me" mode): the lesson's window fills the screen (maximized; MIYAGI_FULLSCREEN=native:
     macOS full screen) instead of the left-60% layout (needs Accessibility and MIYAGI_ARRANGE != 0; else
     `fullscreen` says why and the editor stays a normal frontmost window).
+    frontmost (macOS): bring_to_front, never a bare `open -a <App>` while the editor has no window (window_up /
+    folder_window / front_wait_s: its checks and wait, injectable). Not up yet: it waits in a background thread
+    ("scheduled") unless wait=True.
     Returns {opened, editor, label, command, frontmost, ax_trusted, arrange, fullscreen?, unfullscreened?,
     arranged?, frame?}. The Accessibility part runs in a background thread unless wait=True."""
     run = runner or _run
@@ -1013,7 +1063,17 @@ def open_editor_report(path: Path | str, file: str | None = None, *, runner: Run
     if not report["opened"]:
         return report
     if sys.platform == "darwin":  # the safe part: bring it to the front (works without Accessibility)
-        report["frontmost"] = run(["open", "-a", ed["app"]])
+        up, has = window_up or editor_window_up, folder_window or lesson_window_open
+        if (argv := _front_argv(ed, folder, window_up=up, folder_window=has)) is not None:
+            report["frontmost"] = run(argv)  # a window is up already (VS Code was running): as before
+        else:
+            front = {"runner": run, "window_up": up, "folder_window": has, "wait_s": front_wait_s}
+            if wait:
+                bring_to_front(ed, folder, report, **front)
+            else:
+                report["frontmost"] = "scheduled"
+                threading.Thread(target=bring_to_front, args=(ed, folder, report), kwargs=front, daemon=True,
+                                 name="miyagi-frontmost").start()
     report["ax_trusted"] = trusted()
     if arrange_windows is None:
         arrange_windows = os.environ.get("MIYAGI_ARRANGE", "1") != "0"

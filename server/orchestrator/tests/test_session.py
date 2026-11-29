@@ -2876,7 +2876,7 @@ def test_open_editor_without_code_on_path(tmp_path, monkeypatch):
         return argv[0] == "open"
 
     rep = ed.open_editor_report(folder, editor=vscode, runner=runner, arrange_windows=False, trusted=lambda: False,
-                                previous={})
+                                previous={}, window_up=lambda e: True)  # never this Mac's real VS Code windows
     assert rep["opened"] and calls[0][:2] == [str(fake_cli), str(folder.resolve())]  # never `-n`
     assert calls[1] == ["open", "-a", "Visual Studio Code", str(folder.resolve())]
 

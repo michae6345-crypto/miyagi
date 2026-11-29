@@ -60,7 +60,7 @@ def test_first_open_shows_the_notebook_as_a_tab_of_the_lesson_window(tmp_path):
     calls = []
     rep = E.open_lesson_editor(folder, str(nb), lesson_id="L", explicit=True, runner=lambda a: calls.append(a) or True,
                                focus=lambda: None, background=False, arrange_windows=False, trusted=lambda: False,
-                               previous=None, windows=lambda: [])
+                               previous=None, windows=lambda: [], window_up=lambda ed: True)
     assert rep["opened"]
     cli = [c for c in calls if c[0] == VSC["cli"]]
     assert cli == [[VSC["cli"], str(folder), str(nb)]]  # no -g, no -n, no -r
@@ -75,7 +75,7 @@ def test_text_files_still_open_with_dash_g(tmp_path):
     calls = []
     E.open_lesson_editor(folder, str(py), lesson_id="L2", explicit=True, runner=lambda a: calls.append(a) or True,
                          focus=lambda: None, background=False, arrange_windows=False, trusted=lambda: False,
-                         previous=None, windows=lambda: [])
+                         previous=None, windows=lambda: [], window_up=lambda ed: True)
     assert [c for c in calls if c[0] == VSC["cli"]] == [[VSC["cli"], str(folder), "-g", str(py)]]
 
 
