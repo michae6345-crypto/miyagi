@@ -50,6 +50,9 @@ Screens: `/Users/tripi/sand hacks/miyagi-v2/screens/round3/updates-*.jpg` (offer
 4. **integrator: `agents/ports.json`**: add `"updates": 5611`.
 
 ## Signed-app path (when the Apple Developer account exists)
+**Superseded (Nov 28) by `agents/auto-install.md`:** no electron-updater. A notarized copy in Applications downloads
+the same official dmg, verifies it and swaps itself on quit; everything else keeps this check-only path.
+
 Today: no auto-install, by design. Once the app is signed with a Developer ID and notarized (DISTRIBUTION-PLAN section 3), switch to in-place updates:
 
 1. `npm i electron-updater` (a dependency, not dev).
