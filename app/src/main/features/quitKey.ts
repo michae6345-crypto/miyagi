@@ -41,5 +41,8 @@ export default defineMainFeature({
   setup(c) {
     ctx = c
     c.handle('quit:shown', () => key.shown())
+    // Quitting any other way (menu, ⌘Q, the updater): no late quit from the ask's timer, and no second quit from a
+    // press while the engine stops (the key stays registered until will-quit).
+    c.app.on('before-quit', () => key.stop())
   }
 })

@@ -57,33 +57,41 @@ export type QuitKeyDeps = {
  * key that does nothing.
  *   press()   the quit key went down
  *   shown()   the island drew the ask
+ *   stop()    the app is quitting (any way): no more asks, no second quit
  */
-export function createQuitKey(d: QuitKeyDeps, gate: QuitGate = createQuitGate()): { press(): void; shown(): void } {
+export function createQuitKey(d: QuitKeyDeps, gate: QuitGate = createQuitGate()): { press(): void; shown(): void; stop(): void } {
   let waiting: Timer | undefined
+  /** A quit is under way (ours, or another way: before-quit calls stop()). Nothing more happens after it. */
+  let done = false
   const stopWaiting = (): void => {
     if (waiting !== undefined) d.clearTimer(waiting)
     waiting = undefined
   }
+  const stop = (): void => {
+    done = true
+    stopWaiting()
+  }
+  const quit = (why: 'once' | 'twice' | 'unseen'): void => {
+    stop()
+    d.quit(why)
+  }
   return {
     press() {
-      if (!d.canAsk()) {
-        stopWaiting()
-        return d.quit('once')
-      }
+      if (done) return
+      if (!d.canAsk()) return quit('once')
       const now = d.now()
-      if (gate.press(now) === 'quit') {
-        stopWaiting()
-        return d.quit('twice')
-      }
+      if (gate.press(now) === 'quit') return quit('twice')
       stopWaiting()
       d.ask(gate.armedUntil() - now)
       waiting = d.setTimer(() => {
         waiting = undefined
-        d.quit('unseen')
+        if (!done) quit('unseen')
       }, SHOWN_MS)
     },
     shown() {
+      if (done) return
       stopWaiting()
-    }
+    },
+    stop
   }
 }

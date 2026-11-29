@@ -154,3 +154,38 @@ test('main listens for the ack; the page sends it only when drawn', () => {
   assert.match(page, /if \(drawn\) ackShown\(\)/)
   assert.match(page, /b\.visible && b\.mode === 'quit-confirm'/)
 })
+
+test('quitting another way during the wait: the timer never quits', () => {
+  const r = rig()
+  r.key.press()
+  r.key.stop()
+  r.advance(SHOWN_MS * 2)
+  assert.deepEqual(r.quits, [])
+  r.key.press()
+  r.key.shown()
+  assert.deepEqual(r.quits, [])
+  assert.equal(r.asks.length, 1)
+})
+
+test('after a quit, more presses do nothing: quit is called once', () => {
+  const r = rig()
+  r.key.press()
+  r.key.press()
+  r.key.press()
+  r.advance(SHOWN_MS * 2)
+  r.key.press()
+  assert.deepEqual(r.quits, ['twice'])
+})
+
+test('after an unseen quit, a press does nothing', () => {
+  const r = rig()
+  r.key.press()
+  r.advance(SHOWN_MS)
+  r.key.press()
+  assert.deepEqual(r.quits, ['unseen'])
+})
+
+test('main stops the quit key on before-quit', () => {
+  const main = readFileSync(join(__dirname, '../src/main/features/quitKey.ts'), 'utf8')
+  assert.match(main, /c\.app\.on\('before-quit', \(\) => key\.stop\(\)\)/)
+})
