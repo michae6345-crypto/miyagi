@@ -2,11 +2,12 @@
  * Auto-install helper: the facts about this copy that decide whether it may update itself (install.ts
  * selfUpdateAbility reads them), and the staging folder's housekeeping.
  *
- *   locate(execPath, home)   the running bundle and the allowed places, both after realpath; writable or not
+ *   locate(execPath, ...)    the running bundle (after realpath) and the allowed places (their folders after
+ *                            realpath); writable or not
  *   tidy(dir, keep)          remove every version folder in <userData>/updates but `keep` (a .part, an old stage)
  */
 import { accessSync, constants, readdirSync, realpathSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { allowedBundles, bundleOf } from '../../../renderer/src/features/updates/install'
 
 export const realpathOrUndefined = (p: string): string | undefined => {
@@ -36,7 +37,12 @@ export function locate(
 ): Located {
   const raw = bundleOf(execPath)
   const bundle = raw ? realpath(raw) : undefined
-  const places = allowed.map((p) => realpath(p) ?? p)
+  // Only the folder is resolved (a symlinked home), never the bundle itself: a miyagi.app that is a link to a copy
+  // elsewhere resolves to that copy, which is then not an allowed place.
+  const places = allowed.map((p) => {
+    const parent = realpath(dirname(p))
+    return parent ? join(parent, basename(p)) : p
+  })
   return { bundle, allowed: places, writable: !!bundle && writable(bundle) && writable(dirname(bundle)) }
 }
 

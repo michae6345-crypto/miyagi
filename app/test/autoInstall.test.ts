@@ -884,3 +884,22 @@ describe('the brand grep over this lane', () => {
     assert.doesNotMatch(read('renderer/src/features/updates/Settings.tsx'), /PrimaryButton/)
   })
 })
+
+describe('locate (host.ts)', () => {
+  test('a miyagi.app that is a link to a copy elsewhere is not in Applications', async () => {
+    const { symlinkSync } = await import('node:fs')
+    const { locate } = await import('../src/main/features/updates/host')
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'miyagi-locate-')))
+    roots.push(root)
+    const real = join(root, 'Downloads', 'miyagi.app')
+    makeBundle(real, '0.1.1')
+    mkdirSync(join(root, 'Applications'))
+    symlinkSync(real, join(root, 'Applications', 'miyagi.app'))
+    const allowed = [join(root, 'Applications', 'miyagi.app')]
+    const linked = locate(join(root, 'Applications', 'miyagi.app', 'Contents', 'MacOS', 'miyagi'), allowed)
+    assert.equal(linked.bundle, real)
+    assert.ok(!linked.allowed.includes(real))
+    const direct = locate(join(real, 'Contents', 'MacOS', 'miyagi'), [real])
+    assert.deepEqual(direct, { bundle: real, allowed: [real], writable: true })
+  })
+})
