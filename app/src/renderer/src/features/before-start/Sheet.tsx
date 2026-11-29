@@ -9,6 +9,9 @@
  *     read as noise at the 1517 demo, Nov 24).
  *   - Learn first: the mini-lessons for prerequisites not passed yet; clicking one starts it.
  *   - Buttons: "Learn <first mini-lesson> first" (neutral) and "Start the lesson" (the one white primary).
+ * Calm (Eyuel's test, Nov 29: "very condensed... little text at a time"): at a glance only the title, one short line
+ * of what you'll build and the buttons. The parts above, in short pieces, and every step wait behind "All steps"
+ * (overview/Plan.tsx).
  *
  * Learn first sends learn {query: title, mode: "lesson"} ("video" kind: mode "video"), per the contract's
  * LearnFirstItem note; the engine ends the current lesson itself. Start only closes the sheet: the engine already
@@ -25,6 +28,8 @@ import { useLesson, noteLearnMode } from '../../core/lesson'
 import { color, fill } from '../../core/theme'
 import { CloseButton, PrimaryButton } from '../../core/ui/atoms'
 import { FlowDiagram } from './Flow'
+import { shortLine } from '../overview/calm'
+import { AllSteps, FullText, GlanceLine } from '../overview/Plan'
 import { closeBeforeStart, lessonDone, startLesson } from './store'
 
 export const SHEET_W = 520
@@ -71,44 +76,48 @@ export function Sheet(): ReactNode {
         <CloseButton />
       </div>
 
-      {l.build && (
-        <Section title="What you'll build">
-          <div className="text-[14px] leading-[20px]" style={{ color: color.text }}>
-            {l.build.summary}
-          </div>
-          {l.build.outcome && (
-            <div className="mt-[4px] text-[13px] leading-[18px]" style={{ color: color.label }}>
-              {l.build.outcome}
+      {/* At a glance: the title and one short line (Eyuel, Nov 29: "little text at a time"). The rest waits behind
+          "All steps": what you'll build in full, how it works, what you'll need, learn first, and every step. */}
+      {l.build?.summary && <GlanceLine text={l.build.summary} />}
+
+      <AllSteps>
+        {l.build && (shortLine(l.build.summary).more || !!l.build.outcome) && (
+          <Section title="What you'll build" first>
+            <FullText text={l.build.summary} tone={color.text} />
+            {l.build.outcome && (
+              <div className="mt-[6px]">
+                <FullText text={l.build.outcome} />
+              </div>
+            )}
+          </Section>
+        )}
+
+        {!!l.flow?.length && (
+          <Section title="How it works" first>
+            <FlowDiagram flow={l.flow} currentIndex={l.stepIndex} tone={{ text: color.text, faint: color.faint, box: fill.field, border: fill.rule, current: color.text }} />
+          </Section>
+        )}
+
+        {needs.length > 0 && (
+          <Section title="You'll need" first>
+            <div className="flex flex-col gap-[8px]">
+              {needs.map((p) => (
+                <NeedRow key={p.id} need={p} done={l.done} />
+              ))}
             </div>
-          )}
-        </Section>
-      )}
+          </Section>
+        )}
 
-      {!!l.flow?.length && (
-        <Section title="How it works">
-          <FlowDiagram flow={l.flow} currentIndex={l.stepIndex} tone={{ text: color.text, faint: color.faint, box: fill.field, border: fill.rule, current: color.text }} />
-        </Section>
-      )}
-
-      {needs.length > 0 && (
-        <Section title="You'll need">
-          <div className="flex flex-col gap-[8px]">
-            {needs.map((p) => (
-              <NeedRow key={p.id} need={p} done={l.done} />
-            ))}
-          </div>
-        </Section>
-      )}
-
-      {learnFirst.length > 0 && (
-        <Section title="Learn first">
-          <div className="flex flex-col gap-[4px]">
-            {learnFirst.map((m) => (
-              <LearnRow key={`${m.covers}:${m.title}`} item={m} />
-            ))}
-          </div>
-        </Section>
-      )}
+        {learnFirst.length > 0 && (
+          <Section title="Learn first" first>
+            <div className="flex flex-col gap-[4px]">
+              {learnFirst.map((m) => (
+                <LearnRow key={`${m.covers}:${m.title}`} item={m} />
+              ))}
+            </div>
+          </Section>
+        )}
+      </AllSteps>
 
       <div className="mt-[18px] flex items-center justify-end gap-[8px]">
         {first && (
@@ -129,9 +138,10 @@ export function Sheet(): ReactNode {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }): ReactNode {
+/** first: inside the "All steps" fold, which spaces its own children. */
+function Section({ title, children, first }: { title: string; children: ReactNode; first?: boolean }): ReactNode {
   return (
-    <div className="mt-[16px]">
+    <div className={first ? undefined : 'mt-[16px]'}>
       <div className="mb-[7px] text-[12px] font-semibold leading-[16px]" style={{ color: color.label }}>
         {title}
       </div>
