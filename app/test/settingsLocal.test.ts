@@ -32,8 +32,9 @@ test('searchSettings needs every word, ranks label hits first, ignores case', ()
   assert.deepEqual(searchSettings(items, '   '), [])
 })
 
-test('panels: the five sheet sections are all valid, and ids are unique', () => {
-  for (const s of ['general', 'permissions', 'privacy', 'account', 'shortcuts']) assert.ok(isPanel(s))
+test('panels: the four sheet sections are all valid, and ids are unique', () => {
+  for (const s of ['general', 'permissions', 'privacy', 'shortcuts']) assert.ok(isPanel(s))
+  assert.ok(!isPanel('account')) // Your own key is gone (Nov 29): no panel; an old link lands on General
   assert.ok(!isPanel('nope'))
   assert.equal(new Set(PANELS.map((p) => p.id)).size, PANELS.length)
 })
