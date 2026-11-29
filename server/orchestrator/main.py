@@ -926,6 +926,7 @@ class Engine:
             caps += ["activity.get", "bon.get", "bon.import"]  # ui-v4 Activity + bon (activity_feed.py)
         caps.append("data.delete")  # Delete my data, engine part (the lesson notes); app follow-up: settings:delete
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
+        caps.append("card.shown")  # E14: the app says which card is really on screen (Session.card_seen); the app sends it only when listed here
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
         if getattr(self, "ambient", None) is not None:

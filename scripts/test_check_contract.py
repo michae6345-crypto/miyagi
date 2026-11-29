@@ -112,6 +112,45 @@ class Conformance(unittest.TestCase):
         files["cards/index.tsx"] = files["cards/index.tsx"].replace("x = () => cardAct('build')", "")
         self.assertIn("card.action:build", self.missing(files))
 
+    def test_main_process_answer_matcher_handles_an_event(self):
+        # MIC-88: library.item is taken off the wire by main (library:get's ask), cloud.token_invalid is consumed there.
+        files = dict(APP_FULL)
+        files["wire.ts"] = files["wire.ts"].replace("'lesson.ended', ", "")
+        files["core/handlers.ts"] = files["core/handlers.ts"].replace("'lesson.ended'", "")
+        self.assertIn("event:lesson.ended", self.missing(files))
+        files["main/features/x.ts"] = "await ask(send, (e) => (e.type === 'lesson.ended' ? read(e) : undefined))"
+        self.assertNotIn("event:lesson.ended", self.missing(files))
+        files["main/features/x.ts"] = "if ((JSON.parse(t) as X)?.type !== 'lesson.ended') return false"
+        self.assertNotIn("event:lesson.ended", self.missing(files))
+
+    def test_main_only_looking_at_a_relayed_frame_is_not_handling_it(self):
+        files = dict(APP_FULL)
+        files["core/handlers.ts"] = files["core/handlers.ts"].replace("'lesson.ended'", "")
+        files["main/engine.ts"] = "if (e.type === 'lesson.ended' && e.payload.x) e.payload.x = undefined"
+        self.assertIn("event:lesson.ended", self.missing(files))
+        files["renderer/x.ts"] = "const m = e.type === 'lesson.ended' ? 1 : 2"  # outside main/: no
+        self.assertIn("event:lesson.ended", self.missing(files))
+
+    def test_setup_plan_buttons_count_as_card_actions(self):
+        files = dict(APP_FULL)
+        files["cards/index.tsx"] = files["cards/index.tsx"].replace("x = () => cardAct('build')", "")
+        self.assertIn("card.action:build", self.missing(files))
+        files["cards/setupPlan.ts"] = "export const PLAN_ACTIONS = new Set<string>(['have_it', 'build'])"
+        self.assertNotIn("card.action:build", self.missing(files))
+        files = dict(APP_FULL)
+        files["cards/index.tsx"] = files["cards/index.tsx"].replace("x = () => cardAct('build')", "")
+        files["other/plan.ts"] = "const PLAN_ACTIONS = new Set(['build'])"  # not the cards feature: no
+        self.assertIn("card.action:build", self.missing(files))
+
+    def test_real_app_has_no_mic88_gaps_left(self):
+        root = Path(__file__).resolve().parent.parent
+        allow = cc.load_allow(str(root / "scripts" / "contract_check_allow.txt"))
+        self.assertFalse([k for k, why in allow.items() if "MIC-88" in why], "MIC-88 entries are gone from the allow-list")
+        src = root / "app" / "src"
+        files = {str(p.relative_to(src)): p.read_text() for p in src.rglob("*.ts*") if p.is_file()}
+        f = cc.run_check(cc.Contract((root / "shared" / "contracts" / "events.ts").read_text()), app(files), allow)
+        self.assertEqual([x for x in f if x["status"] == "missing"], [])
+
 
 class Cli(unittest.TestCase):
     def test_exit_codes(self):
