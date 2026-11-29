@@ -7,6 +7,13 @@ export const safeStorage = {
     const s = b.toString('utf8')
     if (!s.startsWith('enc:')) throw new Error('not encrypted by the fake')
     return s.slice(4)
+  },
+  isAsyncEncryptionAvailable: async (): Promise<boolean> => true,
+  encryptStringAsync: async (s: string): Promise<Buffer> => Buffer.from(`enc:${s}`, 'utf8'),
+  decryptStringAsync: async (b: Buffer): Promise<{ shouldReEncrypt: boolean; result: string }> => {
+    const s = b.toString('utf8')
+    if (!s.startsWith('enc:')) throw new Error('not encrypted by the fake')
+    return { shouldReEncrypt: false, result: s.slice(4) }
   }
 }
 

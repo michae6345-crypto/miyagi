@@ -33,7 +33,6 @@
  * focus returns to the editor after closing.
  */
 import { safeStorage, screen, type BrowserWindow } from 'electron'
-import { secureStorageAvailable } from '../secureStore'
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cmd } from '../../common/wire'
@@ -58,8 +57,12 @@ import {
   type Section
 } from '../../renderer/src/features/settings/keys'
 
-/** Asked once per launch for all three stores (main/secureStore.ts): a refused Keychain never asks again this run. */
-const secureStorage = secureStorageAvailable
+/** Linux can fall back to a hard-coded password ("basic_text"): that's not secure storage. */
+function secureStorage(): boolean {
+  if (!safeStorage.isEncryptionAvailable()) return false
+  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false
+  return true
+}
 
 export default defineMainFeature({
   id: 'settings',
