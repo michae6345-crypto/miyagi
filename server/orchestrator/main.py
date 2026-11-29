@@ -69,6 +69,7 @@ from server.plans import progress as plans_progress
 from server.plans import service as plans_service
 
 from . import ambient as ambient_mod
+from . import selection_watch as selwatch_mod
 from . import config, recorder, skill_hooks, stage
 from . import curated as curated_mod
 from .hub import Hub, log_received
@@ -144,6 +145,8 @@ SKILL_INSTANT = frozenset({"proof.get"})
 PLAN_INSTANT = frozenset(plans_service.COMMANDS)
 # ambient help (Nov 24, AMBIENT-HELP.md): explain this error (orchestrator/ambient.py), answered beside the queue
 AMBIENT_INSTANT = frozenset(ambient_mod.COMMANDS)
+# explain what I highlight (Nov 28, opt-in): selection.watch / selection.explain, answered beside the queue
+SELECTION_INSTANT = frozenset(selwatch_mod.COMMANDS)
 # ambient help (Nov 24, AMBIENT-HELP.md): project setup and how-do-I, answered beside the lesson queue (a scan, an install
 # or a help card never waits behind a build, and never holds the queue)
 ASSIST_INSTANT = frozenset(assist_mod.COMMANDS) if assist_mod is not None else frozenset()
@@ -686,6 +689,7 @@ class Engine:
         # ambient help (Nov 24): spot errors outside a lesson, explain one on a click (orchestrator/ambient.py)
         self.ambient = ambient_mod.AmbientErrors(self.hub, self.session)
         self.session.ambient_screen = self.ambient.wants_screen  # the reader runs for it outside a lesson
+        self.selwatch = selwatch_mod.SelectionWatch(self.hub, self.session)  # explain what I highlight (Nov 28)
         self.assist: Any = None  # ambient help: setup.scan / setup.fix / help.ask / help.nav (server/ambient/assist.py)
         if assist_mod is not None:
             try:
@@ -930,6 +934,8 @@ class Engine:
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
         if getattr(self, "ambient", None) is not None:
             caps += list(ambient_mod.COMMANDS)  # ambient help: spot errors, explain one (orchestrator/ambient.py)
+        if getattr(self, "selwatch", None) is not None:
+            caps += list(selwatch_mod.COMMANDS)  # explain what I highlight (orchestrator/selection_watch.py)
         if getattr(self, "assist", None) is not None:  # ambient help: project setup + how-do-I (server/ambient/assist.py)
             caps += list(assist_mod.COMMANDS)
         return caps
@@ -1431,6 +1437,8 @@ class Engine:
         elif msg.type in AMBIENT_INSTANT:  # ambient help: ambient.set, error.explain, error.dismiss
             s.note_app_v2()
             await self.ambient.handle(msg.type, p, ws, reply)
+        elif msg.type in SELECTION_INSTANT:  # explain what I highlight: selection.watch, selection.explain
+            await self.selwatch.handle(msg.type, p, ws, reply)
         elif msg.type in ASSIST_INSTANT:
             if self.assist is not None:
                 await self.assist.handle(msg.type, p, reply)
@@ -1836,7 +1844,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
                     log.exception("bad %s: %s", _brief(raw), _redact(raw))
             elif (raw.get("type") in V2_INSTANT or raw.get("type") in SKILL_INSTANT
                   or raw.get("type") in PLAN_INSTANT or raw.get("type") in ASSIST_INSTANT
-                  or raw.get("type") in AMBIENT_INSTANT):  # a read never waits behind a build
+                  or raw.get("type") in AMBIENT_INSTANT or raw.get("type") in SELECTION_INSTANT):  # a read never waits behind a build
                 t = asyncio.create_task(answer(raw))
                 side.add(t)
                 t.add_done_callback(side.discard)
@@ -1855,6 +1863,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
         engine.hub.drop(ws, why)
         engine._offered_to.discard(ws)
         engine.ambient.drop(ws)  # ambient help: that app's "Spot errors" goes with it
+        engine.selwatch.drop(ws)  # explain what I highlight: that app's watch goes with it
         if not engine.hub.clients:
             engine.last_client_gone = time.monotonic()
             engine.save_progress()  # the app left: keep the exact video position (autosave is throttled)
@@ -1911,6 +1920,9 @@ async def vscode_event(body: dict = Body(...)) -> dict:
         box_follow.on_visible(engine.session, item)
     if body.get("type") in ("dirty", "save", "editor", "visible", "command_end", "focus"):
         engine.session.relayout(f"VS Code {body.get('type')}")  # V9: a cell ran / output / edit: the box re-measures
+    if body.get("type") == "selection":  # explain what I highlight (Nov 28): bon's chip, when an app turned it on
+        engine.session._spawn(engine.selwatch.on_vscode(body))
+        return {"ok": True}
     if body.get("type") == "explain_selection":  # "Miyagi: Explain this" -> an Explain card in the overlay (selection.py)
         from .selection import explain_from_vscode
 
