@@ -305,7 +305,8 @@ def human_build_error(e: BaseException) -> str:
 # Copy rules (app/brand/BRAND.md): plain sentences, lowercase miyagi, no em dashes, no keycaps.
 
 V2_COMMANDS = frozenset({"health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
-                         "panel.state", "layout.fit", "review.start", "set_goal", "skills.ack"})
+                         "panel.state", "layout.fit", "review.start", "set_goal", "skills.ack",
+                         "library.reset", "library.remove"})
 LAYOUT_POLL_S = 3.0  # layout.editor: how often the lesson window's frame is read for the panel's "Fit VS Code beside"
 FIT_FULLSCREEN_TITLE = "Leave full screen to fit beside miyagi"  # layout.fit on a full-screen window: never forced out
 FIT_CARD_MS = 5000
