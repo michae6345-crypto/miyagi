@@ -1,6 +1,6 @@
 # build-version
 
-**Status:** first pass done (Nov 28), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
+**Status:** fix round 1 done (Nov 28, docs only: the #249 notes), not pushed, waiting for review · **Branch:** `michael/app-build-version` · **Owner after review:** Adrian (releases)
 **Do not merge before the Dec 1 interview:** it changes the version every hourly ship publishes and installs.
 
 ## Goal
@@ -39,8 +39,26 @@ update.
 - `app/package.json` (core, and test/shipRelease.test.ts pins 0.1.1), `electron-builder.yml`.
 - `app/scripts/release-notes.sh` and its test: Adrian's #348 (MIC-94) is rewriting the notes.
 - `~/miyagi/tools/hourly-ship.sh` (outside the repo, running).
-- #249 / MIC-100 (Adrian's GitHub Actions pipeline): not duplicated. Its workflow should check out with
-  `fetch-depth: 0` (or set `MIYAGI_BUILD_NUMBER`) and build through ship-mac.sh, which now stamps the version.
+- #249 / MIC-100 (Adrian's GitHub Actions pipeline, read at origin/adrian/release-pipeline e159d426): not duplicated,
+  and it should not call build-version.sh. What it does:
+  - builds with its own `scripts/release-mac.sh` (not ship-mac.sh), and its build job already checks out with
+    `fetch-depth: 0`;
+  - its `plan` step needs the tag to equal app/package.json's version (v0.2.0 = 0.2.0), and release-mac.sh stamps
+    package.json's version. A stamped version is never package.json's (N must be above the patch), so build-version.sh
+    there would always fail the tag check;
+  - its last step (publish-github-public, not a draft or a beta) sets the rolling `mac` release title to
+    `miyagi <package.json version>`, the same title the hourly ship writes.
+  - So once both land, a tagged release bumps major.minor in package.json (0.2.0, 0.3.0), never only the patch. Then
+    the tag sorts above every hourly 0.1.N, and the hourly 0.2.N builds after it sort above the tag. A patch tag
+    (v0.1.2) would title `mac` "miyagi 0.1.2" after hourly "miyagi 0.1.47x": the title goes backwards, nobody on an
+    hourly build is offered the notarized build, and the next hourly ship replaces it. Even with the bump, the next
+    hourly ship replaces the tagged build on `mac` (with a higher version). The other way out is that the hourly ship
+    stops publishing to `mac` once tagged releases start. Adrian and Michael pick one.
+  - It also edits ship-mac.sh, SHIP.md and agents/updates.md. Its ship-mac.sh publish block re-adds
+    `VERSION="$(node -p "require('./package.json').version")"`, and its SHIP.md says to bump package.json for every
+    build you publish. Whoever merges second drops that line and keeps build-version.sh's `$VERSION` (and the Versions
+    section). test/buildVersion.test.ts ("VERSION comes from build-version.sh once": 'VERSION is set in one place',
+    'not package.json version') fails if it stays.
 
 ## Effects to write down (PR body, SHIP.md)
 - hourly-ship.sh builds from a full worktree of origin/main and runs `npm run ship:mac -- --publish`, so after this
@@ -59,7 +77,11 @@ update.
 4. `npm run typecheck` and `npm test` pass offline. Nothing built, published or installed.
 
 ## Core requests
-None. (Adrian: the release pipeline in #249 should call ship-mac.sh or build-version.sh, with full history.)
+None in core files. For Adrian and Michael, about #249 (see Not touched):
+- Tagged releases bump major.minor in package.json (0.2.0, 0.3.0), never only the patch, so the `mac` title never goes
+  backwards. Or the hourly ship stops publishing to `mac` once tagged releases start. Pick one.
+- #249 keeps release-mac.sh and package.json's version (its tag check needs it). Whoever merges second drops #249's
+  `VERSION="$(node -p ...)"` line in ship-mac.sh's publish block and keeps build-version.sh's `$VERSION`.
 
 ## Notes (first pass, Nov 28)
 - `app/scripts/build-version.sh`: prints `<major>.<minor>.<N>` and a newline, nothing else on stdout and nothing on
@@ -97,3 +119,15 @@ None. (Adrian: the release pipeline in #249 should call ship-mac.sh or build-ver
   - "Move to Applications" asks again once per new version for someone who said Not now (location.ts keys the Not now
     to the version). Fine for hourly testers on Michael's Mac (miyagi is in /Applications there), noted in SHIP.md.
   - `npm run dist:mac` (package.json, core) still builds 0.1.1; it is never published.
+
+## Notes (fix round 1, Nov 28)
+- The review was right about #249: the old "Not touched" bullet and Core requests note said it should build through
+  ship-mac.sh or call build-version.sh. Checked offline against the local ref origin/adrian/release-pipeline
+  (e159d426, Nov 25; not fetched, so a newer push to #249 isn't seen): release.yml `plan` lines 88-93 (tag must be
+  v<package.json version>), build job line 164 (`fetch-depth: 0`) and line 238 (`bash scripts/release-mac.sh`),
+  release-mac.sh line 42 (package.json version), publish-github-public lines 383-406 (`gh release edit mac --title`
+  from TITLE.txt, which release-notes.mjs `title()` makes `miyagi <version>`), and its ship-mac.sh publish block
+  (`VERSION="$(node -p ...)"`, `gh release edit mac --title`).
+- Rewrote "Not touched" (#249 bullet) and Core requests with those facts and the rule (tags bump major.minor, or the
+  hourly ship stops publishing to `mac`). Added the same rule as the last bullet of SHIP.md's "What this changes".
+- No code changed, so no new tests. Checks: see the final report of this round.

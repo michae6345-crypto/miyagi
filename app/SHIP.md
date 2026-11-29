@@ -112,6 +112,7 @@ What this changes:
 - `install:local` runs `ship:mac`, so a local build of main HEAD gets main's number. A branch build counts the branch's own commits and can be ahead of main for a while (30 commits past main says 0.1.499 while main's next build is 0.1.470); that copy is offered nothing until main passes it.
 - Someone who said Not now to "Move to Applications" is asked once more after each new version (`main/features/location.ts`).
 - `npm run dev` and `npm run dist:mac` still say package.json's 0.1.1. The engine's own `engine/VERSION` is unchanged.
+- A tagged release (#249's `release.yml`) uses package.json's version as is, and also titles the `mac` release. So a tag bumps major.minor in package.json (`0.2.0`, `0.3.0`), never only the patch: then the tag sorts above every hourly `0.1.N`, and the hourly `0.2.N` builds after it sort above the tag. A patch tag (`v0.1.2`) would title `mac` "miyagi 0.1.2" after "miyagi 0.1.47x", and nobody would be offered it. The next hourly ship still replaces the tagged build on `mac`; to keep it there, the hourly ship stops publishing to `mac` once tagged releases start (Adrian and Michael pick one).
 
 ## Signed release (Developer ID + notarization)
 
