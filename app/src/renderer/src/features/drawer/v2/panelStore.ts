@@ -202,11 +202,16 @@ onMessage('card', (c) => {
  */
 const seenOff = new Set<string>()
 const checkWas = new Map<string, string>()
+const offSig = (o: { stepId?: string; title?: string; body?: string }): string => `${o.stepId ?? ''}\u0000${o.title ?? ''}\u0000${o.body ?? ''}`
 export function newOfftrack(o: { stepId?: string; title?: string; body?: string }): boolean {
-  const sig = `${o.stepId ?? ''}\u0000${o.title ?? ''}\u0000${o.body ?? ''}`
+  const sig = offSig(o)
   if (seenOff.has(sig)) return false
   seenOff.add(sig)
   return true
+}
+/** The engine withdrew this off-track: the same mistake made again later is new again. */
+export function forgetOfftrack(o: { stepId?: string; title?: string; body?: string }): void {
+  seenOff.delete(offSig(o))
 }
 export function turnedFail(p: { stepId?: string; checkId?: string; status?: string }): boolean {
   const id = `${p.stepId ?? ''}\u0000${p.checkId ?? ''}`
@@ -221,7 +226,7 @@ const forgetDiagnoses = (): void => {
 
 onMessage('offtrack', (o) => {
   const after = dismissAfter(o)
-  if (after !== undefined && after <= WITHDRAW_MS) return
+  if (after !== undefined && after <= WITHDRAW_MS) return forgetOfftrack(o)
   if (newOfftrack(o)) set((s) => ({ notYet: { ...s.notYet, at: Date.now() } }))
   // Already on the next step while the passed one was held: let the panel follow the learner.
   if (get().heldPass && o.stepId !== get().heldPass?.stepId) set({ heldPass: undefined })

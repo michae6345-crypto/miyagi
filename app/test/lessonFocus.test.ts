@@ -14,6 +14,7 @@ import { createShortcutKeys, type KeyOps } from '../src/main/shortcutKeys'
 import { islandPlaces, NO_NOTCH_CAPTION } from '../src/renderer/src/features/settings/islandPlace'
 
 const mac = describePlatform('darwin')
+const READY = { type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [] } }
 
 describe('lesson focus: app windows hide during a lesson', () => {
   const base = { mac: true, enabled: true, gateOpen: true, lessonOn: true }
@@ -34,8 +35,13 @@ describe('lesson focus: app windows hide during a lesson', () => {
     assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: '-a Terminal' }), undefined)
     assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: undefined }), undefined)
   })
+  test('the keyboard goes back only to an editor or terminal, never Chrome or Finder (the editor opens itself)', () => {
+    assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.googlecode.iterm2' }), 'com.googlecode.iterm2')
+    assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.google.Chrome' }), undefined)
+    assert.equal(handBackTarget({ hadKeys: true, reason: 'lesson-start', previous: 'com.apple.finder' }), undefined)
+  })
 
-  function rig(gate = true) {
+  function rig(gate = true, previous = 'com.microsoft.VSCode') {
     const calls: string[] = []
     const win = (route: string, focused = false) => {
       let visible = true
@@ -58,7 +64,7 @@ describe('lesson focus: app windows hide during a lesson', () => {
       enabled: true,
       gateOpen: () => gate,
       window: (r) => wins[r],
-      previous: () => 'com.microsoft.VSCode',
+      previous: () => previous,
       handBack: (b) => calls.push(`handBack:${b}`)
     })
     return { calls, wins, focus }
@@ -66,13 +72,13 @@ describe('lesson focus: app windows hide during a lesson', () => {
 
   test('lesson.ready hides home and hands the keyboard back; the sign-in window stays', () => {
     const { calls, wins, focus } = rig()
-    focus.onLesson('lesson.ready')
+    focus.onLesson(READY)
     assert.deepEqual(calls, ['hide:library', 'handBack:com.microsoft.VSCode'])
     assert.ok(wins.auth.isVisible())
   })
   test('home opened again mid-lesson hides when the learner leaves miyagi, with no hand-back', () => {
     const { calls, wins, focus } = rig()
-    focus.onLesson('lesson.ready')
+    focus.onLesson(READY)
     calls.length = 0
     wins.library.show()
     focus.onResignActive()
@@ -80,17 +86,40 @@ describe('lesson focus: app windows hide during a lesson', () => {
   })
   test('after the lesson ends, leaving miyagi hides nothing', () => {
     const { calls, wins, focus } = rig()
-    focus.onLesson('lesson.ready')
-    focus.onLesson('lesson.ended')
+    focus.onLesson(READY)
+    focus.onLesson({ type: 'lesson.ended', payload: { reason: 'user' } })
     calls.length = 0
     wins.library.show()
     focus.onResignActive()
     assert.deepEqual(calls, [])
     assert.equal(focus.lessonOn(), false)
   })
+  test('a reconnect replay (lesson.ready replay: true) hides nothing and leaves the keyboard alone', () => {
+    const { calls, focus } = rig()
+    focus.onLesson({ type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [], replay: true } })
+    assert.deepEqual(calls, [])
+    assert.equal(focus.lessonOn(), true, 'the lesson is on: leaving miyagi still hides a reopened home')
+  })
+  test('an engine deploy (ended interrupted, then a replay) keeps the lesson on and moves nothing', () => {
+    const { calls, wins, focus } = rig()
+    focus.onLesson(READY)
+    calls.length = 0
+    wins.library.show()
+    focus.onLesson({ type: 'lesson.ended', payload: { reason: 'interrupted' } })
+    assert.equal(focus.lessonOn(), true)
+    focus.onLesson({ type: 'lesson.ready', payload: { lesson: { id: 'l1' }, steps: [], replay: true } })
+    assert.deepEqual(calls, [], 'the open home stays where the learner put it, the keyboard too')
+    focus.onResignActive()
+    assert.deepEqual(calls, ['hide:library'])
+  })
+  test('home had the keys but the last app was Chrome: hide, no hand-back', () => {
+    const { calls, focus } = rig(true, 'com.google.Chrome')
+    focus.onLesson(READY)
+    assert.deepEqual(calls, ['hide:library'])
+  })
   test('a closed gate (first run in home) hides nothing', () => {
     const { calls, focus } = rig(false)
-    focus.onLesson('lesson.ready')
+    focus.onLesson(READY)
     assert.deepEqual(calls, [])
   })
 })
@@ -138,16 +167,16 @@ describe('launcher key: a default another app owns', () => {
 })
 
 describe('Settings: island place follows the notch', () => {
-  test('no notch: only below the menu bar, selected, with the reason', () => {
-    const o = islandPlaces(false, 'notch')
+  test('no notch (known): only below the menu bar, selected, with the reason', () => {
+    const o = islandPlaces(false, 'notch', true)
     assert.deepEqual(o.options.map((p) => p.value), ['below'])
     assert.equal(o.value, 'below')
     assert.ok(o.noNotch)
     assert.ok(NO_NOTCH_CAPTION.split(/\s+/).length <= 12)
   })
-  test('a notch, or not known yet: both places, the pref selected', () => {
-    for (const has of [true, undefined]) {
-      const o = islandPlaces(has, 'notch')
+  test('a notch, or not known yet (hasNotch false before the helper reads, or if it fails): both places', () => {
+    for (const [has, known] of [[true, true], [undefined, undefined], [false, false], [false, undefined]] as const) {
+      const o = islandPlaces(has, 'notch', known)
       assert.deepEqual(o.options.map((p) => p.value), ['notch', 'below'])
       assert.equal(o.value, 'notch')
       assert.ok(!o.noNotch)

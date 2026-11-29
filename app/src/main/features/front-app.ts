@@ -73,6 +73,12 @@ const MIYAGI = { bundles: ['dev.sandhacks.miyagi', 'com.github.electron'], names
 
 const norm = (s: string | undefined | null): string => (s ?? '').trim().toLowerCase()
 
+/** One of the editors and terminals a lesson happens in (LESSON_APPS), by bundle id. Never miyagi itself. */
+export const isLessonBundle = (bundle: string | undefined | null): boolean => {
+  const b = norm(bundle)
+  return !!b && LESSON_APPS.some((g) => g.bundles.includes(b))
+}
+
 function aliasesOf(name: string, bundle: string): string[] {
   const n = norm(name)
   const b = norm(bundle)

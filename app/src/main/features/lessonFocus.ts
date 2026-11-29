@@ -13,8 +13,12 @@
  *     hides too, so it can't come back over the editor on the next activation.
  * The hidden window stays open (its page and state are kept): "Open miyagi" (menu bar, Dock) shows it again as usual.
  * Never the sign-in window ('auth'), and nothing while the gate is closed (the first-run flow lives in home).
- * If the hidden window had the keyboard when the lesson started, the keyboard goes back to the learner's last app
- * (open -b, only a running app, never miyagi itself). This feature never shows, focuses or activates a miyagi window.
+ * If the hidden window had the keyboard when the lesson started, the keyboard goes back to the learner's last app, but
+ * only when that is a lesson app (an editor or terminal, front-app.ts isLessonBundle): the engine opens the editor
+ * right after lesson.ready, and handing the keys to Chrome or Finder would race it. Only a running app, never miyagi.
+ * A reconnect or an engine restore replays the lesson (lesson.ready replay: true, after lesson.ended 'interrupted' on a
+ * deploy): the lesson goes on, nothing hides and the keyboard stays where it is.
+ * This feature never shows, focuses or activates a miyagi window.
  *
  * MIYAGI_LESSON_HIDE_HOME=0 turns it off.
  * UNVERIFIED on the desktop (offline lane): typechecked and unit tested (test/lessonFocus.test.ts).
@@ -22,7 +26,7 @@
 import { execFile } from 'node:child_process'
 import { defineMainFeature } from '../context'
 import { gateIsOpen } from '../gate'
-import { previousApp } from './front-app'
+import { isLessonBundle, previousApp } from './front-app'
 
 /** App windows that hide during a lesson (main/appWindows.ts APP_ROUTES). Never 'auth': a sign-in in progress stays. */
 export const HIDE_ROUTES = ['library', 'progress', 'account', 'onboarding'] as const
@@ -41,14 +45,19 @@ const OWN = ['dev.sandhacks.miyagi', 'com.github.electron']
 const BUNDLE = /^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)+$/
 
 /** Pure: the bundle to give the keyboard back to after hiding a focused window, or undefined (nothing to do). */
-export function handBackTarget(s: { hadKeys: boolean; reason: HideReason; previous: string | undefined }): string | undefined {
+export function handBackTarget(s: { hadKeys: boolean; reason: HideReason; previous: string | undefined; lessonApp?: (bundle: string) => boolean }): string | undefined {
   // Resigned: the learner already went to another app on purpose. Only a lesson start needs the hand-back.
   if (!s.hadKeys || s.reason !== 'lesson-start') return undefined
   const b = s.previous
   if (typeof b !== 'string' || b.length > 200 || !BUNDLE.test(b)) return undefined
   const low = b.toLowerCase()
-  return OWN.some((o) => low === o || low.startsWith(`${o}.`)) ? undefined : b
+  if (OWN.some((o) => low === o || low.startsWith(`${o}.`))) return undefined
+  // Only back to an editor or terminal: anything else (Chrome, Finder) and the editor's own open takes the keyboard.
+  return (s.lessonApp ?? isLessonBundle)(b) ? b : undefined
 }
+
+/** The engine event fields this feature reads. */
+export type LessonEvent = { type: string; payload?: unknown }
 
 type Win = { isDestroyed(): boolean; isVisible(): boolean; isFocused(): boolean; hide(): void }
 
@@ -59,13 +68,15 @@ export type LessonFocusDeps = {
   /** The open app window for a route (ctx.appWindow). */
   window: (route: string) => Win | undefined
   previous: () => string | undefined
+  /** Is this bundle one of the lesson's apps (default: front-app.ts isLessonBundle). */
+  lessonApp?: (bundle: string) => boolean
   /** Give the keyboard to the app with this bundle id (open -b), only when it runs. */
   handBack: (bundle: string) => void
 }
 
 /** The controller: feed it lesson events and activation changes; it hides app windows by the rules above. */
 export function createLessonFocus(deps: LessonFocusDeps): {
-  onLesson(type: string): void
+  onLesson(e: LessonEvent): void
   onResignActive(): void
   lessonOn(): boolean
 } {
@@ -83,16 +94,18 @@ export function createLessonFocus(deps: LessonFocusDeps): {
         /* destroyed between the check and the hide: nothing to hide */
       }
     }
-    const target = routes.length ? handBackTarget({ hadKeys, reason, previous: deps.previous() }) : undefined
+    const target = routes.length ? handBackTarget({ hadKeys, reason, previous: deps.previous(), lessonApp: deps.lessonApp }) : undefined
     if (target) deps.handBack(target)
     return routes
   }
   return {
-    onLesson(type) {
-      if (type === 'lesson.ready') {
+    onLesson(e) {
+      const p = (e.payload && typeof e.payload === 'object' ? e.payload : {}) as { replay?: unknown; reason?: unknown }
+      if (e.type === 'lesson.ready') {
         lessonOn = true
-        hideNow('lesson-start')
-      } else if (type === 'lesson.ended') lessonOn = false
+        // A replay (reconnect, wake, engine restore) is the same lesson going on: never hide or move the keyboard.
+        if (p.replay !== true) hideNow('lesson-start')
+      } else if (e.type === 'lesson.ended' && p.reason !== 'interrupted') lessonOn = false // interrupted: a replay follows
     },
     onResignActive() {
       if (lessonOn) hideNow('resigned')
@@ -129,7 +142,7 @@ export default defineMainFeature({
         )
     })
     try {
-      ctx.engine.onEvent((e) => focus.onLesson(e.type))
+      ctx.engine.onEvent((e) => focus.onLesson(e))
     } catch {
       /* a test context without an engine: no lesson ever runs */
     }

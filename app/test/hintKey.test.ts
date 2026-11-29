@@ -87,6 +87,19 @@ describe('a hint stays until something new is found', () => {
     assert.ok(facts().notyetFresh, 'it turned to fail again: Not yet')
   })
 
+  test('a withdrawn off-track made again in the same step replaces the hint again', () => {
+    ev('offtrack', OFF)
+    mock.timers.tick(1000)
+    ev('offtrack', { ...OFF, dismissAfterMs: 1 }) // withdrawn: the culprit went away
+    mock.timers.tick(1000)
+    ev('card', { stepId: 's1', kind: 'hint', title: 'Look at line 2', body: 'Return the sum.' })
+    mock.timers.tick(1000)
+    const before = panel.usePanel.getState().notYet.at
+    ev('offtrack', OFF) // the same mistake again
+    assert.ok(panel.usePanel.getState().notYet.at > before, 'notYet.at moved')
+    assert.ok(facts().notyetFresh, 'Not yet over the stale hint')
+  })
+
   test('a new step forgets what was seen', () => {
     assert.equal(panel.newOfftrack(OFF), true)
     assert.equal(panel.newOfftrack(OFF), false)
