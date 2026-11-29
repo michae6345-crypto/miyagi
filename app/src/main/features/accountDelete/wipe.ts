@@ -21,7 +21,8 @@
  *   funnel/             activation milestone times (features/funnel.ts)
  * Electron's own storage (cookies, localStorage, IndexedDB, the HTTP cache) is cleared through the session API, not
  * here (accountDelete.ts): the YouTube player's iframe runs in the default session, so its cookies go with it.
- * logs (~/Library/Logs/miyagi): island.log, the push-to-talk log (main/index.ts, features/ptt.ts)
+ * logs (~/Library/Logs/miyagi): island.log, main.log (features/crashLog.ts), the push-to-talk log (main/index.ts,
+ *   features/ptt.ts)
  * crashDumps: Electron's Crashpad folder
  * The engine (main/localEngine.ts layout; the engine reads the same env names):
  *   ~/miyagi/engine/src/demo/cache/{search,lessons,transcripts}   cached searches, built lessons, captions
