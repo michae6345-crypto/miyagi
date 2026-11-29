@@ -10,14 +10,14 @@
  * {name, email, avatarInitial}):
  *   signed in    Profile (who you are, signed in with Google), Plan and usage (the plan and today's use from
  *                miyagi-cloud, features/session MIC-30: "$0.42 of $3.00 today · resets 4:00 PM", local time, with a
- *                4 px bar; Your own key), This Mac, Your account (Sign out asks first in the sheet; Delete my account
+ *                4 px bar; AI help), This Mac, Your account (Sign out asks first in the sheet; Delete my account
  *                keeps its in-place two-step confirm, settings/sections/Privacy DeleteAccount; the page holds its
  *                signed-in layout through the delete, so the deleted line shows and the restart runs)
  *   signed out   "Sign in to miyagi" (history and skills stay on this Mac), one primary (Sign in opens the sheet over this page)
  *   loading      the same groups as quiet skeleton lines until auth:get answers (no answer reads as signed out)
  * v2Cloud (mock data, stage or a VITE_MIYAGI_V2_CLOUD=1 build): the same page with the plan's name and what it
  *   includes (Upgrade or See plans opens the plans sheet), and the live help used this month.
- * Login off: miyagi runs on this Mac, with your own key or the cloud setup.
+ * Login off: miyagi runs on this Mac, on the cloud.
  *
  * Brand: neutral chrome only. "Connected" is the white tick and the word (never green); buttons are the quiet outline;
  * the one primary is Sign in, signed out. Nothing here can block a lesson, and nothing is sent from here: main and

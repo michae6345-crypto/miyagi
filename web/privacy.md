@@ -57,7 +57,7 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Crash reports | Only the kind of error, never its text. Off unless you share. | miyagi, if on |
 | Usage counts | Lesson and step counts. Never your code or screen. | miyagi, if on |
 
-AI calls go through miyagi’s server, or direct with your key.
+AI calls go through miyagi’s server.
 
 ### Your screen
 

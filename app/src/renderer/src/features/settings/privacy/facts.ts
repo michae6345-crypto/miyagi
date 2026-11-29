@@ -113,7 +113,7 @@ export function onThisComputer(text: string, mac: boolean): string {
 }
 
 /** AI calls: how they travel. Shown under the panel and in the policy. */
-export const ROUTE = 'AI calls go through miyagi’s server, or direct with your key.'
+export const ROUTE = 'AI calls go through miyagi’s server.'
 
 /**
  * Delete account (Privacy.tsx's two-step confirm; main account:delete, then settings:delete and auth:sign-out). The
