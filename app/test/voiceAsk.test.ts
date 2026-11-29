@@ -468,6 +468,27 @@ describe('permissions, timing, the waveform', () => {
     }
   })
 
+  test('a tap while bon is answering an earlier question: back to Thinking, then the answer as usual', async () => {
+    await turnOn()
+    hold(['why'], 'why')
+    const askId = String(asks()[0].payload.askId)
+    const id = `h${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    assert.equal(bubble().phase, 'listening')
+    P.receive(st({ phase: 'idle', lastCancel: 'short' }))
+    assert.equal(bubble().phase, 'thinking')
+    msg('bon.answer', { askId, question: 'why', title: 'T', lines: ['a'] })
+    assert.equal(bubble().phase, 'answered')
+  })
+
+  test('the engine link drops while bon is answering: it says so at once', async () => {
+    await turnOn()
+    hold(['why'], 'why')
+    lesson.useLesson.setState({ connected: false })
+    assert.equal(answer()?.error, 'failed')
+    assert.equal(bubble().error, 'failed')
+  })
+
   test("another card's close (the app's dismiss) never drops a question bon is answering", async () => {
     await turnOn()
     hold(['why'], 'why')

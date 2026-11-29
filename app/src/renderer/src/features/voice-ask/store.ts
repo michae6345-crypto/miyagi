@@ -144,7 +144,12 @@ usePtt.subscribe((s, prev) => {
     const hold = was.id
     if (claimedHold && claimedHold === hold) return // its ask is on the way: Thinking stays
     if (now.lastCancel === 'empty' && (was.phase === 'listening' || was.phase === 'sending')) return briefly('error', 'empty')
-    if (was.phase !== 'sending') return restBubble() // a tap, Esc, a key, the cap: back to rest
+    if (was.phase !== 'sending') {
+      // A tap, Esc, a key (Fn+Control+arrow), the cap. bon is still answering an earlier question: back to Thinking.
+      const a = get().ask
+      if (a?.pending && !a.shown) return void setBubble({ phase: 'thinking', levels: [...QUIET], words: a.question })
+      return restBubble()
+    }
     // Released with words: the final may still be on its way (main sends the state first, then the final).
     clearTimeout(graceTimer)
     graceTimer = setTimeout(() => {
@@ -197,7 +202,7 @@ claimFinals((f) => {
   const where = voiceRoute(question, { on: true, inLesson: !!l.lesson && !!l.stepId, hasSelection: !!selId, connected: l.connected, canAsk: canSend('bon.ask') })
   if (where === 'pass') {
     // An engine without bon.ask: the typed ask goes, and the engine's own thinking is bon's. Else the launcher opens.
-    if (bubble().holdId === f.id) restBubble(!!l.lesson && !!l.stepId && l.connected && !canSend('bon.ask'))
+    if (bubble().holdId === f.id) restBubble(!!question && !!l.lesson && !!l.stepId && l.connected && !canSend('bon.ask'))
     return false
   }
   claimedHold = f.id
@@ -270,6 +275,16 @@ onMessage('bon.answer', (p: BonAnswer) => {
   set({ ask: { ...a, ...where, pending: false, shown: true, error: undefined, title: p.title || a.title || 'bon', lines: (p.lines ?? []).slice(0, 4) } })
   claimPanel('voice')
   if (thinking) briefly('answered')
+})
+
+// The engine link dropped while bon was answering: no answer can come, so say so now rather than after ASK_MAX_MS.
+useLesson.subscribe((s, prev) => {
+  const a = get().ask
+  if (!prev.connected || s.connected || !a?.pending) return
+  clearTimeout(askTimer)
+  set({ ask: { ...a, pending: false, shown: true, error: 'failed' } })
+  claimPanel('voice')
+  if (bubble().phase === 'thinking') briefly('error', 'failed')
 })
 
 // The other answer (a highlight's) took the right-side panel: this one goes.

@@ -35,7 +35,7 @@ Small edits outside the folder (Michael's features unless noted):
 - `?scenario=voice-ask&voice=1&ptt=talk` (listening), `ptt=talk-send` (thinking), `ptt=talk-happy` (answer + panel), `ptt=talk-empty`, `ptt=talk-nomic` (the island card), `ptt=talk-happy&va-answer=failed`. Shots: `app/agents/shots/app-bon-voice-ask-*.jpg` (headless, `~/miyagi/tools/playwright/voice-ask-shots.mjs`).
 
 ## Checks
-- App: typecheck; `test/voiceAsk.test.ts` (35) and `test/voiceAskMain.test.ts` (4: the main-process gate with Electron and spawn faked), plus the ptt, circle, explain-select, buddy, bon, settings and reconnect files.
+- App: typecheck; `test/voiceAsk.test.ts` (37) and `test/voiceAskMain.test.ts` (4: the main-process gate with Electron and spawn faked), plus the ptt, circle, explain-select, buddy, bon, settings and reconnect files.
 - Engine: `server/orchestrator/tests/test_bon_ask.py` (20, offline, fake coach + the real socket with stubs).
 - Helper: `native/listen/test-protocol.py` (levels off by default; on: this hold's id, 0..1).
 
