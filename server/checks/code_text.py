@@ -173,6 +173,9 @@ def signatures(code: str | None) -> dict[str, list[str]]:
     return sigs
 
 
+_STRINGS = re.compile(r'"""[\s\S]*?"""' + r"|'''[\s\S]*?'''" + r'|"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'")
+
+
 def canonical_params(text: str, sigs: dict[str, list[str]]) -> str:
     """``text`` with the learner's parameter names for each function of ``sigs`` renamed to the step's own (same
     function name, same arity, other names: ``add(x, y)`` -> ``add(a, b)`` everywhere in its body), so a check
@@ -190,7 +193,7 @@ def canonical_params(text: str, sigs: dict[str, list[str]]) -> str:
             if len(mine) != len(canon) or mine == canon:
                 continue
             mapping = dict(zip(mine, canon))
-            body = seg[m.end():]
+            body = _STRINGS.sub('""', seg[m.end():])  # a docstring / print('a + b') reads no variable
             if any(re.search(rf"(?<![\w.]){re.escape(c)}(?!\w)", body) for c in canon if c not in mine):
                 continue  # add(a, x) that returns a + b reads a global b: renaming x to b would hide it
             seg = re.sub(r"(?<![\w.])[A-Za-z_]\w*", lambda w: mapping.get(w.group(0), w.group(0)), seg)

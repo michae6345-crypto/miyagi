@@ -264,3 +264,11 @@ def test_the_steps_parameter_names_never_capture_a_global():
     text = "b = 5\ndef add(a, x):\n    return a + b\n"
     assert canonical_params(text, {"add": ["a", "b"]}) == text
     assert "def add(a, b):" in canonical_params("def add(x, y):\n    return x + y\n", {"add": ["a", "b"]})
+
+
+def test_a_parameter_name_in_a_string_is_no_global():
+    from server.checks.code_text import canonical_params
+
+    for text in ('def add(x, y):\n    """Adds a and b."""\n    return x + y\n',
+                 "def add(x, y):\n    print('a + b')\n    return x + y\n"):
+        assert canonical_params(text, {"add": ["a", "b"]}).startswith("def add(a, b):"), text

@@ -86,7 +86,8 @@ commutative operands the other way round, keyword arguments in another order, `x
 code partly scrolled off. Near misses: non-commutative operands swapped, a variable in another's role, a value the
 instructions fix changed, a rename not done, the right line commented out, unsaved code, a typo'd name.
 
-Protocol as before: fixes tuned on the train set only; the held-out score was read after each change, never a held-out
+Independent review: a fresh-context reviewer, 3 rounds (6 + 4 + 1 findings, all reproduced, all fixed; regression
+tests at the end of `server/checks/tests/test_py_align.py`). Protocol as before: fixes tuned on the train set only; the held-out score was read after each change, never a held-out
 row. `--held-out` was not used.
 
 | set | before (main 75b53cf4) | after |
@@ -114,7 +115,9 @@ What changed:
   parameter of the same-named function, a loop / `with` / `except` / import alias target), so roles decide, never a
   swap of two names; a name the step's code binds keeps its meaning; renames are per scope (main()'s `a` is not
   add()'s `a`), and never onto a name the function reads as a global; commutative operands (`+` only where the
-  learner's or the step's code proves an operand a number, never strings / lists; never two calls swapped), keyword
+  learner's code proves an operand a number, or the step's code does and the learner's says nothing else about it:
+  `def add(p, q): return q + p` with no numbers anywhere stays Not yet; never strings / lists; never two calls
+  swapped), keyword
   order, `x += v` / `-=` / `*=` for `x = x op v` (never `/=`, `//=`, `**=`, `@=`: in place they can raise or alias).
   The step's code is read after the lesson's earlier steps' code (`with_lesson_code`), so `X_train` made in s2 reads
   as `x_train` in s5. Never renamed: def / class names, attributes, keyword names, names the step's words give (the
