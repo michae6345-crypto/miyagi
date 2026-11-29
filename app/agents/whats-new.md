@@ -91,19 +91,23 @@ version) reach the page.
   card at a time, never two in a row.
 - An upgrade from a build before this lane writes no file until something changes, so a run where no notes arrive
   keeps the upgrade state for the next launch. A bad file is an empty log without `lastSeen` (the card may show once).
-- Offline-safe also writes no fresh-install file (nothing on disk on the demo Mac).
+- Offline-safe also writes no fresh-install file (nothing on disk on the demo Mac). It is read again on every read,
+  seen and view, not only at launch (as auto-install's review round 1 did for updates), and the renderer asks main
+  again during the card's quiet wait, so a card owed from before never shows once the flag file is made.
 - Dates are the day the notes were first read ("Nov 28"; another year adds it).
 - About closes the page only on a real leave: See all opens it before About mounts, and StrictMode (dev) runs a new
   component's cleanup once right after it mounts (`useClosesOnLeave` in `pageOpen.ts`).
 
 **Tests** (offline, `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY node --import tsx --import ./test/setup.mjs --test
---test-force-exit test/whatsNew.test.ts`): 33 tests. Log rules (merge to the higher version with `since`, new entry,
+--test-force-exit test/whatsNew.test.ts`): 34 tests. Log rules (merge to the higher version with `since`, new entry,
 older ignored, cap 30, bad file), lastSeen (fresh install, upgrade once, seen, newer version again, same notes on a
 newer build), card pick (newest this copy has run, read-ahead range, none without notes, never offline-safe, 3 lines),
 the page and dates, a PR 348 body through `readRelease` (exactly the six lines), the main feature over a temp userData
-(file, broadcasts, handles, offline-safe writes nothing, the real `onReleaseRead` feed), the real update check with a
+(file, broadcasts, handles, offline-safe writes nothing, offline-safe turned on while running, the real
+`onReleaseRead` feed), the real update check with a
 fake fetch feeding the log, the card's gate, words, the brand grep.
-Whole suite (`npm test`, paid keys unset): 2109 tests, 2109 pass, 0 fail. `npm run typecheck` passes.
+Whole suite (`npm test`, paid keys unset), after merging auto-install's review round 1 (ff1e55c2): 2112 tests, 2112
+pass, 0 fail. `npm run typecheck` passes.
 
 **Not checked** (no Electron run, per the lane rules): the `whatsnew:page` broadcast reaching the Settings window and
 its `#/settings` route guard, the sheet growing out of the island on About > What's new, the card on a real notch.
