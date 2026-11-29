@@ -201,12 +201,15 @@ function Hollow({ size = 14 }: { size?: number }): ReactNode {
 
 function Need({ need }: { need: CardNeed }): ReactNode {
   return (
-    <span data-lesson-card-need={need.done ? 'done' : 'not-yet'} aria-label={`${need.label}, ${need.done ? 'done' : 'not yet'}`} className="inline-flex items-center whitespace-nowrap" style={{ gap: 6, fontSize: type2.md, lineHeight: '20px', color: color.text }}>
+    // The icons are aria-hidden; the visible words (plus a hidden ", done") carry the state for screen readers.
+    <span data-lesson-card-need={need.done ? 'done' : 'not-yet'} className="inline-flex items-center whitespace-nowrap" style={{ gap: 6, fontSize: type2.md, lineHeight: '20px', color: color.text }}>
       {need.done ? <PassMark size={14} /> : <Hollow />}
-      <span aria-hidden>{need.label}</span>
-      {!need.done && (
-        <span aria-hidden style={{ ...meta, color: color.faint }}>
-          not yet
+      <span>{need.label}</span>
+      {need.done ? (
+        <span className="sr-only">, done</span>
+      ) : (
+        <span style={{ ...meta, color: color.faint }}>
+          <span className="sr-only">, </span>not yet
         </span>
       )}
     </span>

@@ -335,6 +335,9 @@ describe('the card is a labelled modal dialog with one primary action', () => {
     assert.equal(html.match(/data-button="primary"/g)?.length, 1)
     // Green only for passed: the done prerequisite (Arrays).
     assert.match(html, /data-lesson-card-need="done"/)
+    // Screen readers hear the state in words, not through a label on a plain span.
+    assert.match(html, /<span class="sr-only">, done<\/span>/)
+    assert.doesNotMatch(html, /data-lesson-card-need="[^"]*" aria-label/)
     // Without the engine's library.reset there is no Restart.
     assert.doesNotMatch(renderToStaticMarkup(h(card.LessonCard, props(view, { canReset: false }))), /Reset lesson/)
   })
@@ -573,9 +576,11 @@ describe('entry points open the card for the right lesson', () => {
     plans.usePlans.setState({ view: { kind: 'library' } })
     useLibrary.setState({ items: LC_ITEMS })
     const els = walk(h(Lessons))
-    const row = els.find((e) => e.type === ui.TableRow && dataOf(e)['data-lesson'] === 'lc_c_strings')
+    // Click a row that is neither first nor in progress, so a card that always opened those would fail.
+    const row = els.find((e) => e.type === ui.TableRow && dataOf(e)['data-lesson'] === 'lc_c_3')
+    assert.ok(row, 'the Functions row renders')
     click(row)
-    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
+    assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_3' })
     assert.equal(useLibrary.getState().openId, undefined)
     assert.equal(invokes.some((a) => a[0] === 'library:start'), false)
   })
