@@ -30,7 +30,7 @@ export type Catalog = {
   free?: { help?: number }
   /** "Yearly, save N%". */
   yearlySavePct?: number
-  /** "Works with Anthropic keys". */
+  /** Catalog field, unused since the own-key tier went (Nov 29). */
   providers?: string
 }
 

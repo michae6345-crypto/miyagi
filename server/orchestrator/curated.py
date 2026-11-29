@@ -15,6 +15,9 @@ scripts/make_nn_demo.py: demo/cache/lessons/text-nn-from-scratch.json + its card
                                   curve (metric runId "tutorial"), so the card's yours | expected never reads "—"
     metric_detail(check, losses)  a loss row's detail from the run's last printed loss ("loss 0.4900 at epoch 18000,
                                   need < 0.01"): the app reads yours and the target from it
+    math_finding(check_id, lines) a failing math row from nn.py: its detail, what's wrong (`why`, known mistakes only)
+                                  and the exact change (`fix`); math_details puts them on the rows, and the Not yet
+                                  says those two lines (code_gate.not_yet_body)
 
 The off-track coach stays live (real Claude); the hints and Explain come from the files (instant, the same every time).
 MIYAGI_CURATED=0 turns all of it off ("Just teach me" builds a lesson as before). DEMO=1 uses the same lesson.
@@ -58,6 +61,7 @@ from pathlib import Path
 from typing import Any
 
 from . import config
+from .code_gate import balanced
 
 log = logging.getLogger("orchestrator.curated")
 
@@ -237,23 +241,29 @@ def has_starter(folder: str | Path | None) -> bool:
         return False
 
 
-def resumable_save(graph: dict) -> str | None:
+def resumable_save(graph: dict, cont: bool = False) -> str | None:
     """Nov 15 (Michael: restarts sent him back to step 1): a save of THIS lesson that the learner never ended (an engine
     restart or a deploy's POST /end mid-lesson; not `stopped` by End / Start new, not finished: that clears it) whose
     folder still holds nn.py -> that folder: the lesson continues there at the saved step (sessions.Resumer), its nn.py
     untouched. None: start over (forget_saved + prepare_folder). Never for a Demo take, in either direction: a Demo start
-    is always step 1 with a clean nn.py, and the real lesson never continues a Demo's step. Blocking (file I/O)."""
+    is always step 1 with a clean nn.py, and the real lesson never continues a Demo's step. Blocking (file I/O).
+    cont (Nov 28, the library's Continue row: library.start): the learner asked to continue, so a save the bar's End
+    kept (`stopped`) or one on the recent list continues too (store.saved_for), never one finished since."""
     lid = (graph.get("lesson") or {}).get("id")
     try:
         from server.sessions import store
         from server.sessions.resume import is_demo
 
-        saved = store.load()
-        if (not lid or saved is None or saved.get("lessonId") != lid or saved.get("stopped") or is_demo(graph)
-                or is_demo(store.load_graph(saved))):
+        saved = store.saved_for(lid) if cont else store.load()
+        if (not lid or saved is None or saved.get("lessonId") != lid or (saved.get("stopped") and not cont)
+                or is_demo(graph) or is_demo(store.load_graph(saved))):
             return None
         folder = saved.get("workdir")
         if not folder or not (Path(folder) / "nn.py").is_file() or int(saved.get("stepIndex") or 0) < 1:
+            return None
+        if not cont and store.finished_before(lid):  # also an interrupted save: only Continue / the card reach it  # Nov 28 (demo test 1, G2): typing the goal of a lesson the
+            log.info("curated lesson: finished before: a fresh start, not the save at step %s",  # learner finished
+                     int(saved["stepIndex"]) + 1)  # is step 1 on a clean nn.py, never a replay's old step
             return None
         log.info("curated lesson: continuing at step %s in %s (a save the learner never ended)",
                  int(saved["stepIndex"]) + 1, folder)
@@ -618,56 +628,111 @@ def metric_detail(check: dict, losses: list[tuple[int, float]]) -> str | None:
 _SLOPE = r"\(\s*(1(?:\.0*)?\s*[-+](?:[^()]|\([^()]*\))*)\)"  # the slope factor (1 ± …) on a d_h line
 _UPDATE = r"{p}\s*(?:-=|=\s*{p}\s*-)\s*lr\s*\*\s*d{p}\b"
 
+# Nov 29 (mistake-explain): a known wrong answer also says, in one sentence each, what's wrong and the fix (the row's
+# `why` and `fix`, read by code_gate.not_yet_body: "Line 19 puts tanh on the output; only hidden layers use it." /
+# "Change np.tanh(h2 @ W3 + b3) to h2 @ W3 + b3."). `why` is said only when its pattern is on the wrong line, so it is
+# never a guess; any other wrong line still gets the exact change ("On line 35, change W3 -= dW3 to W3 -= lr * dW3.").
+Why = tuple[str, Any]  # (regex on the wrong line, "Line {n} ..." or f(match, n) -> sentence)
 
-def _part(find: str, ok: str, want: str, name: str, focus: str | None = None, bare: str | None = None) -> dict:
+
+def _part(find: str, ok: str, want: str, name: str, focus: str | None = None, bare: str | None = None,
+          why: tuple[Why, ...] = (), gone: str | None = None, bare_why: str | None = None) -> dict:
     """find: the line (at its start); ok: the right math on it; want: what it should say; name: the line when it is
-    missing ("b3 -= lr * db3"); focus: the bit of a wrong line to quote (group 1), else what follows its `=` / return;
-    bare: the detail when focus finds nothing ({n} = the line)."""
+    missing ("b3 -= lr * db3"); focus: the bit of a wrong line to quote (group 1; when it finds nothing, the whole
+    line and `name`), else what follows its `=` / return; bare: the detail when focus finds nothing ({n} = the line).
+    why: known mistakes on the line, what's wrong in one sentence; gone: what's wrong when the line is missing;
+    bare_why: what's wrong in the bare case."""
     return {"find": re.compile(rf"^\s*(?:{find})"), "ok": re.compile(ok), "want": want, "name": name,
-            "focus": re.compile(focus) if focus else None, "bare": bare}
+            "focus": re.compile(focus) if focus else None, "bare": bare,
+            "why": tuple((re.compile(rx), say) for rx, say in why), "gone": gone, "bare_why": bare_why}
 
 
 def _slope(h: str, grad: str, w: str) -> dict:
     return _part(rf"{grad}\s*=(?!=)",
                  rf"\*\s*\(\s*1(?:\.0*)?\s*-\s*(?:{h}\s*\*\*\s*2(?:\.0*)?|{h}\s*\*\s*{h}|np\.square\(\s*{h}\s*\))\s*\)",
                  f"1 - {h} ** 2", f"{grad} = {w}", focus=_SLOPE,
-                 bare=f"needs the tanh slope * (1 - {h} ** 2) on line {{n}}")
+                 bare=f"needs the tanh slope * (1 - {h} ** 2) on line {{n}}",
+                 why=((rf"\(\s*1(?:\.0*)?\s*\+\s*{h}\s*(?:\*\*\s*2|\*\s*{h}\b)",
+                       "Line {n} has the wrong sign in tanh's slope."),),
+                 bare_why=f"Line {{n}} needs tanh's slope, 1 - {h} ** 2.")
 
+
+def _back(grad: str, src: str, w: str, h: str) -> dict:
+    """d_h2 = d_out @ W3.T ...: the error flows back through the transpose (nn2c2, and nn2c4 whose row needs it). ok
+    takes every spelling the real check passes, (d_out @ W3.T) and np.dot(d_out, W3.T) too: a right line 25 is never
+    named over a real mistake on line 26."""
+    ok = rf"{grad}\s*=\s*\(?\s*(?:{src}\s*(?:@\s*{w}\.T\b|\.dot\(\s*{w}\.T\s*\))|np\.dot\(\s*{src}\s*,\s*{w}\.T\s*\))"
+    # focus never stops before a call's bracket: "d_out @ W2.transpose" -> "d_out @ W3.T" would leave W3.T() (the
+    # whole line instead); why: W3.transpose() is W3.T, never "uses W3"
+    return _part(rf"{grad}\s*=(?!=)", ok, f"{src} @ {w}.T",
+                 f"{grad} = {src} @ {w}.T * (1 - {h} ** 2)", focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)(?![\w.(])",
+                 why=((rf"(?:@\s*|\.dot\(\s*){w}\b(?!\.T\b|\.transpose\b)",
+                       f"Line {{n}} uses {w}; the error flows back through {w}.T."),))
+
+
+_D_H2, _D_H1 = _back("d_h2", "d_out", "W3", "h2"), _back("d_h1", "d_h2", "W2", "h1")
+_SLOPE2 = _slope("h2", "d_h2", "d_out @ W3.T * (1 - h2 ** 2)")
+_SLOPE1 = _slope("h1", "d_h1", "d_h2 @ W2.T * (1 - h1 ** 2)")
+
+
+def _epochs_why(m: re.Match, n: int) -> str:
+    k = int(m.group(1).replace("_", ""))
+    return f"Line {n} runs {k:,} epoch{'' if k == 1 else 's'}, not 20,000."  # range(1): "1 epoch"
+
+
+_EPOCHS = _part(r"for\s+\w+\s+in\s+range\(", r"range\(\s*(?:0\s*,\s*)?(?:20_?000|[A-Za-z_]\w*)\s*\)", "range(20000)",
+                "for epoch in range(20000):", focus=r"(range\([^()]*\))",
+                why=((r"range\(\s*(\d[\d_]*)\s*\)", _epochs_why),))
+_ANSWERS = _part(r"print\(\s*\(?\s*np\.round\(", r"np\.round\(\s*out\s*,\s*1\s*\)", "np.round(out, 1)",
+                 "print((np.round(out, 1) + 0.0).ravel().tolist())", focus=r"(np\.round\([^()]*\))",
+                 why=((r"np\.round\(\s*(h[12])\b",
+                       lambda m, n: f"Line {n} prints {m.group(1)}, a hidden layer; the answers are in out."),))
 
 MATH_PARTS: dict[str, list[dict]] = {
     "nn1c4": [  # Hidden layers use tanh, the output doesn't
         _part(r"h1\s*=(?!=)", r"h1\s*=\s*np\.tanh\(\s*X\s*(?:@\s*W1|\.dot\(\s*W1\s*\))\s*\+\s*b1\s*\)",
-              "np.tanh(X @ W1 + b1)", "h1 = np.tanh(X @ W1 + b1)"),
+              "np.tanh(X @ W1 + b1)", "h1 = np.tanh(X @ W1 + b1)",
+              why=((r"^(?!.*\btanh\b)", "Line {n} leaves tanh off the first hidden layer."),),
+              gone="The forward pass has no first hidden layer, h1."),
         _part(r"h2\s*=(?!=)", r"h2\s*=\s*np\.tanh\(\s*h1\s*(?:@\s*W2|\.dot\(\s*W2\s*\))\s*\+\s*b2\s*\)",
-              "np.tanh(h1 @ W2 + b2)", "h2 = np.tanh(h1 @ W2 + b2)"),
+              "np.tanh(h1 @ W2 + b2)", "h2 = np.tanh(h1 @ W2 + b2)",
+              why=((r"^(?!.*\bW2\b)", "Line {n} skips the second layer's weights, W2."),
+                   (r"^(?!.*\btanh\b)", "Line {n} leaves tanh off the second hidden layer.")),
+              gone="The forward pass has no second hidden layer, h2."),
         _part(r"return\s+h1\s*,", r"return\s+h1\s*,\s*h2\s*,\s*h2\s*(?:@\s*W3|\.dot\(\s*W3\s*\))\s*\+\s*b3\s*$",
-              "h2 @ W3 + b3", "return h1, h2, h2 @ W3 + b3", focus=r"return\s+h1\s*,\s*h2\s*,\s*(.*\S)"),
+              "h2 @ W3 + b3", "return h1, h2, h2 @ W3 + b3", focus=r"return\s+h1\s*,\s*h2\s*,\s*(.*\S)",
+              why=((r"return\s+h1\s*,\s*h2\s*,\s*np\.tanh\(",
+                    "Line {n} puts tanh on the output; only hidden layers use it."),)),
     ],
-    "nn2c2": [  # The error flows back through W3 and W2
-        _part(r"d_h2\s*=(?!=)", r"d_h2\s*=\s*d_out\s*@\s*W3\.T\b", "d_out @ W3.T", "d_h2 = d_out @ W3.T * (1 - h2 ** 2)",
-              focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)"),
-        _part(r"d_h1\s*=(?!=)", r"d_h1\s*=\s*d_h2\s*@\s*W2\.T\b", "d_h2 @ W2.T", "d_h1 = d_h2 @ W2.T * (1 - h1 ** 2)",
-              focus=r"=\s*([\w.]+\s*(?:@|\.dot\()\s*[\w.]+)"),
-    ],
+    "nn2c2": [_D_H2, _D_H1],  # The error flows back through W3 and W2
     "nn2c3": [  # The error starts as 2 * (out - y) / len(X)
         _part(r"d_out\s*=(?!=)",
               r"d_out\s*=\s*2(?:\.0*)?\s*\*\s*\(\s*out\s*-\s*y\s*\)\s*/\s*(?:len\(\s*X\s*\)|X\.shape\[\s*0\s*\])",
-              "2 * (out - y) / len(X)", "d_out = 2 * (out - y) / len(X)"),
+              "2 * (out - y) / len(X)", "d_out = 2 * (out - y) / len(X)",
+              why=((r"\(\s*y\s*-\s*out\s*\)", "Line {n} flips the error's sign: it starts as out - y."),)),
     ],
-    "nn2c4": [_slope("h2", "d_h2", "d_out @ W3.T * (1 - h2 ** 2)"),  # Uses the tanh slope 1 - h² on both layers
-              _slope("h1", "d_h1", "d_h2 @ W2.T * (1 - h1 ** 2)")],
+    # Uses the tanh slope 1 - h² on both layers: its pattern holds W3.T / W2.T too, so a missing .T is this row's
+    # reason as well (it said "not in nn.py yet" beside "needs d_out @ W3.T")
+    "nn2c4": [_D_H2, _SLOPE2, _D_H1, _SLOPE1],
+    "nn3c1": [_EPOCHS],  # The loop runs 20,000 epochs
     "nn3c2": [  # Every weight and bias steps downhill
         _part(rf"{p}\s*(?:[-+*/]=|=\s*{p}\b)", _UPDATE.format(p=p), f"{p} -= lr * d{p}", f"{p} -= lr * d{p}",
-              focus=r"^\s*(.*\S)")
+              focus=r"^\s*(.*\S)",
+              why=((rf"^\s*{p}\s*\+=\s*lr\s*\*\s*d{p}\b", f"Line {{n}} adds the gradient, so {p} moves uphill."),),
+              gone=f"{p} never steps downhill.")
         for p in ("W3", "b3", "W2", "b2", "W1", "b1")],
     "nn3c4": [  # The loss is the mean squared error
         _part(r"loss\s*=(?!=)", r"loss\s*=\s*np\.mean\(\s*\(\s*(?:out\s*-\s*y|y\s*-\s*out)\s*\)\s*\*\*\s*2\s*\)",
               "np.mean((out - y) ** 2)", "loss = np.mean((out - y) ** 2)"),
     ],
+    "nn5c1": [_ANSWERS],  # It prints its answers
 }
 MATH_PARTS.update({cid.replace("c", "p", 1): parts for cid, parts in list(MATH_PARTS.items())})  # the files route's
 # rows (precision checks nn2p4 …, shown when VS Code's text isn't read): the same patterns as nn2c4 …
+MATH_PARTS.update({"nn4p1": [_EPOCHS],  # the run steps read the same lines of nn.py: 20,000 epochs, the answers
+                   **{cid: [_ANSWERS] for cid in ("nn6c1", "nn6p1", "nn6p2")}})
 QUOTE_CHARS = 40  # a quoted bit longer than this is cut at a word (the drawer row is narrow)
+FIX_CHARS = 60  # a wrong bit longer than this: the fix gives the whole line instead of "Change <bit> to <want>"
 
 
 def _quote(text: str) -> str:
@@ -677,33 +742,82 @@ def _quote(text: str) -> str:
     return t[:QUOTE_CHARS].rsplit(" ", 1)[0] + " …"
 
 
-def math_detail(check_id: str | None, lines: list[str]) -> str | None:
-    """A curated math row that fails, worded from the file: "needs 1 - h2 ** 2 on line 25, not 1 + h2 ** 2" (the first
-    wrong line), "still needs b3 -= lr * db3" (one of its lines is missing while others are there: code_gate's Not yet
-    body says "add b3 -= lr * db3"). None: not a math row, none of its lines is in the file (the row's own "not in
-    nn.py yet" is true), or every line reads right (it fails for another reason: the row's own detail stands)."""
+def _canon(line: str) -> str | None:
+    """The line in py_canon's one spelling, the one the real check also reads (np.matmul(d_out, W3.T) and
+    d_out @ np.transpose(W3) are d_out @ W3.T, W3 -= dW3 * lr is W3 -= lr * dW3, np.round(out, decimals=1) is
+    np.round(out, 1)); None when it doesn't parse on its own. A `for ...:` line parses with a body."""
+    from server.checks import py_canon
+
+    s = line.strip()
+    return py_canon.canonical(f"{s} pass" if s.endswith(":") else s) if s else None
+
+
+def _reads_right(part: dict, line: str) -> bool:
+    """The part's right math is on `line` as typed, or in its canonical spelling: a right line the real check passes
+    in another spelling is never named over the real mistake on another line."""
+    if part["ok"].search(line):
+        return True
+    canon = _canon(line)
+    return canon is not None and bool(part["ok"].search(canon))
+
+
+def _why(part: dict, line: str, n: int) -> str | None:
+    """What's wrong on `line` (line n), from the part's known mistakes; None: not a known one."""
+    for rx, say in part["why"]:
+        if m := rx.search(line):
+            return say(m, n) if callable(say) else say.format(n=n)
+    return None
+
+
+def math_finding(check_id: str | None, lines: list[str]) -> dict | None:
+    """A curated math row that fails, from the file: {detail, why, fix}. detail (the drawer row): "needs 1 - h2 ** 2 on
+    line 25, not 1 + h2 ** 2" (a wrong line), "still needs b3 -= lr * db3" (a missing line while others are there).
+    why: what's wrong, one sentence, only for a known mistake (else None); fix: the exact change, one sentence. The
+    first problem in the code's order is the one named (a missing h2 line before the return line that uses it). None:
+    not a math row, none of its lines is in the file (the row's own "not in nn.py yet" is true), or every line reads
+    right (it fails for another reason: the row's own detail stands)."""
     parts = MATH_PARTS.get(str(check_id or ""))
     if not parts:
         return None
     code = [ln.split("#", 1)[0].rstrip() for ln in lines]  # (no `#` in this lesson's math)
-    found, absent = 0, None
-    for part in parts:
-        hits = [(i, ln) for i, ln in enumerate(code, start=1) if part["find"].match(ln)]
+    found = [[(i, ln) for i, ln in enumerate(code, start=1) if part["find"].match(ln)] for part in parts]
+    if not any(found):
+        return None
+    for k, (part, hits) in enumerate(zip(parts, found)):
         if not hits:
-            absent = absent or part["name"]
-            continue
-        found += 1
-        if any(part["ok"].search(ln) for _, ln in hits):
+            before = next((h[0][0] for h in reversed(found[:k]) if h), None)
+            after = next((h[0][0] for h in found[k + 1:] if h), None)
+            where = f" below line {before}" if before else f" above line {after}" if after else ""
+            return {"detail": f"still needs {part['name']}", "why": part["gone"], "fix": f"Add {part['name']}{where}."}
+        if any(_reads_right(part, ln) for _, ln in hits):
             continue
         n, ln = hits[0]
+        why = _why(part, ln, n)
         m = part["focus"].search(ln) if part["focus"] else None
         if m is None and part["bare"]:
-            return part["bare"].format(n=n)
-        have = m.group(1) if m else re.split(r"^\s*(?:return\b|[\w.]+\s*[-+*/]?=)", ln, maxsplit=1)[-1]
-        return f"needs {part['want']} on line {n}, not {_quote(have)}"
-    if found and absent:
-        return f"still needs {absent}"
+            return {"detail": part["bare"].format(n=n), "why": (part["bare_why"] or "").format(n=n) or None,
+                    "fix": f"Make line {n} read {part['name']}."}
+        if m is not None:
+            have, want = m.group(1), part["want"]
+        elif part["focus"]:  # the line has another shape: the whole line, and the whole right one
+            have, want = ln.strip(), part["name"]
+        else:
+            have, want = re.split(r"^\s*(?:return\b|[\w.]+\s*[-+*/]?=)", ln, maxsplit=1)[-1], part["want"]
+        have = " ".join(have.split())
+        if len(have) > FIX_CHARS or re.fullmatch(r"[\w.]+", have) or not balanced(have):
+            # too long to quote, a bare name ("h2 = h1": "change h1 to ..." could be any h1) or cut inside its
+            # brackets ("d_out.dot(W3"): the whole line
+            fix = f"Make line {n} read {part['name']}."
+        else:
+            fix = f"Change {have} to {want}." if why else f"On line {n}, change {have} to {want}."
+        return {"detail": f"needs {want} on line {n}, not {_quote(have)}", "why": why, "fix": fix}
     return None
+
+
+def math_detail(check_id: str | None, lines: list[str]) -> str | None:
+    """The drawer row's detail of math_finding ("needs 1 - h2 ** 2 on line 25, not 1 + h2 ** 2"), or None."""
+    got = math_finding(check_id, lines)
+    return got["detail"] if got else None
 
 
 # ---------------------------------------------------------------------------------------------- instant Not yet cards
@@ -806,7 +920,9 @@ def math_details(session: Any, step: dict, results: list[dict]) -> list[dict]:
         results = _loss_rows(session, step, results)
     except Exception:  # noqa: BLE001 - the row's own detail stands
         log.exception("curated: no loss row detail")
-    if not any(r.get("status") == "fail" and r.get("checkId") in MATH_PARTS for r in results):
+    loss = (_loss_check(step) or {}).get("id")
+    if not any(r.get("status") == "fail" and (r.get("checkId") in MATH_PARTS or r.get("checkId") == loss)
+               for r in results):
         return results
     try:
         path, lines = session._step_lines(step)
@@ -817,10 +933,35 @@ def math_details(session: Any, step: dict, results: list[dict]) -> list[dict]:
         return results
     out = []
     for r in results:
-        if r.get("status") == "fail" and (d := math_detail(r.get("checkId"), lines)):
-            r = {**r, "detail": d}
+        if r.get("status") == "fail" and (got := math_finding(r.get("checkId"), lines)):
+            r = {**r, "detail": got["detail"], "fix": got["fix"], **({"why": got["why"]} if got["why"] else {})}
+        elif (r.get("status") == "fail" and loss and r.get("checkId") == loss
+              and (got := _stuck_reason(session, step, lines))):
+            r = {**r, **got}
         out.append(r)
     return out
+
+
+def _stuck_reason(session: Any, step: dict, lines: list[str]) -> dict | None:
+    """The loss row's {why, fix} while the run sat at STUCK_LOSS and nn.py still starts a weight without random numbers
+    (the cause _stuck_card names); None otherwise (an old run, or another cause: the row's own detail stands)."""
+    if step.get("id") != TRAIN_STEP or not _stuck_here(session, step):
+        return None
+    first: dict[str, str] = {}
+    for ln in lines:
+        m = _W_LINE.match(ln.split("#", 1)[0])
+        if m and m.group(1) not in first:
+            first[m.group(1)] = m.group(2)
+    flat = [w for w, rhs in first.items() if "rand" not in rhs]
+    if not flat:
+        return None
+    zeros = [w for w in flat if "zeros" in first[w]]
+    names = ", ".join(flat[:-1]) + (" and " if len(flat) > 1 else "") + flat[-1]
+    many = len(flat) > 1
+    start = (("start" if many else "starts") + " at zero" if len(zeros) == len(flat)
+             else ("don't" if many else "doesn't") + " start random")
+    return {"why": f"{names} {start}, so the loss is stuck.",  # <= 12 words, like every reason line
+            "fix": f"Start {'them' if len(flat) > 1 else 'it'} with np.random.randn, as in step 1."}  # <= 12 words
 
 
 def _with_frames(d: dict, frames: list[dict], mode: str | None = None, caption: str | None = None) -> dict:

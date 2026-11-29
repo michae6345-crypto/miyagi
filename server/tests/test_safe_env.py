@@ -105,7 +105,7 @@ def test_open_editor_report_launch_gets_no_keys(secret_env, monkeypatch, tmp_pat
     monkeypatch.setattr(editor.subprocess, "run", fake_run)
     ed = {**editor.EDITORS["vscode"], "id": "vscode", "cli": "/usr/local/bin/code", "bundled_cli": "/nonexistent/code"}
     editor.open_editor_report(tmp_path, editor=ed, arrange_windows=False, wait=True, trusted=lambda: False,
-                              previous={"name": "Terminal", "pid": 1})
+                              previous={"name": "Terminal", "pid": 1}, window_up=lambda ed: True)
     assert envs, "open_editor_report ran nothing"
     for env in envs:
         assert env is not None and not set(secret_env) & set(env)

@@ -451,12 +451,15 @@ def test_config_keys_status_never_echoes_keys(monkeypatch):
     for name in main.KEY_ENV:
         monkeypatch.setitem(main._ENV_AT_START, name, "g-from-env" if name == "gemini" else "")
     st = main.apply_keys({"anthropic": "sk-test-123", "tigerUrl": "postgres://...", "someRetiredKey": "from-an-older-build"})
-    want = {"anthropic": "ok", "gemini": "env", "elevenlabs": "missing", "tigerUrl": "missing"}
+    want = {"anthropic": "missing", "gemini": "env", "elevenlabs": "missing", "tigerUrl": "missing"}  # app key ignored
     assert {k: st[k] for k in want} == want  # unknown names are ignored (st also carries the cloud fields)
     assert "someRetiredKey" not in st
     from server.config import get_key, set_app_keys
 
-    assert get_key("anthropic") == "sk-test-123" and get_key("gemini") == "g-from-env"
+    assert get_key("anthropic") is None and get_key("gemini") == "g-from-env"
+    import os
+
+    assert os.environ.get("ANTHROPIC_API_KEY") in (None, "")  # never exported either
     set_app_keys({})
     assert "sk-test-123" not in str(st)
     engine_message("config.status", st)
@@ -2701,7 +2704,8 @@ def test_preflight_card_actions_download_and_open_in_browser_are_handled(rig, mo
     run(go())
     assert opened[0] == ["open", "https://colab.research.google.com/"]
     assert rig.of("card")[-1]["title"] == "Tutorial files" and rig.of("card")[-1]["body"] == "Downloaded 0 files."
-    assert not any("Unknown action" in e["message"] for e in rig.of("error"))
+    from server.orchestrator.session import UNKNOWN_ACTION
+    assert not any(e["message"] == UNKNOWN_ACTION for e in rig.of("error"))  # every action above is a known one
 
 
 
@@ -2873,7 +2877,7 @@ def test_open_editor_without_code_on_path(tmp_path, monkeypatch):
         return argv[0] == "open"
 
     rep = ed.open_editor_report(folder, editor=vscode, runner=runner, arrange_windows=False, trusted=lambda: False,
-                                previous={})
+                                previous={}, window_up=lambda e: True)  # never this Mac's real VS Code windows
     assert rep["opened"] and calls[0][:2] == [str(fake_cli), str(folder.resolve())]  # never `-n`
     assert calls[1] == ["open", "-a", "Visual Studio Code", str(folder.resolve())]
 

@@ -40,6 +40,7 @@ the app sends a v2 command only when `capabilities` lists it. Security (BUILD-PL
 from __future__ import annotations
 
 import asyncio
+import copy
 import contextlib
 import functools
 import hmac
@@ -73,6 +74,7 @@ from . import selection_watch as selwatch_mod
 from . import bon_ask as bonask_mod
 from . import config, recorder, skill_hooks, stage
 from . import curated as curated_mod
+from . import lesson_menu
 from .hub import Hub, log_received
 from .modules import Modules
 from .screen_bridge import ScreenBridge
@@ -135,10 +137,12 @@ ENGINE_VERSION = _engine_version()
 CONTRACT_VERSION = getattr(contract, "CONTRACT_VERSION", None) or "2026-11-20"  # W0-1: the shapes this engine sends
 V2_COMMANDS = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
                "panel.state", "layout.fit", "review.start", "data.delete", "set_goal", "skills.ack",
-               "activity.get", "bon.get", "bon.import")  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
+               "activity.get", "bon.get", "bon.import",  # ui-v4 Activity + bon (orchestrator/activity_feed.py)
+               "library.reset", "library.remove",  # Nov 28: the lesson menu (orchestrator/lesson_menu.py)
+               "library.restore", "library.open_folder", "library.mark")  # Nov 28: lesson menu v2
 # answered at once, beside the command queue (reads, a layout note); library.start / review.start change the lesson, so
-# they queue
-V2_INSTANT = frozenset(V2_COMMANDS) - {"library.start", "review.start"}
+# they queue, and so does library.reset (it may end the running lesson: never beside a start of it)
+V2_INSTANT = frozenset(V2_COMMANDS) - {"library.start", "review.start", "library.reset"}
 # ui-v4 skill tree (server/skilltree/service.py): proof.get, a local read answered beside the queue
 SKILL_INSTANT = frozenset({"proof.get"})
 # ui-v4 plans (server/plans/service.py): answered beside the queue. A plan lesson starts through learn / learn_url /
@@ -420,11 +424,22 @@ def _parse_v2(type_: str, payload: Any) -> SimpleNamespace:
         if p.get("kind") not in PERMISSION_KINDS:
             raise ValueError("permission.open: unknown kind")
         return SimpleNamespace(kind=p["kind"])
-    if type_ in ("library.get", "library.start"):
+    if type_ in ("library.get", "library.start", "library.remove", "library.restore"):
         lid = p.get("id")
         if not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid):
             raise ValueError(f"{type_}: not a library id")
-        return SimpleNamespace(id=lid)
+        return SimpleNamespace(id=lid, continue_=p.get("continue") is True)
+    if type_ in ("library.reset", "library.open_folder", "library.mark"):  # {id?, lessonId?}: at least one (checked later)
+        lid, les = p.get("id"), p.get("lessonId")
+        if lid is not None and (not isinstance(lid, str) or not LIBRARY_ID_RE.fullmatch(lid)):
+            raise ValueError(f"{type_}: not a library id")
+        if les is not None and (not isinstance(les, str) or not les or len(les) > 200):
+            raise ValueError(f"{type_}: not a lesson id")
+        if type_ == "library.mark":
+            if not isinstance(p.get("done"), bool):
+                raise ValueError("library.mark: done must be true or false")
+            return SimpleNamespace(id=lid, lessonId=les, done=p["done"])
+        return SimpleNamespace(id=lid, lessonId=les)
     if type_ == "review.start":  # {skillId?, label?}: both optional (none = the first review due); bad types read as absent
         def _t(v: Any) -> str:
             return " ".join(v.split())[:80] if isinstance(v, str) else ""
@@ -625,6 +640,28 @@ def _library_folder(graph: dict) -> str:
     path = Path(folder) if folder else config.lesson_workdir("", str(lesson.get("title") or lesson.get("id") or ""))
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
+
+
+def _finished_known(lesson_id: str) -> bool:
+    """A lesson in the finished history (Progress's Finished rows), library or not. Blocking."""
+    try:
+        from server.sessions import store
+
+        return any(e.get("lessonId") == lesson_id for e in store.completed())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _saved_folder(graph: dict) -> str | None:
+    """The folder of the learner's save of this lesson (store.saved_for), when it still exists. Blocking."""
+    try:
+        from server.sessions import store
+
+        saved = store.saved_for((graph.get("lesson") or {}).get("id"))
+        folder = (saved or {}).get("workdir")
+        return str(folder) if folder and Path(folder).is_dir() else None
+    except Exception:  # noqa: BLE001 - the library's folder then
+        return None
 
 
 READ_TTL_S = 1.0  # library.list / progress.get repeats inside this window share one disk read
@@ -921,7 +958,8 @@ class Engine:
         if health_mod is not None:
             caps += ["health.get", "permission.open"]
         if library_mod is not None:
-            caps += ["library.list", "library.get", "library.start"]
+            caps += ["library.list", "library.get", "library.start", "library.reset", "library.remove",
+                     "library.restore", "library.open_folder", "library.mark"]
         if progress_mod is not None:
             caps.append("progress.get")
             if skills_mod is not None:  # Nov 22: the Skills page's two commands; its graph rides on progress
@@ -934,7 +972,7 @@ class Engine:
             caps.append("layout.fit")
         if getattr(self, "activity", None) is not None:
             caps += ["activity.get", "bon.get", "bon.import"]  # ui-v4 Activity + bon (activity_feed.py)
-        caps.append("data.delete")  # Delete my data, engine part (the lesson notes); app follow-up: settings:delete
+        caps.append("data.delete")  # Delete my data, engine part (the lesson notes); the app's settings:delete sends it
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
         caps.append("card.shown")  # E14: the app says which card is really on screen (Session.card_seen); the app sends it only when listed here
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
@@ -1133,6 +1171,14 @@ class Engine:
                 await reply("bon", feed.bon())
             else:  # once per Mac: the app's localStorage count; the engine keeps the larger
                 await reply("bon", await feed.import_bon(p.steps, getattr(p, "seen", None)))
+        elif type_ == "library.remove":  # Nov 28 (lesson menu): off the list, kept on disk
+            await self.library_remove(p.id, reply)
+        elif type_ == "library.restore":  # Nov 28 (lesson menu v2): the Undo after a remove
+            await self.library_restore(p.id, reply)
+        elif type_ == "library.open_folder":  # Nov 28 (lesson menu v2): the lesson's folder in VS Code
+            await self.library_open_folder(getattr(p, "id", None), getattr(p, "lessonId", None), reply)
+        elif type_ == "library.mark":  # Nov 28 (lesson menu v2): the learner's own done / not done
+            await self.library_mark(getattr(p, "id", None), getattr(p, "lessonId", None), p.done is True, reply)
         elif type_ == "data.delete":  # Settings > Privacy > Delete my data: the engine's local lesson notes go too
             await asyncio.to_thread(_wipe_context_memory, s)  # no reply: the app's sheet already says what it erased
             what = getattr(p, "what", None)
@@ -1143,7 +1189,7 @@ class Engine:
             if getattr(self, "activity", None) is not None and _erases_activity(getattr(p, "what", None)):
                 await self.activity.erase()  # minutes, recent passes and bon's counter are the learner's data too
 
-    async def library_start(self, lid: str) -> None:
+    async def library_start(self, lid: str, cont: bool = False) -> None:
         """library.start: a cached lesson, with no build and no lesson-writing model call. The cached graph's workdir is
         another Mac's path: the lesson gets its own folder here (_library_folder)."""
         s = self.session
@@ -1167,7 +1213,156 @@ class Engine:
         s.query = title
         s.results, s.pending_pick = {}, None
         log.info("library.start: %s (lesson %s)", lid, lesson.get("id"))
-        await s._run_build("", title, factory=lambda: self._load_library(graph, title))
+        # cont: only a Continue row (library.start continue: true); Start lesson, Up next, Plans and onboarding start
+        # fresh at step 1 (a rehearsal ended with End then Start lesson must never resume on the old code)
+        await s._run_build("", title, factory=lambda: self._load_library(graph, title, cont=cont))
+
+    async def library_reset(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
+        """library.reset {id?, lessonId?} (Nov 28, the lesson menu's "Restart from step 1"): that lesson starts over.
+        The running lesson restarts IN PLACE (G3, demo test 1): it ends quietly (reason "new lesson", VS Code left where
+        it is), its files are set aside (the curated nn.py back to the starter, the last one kept in attempts), and the
+        same lesson starts again at step 1 through the library loader (_load_library: zero model calls): lesson.ready,
+        then step 1. A lesson that is not running is reset only (no start, no window): its save goes, its place stays in
+        Recent at step 1 (lesson_menu.restart_place), its files are set aside. Skills, bon, history, Recently passed
+        and activity are never touched; its next passes show in Recently passed again (activity repass).
+        -> library (+ plans when a plan lesson links it); unknown: error."""
+        s = self.session
+        s.note_app_v2("library.reset")
+        asked_lesson = lesson_id  # the app's main-process start guard follows a restart only when lessonId was sent
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        in_place = running and asked_lesson == lesson_id  # an id-only reset of the running lesson ends it (as before)
+        if not lesson_id or (graph is None and not running
+                             and not await asyncio.to_thread(lesson_menu.known, lesson_id)):
+            log.info("library.reset: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if graph is None:  # not in the library: the running or saved lesson's own graph
+            graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
+        again: dict | None = None
+        folder: str | None = None
+        if in_place:
+            folder = str(s.workdir) if s.workdir and Path(s.workdir).is_dir() else None
+            again = copy.deepcopy(graph) if isinstance(graph, dict) else None
+            if again is not None:
+                again.setdefault("lesson", {}).pop("workdir", None)
+            log.info("library.reset: %s is running: restarting it at step 1 in place", lesson_id)
+            await s.end_lesson("new lesson", keep_layout=True)
+        elif running:  # a Library row / preview (id only): the app's guard would drop a restart, so end it cleanly
+            folder = str(s.workdir) if s.workdir and Path(s.workdir).is_dir() else None
+            log.info("library.reset: %s is running (id only): ending it first", lesson_id)
+            await s.end_lesson("reset")
+        await asyncio.to_thread(lesson_menu.restart_place, lesson_id, graph)
+        if running and folder and not curated_mod.is_curated(graph):
+            from . import workspace as wsmod  # the running lesson's own folder (a built lesson's may differ)
+
+            moved = await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
+        else:
+            moved = await asyncio.to_thread(lesson_menu.set_aside_files, graph)
+        log.info("library.reset: %s starts over at step 1%s", lesson_id, " (files set aside)" if moved else "")
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+        if await asyncio.to_thread(lesson_menu.plan_links, lid, lesson_id):
+            await self.push_plans()
+        if again is not None and again.get("steps"):
+            title = str(again["lesson"].get("title") or again["lesson"].get("goal") or "Lesson")
+            s.query = title
+            s.results, s.pending_pick = {}, None
+            own = None if curated_mod.is_curated(again) else folder
+            await s._run_build("", title, factory=lambda: self._load_library(again, title, folder=own, cont=False))
+
+    async def library_remove(self, lid: str, reply: Any) -> None:
+        """library.remove {id} (Nov 28, the lesson menu): the cached lesson moves to the sibling removed folder
+        (recoverable), its Continue rows go; the lesson folder is never touched. -> library; unknown id: error."""
+        if library_mod is None:
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        graph = await asyncio.to_thread(library_mod.load_graph, lid)
+        if lesson_menu.keeps_in_library(graph):  # the demo lesson never leaves the list (nothing in the UI brings it back)
+            log.info("library.remove: %s is the curated lesson: kept", lid)
+            await reply("error", {"message": lesson_menu.KEPT})
+            return
+        moved = await asyncio.to_thread(library_mod.remove, lid)
+        if moved is None:
+            log.info("library.remove: no lesson %s on this Mac", lid)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        s = self.session
+        les = moved.get("lessonId")
+        if les:  # a running lesson keeps its own save (it is in use); its recent row goes either way
+            running = s.graph is not None and s._lesson_id_of(s.graph) == les
+            await asyncio.to_thread(lesson_menu.forget_place, les, keep_current=running)
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+
+    async def library_restore(self, lid: str, reply: Any) -> None:
+        """library.restore {id} (Nov 28, lesson menu v2: the Undo after a remove): the newest removed copy moves back
+        into the library (library.restore). -> library; nothing removed under that id: error."""
+        if library_mod is None or not hasattr(library_mod, "restore"):
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        back = await asyncio.to_thread(library_mod.restore, lid)
+        if back is None:
+            log.info("library.restore: nothing removed under %s", lid)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        log.info("library.restore: %s is back", lid)
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+
+    async def library_open_folder(self, lid: str | None, lesson_id: str | None, reply: Any) -> None:
+        """library.open_folder {id?, lessonId?} (Nov 28, lesson menu v2): that lesson's folder in VS Code. The running
+        lesson: its own folder. Else the learner's save's folder, else the folder library.start uses (_library_folder,
+        made if missing; the curated lesson's by its own rule, nn.py never reset). Never a model call; VS Code only.
+        -> library; unknown: error."""
+        s = self.session
+        s.note_app_v2("library.open_folder")
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        folder: str | None = None
+        if running and s.workdir and Path(s.workdir).is_dir():
+            folder = str(s.workdir)
+        if folder is None and lesson_id:
+            folder = await asyncio.to_thread(lesson_menu.saved_folder, lesson_id)
+        if folder is None and isinstance(graph, dict):
+            graph = {**graph, "lesson": {k: v for k, v in (graph.get("lesson") or {}).items() if k != "workdir"}}
+            if curated_mod.is_curated(graph):
+                folder = await asyncio.to_thread(lesson_menu.curated_folder, graph)
+            else:
+                folder = await asyncio.to_thread(_library_folder, graph)
+        if not folder:
+            log.info("library.open_folder: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if not await asyncio.to_thread(lesson_menu.open_in_vscode, folder):
+            await reply("error", {"message": lesson_menu.NOT_OPENED})
+            return
+        log.info("library.open_folder: %s opened in VS Code", lesson_id or lid)
+        await reply("library", await self.library_payload())
+
+    async def library_mark(self, lid: str | None, lesson_id: str | None, done: bool, reply: Any) -> None:
+        """library.mark {id?, lessonId?, done} (Nov 28, lesson menu v2): the learner's own done / not done on that
+        lesson (sessions.store.mark_finished: never a counted pass; skills, bon and reviews stay). A plan lesson started
+        as it gets the same mark (then `plans`). -> library and progress; unknown: error."""
+        s = self.session
+        s.note_app_v2("library.mark")
+        lid, lesson_id, graph = await asyncio.to_thread(lesson_menu.resolve, library_mod, lid, lesson_id)
+        running = s.graph is not None and lesson_id is not None and s._lesson_id_of(s.graph) == lesson_id
+        if not lesson_id or (graph is None and not running
+                             and not await asyncio.to_thread(lesson_menu.known, lesson_id)
+                             and not await asyncio.to_thread(_finished_known, lesson_id)):
+            log.info("library.mark: no lesson %s / %s on this Mac", lid, lesson_id)
+            await reply("error", {"message": lesson_menu.UNKNOWN})
+            return
+        if graph is None:
+            graph = s.graph if running else await asyncio.to_thread(lesson_menu.saved_graph, lesson_id)
+        await asyncio.to_thread(lesson_menu.mark, lesson_id, lesson_menu.lesson_title(graph), done)
+        log.info("library.mark: %s marked %s", lesson_id, "done" if done else "not done")
+        self.forget_reads()
+        await reply("library", await self.library_payload())
+        await reply("progress", await self.progress_payload() or {})
+        if await asyncio.to_thread(lesson_menu.mark_plans, lid, lesson_id, done):
+            await self.push_plans()
 
     async def plan_lesson(self, ref: Any, library_id: str | None = None) -> None:
         """A learn / learn_url / library.start carrying plan {id, index}: that plan lesson is now in progress (every app
@@ -1301,9 +1496,13 @@ class Engine:
             graph["lesson"].pop("workdir", None)
         return graph
 
-    async def _load_library(self, graph: dict, title: str, folder: str | None = None) -> None:
+    async def _load_library(self, graph: dict, title: str, folder: str | None = None, cont: bool = False) -> None:
         """Mirrors the curated start (session._load_curated): the folder, the last run's files set aside on a fresh
-        start, "Lesson ready", then the lesson."""
+        start, "Lesson ready", then the lesson.
+        cont (library.start, Nov 28): the launcher's Continue row starts a lesson the learner has a save of (left with
+        End, replaced by another lesson, or an engine restart): it continues at the saved step in its folder, the
+        learner's files kept, its passed steps passed (sessions.Resumer.continue_next). It used to start over at step
+        1 with nn.py reset whenever the save was `stopped`, so a passed step showed as unfinished."""
         from . import workspace as wsmod
 
         s = self.session
@@ -1316,15 +1515,18 @@ class Engine:
         try:
             s.build_progress = {"message": "Setting up your project folder", "progress": 0.5}
             await s.emit("lesson.building", s.build_progress)
+            keep = cont and folder is None and await asyncio.to_thread(s._continues_save, graph, True)
             if folder is None and curated_mod.is_curated(graph):
                 # Nov 24 (the 1517 demo): the library's copy of the curated lesson starts as "Just teach me" does: a
                 # fresh start puts the clean nn.py back (step 1 passed at once on the last run's code), a save the
                 # learner never ended past step 1 continues in its folder with its nn.py kept
                 graph["lesson"]["builtBy"] = curated_mod.BUILT_BY  # hand-written, never "Claude wrote this lesson"
-                folder = await s._curated_folder(graph) or await asyncio.to_thread(_library_folder, graph)
+                folder = await s._curated_folder(graph, cont=keep) or await asyncio.to_thread(_library_folder, graph)
             elif folder is None:
                 folder = await asyncio.to_thread(_library_folder, graph)
-                if not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
+                if keep:  # Continue: the saved place's own folder when it is still there
+                    folder = _saved_folder(graph) or folder
+                elif not s._continues_save(graph):  # a fresh start: no step passes on the last run's files
                     await asyncio.to_thread(wsmod.set_aside_previous, folder, graph)
             else:  # a review (review_start): the learner's own files are what its checks look at: never set aside
                 await asyncio.to_thread(Path(folder).mkdir, parents=True, exist_ok=True)
@@ -1332,19 +1534,23 @@ class Engine:
             s.build_progress = None
             await s.emit("lesson.building", {"message": "Lesson ready", "progress": 1.0})
             await asyncio.sleep(min(s.ready_hold_s, 0.6))
+            if keep and self.resumer is not None:  # armed with no await before the load that takes it, so a cancel
+                self.resumer.continue_next((graph.get("lesson") or {}).get("id"))  # (End, a new learn) can't strand it
             await s.load_graph(graph)
             ok = True
         except Exception:
             log.exception("starting the library lesson failed")
             await s._build_failed(LIBRARY_FAILED)
         finally:
+            if self.resumer is not None:
+                self.resumer.continue_next(None)  # taken by the load, or never armed: never left set for a later start
             if not ok:
                 s.phase = "idle" if s.graph is None else s.phase
 
     def save_progress(self) -> None:
         if self.resumer is not None and self.session.graph is not None and not self.session.awaiting_resume:
             try:
-                self.resumer.save_now()
+                self.resumer.save_now(interrupted=True)  # an app quit / engine stop / deploy end: marked (done_for)
             except Exception:  # noqa: BLE001
                 log.exception("saving lesson progress failed")
 
@@ -1457,7 +1663,9 @@ class Engine:
                 await self.assist.handle(msg.type, p, reply)
         elif msg.type == "library.start":
             await self.plan_lesson(getattr(p, "plan", None), library_id=p.id)
-            await self.library_start(p.id)
+            await self.library_start(p.id, cont=getattr(p, "continue_", None) is True)
+        elif msg.type == "library.reset":  # Nov 28 (lesson menu): queued, as a start is
+            await self.library_reset(getattr(p, "id", None), getattr(p, "lessonId", None), reply)
         elif msg.type == "review.start":
             self._plan_ref = None
             await self.review_start(p.skillId, p.label)
@@ -1491,13 +1699,8 @@ class Engine:
         elif msg.type == "end_lesson":  # the bar's / launcher's End: stop for now, the saved progress stays resumable
             await s.end_lesson("stopped")  # (the resume card's "Start a new lesson", action end_lesson, keeps it too)
         elif msg.type == "config.keys":
-            keys = p.model_dump()
-            erased = is_delete_my_data(keys)  # read before apply_keys forgets the keys the app held
-            await self.hub.emit("config.status", apply_keys(keys))
-            if erased:
-                await asyncio.to_thread(_wipe_context_memory, s)
-                if getattr(self, "activity", None) is not None:
-                    await self.activity.erase()
+            # Delete my data is data.delete (the app's settings:delete sends it); config.keys never wipes anything.
+            await self.hub.emit("config.status", apply_keys(p.model_dump()))
             if server_config.token_invalid_pending():  # the same dead token again (e.g. after a reconnect): say it again
                 await self.hub.emit("cloud.token_invalid", {"reason": "unknown_token"})
         elif msg.type in ("card.shown", "card.closed"):  # E14: what the learner really has on screen
@@ -1524,7 +1727,9 @@ _ENV_AT_START = {name: os.environ.get(var, "") for name, var in KEY_ENV.items()}
 
 
 def apply_keys(keys: dict) -> dict:
-    """Use the app's keys over .env (bring-your-own-key), or the miyagi cloud token; answer with presence only.
+    """Take the miyagi cloud token from the app (provider keys from the app are ignored: no own key since Nov 29) and
+    answer with presence only. A dev engine keeps its start-time .env keys in os.environ; with MIYAGI_CLOUD_ONLY they stay
+    empty (server_config set them to "").
 
     The install token (config.keys.miyagiToken) and the cloud URL stay in server_config's memory: they are
     never exported to os.environ (not as ANTHROPIC_API_KEY / GEMINI_API_KEY / MIYAGI_CLOUD_TOKEN, and no
@@ -1537,28 +1742,15 @@ def apply_keys(keys: dict) -> dict:
         if name == "miyagiToken":
             continue  # memory only (server_config.cloud_token()); never exported
         app_key = server_config._app_keys.get(name)
-        if app_key:
+        if server_config.CLOUD_ONLY and name in server_config.APP_PROVIDER_KEYS:
+            os.environ[var] = ""  # packaged: no provider key, whatever was captured at start
+        elif app_key:
             os.environ[var] = app_key
         elif _ENV_AT_START[name]:
             os.environ[var] = _ENV_AT_START[name]
         else:
             os.environ.pop(var, None)
     return key_status()
-
-
-# The bring-your-own keys the app's Settings holds and sends (app settings/keys.ts KEY_NAMES). Not miyagiToken /
-# miyagiCloud: engine.ts folds the install token into every config.keys, and Delete my data keeps it (erase.test.ts).
-BYOK_NAMES = ("anthropic", "gemini", "elevenlabs")
-
-
-def is_delete_my_data(keys: dict) -> bool:
-    """Settings > Privacy > Delete my data (the app's settings:delete) as a config.keys: every BYOK key empty while the
-    engine still held one of them. The install token and cloud URL riding along (they stay) do not count. A learner
-    clearing their only key in Settings reads the same; then only the local lesson notes go, which is harmless.
-    A learner with no BYOK key (the cloud only) sends the same all-empty keys on every connect, so that case needs the
-    explicit command: data.delete (app follow-up: settings:delete sends it when engine.hello lists it)."""
-    held = any(server_config._app_keys.get(name) for name in BYOK_NAMES)
-    return held and not any(server_config.usable((keys.get(name) or "").strip()) for name in BYOK_NAMES)
 
 
 def _wipe_context_memory(session: Any = None) -> None:

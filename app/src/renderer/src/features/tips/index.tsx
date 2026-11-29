@@ -79,6 +79,12 @@ function TipsLayer({ layout }: { layout: Layout }): ReactNode {
   const panelOpen = useDock((d) => d.open)
   const panelRef = useRef(panelOpen)
   panelRef.current = panelOpen
+  // Where the panel rests (screen points): the tip anchors only to the panel on it (G8).
+  const dockRect = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
+  const dockRef = useRef(dockRect)
+  dockRef.current = dockRect
+  const originRef = useRef(layout.origin)
+  originRef.current = layout.origin
   const stepIndex = useLesson((s) => Math.max(0, s.steps.findIndex((x) => x.id === s.stepId)))
   const stepRef = useRef(stepIndex)
   stepRef.current = stepIndex
@@ -161,6 +167,12 @@ function TipsLayer({ layout }: { layout: Layout }): ReactNode {
           const r = el.getBoundingClientRect()
           return r.width > 1 && r.height > 1 ? toLocal(r) : undefined
         },
+        rects: (sel) =>
+          Array.from(root.querySelectorAll(sel))
+            .map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 1 && r.height > 1)
+            .map(toLocal),
+        dock: dockRef.current && { ...dockRef.current, x: dockRef.current.x - originRef.current.x, y: dockRef.current.y - originRef.current.y },
         el: (sel) => root.querySelector<HTMLElement>(sel),
         island: islandRef.current,
         panelOpen: panelRef.current,

@@ -13,6 +13,7 @@ import { bridge } from '../bridge'
 import { emitUi, onMessage, onUi, setGate } from './bus'
 // Circular on purpose (shortcuts reads this store inside functions only; neither file uses the other at load).
 import { usePressed } from './shortcuts'
+import { errorLine } from '../features/errors/copy'
 
 export type CheckItem = { id: string; label: string; status: CheckStatus; detail?: string }
 export type Status = 'watching' | 'offtrack' | 'passed'
@@ -213,7 +214,7 @@ onMessage('lesson.ended', (p) => {
   // reason "interrupted" (claude/stable-nosave): an engine deploy, and it comes back with the same lesson. Keep the
   // screen, say so quietly, and reset only if no replay of this lesson arrives.
   if ((p.reason as string | undefined) === 'interrupted' && get().lesson?.id) {
-    notify('Reconnecting…')
+    notify('Reconnecting to miyagi') // the same words as the errors feature's reconnect line
     holdReconnectReset(INTERRUPT_WAIT_MS)
     return
   }
@@ -377,7 +378,7 @@ useLesson.subscribe((s, prev) => {
     if (get().engineState !== 'thinking') return
     // Same set as setConnected(false): a stale busy/retry caption must not outlive the spinner.
     set({ engineState: undefined, busy: undefined, statusDetail: undefined })
-    notify('That is taking too long. Try again.', 'info', { id: 'thinking-timeout' })
+    notify("That's taking too long. Try again.", 'info', { id: 'thinking-timeout' }) // the engine's own words too
   }, THINKING_MAX_MS)
 })
 
@@ -396,7 +397,7 @@ useLesson.subscribe((s) => {
     const c = get()
     if (!c.building || c.stepId) return
     stopBuild()
-    notify('That is taking too long. Try again.', 'info', { id: 'build-timeout' })
+    notify("That's taking too long. Try again.", 'info', { id: 'build-timeout' })
   }, BUILD_STALL_MS)
 })
 
@@ -424,8 +425,9 @@ bridge.onFeature('engine-local', (p) => useLesson.setState({ localEngine: p as L
 bridge.invoke<LessonState['localEngine']>('engine-local:get').then((p) => p && useLesson.setState({ localEngine: p })).catch(() => undefined)
 
 onMessage('error', (p) => {
-  set({ error: { message: p.message, at: Date.now() } })
-  notify(p.message, 'error', { id: 'engine-error' })
+  set({ error: { message: p.message, at: Date.now() } }) // as sent: Copy details scrubs it (features/errors/scrub.ts)
+  // The pill gets one calm line: never a traceback, an exception's own text, a path or a code (features/errors/copy.ts).
+  notify(errorLine(p.message), 'error', { id: 'engine-error' })
 })
 
 /**

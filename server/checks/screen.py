@@ -123,7 +123,16 @@ def search_wrapped(pattern: str, text: str) -> re.Match[str] | None:
         return m
     rx = safe_compile(pattern, re.MULTILINE)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    return rx.search("".join(lines)) or rx.search(_PUNCT_GAP.sub(r"\1", " ".join(lines)))
+    m = rx.search("".join(lines)) or rx.search(_PUNCT_GAP.sub(r"\1", " ".join(lines)))
+    if m or not _DIGIT_O.search(text):
+        return m
+    # Nov 28 (tester: "the 20,000 epoch loop is missing" while range(20000) was on screen): OCR reads a 0 next to
+    # digits as the letter O ("range(2000O)"). Read it as the digit it sits among, then search again.
+    return search_screen(pattern, _DIGIT_O.sub("0", text))
+
+
+# the letter O (or o) inside a run of digits: "2000O", "2O00", "O.25" (never in a word: "O(n)", "Ok", "foo1")
+_DIGIT_O = re.compile(r"(?<=\d)[Oo](?=[\d)\],.:\s]|$)|(?<![\w.])[Oo](?=\.?\d)|(?<=\d)[Oo](?=\d)", re.M)
 
 
 _NUM = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")

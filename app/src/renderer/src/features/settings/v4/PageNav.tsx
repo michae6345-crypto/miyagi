@@ -5,9 +5,8 @@
  * General, Editor into Lessons, Storage and Privacy into Your data) light the row they now live in, so an old
  * openSettings(section) still shows where it landed.
  */
-import { Bell, CircleUser, Eye, GraduationCap, Info, KeyRound, Keyboard, Plug, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Bell, CircleUser, Eye, GraduationCap, Info, Keyboard, Plug, ShieldCheck, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import type { PanelId } from '../panels'
-import { OWN_KEY } from '../words'
 
 export type Item = { id: PanelId | 'account-page'; label: string; icon: LucideIcon }
 type Group = { label?: string; items: readonly Item[] }
@@ -33,8 +32,7 @@ export const NAV4: readonly Group[] = [
     label: 'Privacy',
     items: [
       { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
-      { id: 'data', label: 'Your data', icon: Eye },
-      { id: 'account', label: OWN_KEY, icon: KeyRound }
+      { id: 'data', label: 'Your data', icon: Eye }
     ]
   }
 ]
@@ -42,7 +40,7 @@ export const FOOT4: Item = { id: 'about', label: 'About', icon: Info }
 
 /** The row a panel lights: the folded panels light the one that holds them now. */
 export function navRowOf(p: PanelId): PanelId {
-  if (p === 'appearance') return 'general'
+  if (p === 'appearance' || p === 'account') return 'general' // Your own key is gone (Nov 29): an old link lands on General
   if (p === 'editor') return 'lessons'
   if (p === 'storage' || p === 'privacy') return 'data'
   return p

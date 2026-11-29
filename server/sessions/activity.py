@@ -226,7 +226,10 @@ class Activity:
         """A passed step. (counted, milestones reached). A key counts once, ever; only a counted pass joins `recent`
         (contract: each recent row is a counted pass). row: lessonId, lessonTitle, stepId, stepTitle, skillIds, skills,
         assisted, review."""
-        if not key or key in self._seen:
+        if not key:
+            return False, []
+        if key in self._seen:
+            self.repass(key, row, now)
             return False, []
         self._seen.add(key)
         self.keys.append(key)
@@ -249,6 +252,16 @@ class Activity:
         if self.count in STEP_MARKS:
             got += self._mark(f"steps:{self.count}", "steps", f"{self.count} steps passed", now, self.count)
         return True, got
+
+    def repass(self, key: str, row: dict, now: float) -> None:
+        """A step passed again in a later run (a replay, after a Reset): not counted again (bon counts a key once), but
+        its row moves to the top of `recent` with the new time, so Recently passed shows the new run (demo test 1, G4).
+        Still one row per key: each row is a step that was counted once."""
+        entry = {k: v for k, v in row.items() if v not in (None, [], "")}
+        old = next((r for r in self.recent if r.get("key") == key), {})
+        self.recent = [r for r in self.recent if r.get("key") != key]
+        self.recent.append({**{k: v for k, v in old.items() if k != "assisted"}, **entry, "key": key, "at": iso(now)})
+        self.recent = self.recent[-RECENT_MAX:]
 
     def import_count(self, steps: Any, seen: Any) -> bool:
         """bon.import: keep the larger count and remember the app's counted keys (at most IMPORT_SEEN_MAX). True when it

@@ -3,7 +3,7 @@
  * guessed). Pure apart from `fs`, so wipe.test.ts runs it with node --test in a temp folder.
  *
  * userData (~/Library/Application Support/miyagi), each with its write-then-rename `.tmp`:
- *   keys.bin            the learner's own API keys (features/settings.ts)
+ *   keys.bin            an older build's own API keys (settings.ts also deletes it at launch)
  *   auth.bin            the Supabase session (features/auth.ts)
  *   login.json          the old "made a choice at the login" flag (auth.ts no longer writes it; an old one may stay)
  *   cloud-link.json     the note of the account link (features/cloudLink.ts)
@@ -21,7 +21,8 @@
  *   funnel/             activation milestone times (features/funnel.ts)
  * Electron's own storage (cookies, localStorage, IndexedDB, the HTTP cache) is cleared through the session API, not
  * here (accountDelete.ts): the YouTube player's iframe runs in the default session, so its cookies go with it.
- * logs (~/Library/Logs/miyagi): island.log, the push-to-talk log (main/index.ts, features/ptt.ts)
+ * logs (~/Library/Logs/miyagi): island.log, main.log (features/crashLog.ts), the push-to-talk log (main/index.ts,
+ *   features/ptt.ts)
  * crashDumps: Electron's Crashpad folder
  * The engine (main/localEngine.ts layout; the engine reads the same env names):
  *   ~/miyagi/engine/src/demo/cache/{search,lessons,transcripts}   cached searches, built lessons, captions

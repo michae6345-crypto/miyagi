@@ -12,7 +12,7 @@
  *   2. The browser comes back to the loopback with ?state=…&code=…. A request whose state does not match this flow's is
  *      ignored (404) and does not end the flow; then we answer a small "you can close this tab" page.
  *   3. POST <project>/auth/v1/token?grant_type=pkce {auth_code, code_verifier} → session.
- *   4. The session (access + refresh token, name, email) is kept ONLY in userData/auth.bin, encrypted with safeStorage
+ *   4. The session (access + refresh token, name, email) is kept ONLY in userData/auth.bin, encrypted with safeStorage, read and written off the main thread
  *      (login Keychain), exactly like the BYOK keys in settings.ts. Without safeStorage it lives for this run only.
  *   5. Refresh: a timer refreshes the access token ~5 min before it expires (grant_type=refresh_token, one request at a
  *      time: Supabase rotates the refresh token, so two in flight would burn it). Also on launch and on wake. A refresh
@@ -67,9 +67,9 @@
  *
  * UNVERIFIED in Electron (no live run in this package): the browser round trip, the token exchange and the refresh.
  */
-import { powerMonitor, safeStorage, type BrowserWindow } from 'electron'
+import { powerMonitor, type BrowserWindow } from 'electron'
+import { readSecure, writeSecure } from '../secureStore'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 import { LOGIN_ENABLED } from '../../common/flags'
@@ -288,6 +288,14 @@ const PAGE_HEADERS = {
 // ---- what onboarding.ts reads (first-run order: intro → login → setup → home) ------------------------------------
 
 let signedIn = false
+let restoredRef: Promise<void> = Promise.resolve()
+let restoredHook: (() => void) | undefined
+/** features/cloudSession.ts: runs once a stored session was restored (off the main thread, maybe after a Keychain prompt). */
+export function onSessionRestored(fn: () => void): void {
+  restoredHook = fn
+}
+/** Settles once this launch's auth.bin read is done (tests; anything that must know the stored session). */
+export const authRestored = (): Promise<void> => restoredRef
 /** "Continue without an account" (or Continue after a sign-in) in THIS run. Memory only: never saved. */
 let decided = false
 let afterLogin: (() => BrowserWindow | undefined) | undefined
@@ -352,46 +360,28 @@ export default defineMainFeature({
   id: 'auth',
   setup(ctx) {
     const file = join(ctx.app.getPath('userData'), 'auth.bin')
-    const secure = safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
     let session: Session | undefined
     // Every launch starts undecided (an old login.json is never read): only a stored session skips the login.
     decided = false
-    if (secure && existsSync(file)) {
-      try {
-        session = toSession(JSON.parse(safeStorage.decryptString(readFileSync(file))))
-      } catch {
-        console.warn('[auth] auth.bin could not be read; signed out') // never the error itself
-      }
-      // A session made for another Supabase project (or saved without one) is never sent anywhere: dropped, unsent.
-      if (session && session.project !== config()?.url) {
-        console.warn('[auth] saved session is for another project; signed out')
-        session = undefined
-        try {
-          unlinkSync(file)
-        } catch {
-          /* gone already */
-        }
-      }
-    }
-    signedIn = !!session
+    // auth.bin is read off the main thread (main/secureStore.ts, Nov 29): a Keychain prompt never freezes the launch.
+    // Until it is read the login part stays closed, and the splash waits for it (restore, below).
+    let restoring = true
+    /** A sign-in or sign-out happened this run: it wins over whatever the restore reads, and may remove auth.bin. */
+    let touched = false
+    signedIn = false
     report()
     // age-delete lane: the step done (or wiped by Delete account) changes whether the login is still needed.
     onAgeChange(report)
 
     const persist = (): void => {
-      try {
-        if (!session) {
-          if (existsSync(file)) unlinkSync(file)
-          return
-        }
-        if (!secure) return // kept for this run only
-        const raw = { access_token: session.access, refresh_token: session.refresh, expires_at: Math.floor(session.expiresAt / 1000), project: session.project, user: { email: session.user.email, user_metadata: { full_name: session.user.name } } }
-        const tmp = `${file}.tmp`
-        writeFileSync(tmp, safeStorage.encryptString(JSON.stringify(raw)), { mode: 0o600 })
-        renameSync(tmp, file)
-      } catch {
-        console.warn('[auth] could not write auth.bin')
+      if (!session) {
+        // Still reading auth.bin and nothing happened this run: nothing to remove yet (never delete it unread).
+        if (!restoring || touched) void writeSecure(file, undefined)
+        return
       }
+      const raw = { access_token: session.access, refresh_token: session.refresh, expires_at: Math.floor(session.expiresAt / 1000), project: session.project, user: { email: session.user.email, user_metadata: { full_name: session.user.name } } }
+      // false: no secure storage this launch (refused Keychain): kept for this run only.
+      void writeSecure(file, JSON.stringify(raw)).then((ok) => ok || console.warn('[auth] could not write auth.bin; kept for this run'))
     }
 
     /** The learner is through the login for this run (memory only), and the gate hears it. */
@@ -418,6 +408,7 @@ export default defineMainFeature({
     const setSession = (s: Session | undefined): void => {
       const before = session ? JSON.stringify(publicUser(session.user)) : ''
       const ended = !!session && !s
+      if (s || ended) touched = true
       session = s
       signedIn = !!s
       failures = 0
@@ -489,8 +480,39 @@ export default defineMainFeature({
       return session?.access
     }
 
-    // A session from an earlier run: refresh now if it is (nearly) expired, else when it is due.
-    if (session) schedule(session.expiresAt - Date.now() < REFRESH_EARLY_MS ? 0 : undefined)
+    // A session from an earlier run, read off the main thread. Refused or unreadable: signed out (the login asks once),
+    // never another Keychain prompt this run. A sign-in that finished meanwhile wins. Then refresh now if it is (nearly)
+    // expired, else when it is due.
+    const restored = (async () => {
+      const text = await readSecure(file)
+      if (text === undefined) return
+      let s: Session | undefined
+      try {
+        s = toSession(JSON.parse(text))
+      } catch {
+        console.warn('[auth] auth.bin could not be read; signed out') // never the error itself
+      }
+      // A session made for another Supabase project (or saved without one) is never sent anywhere: dropped, unsent.
+      if (s && s.project !== config()?.url) {
+        console.warn('[auth] saved session is for another project; signed out')
+        // Only when nothing was set this run: a sign-in meanwhile wrote its own auth.bin.
+        if (!touched) await writeSecure(file, undefined)
+        return
+      }
+      if (!s || touched) return
+      session = s
+      signedIn = true
+      schedule(s.expiresAt - Date.now() < REFRESH_EARLY_MS ? 0 : undefined)
+      announce()
+      restoredHook?.() // cloudSession.ts: the launch sync, for a restore that took longer than its first look
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        restoring = false
+        report()
+      })
+    // index.ts holds the splash on this (authRestored), so home never flashes the login before a stored session shows.
+    restoredRef = restored
     void ctx.app.whenReady().then(() => {
       // A Mac asleep past the timer: refresh on wake when it is due.
       powerMonitor.on('resume', () => {

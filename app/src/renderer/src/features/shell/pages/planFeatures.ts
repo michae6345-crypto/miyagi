@@ -8,6 +8,6 @@ import type { Catalog, PlanId } from '../../account/model'
 export function planFeatures(plan: PlanId, catalog?: Catalog): string[] {
   const help = plan === 'free' ? catalog?.free?.help : catalog?.pro?.help
   const common = ['Lessons from a goal or a YouTube link', 'Checks never count against your help']
-  if (plan === 'free') return [...common, help ? `${help} live helps a month` : 'A monthly allowance of live help', 'Your own key, any time']
+  if (plan === 'free') return [...common, help ? `${help} live helps a month` : 'A monthly allowance of live help']
   return [...common, help ? `${help} live helps a month` : 'More live help every month']
 }

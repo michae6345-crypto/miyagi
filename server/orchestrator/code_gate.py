@@ -363,14 +363,45 @@ def ran_part(cmd: str, label: str, detail: str = "") -> str:
 GENERIC_NOT_YET = "The checks haven't passed yet"
 
 
+def balanced(code: str) -> bool:
+    """Every bracket in `code` closes: "np.round(out, 1)" yes, "np.round(out" (a quote cut at its comma) no."""
+    depth = 0
+    for ch in code or "":
+        depth += ch in "([{"
+        depth -= ch in ")]}"
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def explained(rows: list[dict]) -> dict | None:
+    """The first row that knows the mistake: its `fix` (and `why`, what's wrong) are whole sentences (a curated
+    lesson's known wrong answers, orchestrator/curated.math_details)."""
+    return next((r for r in rows if isinstance(r.get("fix"), str) and r["fix"].strip()), None)
+
+
+def known_body(row: dict, cmd: str = "") -> str:
+    """What's wrong on the first line, the fix on the next ("Line 19 puts tanh on the output; only hidden layers use
+    it." / "Change np.tanh(h2 @ W3 + b3) to h2 @ W3 + b3."). A run step reruns after the fix."""
+    fix = _period(str(row.get("fix") or ""))
+    if cmd and fix:  # a run step: the code changes, then it runs again
+        fix = f"{fix} Then run it again."
+    why = _period(str(row.get("why") or ""))
+    return "\n".join(x for x in (why, with_command(fix, cmd)) if x)
+
+
 def not_yet_body(missing: str, rows: list[dict], *, sid: str, cmd: str = "", forced: bool = False) -> str:
     """The "Not yet" card body, from the failing rows the drawer shows (never the judge's free text when a row
-    says what's left: "line 7 still needs ..." / the run), whole sentences, the step's exact command; a syntax
-    error on its own line. Rows that only carry a label ("Requests.get call written", a finished fact) yield to
-    the judge's own sentence when there is one. `missing`: the judge's text; `forced`: it is the engine's own
-    (save / type / run), which then leads."""
+    says what's left: "line 7 still needs ..." / the run / a known mistake), whole sentences, the step's exact
+    command; a syntax error on its own line. A row that knows the mistake (`why` / `fix`: what's wrong, then the
+    exact change) is the whole body: one problem at a time, never a list of labels. Rows that only carry a label
+    ("Requests.get call written", a finished fact) yield to the judge's own sentence when there is one. `missing`:
+    the judge's text; `forced`: it is the engine's own (save / type / run), which then leads."""
     syntax = next((r for r in rows if r.get("checkId") == f"{sid}-syntax"), None)
     rest = [r for r in rows if r is not syntax]
+    known = explained(rest)
+    if known is not None and not (forced and missing) and syntax is None:
+        return known_body(known, cmd)
     says = any(r.get("checkId") == f"{sid}-ran" or re.match(r"(?:line \d+ )?still needs ", str(r.get("detail") or ""))
                for r in rest)
     if forced and missing:

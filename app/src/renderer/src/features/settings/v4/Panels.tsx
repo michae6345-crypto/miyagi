@@ -25,7 +25,7 @@ import { requestClose } from '../store'
 import { useUpdates } from '../../updates/store'
 import { setPagePanel } from '../nav'
 import { useHealth } from '../permissions'
-import { FACTS, KEYS_NO_KEYCHAIN, POLICY_LINE, ROUTE, type Fact, type FactId } from '../privacy/facts'
+import { FACTS, POLICY_LINE, ROUTE, type Fact, type FactId } from '../privacy/facts'
 import { here } from '../here'
 import { openLegal, useAuth } from '../../auth/store'
 import { SettingRowById } from '../rows'
@@ -333,9 +333,9 @@ export function BackToData(): ReactNode {
 }
 
 /** Every source from privacy/facts.ts in the v4 page's two columns: what a lesson reads, then the account and this Mac. */
-export function Sees4({ secure }: { secure?: boolean }): ReactNode {
+export function Sees4(): ReactNode {
   const row = (f: Fact): ReactNode => (
-    <Row key={f.id} label={f.label} caption={here(f.id === 'keys' && secure === false ? KEYS_NO_KEYCHAIN : f.line)} right={<Plain>{here(f.where)}</Plain>} />
+    <Row key={f.id} label={f.label} caption={here(f.line)} right={<Plain>{here(f.where)}</Plain>} />
   )
   return (
     <Cols

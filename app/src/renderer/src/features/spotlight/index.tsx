@@ -1,18 +1,19 @@
 /** Feature: spotlight (screen-first). Dim + ONE rounded cut-out with a hairline ring at the engine's rect + caption. */
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { Layout } from '../../../../preload/api'
 import { notify, useLesson } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
 import { dockRect } from '../player/dock'
+import { useDock } from '../../core/dock'
 import { plain } from './code'
 import { hole, isUsableRect, MIN_VISIBLE_SHARE, overlapShare, toLocal } from './place'
 import { Spotlight } from './Spotlight'
-import { bonCircleFor, bonInBuild, drawnCircle, keepCircle, type KeptCircle } from './single'
+import { bonCircleFor, bonInBuild, captionWithCircle, drawnCircle, keepCircle, type KeptCircle } from './single'
 import { useOverlaysHidden } from '../../core/overlayHidden'
 import { getFeatures } from '../../core/registry'
 import { usePointing } from '../buddy/pointing'
 import type { Registered } from '../buddy/marks'
-import { spotlightMode, useSpotlight } from './store'
+import { spotlightMode, useSpotlight, useSpotlightDrawn } from './store'
 
 const mode = spotlightMode()
 
@@ -52,9 +53,15 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   // line beside the box.
   // Kept past bon's own mark for the rest of the step on this target (single.ts keepCircle): only bon's circle.
   const live = here && t ? bonCircleFor(t.rect, { inBuild: bonBuilt, hidden: false, marks: bonMarks, trip: bonTrip }) : undefined
-  kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt })
+  kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt, caption: t?.caption })
   const bonMark = drawnCircle(kept.current, hidden)
   const circle = bonMark ? toLocal(bonMark, layout.origin) : undefined
+  // The caption goes with bon's loop (demo test 1, G6): once the loop fades, no label is left on its own.
+  // A new caption on the same box (a Not yet, a nudge) is always shown, beside where the loop was.
+  const label = captionWithCircle(kept.current, live, hidden, t?.caption)
+  // The docked lesson panel (core/dock, screen points): the caption never goes under it (demo test 1, G7).
+  const docked = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
+  const panel = docked ? toLocal(docked, layout.origin) : undefined
 
   const text = here ? targets.map((x) => toLocal(x.rect, layout.origin)) : []
 
@@ -65,16 +72,24 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   const playerOn = useLesson((s) => !!s.lesson && s.lesson.mode !== 'lesson')
   const dock = playerOn ? dockRect(wa) : undefined
   const avoid = dock ? [{ x: dock.x, y: dock.y, w: dock.width, h: dock.height }] : []
+  // Suppressed with bon's faded loop: no scene at all, so the dim fades with the loop and the caption (no dimmed
+  // screen with an empty hole for the rest of the step). A new caption, bon off, hidden or never circled: drawn as on main.
+  const drawn = !!here && label
+  // The loupe (features/loupe) follows the same gate.
+  useLayoutEffect(() => {
+    if (useSpotlightDrawn.getState().drawn !== drawn) useSpotlightDrawn.setState({ drawn })
+  }, [drawn])
   return (
     <Spotlight
-      target={here && t}
-      rect={here}
+      target={drawn ? t : undefined}
+      rect={drawn ? here : undefined}
       text={text}
       bounds={{ x: wa.x, y: wa.y, w: wa.width, h: wa.height }}
       avoid={avoid}
       mode={mode}
       soft={textLesson && !showMe}
-      showCaption={!!here}
+      showCaption={drawn}
+      panel={panel}
       circle={circle}
       screen={screen}
     />

@@ -15,6 +15,12 @@
 import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
+/**
+ * The learner's own API keys from builds before Nov 29 (safeStorage-encrypted). Your own key is gone: settings.ts
+ * removes these on every launch, unread and without a prompt, so an upgrade leaves no key behind.
+ */
+export const OWN_KEY_FILES = ['keys.bin', 'keys.bin.tmp'] as const
+
 export const SIGN_IN_FILES = ['auth.bin', 'auth.bin.tmp', 'login.json', 'login.json.tmp', 'cloud-link.json', 'cloud-link.json.tmp', 'session.json', 'session.json.tmp'] as const
 
 type Fs = { existsSync(p: string): boolean; unlinkSync(p: string): void }

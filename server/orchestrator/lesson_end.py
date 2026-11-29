@@ -328,7 +328,10 @@ async def send_later(s: Any, gen: int, delay_s: float | None = None) -> None:
     log.info("lesson complete: %r | %s", c["title"], c["body"])
     await s._emit_card(c, window_s=0.0)
     lid = (c.get("result") or {}).get("lessonId")
-    if lid:  # only an entry sessions/resume.py just wrote (store.record_completed, the last step.passed) is updated
+    from server.sessions.resume import is_demo
+
+    if lid and not is_demo(getattr(s, "graph", None)):  # a Demo take is never history (resume.py), nor its card
+        # only an entry sessions/resume.py just wrote (store.record_completed, the last step.passed) is updated
         try:  # the Progress window shows what this card drew (assisted steps as practiced, the real proof)
             from server.sessions import store
 

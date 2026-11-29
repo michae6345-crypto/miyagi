@@ -99,7 +99,7 @@ def client() -> anthropic.AsyncAnthropic:
     return _client
 
 
-OFFLINE_LINE = "miyagi can't reach the internet. Check your connection and try again."
+OFFLINE_LINE = "miyagi can't reach the internet. Check your connection."  # fits the pill's one line
 CLAUDE_UNREACHABLE = "Claude unreachable"  # the log text of a network failure (no connection, DNS, TLS)
 
 

@@ -36,6 +36,7 @@ import { Empty, PageFrame, PageHeader, setCrumbs } from '../shell/ui'
 import { useShell } from '../shell/store'
 import { Skeleton, TOOL_NAME } from './parts'
 import { openDetail, setQuery, useLibrary } from './store'
+import { LessonMenu } from './LessonMenu'
 import { layoutCols, type ColKey, type ColsLayout } from './tableCols'
 import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { PlanDialogs } from '../plans/Dialogs'
@@ -210,7 +211,7 @@ function measureCols(items: Item[], width: number, known: Map<string, string>): 
     const m = items.reduce((n, i) => Math.max(n, cell(i)), 0)
     return m > 0 ? Math.max(m, metaWidth(HEAD[k])) + 2 : 0
   }
-  const title = items.reduce((m, i) => Math.max(m, textWidth(i.title, type2.md, 600) + siteWidth(i)), 0) + 56 + 12 + 4
+  const title = items.reduce((m, i) => Math.max(m, textWidth(i.title, type2.md, 600) + siteWidth(i)), 0) + 56 + 12 + 4 + MENU_W
   return layoutCols({
     width,
     gap: GAP,
@@ -238,6 +239,8 @@ function siteWidth(i: Item): number {
   return site ? Math.min(SITE_MAX, metaWidth(site) + 12 + 4) + 10 : 0
 }
 const SITE_MAX = 200
+/** The lesson menu's trigger at the title cell's end, and the gap before it. */
+const MENU_W = 28 + 12
 
 /**
  * Any link: where a page lesson came from, after its title ("docs.python.org", "github.com/pallets/flask"): the kind's
@@ -348,7 +351,7 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
     }
   }
   return (
-    <TableRow template={layout.template} gap={GAP} onClick={() => openDetail(item.id)} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id }}>
+    <TableRow template={layout.template} gap={GAP} onClick={() => openDetail(item.id)} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id, 'data-lesson-menu-card': '' }}>
       <span className="flex min-w-0 items-center gap-[12px]">
         {page ? <SourceTile kind={page.kind} w={56} h={32} radius={radius2.keycap} glyph={15} /> : <Thumb art={artOf(item)} w={56} h={32} radius={radius2.keycap} />}
         <span className="flex min-w-0 items-center gap-[10px]">
@@ -356,6 +359,10 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
             {item.title}
           </span>
           <SiteBadge item={item} />
+        </span>
+        {/* The lesson menu (Nov 28, v2): at the title cell's end so the columns keep their widths; right-click the row too. */}
+        <span className="ml-auto flex shrink-0 items-center">
+          <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library', started: going, done }} />
         </span>
       </span>
       {layout.cols.map((c) => (

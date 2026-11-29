@@ -55,6 +55,9 @@ def test_cursor_is_banned_by_default():
     assert E.PREFERENCE == ["vscode"] and "cursor" not in E.ENV_NAMES
 
 
+UP = lambda ed: True  # the editor shows a window (never this Mac's real VS Code windows)
+
+
 def opener(tmp_path, ok=lambda a: True):
     (tmp_path / "main.py").write_text("", encoding="utf-8")
     calls = []
@@ -64,7 +67,8 @@ def opener(tmp_path, ok=lambda a: True):
 @pytest.mark.skipif(sys.platform != "darwin", reason="asserts the `open -a` step, which only runs on macOS")
 def test_open_with_cursor_cli_then_frontmost_without_accessibility(tmp_path):
     calls, run = opener(tmp_path)
-    rep = E.open_editor_report(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None)
+    rep = E.open_editor_report(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None,
+                               window_up=UP)  # a window is up: the reopen only activates
     assert calls[0] == ["/opt/homebrew/bin/cursor", str(tmp_path.resolve()), "-g", str((tmp_path / "main.py").resolve())]
     assert calls[1] == ["open", "-a", "Cursor"]
     assert rep["opened"] and rep["frontmost"] and rep["label"] == "Cursor"
@@ -74,7 +78,7 @@ def test_open_with_cursor_cli_then_frontmost_without_accessibility(tmp_path):
 @pytest.mark.skipif(sys.platform != "darwin", reason="asserts the `open -a` step, which only runs on macOS")
 def test_cli_failure_falls_back_to_open_a(tmp_path):
     calls, run = opener(tmp_path, ok=lambda a: a[0] == "open")
-    assert E.open_editor(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None)
+    assert E.open_editor(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None, window_up=UP)
     assert calls[1][:3] == ["open", "-a", "Cursor"] and calls[1][-1].endswith("main.py")
 
 
@@ -87,7 +91,7 @@ def test_no_editor_installed(tmp_path, monkeypatch):
 def test_arrange_off_by_env(tmp_path, monkeypatch):
     monkeypatch.setenv("MIYAGI_ARRANGE", "0")
     _, run = opener(tmp_path)
-    rep = E.open_editor_report(tmp_path, runner=run, editor=CURSOR, trusted=lambda: True, previous=None)
+    rep = E.open_editor_report(tmp_path, runner=run, editor=CURSOR, trusted=lambda: True, previous=None, window_up=UP)
     assert rep["arrange"].startswith("off")
 
 
@@ -156,7 +160,8 @@ def test_open_with_accessibility_runs_arrange(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(E, "arrange", lambda ed, prev, rep, **k: seen.update(ed=ed["id"], prev=prev) or rep.update(arrange="done"))
     _, run = opener(tmp_path)
-    rep = E.open_editor_report(tmp_path, runner=run, editor=CURSOR, trusted=lambda: True, previous={"pid": 1, "name": "Keynote"}, wait=True)
+    rep = E.open_editor_report(tmp_path, runner=run, editor=CURSOR, trusted=lambda: True, previous={"pid": 1, "name": "Keynote"}, wait=True,
+                               window_up=UP)
     assert seen == {"ed": "cursor", "prev": {"pid": 1, "name": "Keynote"}} and rep["arrange"] == "done" and rep["ax_trusted"]
 
 
@@ -191,7 +196,8 @@ def test_ax_trusted_is_a_bool():
 @pytest.mark.skipif(sys.platform != "darwin", reason="asserts the `open -a` step, which only runs on macOS")
 def test_fullscreen_without_accessibility_says_so(tmp_path):
     calls, run = opener(tmp_path)
-    rep = E.open_editor_report(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None, fullscreen=True)
+    rep = E.open_editor_report(tmp_path, "main.py", runner=run, editor=CURSOR, trusted=lambda: False, previous=None, fullscreen=True,
+                               window_up=UP)
     assert rep["opened"] and rep["frontmost"] and calls[1] == ["open", "-a", "Cursor"]
     assert rep["fullscreen"].startswith("skipped: Accessibility not granted") and rep["arrange"].startswith("off")
 
@@ -202,7 +208,7 @@ def test_fullscreen_with_accessibility(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "arrange", lambda *a, **k: pytest.fail("no left-60% layout in full-screen mode"))
     _, run = opener(tmp_path)
     rep = E.open_editor_report(tmp_path, runner=run, editor=VSCODE, trusted=lambda: True, previous={"pid": 1, "name": "Safari"},
-                               fullscreen=True, wait=True)
+                               fullscreen=True, wait=True, window_up=UP)
     assert seen == {"ed": "vscode"} and rep["fullscreen"] == "done"
 
 
@@ -309,7 +315,7 @@ def fresh(monkeypatch):
 
 
 def kw():
-    return {"trusted": lambda: False, "previous": None, "arrange_windows": False, "windows": lambda: []}
+    return {"trusted": lambda: False, "previous": None, "arrange_windows": False, "windows": lambda: [], "window_up": UP}
 
 
 def test_open_once_per_lesson_and_folder_never_dash_n(tmp_path, fresh, monkeypatch):
@@ -337,7 +343,7 @@ def test_rerun_reopens_the_editor_only_when_its_window_is_gone(tmp_path, fresh, 
     alive = {"v": True}
     monkeypatch.setattr(E, "_lesson_window_alive", lambda folder: alive["v"])
     # no `windows` (the real-call path that checks the window); reuse=False: never this machine's window list
-    rep = {"trusted": lambda: False, "previous": None, "arrange_windows": False, "reuse": False}
+    rep = {"trusted": lambda: False, "previous": None, "arrange_windows": False, "reuse": False, "window_up": UP}
     E.open_lesson_editor(tmp_path, "main.py", lesson_id="L1", runner=run, focus=lambda: CODE, **rep)
     E.open_lesson_editor(tmp_path, "main.py", lesson_id="L1", runner=run, focus=lambda: CODE, **rep)
     assert len([c for c in calls if c[0] == VSC["cli"]]) == 1
@@ -367,9 +373,9 @@ def test_arrange_and_fullscreen_run_once(tmp_path, fresh, monkeypatch):
     _, run = opener(tmp_path)
     for _ in range(4):
         E.open_lesson_editor(tmp_path, lesson_id="A", runner=run, focus=lambda: CODE, trusted=lambda: True, previous=None,
-                             wait=True, windows=lambda: [])
+                             wait=True, windows=lambda: [], window_up=UP)
         E.open_lesson_editor(tmp_path, lesson_id="F", runner=run, focus=lambda: CODE, trusted=lambda: True, fullscreen=True,
-                             wait=True, windows=lambda: [])
+                             wait=True, windows=lambda: [], window_up=UP)
     assert n == {"arrange": 1, "fs": 1}
 
 
@@ -455,3 +461,180 @@ def test_orchestrator_workspace_opens_once_and_guards_jumps(tmp_path, fresh):
     for _ in range(8):
         w.goto(str(tmp_path / "main.py"), 1)   # test runner: VS Code counts as frontmost, window up
     assert all(c[1:3] == ["-r", "-g"] for c in calls if "-g" in c and c[1] == "-r")
+
+
+# --------------------------------------------------------------------------- no extra empty "Welcome" window (Michael,
+# Nov 28: "A neural net from scratch" opened the lesson's window AND an empty Welcome window in front of it). A bare
+# `open -a <App>` / `open -b <bundle>` is macOS's reopen event; VS Code answers it with an empty window whenever it has
+# no visible window, which is the case right after `code <folder>` (the CLI launches VS Code in the background).
+
+def _bare(argv: list[str]) -> bool:
+    return argv[:1] == ["open"] and len(argv) == 3 and argv[1] in ("-a", "-b")
+
+
+class FakeCode:
+    """VS Code as macOS shows it: running with a visible window or not; `code <folder>` brings the folder's window up
+    `delay` window checks later (on screen, or on another Space: then only the folder's window is known)."""
+
+    def __init__(self, cli: str, *, window: bool = False, delay: int = 2, other_space: bool = False):
+        self.cli, self.up, self.delay, self.other_space = cli, window, delay, other_space
+        self.launched, self.checks, self.calls, self.bad = False, 0, [], []
+
+    def run(self, argv):
+        self.calls.append(list(argv))
+        if _bare(argv) and not self.up:
+            self.bad.append(argv)  # a reopen with no window: VS Code would open an empty Welcome window
+        if argv[0] == self.cli:
+            self.launched = True
+        return True
+
+    def window_up(self, ed):
+        if self.launched and not self.up and not self.other_space:
+            self.checks += 1
+            self.up = self.checks > self.delay
+        return self.up
+
+    def folder_window(self, folder):
+        if self.launched and self.other_space:
+            self.checks += 1
+            return self.checks > self.delay
+        return False
+
+    def fronts(self):
+        return [c for c in self.calls if c[:2] == ["open", "-a"]]
+
+    def done(self, timeout=5.0):
+        import time as _t
+
+        end = _t.monotonic() + timeout
+        while not self.fronts() and _t.monotonic() < end:
+            _t.sleep(0.02)
+        return self.fronts()
+
+    def checks_kw(self) -> dict:
+        return {"window_up": self.window_up, "folder_window": self.folder_window, "front_wait_s": 5}
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+@pytest.mark.parametrize("wait", [True, False])
+def test_cold_start_activates_only_once_the_window_is_up(tmp_path, wait):
+    """VS Code not running (Michael's test protocol force-quits it): `code <folder>` returns before the window exists,
+    so no `open -a` until it is up; then exactly one, still without Accessibility."""
+    code = FakeCode(VSCODE["cli"])
+    rep = E.open_editor_report(tmp_path, runner=code.run, editor=VSCODE, trusted=lambda: False, previous=None,
+                               wait=wait, **code.checks_kw())
+    assert rep["frontmost"] is True if wait else rep["frontmost"] in ("scheduled", True)
+    assert code.done() == [["open", "-a", "Visual Studio Code"]] and code.bad == []
+    assert code.calls[0] == [VSCODE["cli"], str(tmp_path.resolve())]
+    for _ in range(100):  # the background thread sets it right after its `open -a`
+        if rep["frontmost"] is True:
+            break
+        __import__("time").sleep(0.02)
+    assert rep["frontmost"] is True
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_running_with_a_window_activates_at_once(tmp_path):
+    """VS Code running with a window on screen: a reopen only activates it, so `open -a` right away, as before."""
+    code = FakeCode(VSCODE["cli"], window=True)
+    rep = E.open_editor_report(tmp_path, runner=code.run, editor=VSCODE, trusted=lambda: False, previous=None,
+                               **code.checks_kw())
+    assert rep["frontmost"] is True and code.calls[1] == ["open", "-a", "Visual Studio Code"] and code.bad == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_running_without_a_visible_window_waits_and_keeps_dash_n(tmp_path):
+    """VS Code running with every window closed or minimized (the older lesson's put away): `-n` still gives the
+    folder its own window, and the activation waits for it."""
+    code = FakeCode(VSCODE["cli"], window=False)
+    rep = E.open_editor_report(tmp_path, runner=code.run, editor=VSCODE, trusted=lambda: False, previous=None,
+                               reuse_window=True, wait=True, **code.checks_kw())
+    assert code.calls[0] == [VSCODE["cli"], "-n", str(tmp_path.resolve())]
+    assert rep["frontmost"] is True and code.fronts() == [["open", "-a", "Visual Studio Code"]] and code.bad == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_folder_window_on_another_space_is_focused_by_path(tmp_path):
+    """The folder's window opened on another Space (the learner was in a full-screen app): `open -a <App> <folder>`,
+    an open-documents event that focuses that window (never a reopen), so macOS still switches to it."""
+    code = FakeCode(VSCODE["cli"], other_space=True)
+    rep = E.open_editor_report(tmp_path, runner=code.run, editor=VSCODE, trusted=lambda: False, previous=None, wait=True,
+                               **code.checks_kw())
+    assert rep["frontmost"] is True and code.fronts() == [["open", "-a", "Visual Studio Code", str(tmp_path.resolve())]]
+    assert code.bad == []
+
+
+def test_no_window_in_time_activates_nothing(tmp_path):
+    calls, rep = [], {}
+    ok = E.bring_to_front(VSCODE, tmp_path, rep, runner=lambda a: calls.append(a) or True, window_up=lambda ed: False,
+                          folder_window=lambda f: False, wait_s=0.01, sleep=lambda s: None)
+    assert ok is False and rep == {"frontmost": False} and calls == []
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+@pytest.mark.parametrize("fullscreen", [False, True])
+@pytest.mark.parametrize("running", [False, True])
+def test_lesson_start_never_reopens_an_editor_without_a_window(tmp_path, fresh, fullscreen, running):
+    """The lesson-start path (open_lesson_editor, "Just teach me" and video lessons), VS Code not running and running
+    with a window: no argv ever is a bare `open -a <App>` / `open -b <bundle>` while no window is up, and the editor is
+    still asked to the front."""
+    (tmp_path / "main.py").write_text("", encoding="utf-8")
+    code = FakeCode(VSC["cli"], window=running)
+    rep = E.open_lesson_editor(tmp_path, "main.py", lesson_id="NN", runner=code.run, focus=lambda: CODE,
+                               fullscreen=fullscreen, trusted=lambda: False, previous=None, windows=lambda: [],
+                               **code.checks_kw())
+    assert rep["opened"] and code.done() == [["open", "-a", "Visual Studio Code"]] and code.bad == []
+    assert [c for c in code.calls if c[0] == VSC["cli"]] == [
+        [VSC["cli"], str(tmp_path.resolve()), "-g", str((tmp_path / "main.py").resolve())]]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_delayed_activation_waits_while_the_learner_types(tmp_path, fresh):
+    """Review of #337: on a cold start the activation comes seconds after the open, so it keeps the automatic open's
+    busy() hold (test_typing_still_holds_the_open): never mid-keystroke, then once the typing stops."""
+    code = FakeCode(VSC["cli"])
+    typing = {"left": 3, "at_front": None}  # the learner types while VS Code's window comes up: 3 checks
+
+    def busy():
+        if code.up and typing["left"] > 0:
+            typing["left"] -= 1
+            return True
+        return False
+
+    def run(argv):
+        if argv[:2] == ["open", "-a"]:
+            typing["at_front"] = typing["left"]
+        return code.run(argv)
+
+    rep = E.open_lesson_editor(tmp_path, lesson_id="T", runner=run, focus=lambda: CODE, busy=busy, background=False,
+                               trusted=lambda: False, previous=None, windows=lambda: [], arrange_windows=False,
+                               wait=True, **code.checks_kw())
+    assert rep["opened"] and rep["frontmost"] is True and code.fronts() == [["open", "-a", "Visual Studio Code"]]
+    assert typing["at_front"] == 0 and code.bad == []  # only after the last busy check, never while typing
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the frontmost step only runs on macOS")
+def test_delayed_activation_dropped_when_the_lesson_changes(tmp_path, fresh):
+    """Review of #337: the lesson ended (or a newer one started) while VS Code was still starting: the activation
+    is dropped, nothing is brought to the front for a lesson that's gone."""
+    code = FakeCode(VSC["cli"], delay=5)
+    gone = {"v": False}
+
+    def window_up(ed):
+        if code.launched:
+            gone["v"] = True  # the learner ends the lesson right after the open, before the window is up
+        return code.window_up(ed)
+
+    rep = E.open_lesson_editor(tmp_path, lesson_id="C", runner=code.run, focus=lambda: CODE, busy=lambda: False,
+                               cancelled=lambda: gone["v"], background=False, trusted=lambda: False, previous=None,
+                               windows=lambda: [], arrange_windows=False, wait=True,
+                               **{**code.checks_kw(), "window_up": window_up})
+    assert rep["opened"] and rep["frontmost"] is False and code.fronts() == [] and code.bad == []
+    assert [c for c in code.calls if c[0] == VSC["cli"]] == [[VSC["cli"], str(tmp_path.resolve())]]
+
+
+def test_busy_to_the_deadline_activates_nothing(tmp_path):
+    calls, rep = [], {}
+    ok = E.bring_to_front(VSCODE, tmp_path, rep, runner=lambda a: calls.append(a) or True, window_up=lambda ed: True,
+                          folder_window=lambda f: False, busy=lambda: True, wait_s=0.01, sleep=lambda s: None)
+    assert ok is False and rep == {"frontmost": False} and calls == []

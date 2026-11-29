@@ -131,6 +131,12 @@ async def _point_and_notify(step, screen, about, last, on_targets, label: str | 
     return p
 
 
+LESSON_STATUS = {
+    "done": "LESSON STATUS: finished. The learner passed every step of this lesson. Answer as a review of what they "
+            "built; never say a step is still to do.",
+}
+
+
 async def explain(step: dict, question: str | None = None, context: dict | None = None) -> dict:
     """`context` may hold: code_excerpt (or the orchestrator's code + file), metrics_summary, offtrack (last card), lesson,
     screen (ScreenContext), on_targets (callback), cursor ({"x", "y", "under": {"text", "app", "rect"}}).
@@ -178,6 +184,8 @@ async def explain(step: dict, question: str | None = None, context: dict | None 
         x
         for x in [
             f"CURRENT STEP:\n{concept_brief(step, lesson) if teach else step_brief(step)}",
+            # Nov 28 (Eyuel): after the last step the ask knew nothing of it and answered as if the lesson were going
+            LESSON_STATUS.get(ctx.get("lesson_status") or "", ""),
             card_line,
             # Nov 22: the setup scan's summary for an app lesson ("AutoCAD 2025 is installed", "uses FreeCAD instead");
             # absent for code lessons. Tool names can come from a model, so it is data.

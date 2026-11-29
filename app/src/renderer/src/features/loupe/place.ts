@@ -36,24 +36,42 @@ export function ringSize(rect: Rect): { w: number; h: number } {
   return { w: Math.max(RING_MIN, Math.round(rect.w * SCALE)), h: Math.max(RING_MIN, Math.round(rect.h * SCALE)) }
 }
 
+const meets = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
 /**
- * The callout: diagonal from the target, toward the middle of the work area (the Run button sits top-right, so the
- * callout lands below-left of it), clamped inside the work area.
+ * A target in a chrome row: its middle lies within one callout height of the work area's top or bottom edge (a
+ * toolbar or tab row, like VS Code's ▷ Run). Beside it on that row the callout covers chrome, not the code under it.
  */
-export function placeCallout(target: Rect, size: { w: number; h: number }, bounds: Rect): Rect {
+export function inChromeRow(target: Rect, size: { w: number; h: number }, bounds: Rect): boolean {
+  const cy = target.y + target.h / 2
+  return cy - bounds.y <= size.h || bounds.y + bounds.h - cy <= size.h
+}
+
+/**
+ * The callout, clamped inside the work area, the first spot that stays off the target and off `avoid` (the docked
+ * lesson panel, window coordinates):
+ *   1. a target in a chrome row (inChromeRow): beside it on its own row, toward the middle of the work area (the Run
+ *      button sits top-right, so left of it). Demo test 1, G7: the diagonal spot covered code line 33.
+ *   2. diagonal from the target, toward the middle (below-left of a top-right button), as before.
+ * Neither free: the diagonal spot (the old place).
+ */
+export function placeCallout(target: Rect, size: { w: number; h: number }, bounds: Rect, avoid: Rect[] = []): Rect {
   const cx = target.x + target.w / 2
   const cy = target.y + target.h / 2
   const dx = cx > bounds.x + bounds.w / 2 ? -1 : 1
   const dy = cy > bounds.y + bounds.h / 2 ? -1 : 1
-  const x = cx + dx * (target.w / 2 + GAP + size.w / 2) - size.w / 2
-  const y = cy + dy * (target.h / 2 + GAP + size.h / 2) - size.h / 2
   const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
-  return {
+  const fit = (x: number, y: number): Rect => ({
     x: clamp(x, bounds.x + EDGE, bounds.x + bounds.w - size.w - EDGE),
     y: clamp(y, bounds.y + EDGE, bounds.y + bounds.h - size.h - EDGE),
     w: size.w,
     h: size.h
-  }
+  })
+  const side = fit(cx + dx * (target.w / 2 + GAP + size.w / 2) - size.w / 2, cy - size.h / 2)
+  const diagonal = fit(cx + dx * (target.w / 2 + GAP + size.w / 2) - size.w / 2, cy + dy * (target.h / 2 + GAP + size.h / 2) - size.h / 2)
+  const free = (r: Rect): boolean => !meets(r, target) && !avoid.some((a) => meets(r, a))
+  const order = inChromeRow(target, size, bounds) ? [side, diagonal] : [diagonal]
+  return order.find(free) ?? diagonal
 }
 
 /** Where the segment from r's center toward p leaves r. */

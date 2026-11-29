@@ -172,6 +172,7 @@ export interface EngineEvents {
             waiting?: string;              // v2 (Err-KernelInContext): the footer while the engine waits ("Watching for a kernel to start")
             checkIssue?: CheckIssue;       // Nov 25 (Check again): what a manual Check couldn't see (Screen Recording off, the checks failed, the cloud, the VS Code extension). blocking: the card is "Couldn't check" (title/body/next say why and what to do), never "Not yet"; else a note on the "Not yet"
             checkedAt?: number;            // Nov 25: epoch ms of the manual Check this card answers (a "Not yet" / "Couldn't check"): each press is a new answer, even with the same words
+            readFrom?: CheckReadFrom;      // Nov 28 (additive): a "Not yet": what the check read, in plain words ("Read nn.py in VS Code"); the app may show text under the reason
             result?: LessonResult };       // v2: kind "complete": what the lesson counted (never invented)
   "diagram": {
     kind: "network" | "gradients" | "heatmap" | "graph";
@@ -309,6 +310,8 @@ export type BuildFailCode = "unreadable_code" | "no_steps" | "too_long" | "no_ca
 /** A way out of a failed build: transcript only (learn_url {url, transcriptOnly: true}) or a cached library lesson (library.start {id}). */
 export interface BuildAlternative { kind: "transcript" | "library"; title: string; meta?: string; id?: string; url?: string }
 export interface MissingLine { text: string; state: "ok" | "missing" }
+/** Nov 28: what a manual Check read. editor: VS Code's live text of the step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (not saved yet). */
+export interface CheckReadFrom { source: "editor" | "disk" | "screen"; file?: string; folder?: string; text: string }   // folder (Nov 29): the full folder it read
 /** Nov 25: the engine's self-check on a manual Check (server/orchestrator/check_health.py; GET /health selfCheck, GET /selfcheck).
  *  No paid call: cloud is GET <cloud>/healthz. screen: is capture returning frames; ocr: does the frame have text; vscode: is the companion extension connected. */
 export interface SelfCheck {
@@ -341,7 +344,7 @@ export interface LibraryItem { id: string; title: string; by?: string; steps: nu
 export type SkillProgressState = "mastered" | "practicing" | "not_started";
 export interface Progress {
   skills: Array<{ track: string; mastered: number; total: number; items: Array<{ label: string; state: SkillProgressState }> }>;
-  completed: Array<{ lessonId: string; title: string; at: string }>;   // at: ISO date
+  completed: Array<{ lessonId: string; title: string; at: string; manual?: boolean }>;   // at: ISO date; manual (Nov 28, additive): marked done by hand, never a real finish
   week?: { minutes?: number | null; streak?: number | null; days: boolean[] } | null;   // absent / null: activity not tracked yet (empty state)
   review?: { due: number; items: Array<{ label: string; file?: string; checks: number; when: string }> } | null;   // absent / null: no review scheduler yet
   /** Nov 22 (Skills page, app/agents/skills.md "Contract"), additive. absent / null: the app draws today's `skills` tracks as short chains. */
@@ -728,8 +731,12 @@ export interface AppCommands {
   "video.state": { t: number; playing: boolean };   // player reports its position
   "end_lesson": {};                                  // stop everything; the engine answers lesson.ended + status idle
   "overlay.bounds": { rects: Array<{ x: number; y: number; w: number; h: number }> };
-  /** Bring-your-own-key (like cue): sent on every connect from the app's Settings. Engine uses these over its .env, keeps them in memory only, never logs them. */
-  "config.keys": { anthropic?: string; gemini?: string; elevenlabs?: string; tigerUrl?: string;
+  /** Sent on every connect. Memory only, never logged. Since Nov 29 (no own key) the app sends anthropic / gemini / elevenlabs
+   *  empty and the engine IGNORES any value in them: they are @deprecated and kept only so older builds still validate.
+   *  miyagiToken + miyagiCloud are the live fields. */
+  "config.keys": { /** @deprecated ignored by the engine (no own key) */ anthropic?: string;
+                   /** @deprecated ignored by the engine (no own key) */ gemini?: string;
+                   /** @deprecated ignored by the engine (no own key) */ elevenlabs?: string; tigerUrl?: string;
                    miyagiToken?: string; miyagiCloud?: string };   // v2 (DISTRIBUTION-PLAN): the anonymous install token ("mi_...") and the proxy's https base URL; memory only, never logged, never on a command line
   /** What the learner really has on screen (E14: the engine assumed every card it sent was visible). Optional: an app that never sends these keeps today's behaviour.
    *  card.shown: a `card` or the `offtrack` card became visible in the card slot (not while the sheet / launcher covers the slot or the window is hidden; send it when it shows).
@@ -743,7 +750,26 @@ export interface AppCommands {
   "permission.open": { kind: PermissionKind };       // the engine reports the grant it needs; the APP opens System Settings (main/permissions.ts), never a URL from here
   "library.list": {};                                // -> library
   "library.get": { id: string };                     // -> library.item
-  "library.start": { id: string; plan?: PlanLessonRef };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan
+  "library.start": { id: string; plan?: PlanLessonRef; continue?: boolean };   // start a cached lesson: zero model calls; -> lesson.ready (or error)   // plan (ui-v4): as learn.plan   // continue (Nov 28, additive): true only from a Continue row: continue at the learner's save (its step, its files); absent: a fresh start at step 1
+  /** Nov 28 (lesson menu): start one lesson over. id: its library id; lessonId: the engine's lesson id (a Continue row with no
+   *  library id). At least one. Running: it ends first (lesson.ended reason "reset"). Its save and Continue row go, so the next
+   *  start is step 1 with no resume card; the learner's files in its lesson folder are set aside (moved, never deleted).
+   *  Skills, bon and finished-lesson history stay. -> library (and plans when a plan lesson links it); unknown: error. */
+  "library.reset": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu): take a cached lesson off the library. The cache file moves to a sibling removed folder
+   *  (recoverable); its Continue rows go; the lesson folder is never touched. -> library; unknown id: error. */
+  "library.remove": { id: string };
+  /** Nov 28 (lesson menu v2): the Undo after a remove. The newest copy of that lesson in the removed folder moves back into
+   *  the library. -> library; unknown id (nothing removed under it): error. */
+  "library.restore": { id: string };
+  /** Nov 28 (lesson menu v2): "Open lesson folder in VS Code". id and/or lessonId, at least one. The folder is the one
+   *  library.start uses (made if missing, never filled by a model call); the running lesson opens its own folder. VS Code
+   *  only. -> library; unknown: error. */
+  "library.open_folder": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu v2): "Mark as done" / "Mark as not done". The learner's own mark on a lesson's finished state, so
+   *  Library and Progress show it done (or not). Never a counted pass: skills, bon and reviews stay as they are. A plan
+   *  lesson linked to it is marked too (then `plans`). -> library and progress; unknown: error. */
+  "library.mark": { id?: string; lessonId?: string; done: boolean };
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };

@@ -1,7 +1,8 @@
 /**
  * Feature: launch (brief: app/agents/launch-ease.md). Renderer side of main/features/launch.ts.
  *
- *   - Right-click the pill: the miyagi menu at the pointer (Open miyagi, Start a lesson, Settings…, Quit miyagi), the
+ *   - Right-click the pill: the miyagi menu at the pointer (Open miyagi, Start a lesson, End lesson while a lesson runs,
+ *     Settings…, Quit miyagi), the
  *     same one as the menu bar item. In Electron it's a native menu (bridge.invoke('launch:menu', {x, y})); if it can't
  *     open, Settings opens instead, so a right-click is never dead. This replaced the gear that was glued to the
  *     pill's right edge (it covered the status dot on Michael's Mac). Pill-sized only: cards keep their own clicks.

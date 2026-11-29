@@ -3,8 +3,9 @@
  * (island mode, priority 75), says which one, keeps the learner's place (core useCurrentStep), shows every row live,
  * and offers the one fix: Open System Settings (core permissions:open, after the macOS prompt on this click only).
  * Accessibility can be skipped ("Keep going without pointing"); Screen Recording can't (miyagi can't see without it),
- * so its second button is Restart miyagi (macOS often applies that grant only after one). When main saw the switch on
- * and only a restart is left (the row's `restart`), Restart miyagi is the primary and the pane the second button.
+ * and has no second button: main reads the switch through a fresh process, so the card closes on its own (Nov 28
+ * checkoff; a restart would end the lesson). Only when main says a restart is left (the row's `restart`) is Restart
+ * miyagi the primary and the pane the second button.
  * It closes on its own when the grant is back or the engine resumes the lesson.
  */
 import { motion } from 'motion/react'
@@ -94,9 +95,7 @@ export function Recovery(): ReactNode {
           <TextButton label="Open System Settings" onClick={() => void runAction(rec.kind === 'screen' ? 'open-screen-pane' : 'open-accessibility-pane')} />
         ) : rec.kind === 'accessibility' ? (
           <TextButton label="Keep going without pointing" onClick={keepGoing} />
-        ) : (
-          <TextButton label="Restart miyagi" onClick={() => void runAction('relaunch')} />
-        )}
+        ) : null}
       </div>
     </div>
   )

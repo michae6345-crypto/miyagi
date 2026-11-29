@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { GEMINI_ENABLED } from '../../../../../common/flags'
-import { DELETE, FACTS, KEYS_NO_KEYCHAIN, POLICY_LINE, ROUTE, STAYS } from './facts'
+import { DELETE, FACTS, POLICY_LINE, ROUTE, STAYS } from './facts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const policy = readFileSync(join(here, '../../../../../../../web/privacy.md'), 'utf8')
@@ -16,7 +16,7 @@ const words = (s: string): number => s.trim().split(/\s+/).length
 /** Built from char codes so this file passes the brand lint it checks for. */
 const EM_DASH = String.fromCharCode(0x2014)
 const CAPITAL_BRAND = new RegExp(String.fromCharCode(77) + 'iyagi')
-const lines = [...FACTS.flatMap((f) => [f.label, f.line, f.where]), KEYS_NO_KEYCHAIN, ROUTE, POLICY_LINE, ...Object.values(DELETE)]
+const lines = [...FACTS.flatMap((f) => [f.label, f.line, f.where]), ROUTE, POLICY_LINE, ...Object.values(DELETE)]
 
 test('the panel has every source the brief names, once', () => {
   const ids = FACTS.map((f) => f.id)

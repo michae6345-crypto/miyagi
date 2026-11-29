@@ -12,12 +12,13 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, s
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { V2_COMMANDS } from '../common/wire'
+import { islandFacts } from '../common/notch'
 import { setupIdentity } from './identity'
 import { EngineLink } from './engine'
 import { setShortcutCheck, setupPrefs, trackWindowBackground, windowBackground } from './prefs'
 import { createShortcutKeys } from './shortcutKeys'
 import { quitAccelerator, SHORTCUT_KINDS } from '../common/shortcuts'
-import { ENGINE_TOKEN, localEngineState, QUIT_CONFIRM_MS, QUIT_GRACE_MS, setupLocalEngine } from './localEngine'
+import { ENGINE_TOKEN, localEngineState, QUIT_CONFIRM_MS, QUIT_GRACE_MS, restartLocalEngine, setupLocalEngine } from './localEngine'
 import { serveRenderer } from './serve'
 import { servePlayerHost } from './playerHost'
 import playerHostScript from './playerHost.page.js?raw'
@@ -53,7 +54,10 @@ import { VOICE_ENABLED } from '../common/flags'
 import { belowTop, notchFor, recheckThenResend, startNotch, type NotchService } from './notch'
 import { appendRotating, createIslandDiag, type IslandDiag } from './features/islandDiag'
 import { helperPath } from './features/ptt'
+import { quitFor } from './features/crashLog'
+import { pressQuitKey } from './features/quitKey'
 import { offerMoveToApplications } from './features/location'
+import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
 import { holdSplash, holdUntilPainted, showSplash, skipSplash } from './splash'
 
@@ -335,7 +339,7 @@ function layoutFor(win: BrowserWindow): Layout {
   const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
   // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
   const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
-  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
+  const notch = { ...own, island: islandFacts(isl, display.id === displayNow().id) }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 
@@ -741,7 +745,8 @@ app.whenReady().then(async () => {
 
   // Always-available kill switch: ⌃⌥Q (Mac; ⌥Q alone types "œ" in editors) / Alt+Q (Windows) quits the overlay.
   const quitKey = quitAccelerator(platform.os === 'mac')
-  if (!globalShortcut.register(quitKey, () => app.quit())) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
+  // G13: the first press asks on the island, a second within 2 s quits (features/quitKey.ts).
+  if (!globalShortcut.register(quitKey, () => pressQuitKey(quitKey))) console.warn(`[tut] quit shortcut ${quitKey} is taken`)
 
   // Engine link health: after sleep, unlock or a network change the socket may be half open. Ping it (drop + redial
   // when nothing answers) instead of showing a healthy pill that is deaf.
@@ -864,7 +869,25 @@ app.whenReady().then(async () => {
     trusted: trustedSender,
     frontApp: previousApp
   })
-  setupPermissions({ engineExternal: () => localEngineState() === 'external', broadcast: broadcastAll, trusted: trustedSender, helperBin: helperPath })
+  setupPermissions({
+    engineExternal: () => localEngineState() === 'external',
+    broadcast: broadcastAll,
+    trusted: trustedSender,
+    helperBin: helperPath,
+    // Nov 28 checkoff: Screen Recording just went on. The engine reads the screen with the answer it cached at its own
+    // start: restart it (ours, running) so it sees the grant. No miyagi restart, and the row is already green.
+    // An engine still starting cached its answer at spawn: restart it once it is up (checked for up to 2 minutes).
+    // 'checking' / 'installing' come before the spawn: that engine starts with the grant, nothing to do.
+    onFreshGrant: () => {
+      let tries = 0
+      const go = (): void => {
+        const s = localEngineState()
+        if (s === 'running') restartLocalEngine()
+        else if (s === 'starting' && ++tries < 60) setTimeout(go, 2000).unref?.()
+      }
+      go()
+    }
+  })
   ipcMain.handle('feat:open:external', (e, url: unknown) => (trustedSender(e) ? safeOpenExternal(url) : false))
 
   loadFeatures({
@@ -902,6 +925,9 @@ app.whenReady().then(async () => {
     openWindow: (route, args) => appWindows?.open(route, args),
     appWindow: (route) => appWindows?.get(route)
   })
+  // auth.bin is read off the main thread (main/secureStore.ts): the splash waits for it (HOLD_MAX_MS at most), so a
+  // stored session opens home signed in, and a Keychain prompt never leaves the screen empty.
+  holdSplash(authRestored())
   setupMenu()
   // A cold launch opens on the splash (main/splash.ts), in home's own frame; home opens and paints underneath it. Not when started at login
   // or for recordings (MIYAGI_QUIET_LAUNCH=1, the same switch features/launch.ts reads), not with MIYAGI_NO_SPLASH=1,
@@ -977,4 +1003,5 @@ app.on('will-quit', (event) => {
       exit()
     })
 })
-app.on('window-all-closed', () => app.quit())
+// The overlay and launcher never close, so this means they were destroyed: say so in the main log (features/crashLog.ts).
+app.on('window-all-closed', () => quitFor('every window closed'))

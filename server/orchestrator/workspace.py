@@ -225,15 +225,26 @@ def _starter_pick(ws, workdir: str | Path) -> str | None:
 def notebook_autosave(workdir: str | Path) -> bool:
     """t9 V3: a notebook lesson's folder under the lessons root autosaves (server.workspace.core.ensure_notebook_autosave),
     so the checks read the cells' outputs from the .ipynb. Never the repo's own folders. Never raises."""
+    return _autosave(workdir, notebook=True)
+
+
+def lesson_autosave(workdir: str | Path) -> bool:
+    """Nov 28: every lesson folder under the lessons root autosaves (server.workspace.core.ensure_autosave), so the
+    file on disk matches what VS Code shows within about a second. The learner's own files.autoSave wins. Never the
+    repo's own folders. Never raises."""
+    return _autosave(workdir, notebook=False)
+
+
+def _autosave(workdir: str | Path, *, notebook: bool) -> bool:
     try:
         from server.workspace import core, paths
 
         root, folder = paths.lessons_root().expanduser().resolve(), Path(workdir).expanduser().resolve()
         if folder == root or root not in folder.parents or not folder.is_dir():
             return False
-        return core.ensure_notebook_autosave(folder)
-    except Exception:  # noqa: BLE001 - OCR still grades the output
-        log.exception("notebook autosave settings failed")
+        return core.ensure_notebook_autosave(folder) if notebook else core.ensure_autosave(folder)
+    except Exception:  # noqa: BLE001 - OCR still grades the output; Check saves through the companion
+        log.exception("autosave settings failed")
         return False
 
 
@@ -664,7 +675,8 @@ class Workspace:
                 workdir, file or _starter_pick(ws, workdir), lesson_id=self._key(), fullscreen=full and real,
                 explicit=explicit, runner=None if (real and not full) else self.run, **(holds if real else {}),
                 **({} if real else {"focus": lambda: None, "background": False, "arrange_windows": False,
-                                     "trusted": lambda: False, "previous": None, "windows": lambda: []}))
+                                     "trusted": lambda: False, "previous": None, "windows": lambda: [],
+                                     "window_up": lambda ed: True}))  # never this Mac's real VS Code windows
             self.opened = workdir
             return
         if self.opened == workdir:  # older S2: at most once per folder
