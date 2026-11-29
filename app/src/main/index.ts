@@ -869,12 +869,13 @@ app.whenReady().then(async () => {
     // Nov 28 checkoff: Screen Recording just went on. The engine reads the screen with the answer it cached at its own
     // start: restart it (ours, running) so it sees the grant. No miyagi restart, and the row is already green.
     // An engine still starting cached its answer at spawn: restart it once it is up (checked for up to 2 minutes).
+    // 'checking' / 'installing' come before the spawn: that engine starts with the grant, nothing to do.
     onFreshGrant: () => {
       let tries = 0
       const go = (): void => {
         const s = localEngineState()
         if (s === 'running') restartLocalEngine()
-        else if ((s === 'checking' || s === 'installing' || s === 'starting') && ++tries < 60) setTimeout(go, 2000).unref?.()
+        else if (s === 'starting' && ++tries < 60) setTimeout(go, 2000).unref?.()
       }
       go()
     }

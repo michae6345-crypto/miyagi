@@ -237,6 +237,8 @@ export function setupPermissions(deps: {
   let freshScreen: 'granted' | 'denied' | undefined
   /** Screen Recording switched off while this process still reads on: off until a fresh process reads it on again. */
   let revoked = false
+  /** The engine restart for a fresh grant ran (at most once per launch: after it the engine's own answer is on). */
+  let grantRestarted = false
   /**
    * read() plus `relaunch` (a fresh process sees a grant this one doesn't), `place` and `hint`. The probe runs only
    * while something reads off here, a window watches, and not every off kind is already known to need a restart.
@@ -274,7 +276,8 @@ export function setupPermissions(deps: {
     } else if (revoked && out.screen === 'granted') out.screen = 'denied'
     // The engine restart only helps a process whose cached answer is "no": this one still reads off. Never after a
     // mid-lesson off-and-on with main (and the engine) still on: a restart there would end the lesson.
-    if (f?.screen === 'granted' && wasFresh !== 'granted' && p.screen !== 'granted') {
+    if (f?.screen === 'granted' && wasFresh !== 'granted' && p.screen !== 'granted' && !grantRestarted) {
+      grantRestarted = true
       try {
         deps.onFreshGrant?.('screen')
       } catch {

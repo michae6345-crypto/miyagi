@@ -107,6 +107,37 @@ describe('main/permissions.ts transitions', { skip: process.platform !== 'darwin
     await handlers.get('feat:permissions:watch')!({ sender }, false)
   })
 
+  test('granted during setup (one engine restart), then off and on mid-lesson: still one restart this launch', async () => {
+    sp.getMediaAccessStatus = () => 'denied' // main's cache from launch never changes
+    sp.isTrustedAccessibilityClient = () => true
+    const { setupPermissions, GUARD_MS } = await import('../src/main/permissions')
+    let fresh: Fresh = { screen: 'denied', accessibility: 'granted' }
+    const hooks: string[] = []
+    const realNow = Date.now
+    let t = realNow()
+    Date.now = () => t
+    try {
+      const perms = setupPermissions({ engineExternal: () => false, broadcast: () => undefined, trusted: () => true, probe: async () => fresh, onFreshGrant: (k) => void hooks.push(k), grantsFile: grantsFile(), build: 'b1', place: 'applications', packaged: true })
+      const sender = { id: 104, once: () => undefined }
+      await handlers.get('feat:permissions:watch')!({ sender }, true)
+      await perms.refresh()
+      fresh = { screen: 'granted', accessibility: 'granted' }
+      t += 1100
+      assert.equal((await perms.refresh()).screen, 'granted')
+      assert.deepEqual(hooks, ['screen'])
+      fresh = { screen: 'denied', accessibility: 'granted' }
+      t += GUARD_MS
+      assert.equal((await perms.refresh()).screen, 'denied')
+      fresh = { screen: 'granted', accessibility: 'granted' }
+      t += 1100
+      assert.equal((await perms.refresh()).screen, 'granted')
+      assert.deepEqual(hooks, ['screen'], 'the engine already has the grant: a second restart would end the lesson')
+      await handlers.get('feat:permissions:watch')!({ sender }, false)
+    } finally {
+      Date.now = realNow
+    }
+  })
+
   test('on → switched off mid-lesson: the slow guard sees it; back on → on again, and NO engine restart (it would end the lesson)', async () => {
     sp.getMediaAccessStatus = () => 'granted' // main's cached answer never changes
     sp.isTrustedAccessibilityClient = () => true
