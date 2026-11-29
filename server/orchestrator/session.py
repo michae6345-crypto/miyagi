@@ -2590,7 +2590,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 saved = store.saved_for(lid)
                 return bool(saved and int(saved.get("stepIndex") or 0) >= 1 and not is_demo(graph))
             saved = store.load()
-            return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph))
+            return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph)
+                        and not store.finished_before(lid))  # Nov 28: a finished lesson starts fresh (Resumer agrees)
         except Exception:  # noqa: BLE001
             log.exception("reading the lesson save failed: keeping the lesson's files")
             return True
@@ -6992,7 +6993,23 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             "setup": setup_apps.context_line(self),
             # server/context: what this lesson already saw and did ("" when memory is off: the context is unchanged)
             **self._memory_kw(self.step, "explain", {file} if file else None),
+            # Nov 28 (Eyuel): an ask after the last step passed answered as if the lesson were still going
+            **({"lesson_status": st} if (st := self._lesson_status()) else {}),
         }
+
+    def _lesson_status(self) -> str | None:
+        """"done": every step passed in this run; "done_before": the learner finished this lesson on an earlier run
+        (history.json). None: neither (the ask's context is unchanged)."""
+        from . import lesson_end
+
+        if lesson_end.finished(self):
+            return "done"
+        try:
+            from server.sessions import store
+
+            return "done_before" if store.finished_before(self._lesson_id_of(self.graph or {})) else None
+        except Exception:  # noqa: BLE001 - context is an extra: the ask still goes
+            return None
 
     def _memory_kw(self, step: dict | None, purpose: str, files: Any = None) -> dict:
         """{"memory": block} for a coach call, or {} when memory is off or knows nothing (fakes in tests never see

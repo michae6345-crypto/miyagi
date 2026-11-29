@@ -104,6 +104,7 @@ class ActivityFeed:
         self._lock = asyncio.Lock()  # one write at a time, in order
         self._tasks: set[asyncio.Task] = set()
         self._bon_out: dict | None = None  # the bon push owed by the last counted pass
+        self._repassed = False  # the last pass was a step counted before: its recent row moved (activity push owed)
 
     def snapshot(self) -> dict:
         return self.a.snapshot(self.wall())
@@ -155,7 +156,7 @@ class ActivityFeed:
                 if "key" not in p:  # not annotated (a direct caller): count it now
                     self._passed(s, p)
                 out, self._bon_out = self._bon_out, None
-                changed = out is not None
+                changed, self._repassed = out is not None or self._repassed, False  # a re-pass moved a recent row
             elif type_ == "card" and isinstance(p.get("result"), dict):
                 out, changed = None, self._finished(s, p)
             else:
@@ -196,6 +197,8 @@ class ActivityFeed:
         before = act.level_for(self.a.count)
         counted, _marks = self.a.pass_step(key, row, self.wall())
         log.info("activity: step %s passed (%s; %d counted)", key, "new" if counted else "seen before", self.a.count)
+        if not counted:  # passed again in a later run: Recently passed shows it (G4)
+            self._dirty = self._repassed = True
         if counted:
             self._dirty = True
             extra["counted"] = True

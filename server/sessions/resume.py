@@ -242,6 +242,8 @@ class Resumer:
         state = store.load()
         if state is None or state.get("stopped") or store.load_graph(state) is None:
             return None
+        if store.finished_before(state.get("lessonId")):  # Nov 28 (G1): done everywhere, never "Continue?"
+            return None
         return resume_offer(state, self.clock())
 
     def resume_card(self) -> dict:
@@ -266,7 +268,8 @@ class Resumer:
             saved = store.load()
             self._pending = False
             if (saved is not None and lid and lid == saved.get("lessonId") and not saved.get("stopped")
-                    and not is_demo(graph)):  # a Demo start is always step 1, never a save's step
+                    and not is_demo(graph)  # a Demo start is always step 1, never a save's step
+                    and not store.finished_before(lid)):  # Nov 28 (G2): a finished lesson's goal again is step 1
                 old = store.load_graph(saved)
                 if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
                     graph = old  # a partial rebuild: keep the full saved graph (later parts merge by id)

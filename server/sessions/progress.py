@@ -131,19 +131,15 @@ def finished_at(history: list[dict]) -> dict[str, float | None]:
 
 
 def superseded(row: dict, finished: dict[str, float | None], is_current: bool = False) -> bool:
-    """True when a saved lesson row (current.json or a recent.json entry) was finished after it was last active, so
+    """True when a saved lesson row (current.json or a recent.json entry) belongs to a lesson that was finished, so
     it is not in progress any more. The one rule library Continue and progress inProgress both use, so they agree.
 
-    A row whose lesson was never finished is kept. A replay (active after its last finish) is kept. When a timestamp
-    is missing: the current lesson is kept (it is the live session), a recent row is dropped (it can't prove it is
-    newer than the finish)."""
+    A row whose lesson was never finished is kept. Nov 28 (demo test 1, G1): a finished lesson is done everywhere,
+    also when a later replay of it left a save part way (home showed "Step 3 of 6 · Continue" for a lesson already
+    finished): it shows as finished, and starting it again is a fresh start at step 1. is_current is kept for callers."""
+    del is_current
     lid = row.get("lessonId")
-    if not isinstance(lid, str) or lid not in finished:
-        return False
-    done, active = finished[lid], _num(row.get("lastActiveAt"))
-    if done is None or active is None:
-        return not is_current
-    return done >= active
+    return isinstance(lid, str) and lid in finished
 
 
 def _finished_row(e: dict, index: dict[str, str]) -> dict | None:
