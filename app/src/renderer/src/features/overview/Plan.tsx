@@ -85,7 +85,7 @@ function Fold({ children }: { children?: ReactNode }): ReactNode {
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div key="fold" className="mt-[10px] flex flex-col gap-[14px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: fade.out }} transition={fade.in}>
+          <motion.div key="fold" data-fold className="mt-[10px] flex flex-col gap-[14px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: fade.out }} transition={fade.in}>
             {children}
             <Rows />
           </motion.div>

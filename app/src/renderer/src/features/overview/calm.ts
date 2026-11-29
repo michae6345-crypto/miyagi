@@ -47,3 +47,13 @@ export function planRows(o: {
   }
   return [...byIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, r]) => r)
 }
+
+/**
+ * The card's height as ./clear.ts needs it: the closed card, without an open "All steps" fold (its height plus its top
+ * margin). Opening the fold must never make the card look too tall for its room: it would close under the pointer and
+ * stay closed until the spotlight moved.
+ */
+export function closedHeight(total: number, fold?: { height: number; marginTop: number }): number {
+  if (!fold) return total
+  return Math.max(0, total - fold.height - Math.max(0, fold.marginTop))
+}

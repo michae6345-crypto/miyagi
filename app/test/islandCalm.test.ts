@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
-import { planRows, SHORT_WORDS, shortLine } from '../src/renderer/src/features/overview/calm'
+import { closedHeight, planRows, SHORT_WORDS, shortLine } from '../src/renderer/src/features/overview/calm'
 
 const words = (s: string): number => s.replace(/…$/, '').split(/\s+/).filter(Boolean).length
 
@@ -76,6 +76,28 @@ describe('planRows', () => {
   })
 })
 
+describe('closedHeight: the hover card is measured closed', () => {
+  test('no fold open: the whole height', () => {
+    assert.equal(closedHeight(260), 260)
+  })
+
+  test('an open fold (and its top margin) is left out', () => {
+    assert.equal(closedHeight(520, { height: 250, marginTop: 10 }), 260)
+  })
+
+  test('never below zero, a negative margin ignored', () => {
+    assert.equal(closedHeight(100, { height: 300, marginTop: 10 }), 0)
+    assert.equal(closedHeight(300, { height: 40, marginTop: -5 }), 260)
+  })
+
+  test('the card measures with closedHeight and the fold carries data-fold', () => {
+    const index = readFileSync(new URL('../src/renderer/src/features/overview/index.tsx', import.meta.url), 'utf8')
+    assert.match(index, /setCardHeight\(closedHeight\(/)
+    const plan = readFileSync(new URL('../src/renderer/src/features/overview/Plan.tsx', import.meta.url), 'utf8')
+    assert.match(plan, /key="fold" data-fold/)
+  })
+})
+
 describe('island surfaces stay calm', () => {
   const src = (p: string): string => readFileSync(new URL(`../src/renderer/src/features/${p}`, import.meta.url), 'utf8')
 
@@ -90,6 +112,7 @@ describe('island surfaces stay calm', () => {
     const fold = sheet.slice(sheet.indexOf('<AllSteps>'), sheet.indexOf('</AllSteps>'))
     for (const t of ["What you'll build", 'How it works', "You'll need", 'Learn first']) assert.ok(fold.includes(t), t)
     assert.ok(sheet.indexOf('label="Start the lesson"') > sheet.indexOf('</AllSteps>'))
+    assert.ok(sheet.indexOf('data-part="learn-first"') > sheet.indexOf('</AllSteps>'))
   })
 
   test('the fold control is quiet and plain', () => {
