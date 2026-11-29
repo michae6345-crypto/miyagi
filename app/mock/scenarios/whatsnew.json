@@ -1,0 +1,9 @@
+{
+  "name": "whatsnew",
+  "on": {
+    "connect": "whatsnew_idle"
+  },
+  "segments": {
+    "whatsnew_idle": [{ "wait": 300, "type": "status", "payload": { "state": "idle" } }]
+  }
+}
