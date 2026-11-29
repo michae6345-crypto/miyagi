@@ -207,7 +207,10 @@ def is_dev_route(path: str) -> bool:
 def debug_routes_on() -> bool:
     """/debug/* and /demo/* (force-pass a step, jump, load a canned lesson, replay a recording) are for development:
     MIYAGI_DEBUG_ROUTES=1, or a DEMO=1 engine. The app's own engine (main/localEngine.ts) sets neither."""
-    return os.environ.get(DEBUG_ENV, "").strip() == "1" or config.demo_mode()
+    explicit = os.environ.get(DEBUG_ENV, "").strip() == "1"
+    if os.environ.get("MIYAGI_OFFLINE_SAFE", "").strip() == "1":
+        return explicit  # offline-safe runs DEMO=1 for the coach only: it must not open /debug/pass and friends
+    return explicit or config.demo_mode()
 
 
 def needs_token(method: str, scope: dict) -> bool:

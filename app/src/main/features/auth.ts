@@ -76,6 +76,7 @@ import { LOGIN_ENABLED } from '../../common/flags'
 import { color } from '../../renderer/src/core/theme'
 import { defineMainFeature } from '../context'
 import { setGatePart } from '../gate'
+import { offlineSafe } from '../offlineSafe'
 import { ageStepCleared, onAgeChange } from './agegate'
 import { supabaseConfig } from '../publicConfig'
 import { isAllowedUrl, openLinkInBrowser, safeOpenExternal } from '../safeOpen'
@@ -296,7 +297,9 @@ let afterLogin: (() => BrowserWindow | undefined) | undefined
  * there is no age step result on this Mac yet (age-delete lane: a learner signed in before the step existed sees it
  * once, at the login, before anything else).
  */
-export const needsLogin = (): boolean => loginEnabled() && !skipLogin() && (!ageStepCleared() || (!signedIn && !decided))
+// Offline-safe skips only the not-signed-in part (and a failed refresh never signs anyone out): the age step still blocks.
+export const needsLogin = (): boolean =>
+  loginEnabled() && !skipLogin() && (!ageStepCleared() || (!offlineSafe() && !signedIn && !decided))
 
 /** Tell the launch gate whether the login is through. */
 const report = (): void => setGatePart('login', !needsLogin())

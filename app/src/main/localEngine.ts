@@ -58,6 +58,7 @@
  *   feat:engine-local-companion                        the same status while an install runs
  * Only Visual Studio Code (bundle id com.microsoft.VSCode). Never a `code` found on PATH: other editors ship one.
  */
+import { withOfflineSafe } from './offlineSafe'
 import { app, clipboard, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -389,7 +390,7 @@ export function netProbe(env: NodeJS.ProcessEnv): string | undefined {
 
 /** The launcher runtime's environment (~/miyagi/engine/bin/miyagi-engine): the app's env plus the step 8 pins. */
 export function launcherEnv(env: NodeJS.ProcessEnv, packaged: boolean): NodeJS.ProcessEnv {
-  return { ...env, ...enginePins(env, packaged) }
+  return withOfflineSafe({ ...env, ...enginePins(env, packaged) })
 }
 
 /**
@@ -402,7 +403,7 @@ export function launcherEnv(env: NodeJS.ProcessEnv, packaged: boolean): NodeJS.P
 export function pythonEnv(env: NodeJS.ProcessEnv, home: string, python: string, port: number, packaged: boolean): NodeJS.ProcessEnv {
   const e: NodeJS.ProcessEnv = { ...env }
   for (const k of ['PYTHONHOME', 'PYTHONSTARTUP', 'PYTHONEXECUTABLE', 'VIRTUAL_ENV', '__PYVENV_LAUNCHER__', 'CONDA_PREFIX']) delete e[k]
-  return {
+  return withOfflineSafe({
     ...e,
     PYTHONUNBUFFERED: '1',
     // workspace/setup.py builds lesson .venvs from this when the Mac has no other Python 3 (engine side, E-lane).
@@ -415,7 +416,7 @@ export function pythonEnv(env: NodeJS.ProcessEnv, home: string, python: string, 
     LESSON_ENGINE: e.LESSON_ENGINE || 'claude',
     MIYAGI_EDITOR: e.MIYAGI_EDITOR || 'vscode',
     ...enginePins(e, packaged),
-  }
+  })
 }
 
 /** Who listens on 127.0.0.1:port, for engine.log: `pid <n> (<command name>)` from lsof, never a command line. */

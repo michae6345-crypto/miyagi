@@ -44,6 +44,7 @@ import {
 } from '../../renderer/src/features/updates/manifest'
 import { isAllowedUrl, safeOpenExternal } from '../safeOpen'
 import { defineMainFeature } from '../context'
+import { offlineSafe } from '../offlineSafe'
 
 const CHECK_DELAY_MS = 45_000
 /** A failed check tries again sooner than the 6 h tick, once per this long. */
@@ -92,7 +93,7 @@ export default defineMainFeature({
     const os: UpdateOs = process.platform === 'win32' ? 'windows' : 'mac'
     // Packaged: always the official release source; MIYAGI_UPDATE_URL / MIYAGI_RELEASE_REPO are ignored (A12, R33: a
     // launchctl setenv must not steer the check). Dev: only with MIYAGI_UPDATE_URL set, and then as it says.
-    const source = sourceForRun(ctx.app.isPackaged === true, process.env, os)
+    const source = offlineSafe() ? undefined : sourceForRun(ctx.app.isPackaged === true, process.env, os)
     const current = ctx.app.getVersion()
     const file = join(ctx.app.getPath('userData'), 'updates.json')
     /** Openable: an official release asset for this platform (R26) AND on safeOpen's allowlist (it opens it). */
