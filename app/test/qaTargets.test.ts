@@ -27,13 +27,23 @@ describe('hit targets (MIC-62)', () => {
     assert.match(h, /const box = Math\.max\(MIN_HIT, size\)/)
     assert.match(h, /width: box, height: box/)
   })
-  test('every HideButton asks for at least 24 px, and a bleed never shrinks the hit area itself', () => {
-    const uses = tsxFiles(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<HideButton\b([^>]*)\/>/g)].map((m) => ({ f, attrs: m[1] })))
+  test('every HideButton call site asks for at least 24 px, as a number', () => {
+    // Call sites only: the component's own file (its doc comment names the tag) is not one.
+    const uses = tsxFiles(SRC)
+      .filter((f) => !f.endsWith('hideOverlays.tsx'))
+      .flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<HideButton\b([^>]*)\/>/g)].map((m) => ({ f, attrs: m[1] })))
     assert.ok(uses.length >= 2, 'expected the spotlight and setup gate Hide buttons')
     for (const { f, attrs } of uses) {
-      const size = Number(attrs.match(/size=\{(\d+)\}/)?.[1] ?? 32)
+      const raw = attrs.match(/size=\{([^}]*)\}/)?.[1]
+      if (raw !== undefined) assert.match(raw, /^\d+$/, `${f}: HideButton size={${raw}} should be a number literal`)
+      const size = Number(raw ?? 32)
       assert.ok(size >= 24, `${f}: HideButton size ${size}`)
     }
+  })
+  test('a bleed only moves the layout box: the hit area (width and height) is still the full box', () => {
+    const h = read('features/drawer/hideOverlays.tsx')
+    assert.match(h, /margin: bleed \? -bleed : undefined/)
+    assert.doesNotMatch(h, /width: box - |height: box - /)
   })
   test('the spotlight caption keeps its one-line height: a 24 px hit area that takes 20 px of the row', () => {
     assert.match(read('features/spotlight/Spotlight.tsx'), /<HideButton size=\{24\} bleed=\{2\} part="spotlight-hide" \/>/)
