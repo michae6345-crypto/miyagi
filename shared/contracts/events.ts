@@ -292,7 +292,7 @@ export type BuildFailCode = "unreadable_code" | "no_steps" | "too_long" | "no_ca
 export interface BuildAlternative { kind: "transcript" | "library"; title: string; meta?: string; id?: string; url?: string }
 export interface MissingLine { text: string; state: "ok" | "missing" }
 /** Nov 28: what a manual Check read. editor: VS Code's live text of the step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (not saved yet). */
-export interface CheckReadFrom { source: "editor" | "disk" | "screen"; file?: string; text: string }
+export interface CheckReadFrom { source: "editor" | "disk" | "screen"; file?: string; folder?: string; text: string }   // folder (Nov 29): the full folder it read
 /** Nov 25: the engine's self-check on a manual Check (server/orchestrator/check_health.py; GET /health selfCheck, GET /selfcheck).
  *  No paid call: cloud is GET <cloud>/healthz. screen: is capture returning frames; ocr: does the frame have text; vscode: is the companion extension connected. */
 export interface SelfCheck {

@@ -233,6 +233,7 @@ class CheckReadFrom(_Model):
     step's file (unsaved edits too); disk: the file as saved; screen: what VS Code shows (the file isn't saved yet)."""
     source: Literal["editor", "disk", "screen"]
     file: str | None = None
+    folder: str | None = None  # Nov 29: the lesson folder it read, in full (~/miyagi/lessons/a-neural-net-...)
     text: str
 
 

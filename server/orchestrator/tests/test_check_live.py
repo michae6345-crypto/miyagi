@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -113,12 +114,17 @@ def test_ocr_letter_o_among_digits_reads_as_zero_only_there():
 
 # ------------------------------------------------------------------------------------- Check on unsaved code
 
-async def _to_step(rig, screen, sid: str) -> tuple[str, str]:
-    """The lesson at `sid`, nn.py on disk and on screen with every earlier step's code (saved)."""
+async def _to_step(rig, screen, sid: str, autosave: str | None = "afterDelay") -> tuple[str, str]:
+    """The lesson at `sid`, nn.py on disk and on screen with every earlier step's code (saved). `autosave`: the
+    folder's files.autoSave (a real lesson folder has afterDelay: core.ensure_autosave); None: no settings file."""
     from server.orchestrator.tests.test_nn_demo_lesson import nn_py
 
     await rig.s.learn("a neural network", mode="lesson")
     await rig.settle()
+    if autosave is not None:
+        (rig.workdir / ".vscode").mkdir(exist_ok=True)
+        (rig.workdir / ".vscode" / "settings.json").write_text(json.dumps({"files.autoSave": autosave}),
+                                                               encoding="utf-8")
     i = CODE_STEPS.index(sid)
     before = nn_py(CODE_STEPS[i - 1]) if i else curated._starter()
     (rig.workdir / "nn.py").write_text(before, encoding="utf-8")
@@ -139,7 +145,7 @@ def test_unsaved_paste_without_the_companion_never_says_the_loop_is_missing(tmp_
     rig.s.AUTOSAVE_WAIT_S = 0.2  # no autosave comes (the learner turned it off): a short bounded wait
 
     async def go():
-        _before, after = await _to_step(rig, screen, "nn3")
+        _before, after = await _to_step(rig, screen, "nn3", autosave="off")
         screen.text["Code"] = ["nn.py", *after.splitlines()]  # pasted, unsaved
         mark = rig.mark()
         await rig.s.action("check_step")
@@ -197,7 +203,7 @@ def test_check_does_not_wait_when_the_disk_already_matches(tmp_path, monkeypatch
         t0 = asyncio.get_running_loop().time()
         await rig.s.action("check_step")
         await rig.settle()
-        assert waited == [False] and asyncio.get_running_loop().time() - t0 < 0.5
+        assert waited == [None] and asyncio.get_running_loop().time() - t0 < 0.5
 
     run(go())
 
@@ -213,7 +219,9 @@ def test_not_yet_says_what_it_read(tmp_path, monkeypatch):
         await rig.s.action("check_step")
         await rig.settle()
         card = [c for c in _check_cards(rig, mark) if c.get("title") == "Not yet"][-1]
-        assert card["readFrom"] == {"source": "disk", "file": "nn.py", "text": "Read nn.py as saved"}
+        where = rig.s._tilde(rig.workdir.resolve())
+        assert card["readFrom"] == {"source": "disk", "file": "nn.py", "folder": where,
+                                    "text": f"Read nn.py as saved in {where}"}
 
     run(go())
 
@@ -224,7 +232,9 @@ def test_read_from_names_the_editor_when_vs_code_text_is_at_hand(tmp_path, monke
     async def go():
         await _to_step(rig, screen, "nn3")
         rig.s._buffers.text = lambda p: "x = 1\n"  # the companion's live buffer of nn.py
-        assert rig.s.read_from(rig.s.step) == {"source": "editor", "file": "nn.py", "text": "Read nn.py in VS Code"}
+        rf = rig.s.read_from(rig.s.step)
+        assert rf["source"] == "editor" and rf["text"].startswith("Read nn.py in VS Code, in ")
+        assert rf["folder"] == rig.s._tilde(rig.workdir.resolve()) and rf["text"].endswith(rf["folder"])
         nn4 = next(s for s in rig.s.steps if s["id"] == "nn4")
         assert rig.s.read_from(nn4) is None  # a run step is graded on its run
 
@@ -308,8 +318,9 @@ def test_no_save_card_while_the_autosave_second_runs(tmp_path, monkeypatch):
     run(go())
 
 
-def test_save_card_after_the_autosave_window(tmp_path, monkeypatch):
-    """No autosave came (the learner's own setting off in VS Code): after AUTOSAVE_WAIT_S plus a margin, Save."""
+def test_code_the_autosave_never_brings_is_another_copy(tmp_path, monkeypatch):
+    """The folder autosaves, yet after AUTOSAVE_WAIT_S plus a margin the lesson's nn.py still lacks the code on
+    screen (Eyuel, Nov 29: he saved, Check failed): the code is in another copy. Say that, never "Save"."""
     rig, screen = _nn_rig(tmp_path, monkeypatch)
 
     async def go():
@@ -318,11 +329,13 @@ def test_save_card_after_the_autosave_window(tmp_path, monkeypatch):
         screen.text["Code"] = ["nn.py", *after.splitlines()]
         await rig.s.evaluate("screen")
         await rig.settle()
-        assert _save_cards(rig, mark) == []
+        assert _check_cards(rig, mark) == []
         rig.clock.t += rig.s.AUTOSAVE_WAIT_S + rig.s.AUTOSAVE_MARGIN_S + 0.1
         await rig.s.evaluate("screen")
         await rig.settle()
-        assert [c["title"] for c in _save_cards(rig, mark)] == ["Save to finish"]
+        cards = _check_cards(rig, mark)
+        assert [c["title"] for c in cards] == ["Different copy of nn.py"] and _save_cards(rig, mark) == []
+        assert "isn't this lesson's copy" in cards[0]["body"] and rig.s._tilde(rig.workdir.resolve()) in cards[0]["body"]
 
     run(go())
 
@@ -331,9 +344,7 @@ def test_save_card_at_once_when_the_folder_does_not_autosave(tmp_path, monkeypat
     rig, screen = _nn_rig(tmp_path, monkeypatch)
 
     async def go():
-        _before, after = await _to_step(rig, screen, "nn3")
-        (rig.workdir / ".vscode").mkdir(exist_ok=True)
-        (rig.workdir / ".vscode" / "settings.json").write_text('{"files.autoSave": "off"}', encoding="utf-8")
+        _before, after = await _to_step(rig, screen, "nn3", autosave="off")
         mark = rig.mark()
         screen.text["Code"] = ["nn.py", *after.splitlines()]
         await rig.s.evaluate("screen")
@@ -341,3 +352,96 @@ def test_save_card_at_once_when_the_folder_does_not_autosave(tmp_path, monkeypat
         assert [c["title"] for c in _save_cards(rig, mark)] == ["Save to finish"]
 
     run(go())
+
+
+# ------------------------------------------------------------------------------------- another copy (Nov 29)
+
+def _other_copy(rig, folder: str, can_adopt: bool = True) -> None:
+    """S2's detector (real screens only) as it answers when VS Code shows nn.py in another folder."""
+    rig.s._wrong_folder = {"learner_folder": folder, "learner_folder_name": Path(folder).name, "file": "nn.py",
+                           "reason": "same_file", "can_adopt": can_adopt}
+    rig.s._other_folder = lambda step, any_window=False: Path(folder).name
+
+
+def test_check_on_another_copy_says_which_copy_in_one_line(tmp_path, monkeypatch):
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    old = tmp_path / "old-install" / "build-a-neural-network-1a2b3c"
+    old.mkdir(parents=True)
+
+    async def go():
+        await _to_step(rig, screen, "nn3")
+        _other_copy(rig, str(old))
+        mark = rig.mark()
+        await rig.s.action("check_step")
+        await rig.settle()
+        cards = _check_cards(rig, mark)
+        assert [c["title"] for c in cards] == ["Different copy of nn.py"]
+        c = cards[0]
+        mine = rig.s._tilde(rig.workdir.resolve())
+        assert c["body"] == f"You're editing nn.py in {old}. This lesson checks {mine}/nn.py."
+        assert c["actions"] == ["open_editor", "use_this_folder"] and c["checkedAt"] > 0
+        assert c["readFrom"]["folder"] == mine and c["readFrom"]["text"] == f"Read nn.py in {mine}"
+        assert "\n" not in c["body"]
+
+    run(go())
+
+
+def test_do_it_for_me_never_writes_the_lessons_copy_while_another_is_on_screen(tmp_path, monkeypatch):
+    """Eyuel: Do it for me "doesn't change anything" (it wrote the lesson's nn.py, not the one on his screen)."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    old = tmp_path / "old-install" / "nn-copy"
+    old.mkdir(parents=True)
+
+    async def go():
+        before, _after = await _to_step(rig, screen, "nn3")
+        _other_copy(rig, str(old), can_adopt=False)
+        rig.s.last_offtrack = {"stepId": "nn3", "diff": {"file": "nn.py", "yours": "x", "expected": "y"}}
+        mark = rig.mark()
+        await rig.s.action("apply_fix")
+        await rig.settle()
+        assert [c["title"] for c in _check_cards(rig, mark)] == ["Different copy of nn.py"]
+        assert (rig.workdir / "nn.py").read_text(encoding="utf-8") == before
+
+    run(go())
+
+
+def test_check_after_saving_in_another_copy(tmp_path, monkeypatch):
+    """No detector answer (titles unreadable): the code on screen never reaches the lesson's nn.py although its folder
+    autosaves, even after Check's wait. Check says it's another copy, not "Not yet" and not "Save"."""
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+    rig.s.AUTOSAVE_WAIT_S = 0.2
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
+        screen.text["Code"] = ["nn.py", *after.splitlines()]
+        mark = rig.mark()
+        await rig.s.action("check_step")
+        await rig.settle()
+        titles = [c["title"] for c in _check_cards(rig, mark)]
+        assert titles == ["Different copy of nn.py"], titles
+
+    run(go())
+
+
+def test_the_detector_flags_an_old_installs_copy_and_a_window_on_the_lessons_root(tmp_path, monkeypatch):
+    from server.workspace import active
+
+    root = tmp_path / "miyagi" / "lessons"
+    lesson = root / "a-neural-net-from-scratch-9f8e7d"
+    old = root / "build-a-neural-network-1a2b3c"
+    for f in (lesson, old):
+        f.mkdir(parents=True)
+        (f / "nn.py").write_text("import numpy as np\n", encoding="utf-8")
+    monkeypatch.setenv("MIYAGI_LESSONS_DIR", str(root))
+    none = lambda: None  # noqa: E731  no Accessibility: titles only
+
+    def wf(title):
+        return active.wrong_folder(lesson, ["nn.py"], active=active.active_editor(titles=[title], ax=none))
+
+    assert wf(f"nn.py — {lesson.name} — Visual Studio Code") is None  # the lesson's own window
+    w = wf(f"● nn.py — {old.name} — Visual Studio Code")  # VS Code restored an old install's window
+    assert w["reason"] == "same_file" and Path(w["learner_folder"]) == old.resolve() and w["can_adopt"]
+    w = wf("nn.py — lessons — Visual Studio Code")  # a window on the lessons root: which nn.py is unknown
+    assert w is not None and Path(w["learner_folder"]) == root.resolve() and not w["can_adopt"]
+    w = wf("nn.py — miyagi — Visual Studio Code")
+    assert w is not None and not w["can_adopt"]
