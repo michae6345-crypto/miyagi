@@ -720,6 +720,17 @@ export interface AppCommands {
   /** Nov 28 (lesson menu): take a cached lesson off the library. The cache file moves to a sibling removed folder
    *  (recoverable); its Continue rows go; the lesson folder is never touched. -> library; unknown id: error. */
   "library.remove": { id: string };
+  /** Nov 28 (lesson menu v2): the Undo after a remove. The newest copy of that lesson in the removed folder moves back into
+   *  the library. -> library; unknown id (nothing removed under it): error. */
+  "library.restore": { id: string };
+  /** Nov 28 (lesson menu v2): "Open lesson folder in VS Code". id and/or lessonId, at least one. The folder is the one
+   *  library.start uses (made if missing, never filled by a model call); the running lesson opens its own folder. VS Code
+   *  only. -> library; unknown: error. */
+  "library.open_folder": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu v2): "Mark as done" / "Mark as not done". The learner's own mark on a lesson's finished state, so
+   *  Library and Progress show it done (or not). Never a counted pass: skills, bon and reviews stay as they are. A plan
+   *  lesson linked to it is marked too (then `plans`). -> library and progress; unknown: error. */
+  "library.mark": { id?: string; lessonId?: string; done: boolean };
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };

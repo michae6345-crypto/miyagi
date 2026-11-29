@@ -2052,6 +2052,28 @@ class LibraryRemove(_Model):
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
 
 
+class LibraryRestore(_Model):
+    """Nov 28 (lesson menu v2): the Undo after a remove: the lesson moves back from the removed folder. -> library"""
+
+    id: str = Field(pattern=LIBRARY_ID_PATTERN)
+
+
+class LibraryOpenFolder(_Model):
+    """Nov 28 (lesson menu v2): open the lesson's folder in VS Code (library id and/or engine lesson id; at least one).
+    The folder library.start uses, made if missing (no model call). -> library"""
+
+    id: str | None = Field(default=None, pattern=LIBRARY_ID_PATTERN)
+    lessonId: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class LibraryMark(_Model):
+    """Nov 28 (lesson menu v2): the learner marks a lesson done / not done (never a counted pass). -> library, progress"""
+
+    id: str | None = Field(default=None, pattern=LIBRARY_ID_PATTERN)
+    lessonId: str | None = Field(default=None, min_length=1, max_length=200)
+    done: bool
+
+
 class ProgressGet(_Model):
     pass
 
@@ -2238,6 +2260,9 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "library.start": LibraryStart,
     "library.reset": LibraryReset,
     "library.remove": LibraryRemove,
+    "library.restore": LibraryRestore,
+    "library.open_folder": LibraryOpenFolder,
+    "library.mark": LibraryMark,
     "progress.get": ProgressGet,
     "panel.state": PanelState,
     "layout.fit": LayoutFit,
@@ -2271,7 +2296,7 @@ APP_COMMANDS: dict[str, type[_Model]] = {
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
                          "card.shown", "card.closed",
                          "health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
-                         "library.reset", "library.remove",
+                         "library.reset", "library.remove", "library.restore", "library.open_folder", "library.mark",
                          "layout.fit", "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
@@ -2280,7 +2305,8 @@ AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
                                     "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete", "layout.fit",
-                                    "library.reset", "library.remove")  # Nov 28: the lesson menu
+                                    "library.reset", "library.remove",  # Nov 28: the lesson menu
+                                    "library.restore", "library.open_folder", "library.mark")  # Nov 28: lesson menu v2
 # ui-v4 (Nov 24): the commands an engine lists in engine.hello.capabilities once it answers them.
 UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get",
                                        "plan.propose", "link.get", "proof.get", "data.get")

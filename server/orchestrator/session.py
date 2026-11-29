@@ -315,7 +315,7 @@ def human_build_error(e: BaseException) -> str:
 
 V2_COMMANDS = frozenset({"health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get",
                          "panel.state", "layout.fit", "review.start", "set_goal", "skills.ack",
-                         "library.reset", "library.remove"})
+                         "library.reset", "library.remove", "library.restore", "library.open_folder", "library.mark"})
 LAYOUT_POLL_S = 3.0  # layout.editor: how often the lesson window's frame is read for the panel's "Fit VS Code beside"
 FIT_FULLSCREEN_TITLE = "Leave full screen to fit beside miyagi"  # layout.fit on a full-screen window: never forced out
 FIT_CARD_MS = 5000
@@ -2375,19 +2375,21 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             self._quiet_cancel = False
         self._metrics("cancel", "cancelled")  # its record (if it never reached step 1) is logged as cancelled
 
-    async def end_lesson(self, reason: str = "end_lesson") -> None:
+    async def end_lesson(self, reason: str = "end_lesson", *, keep_layout: bool = False) -> None:
         """Stop everything: cancel the build / diagnosis / timers, clear spotlight + video, record it,
-        then `lesson.ended` + `status idle`. Safe to call when nothing is running."""
+        then `lesson.ended` + `status idle`. Safe to call when nothing is running.
+        keep_layout (Nov 28, G3: Restart from step 1 in place): VS Code keeps its window where it is (no restore_layout):
+        the same lesson starts again in the same folder right after."""
         from . import lesson_end
 
         reason = lesson_end.end_reason(self, reason)  # t5: End on a finished lesson = "completed" (no Undo / resume)
         token = _EPOCH.set(None)  # end_lesson's own messages must always go out, whoever calls it
         try:
-            await self._end_lesson(reason)
+            await self._end_lesson(reason, keep_layout=keep_layout)
         finally:
             _EPOCH.reset(token)
 
-    async def _end_lesson(self, reason: str) -> None:
+    async def _end_lesson(self, reason: str, *, keep_layout: bool = False) -> None:
         lesson_id = (self.graph or {}).get("lesson", {}).get("id")
         had_lesson = self.graph is not None
         await self.cancel_build()
@@ -2410,7 +2412,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self.pending_patch, self.undo, self.build_progress = None, None, None
         self.pending_pick = None
         self._deferred_installs, self._setup_card = [], None
-        if had_lesson and callable(getattr(self.workspace, "restore_layout", None)):
+        if had_lesson and not keep_layout and callable(getattr(self.workspace, "restore_layout", None)):
             self.workspace.restore_layout()  # t12: VS Code back to its frame from before the lesson (End / stop)
         self.editor_open = False
         self.awaiting_resume = False
