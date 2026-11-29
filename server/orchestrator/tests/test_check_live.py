@@ -142,7 +142,7 @@ def test_unsaved_paste_without_the_companion_never_says_the_loop_is_missing(tmp_
     """The tester's case: step 3's loop pasted, on screen, not saved, no VS Code companion. Before: "Not yet: The loop
     runs 20,000 epochs" (graded on the stale disk). Now: "Save to finish", and the save passes the step."""
     rig, screen = _nn_rig(tmp_path, monkeypatch)
-    rig.s.AUTOSAVE_WAIT_S = 0.2  # no autosave comes (the learner turned it off): a short bounded wait
+    rig.s.autosave_hold_s = 0.2  # no autosave comes (the learner turned it off): a short bounded wait
 
     async def go():
         _before, after = await _to_step(rig, screen, "nn3", autosave="off")
@@ -181,7 +181,7 @@ def test_check_waits_for_the_autosave_and_passes(tmp_path, monkeypatch):
         await rig.settle()
         await saver
         assert "nn3" in [p["stepId"] for p in rig.of("step.passed")]
-        assert asyncio.get_running_loop().time() - t0 < rig.s.AUTOSAVE_WAIT_S + 1.0  # bounded
+        assert asyncio.get_running_loop().time() - t0 < rig.s._autosave_hold_s() + 1.0  # bounded
 
     run(go())
 
@@ -318,38 +318,60 @@ def test_no_save_card_while_the_autosave_second_runs(tmp_path, monkeypatch):
     run(go())
 
 
-def test_code_the_autosave_never_brings_is_another_copy(tmp_path, monkeypatch):
-    """The folder autosaves, yet after AUTOSAVE_WAIT_S plus a margin the lesson's nn.py still lacks the code on
-    screen (Eyuel, Nov 29: he saved, Check failed): the code is in another copy. Say that, never "Save"."""
+def test_a_screen_ahead_of_the_disk_is_held_briefly_then_graded_as_before(tmp_path, monkeypatch):
+    """Review round 2: no title / companion word, the screen ahead of the disk (ghost text, a terminal paste, a second
+    editor group): held quietly for the autosave delay + 1.5 s at most, then the disk grades as on main. Never a
+    "Different copy" card and never a "Save" card from the screen alone."""
     rig, screen = _nn_rig(tmp_path, monkeypatch)
 
     async def go():
         _before, after = await _to_step(rig, screen, "nn3")
+        assert rig.s._autosave_hold_s() == 2.5  # files.autoSaveDelay default 1000 ms + 1.5 s
         mark = rig.mark()
         screen.text["Code"] = ["nn.py", *after.splitlines()]
         await rig.s.evaluate("screen")
         await rig.settle()
-        assert _check_cards(rig, mark) == []
-        rig.clock.t += rig.s.AUTOSAVE_WAIT_S + rig.s.AUTOSAVE_MARGIN_S + 0.1
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py"  # held
+        rig.clock.t += rig.s._autosave_hold_s() + 0.1
         await rig.s.evaluate("screen")
         await rig.settle()
-        cards = _check_cards(rig, mark)
-        assert [c["title"] for c in cards] == ["Different copy of nn.py"] and _save_cards(rig, mark) == []
-        assert "isn't this lesson's copy" in cards[0]["body"] and rig.s._tilde(rig.workdir.resolve()) in cards[0]["body"]
+        assert rig.s._dirty_step_file(rig.s.step) is None  # the hold is over: the disk grades, as before
+        assert _check_cards(rig, mark) == []
 
     run(go())
 
 
-def test_save_card_at_once_when_the_folder_does_not_autosave(tmp_path, monkeypatch):
+def test_the_hold_restarts_when_the_missing_lines_change_and_is_capped(tmp_path, monkeypatch):
     rig, screen = _nn_rig(tmp_path, monkeypatch)
 
     async def go():
-        _before, after = await _to_step(rig, screen, "nn3", autosave="off")
-        mark = rig.mark()
+        before, after = await _to_step(rig, screen, "nn3")
+        new = [ln for ln in after.splitlines() if ln not in before.splitlines()]
+        screen.text["Code"] = ["nn.py", *before.splitlines(), *new[:2]]
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py"
+        rig.clock.t += 2.0
+        screen.text["Code"] = ["nn.py", *after.splitlines()]  # more lines typed: the hold counts from now
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py"
+        rig.clock.t += 2.0
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py"
+        rig.clock.t += 0.6
+        assert rig.s._dirty_step_file(rig.s.step) is None
+        (rig.workdir / ".vscode" / "settings.json").write_text(json.dumps({"files.autoSaveDelay": 60000}),
+                                                               encoding="utf-8")
+        assert rig.s._autosave_hold_s() == rig.s.AUTOSAVE_HOLD_MAX_S == 4.0  # capped
+
+    run(go())
+
+
+def test_the_editors_own_word_clears_the_hold(tmp_path, monkeypatch):
+    rig, screen = _nn_rig(tmp_path, monkeypatch)
+
+    async def go():
+        _before, after = await _to_step(rig, screen, "nn3")
         screen.text["Code"] = ["nn.py", *after.splitlines()]
-        await rig.s.evaluate("screen")
-        await rig.settle()
-        assert [c["title"] for c in _save_cards(rig, mark)] == ["Save to finish"]
+        assert rig.s._dirty_step_file(rig.s.step) == "nn.py" and rig.s._ahead_since is not None
+        rig.s._dirty_known = lambda step: None  # the companion: saved
+        assert rig.s._dirty_step_file(rig.s.step) is None and rig.s._ahead_since is None
 
     run(go())
 
@@ -401,24 +423,6 @@ def test_do_it_for_me_never_writes_the_lessons_copy_while_another_is_on_screen(t
         await rig.settle()
         assert [c["title"] for c in _check_cards(rig, mark)] == ["Different copy of nn.py"]
         assert (rig.workdir / "nn.py").read_text(encoding="utf-8") == before
-
-    run(go())
-
-
-def test_check_after_saving_in_another_copy(tmp_path, monkeypatch):
-    """No detector answer (titles unreadable): the code on screen never reaches the lesson's nn.py although its folder
-    autosaves, even after Check's wait. Check says it's another copy, not "Not yet" and not "Save"."""
-    rig, screen = _nn_rig(tmp_path, monkeypatch)
-    rig.s.AUTOSAVE_WAIT_S = 0.2
-
-    async def go():
-        _before, after = await _to_step(rig, screen, "nn3")
-        screen.text["Code"] = ["nn.py", *after.splitlines()]
-        mark = rig.mark()
-        await rig.s.action("check_step")
-        await rig.settle()
-        titles = [c["title"] for c in _check_cards(rig, mark)]
-        assert titles == ["Different copy of nn.py"], titles
 
     run(go())
 

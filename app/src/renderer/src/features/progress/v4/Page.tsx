@@ -942,7 +942,7 @@ export function ProgressV4(): ReactNode {
   const primary = live ? (
     <PrimaryButton label={`Continue ${live}`} icon={Play} onClick={() => void closeWindow(ROUTE)} />
   ) : cont ? (
-    <PrimaryButton label={`Continue ${cont.title}`} icon={Play} disabled={!!starting} onClick={() => void startSaved(cont.libraryId, ROUTE)} />
+    <PrimaryButton label={`Continue ${cont.title}`} icon={Play} disabled={!!starting} onClick={() => void startSaved(cont.libraryId, ROUTE, true)} />
   ) : (
     <PrimaryButton label="Start a lesson" icon={first ? SquarePen : Compass} onClick={() => openLauncher()} />
   )

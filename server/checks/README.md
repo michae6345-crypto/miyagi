@@ -67,9 +67,11 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   file on disk doesn't confirm keeps the row green but never passes the step (gate or judge route): the save does.
 - Nov 28 (pasted code failed, "it's checking something saved somewhere"): every lesson folder autosaves
   (`files.autoSave` afterDelay, `server.workspace.core.ensure_autosave`; a value in the folder's or the learner's
-  user settings wins). Check saves the step's file through the companion first, else waits once (at most
-  `AUTOSAVE_WAIT_S`, 1.2 s) while VS Code's OCR shows step code the disk lacks. Without the companion's text, such a
-  screen counts as unsaved (`session._screen_ahead`): "Save to finish", never a "Not yet" graded on the stale disk.
+  user settings wins). Check saves the step's file through the companion first, else waits once while VS Code's
+  OCR shows step code the disk lacks. Without a title or companion word, such a screen is only a short quiet hold
+  (`session._dirty_step_file`): files.autoSaveDelay (default 1000 ms) + 1.5 s, at most 4 s, counted from the last
+  change in the missing lines; then the disk grades as before. It never sends a Save or "Different copy" card. A
+  "Different copy of nn.py" card comes only from a real signal (window titles, S2's wrong_folder, the companion).
   The Not yet card says what it read (`readFrom`: VS Code's live text, the saved file, or the screen). In code checks
   OCR's letter O among digits reads as 0 (`search_wrapped`: "range(2000O)").
 - `terminal_runs(command, rows, expect)` -> `(runs, error, shows)`: how often terminal rows show `command` run (followed

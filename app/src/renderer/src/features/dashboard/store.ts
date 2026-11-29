@@ -111,10 +111,10 @@ export const select = (sel?: Selected): void => set({ selected: sel })
  * A lesson saved on this Mac: library.start {id} through main (zero model calls). Waits for lesson.ready, then closes
  * this window so the lesson has the screen. Never falls back to `learn`.
  */
-export async function startSaved(libraryId: string, route: AppRoute): Promise<void> {
+export async function startSaved(libraryId: string, route: AppRoute, cont = false): Promise<void> {
   if (get().starting) return
   set({ starting: libraryId, startError: undefined })
-  const sent = await bridge.invoke<boolean>('library:start', libraryId).catch(() => false)
+  const sent = await bridge.invoke<boolean>('library:start', libraryId, cont).catch(() => false)  // cont: a Continue / Resume button (Nov 29)
   if (!sent) {
     set({ starting: undefined, startError: { key: libraryId, text: 'This engine can’t start saved lessons yet.' } })
     return

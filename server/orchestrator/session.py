@@ -3074,13 +3074,34 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._buffers.refresh([p], self.workdir)
         return ok
 
-    AUTOSAVE_WAIT_S = 1.2  # VS Code's files.autoSave afterDelay writes after 1 s (files.autoSaveDelay's default)
+    AUTOSAVE_HOLD_MAX_S = 4.0  # review round 2: a screen ahead of the disk never holds a pass longer than this
+    autosave_hold_s: float | None = None  # tests: a fixed hold instead of the settings' delay + 1.5 s
 
-    def _screen_ahead(self, step: dict) -> str | None:
-        """Without VS Code's live text: the step's file name when the screen (VS Code's OCR) shows a line of the step's
-        code that the file on disk lacks, i.e. the learner pasted or typed it and it isn't saved yet. The disk is then
+    def _autosave_hold_s(self) -> float:
+        """How long a screen ahead of the disk (no title / companion word) is held quietly: VS Code's
+        files.autoSaveDelay (the folder's, then the learner's user setting, default 1000 ms) + 1.5 s, at most 4 s."""
+        if self.autosave_hold_s is not None:
+            return float(self.autosave_hold_s)
+        delay_ms = 1000.0
+        try:
+            from server.workspace import core
+
+            for p in (Path(self.workdir) / ".vscode" / "settings.json", core.vscode_user_settings()):
+                if p.is_file():
+                    m = re.search(r'"files\.autoSaveDelay"\s*:\s*(\d+)', p.read_text(encoding="utf-8", errors="replace"))
+                    if m:
+                        delay_ms = float(m.group(1))
+                        break
+        except Exception:  # noqa: BLE001
+            pass
+        return min(self.AUTOSAVE_HOLD_MAX_S, delay_ms / 1000.0 + 1.5)
+
+    def _ahead_lines(self, step: dict) -> frozenset | None:
+        """Without VS Code's live text: the step's lines (compare form) the screen (VS Code's OCR) shows that the file
+        on disk lacks, i.e. the learner pasted or typed it and it isn't saved yet. The disk is then
         stale and must not grade the step (Nov 28: "a loop over 20,000 epochs was missing" while it was on screen).
-        None otherwise (a run step, a notebook, no screen text, the companion answering). Blocking (one small read)."""
+        None otherwise (a run step, a notebook, no screen text, the companion answering). Blocking (one small read).
+        Only ever a short quiet hold (_dirty_step_file), never a claim that the learner edits another copy."""
         if not self.lesson_mode or self.notebook_lesson or self._run_command(step):
             return None
         file = self._step_file(step) or step.get("file") or ""
@@ -3107,21 +3128,26 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             disk = {_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines()}
         except OSError:
             disk = set()
-        return Path(file).name if on_screen - disk else None
+        return frozenset(on_screen - disk) or None
+
+    def _screen_ahead(self, step: dict) -> str | None:
+        """The step's file name while _ahead_lines has lines (the screen shows step code the disk lacks), else None."""
+        return Path(self._step_file(step) or step.get("file") or "").name if self._ahead_lines(step) else None
 
     async def _await_autosave(self, step: dict) -> bool | None:
         """Check pressed, no companion to save with: while the screen shows step code the disk lacks, wait once for
-        VS Code's autosave (about a second, bounded by AUTOSAVE_WAIT_S). -> True: the disk caught up; False: still
+        VS Code's autosave (about a second, bounded by _autosave_hold_s). -> True: the disk caught up; False: still
         ahead after the wait; None: nothing to wait for (the disk already matches the screen)."""
         if not await asyncio.to_thread(self._screen_ahead, step):
             return None
-        t_end = time.monotonic() + self.AUTOSAVE_WAIT_S
+        hold = self._autosave_hold_s()
+        t_end = time.monotonic() + hold
         while time.monotonic() < t_end:
             await asyncio.sleep(0.1)
             if not await asyncio.to_thread(self._screen_ahead, step):
                 log.info("check_step: %s saved by VS Code's autosave before the check", step.get("id"))
                 return True
-        log.info("check_step: %s still unsaved after %.1f s: the save decides", step.get("id"), self.AUTOSAVE_WAIT_S)
+        log.info("check_step: %s still unsaved after %.1f s: the save decides", step.get("id"), hold)
         return False
 
     def read_from(self, step: dict) -> dict | None:
@@ -7052,7 +7078,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         Preview -> confirm -> act -> undo; never types into the editor, never presses Return."""
         if self.lesson_mode:  # Nov 29: Do it for me writes the lesson's file: never silently while another copy is on screen
             await self._refresh_wrong_folder(step)
-            if await self._wrong_copy_card(step, saved_elsewhere=self._ahead_persisted(step)):
+            if await self._wrong_copy_card(step):  # a fresh read of the titles / S2 only
                 return
         diff = (self.last_offtrack or {}).get("diff") or {}
         command = diff.get("command")
@@ -7289,14 +7315,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             # on screen. VS Code saves the step's file first (the companion); without it, the folder's autosave gets
             # one bounded wait when the screen shows the step's code the disk doesn't have yet. A run step checks
             # the code that will run: saved first, as before.
-            still_ahead = None
             if not await self._save_step_file(step):
-                still_ahead = await self._await_autosave(step) is False
+                await self._await_autosave(step)
             # Nov 29 (Eyuel saved, Check still failed; Do it for me changed nothing he could see): the nn.py on his
-            # screen was not the lesson's. VS Code's window on another copy of the step's file, or code on screen
-            # that the lesson's file never gets though its folder autosaves: say so, never a "Not yet" or "Save".
+            # screen was not the lesson's. Only a real signal says so (VS Code's window titles, S2's detector): then
+            # one line naming both copies, never a "Not yet" or "Save".
             await self._refresh_wrong_folder(step)
-            if await self._wrong_copy_card(step, saved_elsewhere=bool(still_ahead), check=True):
+            if await self._wrong_copy_card(step, check=True):
                 return
         if self.screen is not None:  # a new frame, not one from before their last keystroke
             if (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
@@ -8005,16 +8030,23 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
         known = self._dirty_known(step)
         if known is not False:
+            self._ahead_since = None  # the editor's own word decides
             return known
-        # Nov 28: no companion and no ● read in the title: the step's code on screen that the disk lacks is unsaved
+        # Nov 28: no companion and no ● read in the title: step code on screen that the disk lacks is held as unsaved,
+        # quietly and briefly (review round 2): at most the autosave delay + 1.5 s (4 s cap), counted from the last
+        # change in WHICH lines are missing. After that the disk grades as before: Copilot's ghost text, a terminal
+        # paste or a second editor group must never keep a correct step from passing.
         file = self._step_file(step) or step.get("file") or ""
-        ahead = self._screen_ahead(step) if file else None
-        key = (step.get("id"), self.step_gen)
-        if ahead is None:
+        lines = self._ahead_lines(step) if file else None
+        if not lines:
             self._ahead_since = None
-        elif (self._ahead_since or (None,))[0] != key:
-            self._ahead_since = (key, self.clock())  # when the screen first got ahead of the disk (this step)
-        return ahead
+            return None
+        key = (step.get("id"), self.step_gen, lines)
+        if (self._ahead_since or (None,))[0] != key:
+            self._ahead_since = (key, self.clock())
+        if self.clock() - self._ahead_since[1] > self._autosave_hold_s():
+            return None
+        return Path(file).name
 
     def _dirty_known(self, step: dict) -> str | None | bool:
         """The editor's own word on the step's file: its name when unsaved, None when saved (the companion's dirty
@@ -8030,27 +8062,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         return False
 
     def _save_card_due(self, step: dict) -> bool:
-        """May a "Save nn.py" card go out on its own (no Check press) now? Always when the editor itself says the
-        file is unsaved. When only the screen is ahead of the disk (no companion, no ● read: Eyuel's setup), the
-        folder's autosave writes about a second later: hold the pass quietly for AUTOSAVE_WAIT_S plus a margin, and
-        say "Save" only after that, or at once when this folder doesn't autosave after a delay."""
-        if self._dirty_known(step) or self._unsaved_holds:
-            return True
-        since = self._ahead_since
-        if since is None or since[0] != (step.get("id"), self.step_gen):
-            return True
-        if not self._folder_autosaves():
-            return True
-        return self.clock() - since[1] >= self.AUTOSAVE_WAIT_S + self.AUTOSAVE_MARGIN_S
-
-    AUTOSAVE_MARGIN_S = 1.0
-
-    def _ahead_persisted(self, step: dict) -> bool:
-        """The screen has shown step code the lesson's file lacks for longer than the autosave takes, in a folder that
-        autosaves, and the editor never said "unsaved": the code on screen is in ANOTHER copy of the file (Nov 29)."""
-        since = self._ahead_since
-        return (since is not None and since[0] == (step.get("id"), self.step_gen) and not self._dirty_known(step)
-                and self.clock() - since[1] >= self.AUTOSAVE_WAIT_S + self.AUTOSAVE_MARGIN_S and self._folder_autosaves())
+        """May a "Save nn.py" card go out on its own (no Check press) now? Only when the editor itself says the file
+        is unsaved (the companion, ● in the title) or a pass is held on the companion's unsaved buffer. A screen
+        merely ahead of the disk says nothing: it is a short quiet hold, the autosave usually ends it."""
+        return bool(self._dirty_known(step) or self._unsaved_holds)
 
     @staticmethod
     def _tilde(path: str | Path | None) -> str:
@@ -8060,32 +8075,28 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         p, home = str(path), str(Path.home())
         return "~" + p[len(home):] if p == home or p.startswith(home + os.sep) else p
 
-    def _wrong_copy(self, step: dict, *, saved_elsewhere: bool = False) -> dict | None:
+    def _wrong_copy(self, step: dict) -> dict | None:
         """The learner works on another copy of the step's file -> the card's parts {where, can_adopt}, else None.
-        Evidence: VS Code's window shows the step's file in another folder (S2's wrong_folder: same_file or a window
-        on a folder that holds many lessons; else the title), or `saved_elsewhere`: code on screen the lesson's file
-        never got although its folder autosaves (Check waited for it)."""
+        Only a real signal: VS Code's window shows the step's file in another folder (S2's wrong_folder: same_file,
+        or a window on a folder that holds many lessons; else the window title). Never inferred from OCR vs disk."""
         if not self.lesson_mode:
             return None
         if other := self._other_folder(step):
             wf = self._wrong_folder or {}
             return {"where": self._tilde(wf.get("learner_folder")) or other, "can_adopt": bool(wf.get("can_adopt"))}
-        if saved_elsewhere and self._folder_autosaves():
-            return {"where": None, "can_adopt": False}
         return None
 
-    async def _wrong_copy_card(self, step: dict, *, saved_elsewhere: bool = False, check: bool = False) -> bool:
+    async def _wrong_copy_card(self, step: dict, *, check: bool = False) -> bool:
         """One plain line: which copy the learner edits and which one this lesson checks (full folder), with Open (the
         lesson's file in its own window) and, when it can, Use this folder. Never "Not yet" / "Save" for code that is
         simply in another copy. -> True when it went out."""
-        wrong = self._wrong_copy(step, saved_elsewhere=saved_elsewhere)
+        wrong = self._wrong_copy(step)
         file = Path(self._step_file(step) or step.get("file") or "").name
         if wrong is None or not file:
             return False
         mine = self._tilde(self.workdir)
-        body = (f"You're editing {file} in {wrong['where']}. This lesson checks {mine}/{file}." if wrong["where"]
-                else f"The {file} on your screen isn't this lesson's copy. This lesson checks {mine}/{file}.")
-        log.info("wrong copy of %s: on screen %s, lesson %s", file, wrong["where"] or "(unknown folder)", self.workdir)
+        body = f"You're editing {file} in {wrong['where']}. This lesson checks {mine}/{file}."
+        log.info("wrong copy of %s: on screen %s, lesson %s", file, wrong["where"], self.workdir)
         card = {"stepId": step["id"], "kind": "step", "title": f"Different copy of {file}", "body": body,
                 "actions": ["open_editor"] + (["use_this_folder"] if wrong["can_adopt"] else []),
                 "readFrom": {"source": "disk", "file": file, "folder": mine, "text": f"Read {file} in {mine}"}}
@@ -8095,22 +8106,6 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if check:
             await self._status("watching", check=True)
         return True
-
-    def _folder_autosaves(self) -> bool:
-        """Does VS Code save this lesson's files by itself after a delay? The folder's files.autoSave, else the
-        learner's user setting. Unknown or unreadable: no (nothing waits on it, nothing is claimed from it). A lesson
-        folder under the lessons root has afterDelay unless the learner chose otherwise (core.ensure_autosave)."""
-        try:
-            from server.workspace import core
-
-            for p in (Path(self.workdir) / ".vscode" / "settings.json", core.vscode_user_settings()):
-                if p.is_file():
-                    m = re.search(r'"files\.autoSave"\s*:\s*"(\w+)"', p.read_text(encoding="utf-8", errors="replace"))
-                    if m:
-                        return m.group(1) == "afterDelay"
-        except Exception:  # noqa: BLE001
-            pass
-        return False
 
     def _other_folder(self, step: dict, any_window: bool = False) -> str | None:
         """VS Code edits the step's file in ANOTHER folder (another lesson's) -> that folder's name. S2's detector
@@ -8274,10 +8269,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if (not name or not results or any(r.get("status") != "pass" for r in results) or self._other_folder(step)
                 or self._untitled_editor()):
             return None
-        if not self._save_card_sent and self._save_card_due(step) and self._ahead_persisted(step):
-            self._save_card_sent = True  # the autosave never brought the screen's code: it's in another copy
-            self._spawn(self._wrong_copy_card(step, saved_elsewhere=True))
-        if not self._save_card_sent and self._save_card_due(step):  # only the screen ahead: the autosave first
+        if not self._save_card_sent and self._save_card_due(step):  # never on the screen alone (a short quiet hold)
             self._save_card_sent = True
             self._spawn(self._emit_card(editor_text.save_card(step["id"], name), window_s=60.0))
         return name
