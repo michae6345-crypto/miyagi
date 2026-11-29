@@ -4,10 +4,11 @@ import type { Layout } from '../../../../preload/api'
 import { notify, useLesson } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
 import { dockRect } from '../player/dock'
+import { useDock } from '../../core/dock'
 import { plain } from './code'
 import { hole, isUsableRect, MIN_VISIBLE_SHARE, overlapShare, toLocal } from './place'
 import { Spotlight } from './Spotlight'
-import { bonCircleFor, bonInBuild, drawnCircle, keepCircle, type KeptCircle } from './single'
+import { bonCircleFor, bonInBuild, captionWithCircle, drawnCircle, keepCircle, type KeptCircle } from './single'
 import { useOverlaysHidden } from '../../core/overlayHidden'
 import { getFeatures } from '../../core/registry'
 import { usePointing } from '../buddy/pointing'
@@ -55,6 +56,11 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
   kept.current = keepCircle(kept.current, { target: here && t ? t.rect : undefined, step, live, inBuild: bonBuilt })
   const bonMark = drawnCircle(kept.current, hidden)
   const circle = bonMark ? toLocal(bonMark, layout.origin) : undefined
+  // The caption goes with bon's loop (demo test 1, G6): once the loop fades, no label is left on its own.
+  const label = captionWithCircle(kept.current, live, hidden)
+  // The docked lesson panel (core/dock, screen points): the caption never goes under it (demo test 1, G7).
+  const docked = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
+  const panel = docked ? toLocal(docked, layout.origin) : undefined
 
   const text = here ? targets.map((x) => toLocal(x.rect, layout.origin)) : []
 
@@ -74,7 +80,8 @@ function SpotlightLayer({ layout }: { layout: Layout }): ReactNode {
       avoid={avoid}
       mode={mode}
       soft={textLesson && !showMe}
-      showCaption={!!here}
+      showCaption={!!here && label}
+      panel={panel}
       circle={circle}
       screen={screen}
     />

@@ -9,7 +9,7 @@
  * them by KeyName and the card draws the Keycap). Option names (Hint, Show me) are drawn as their pastel chips.
  */
 import type { IslandBox } from '../../core/Island'
-import type { Rect } from './place'
+import { dockedButton, type Rect } from './place'
 import { usePrefs } from '../../core/prefs'
 import { useCircle } from '../circle/store'
 import { usePtt } from '../ptt/store'
@@ -33,6 +33,10 @@ export type Anchor = {
 export type TipContext = {
   /** A rect for a selector, in overlay coordinates, or undefined when it isn't on screen. */
   rect: (selector: string) => Rect | undefined
+  /** Every match for a selector that is on screen, in DOM order (overlay coordinates). */
+  rects: (selector: string) => Rect[]
+  /** Where core/dock says the lesson panel rests (overlay coordinates), while it is docked open. */
+  dock?: Rect
   /** The element itself (for reading its data-* state). */
   el: (selector: string) => HTMLElement | null
   island: IslandBox
@@ -90,6 +94,15 @@ const SEL = {
 /** The lesson panel's view (working, checking, notyet, hint, passed), when it is on screen. */
 const panelView = (c: TipContext): string | undefined => c.el(SEL.panel)?.dataset.view
 
+/**
+ * Beside the docked panel, level with its real element (demo test 1, G8): the element inside the panel that rests on
+ * the dock, never an exiting panel's or a clipped one. Not known: no anchor, so the tip hides instead of floating.
+ */
+function inDock(c: TipContext, selector: string): Anchor | undefined {
+  const hit = dockedButton(c.rects(selector), c.rects(SEL.panel), c.dock)
+  return hit ? { target: hit.target, avoid: hit.panel, side: 'left' } : undefined
+}
+
 /** The island's live layer for a mode, when that mode is the one on screen and nothing has borrowed the island. */
 function islandAnchor(c: TipContext, mode: string): Anchor | undefined {
   if (!c.island.visible || !c.island.pill || c.island.mode !== mode) return undefined
@@ -106,9 +119,7 @@ export const TIPS: Tip[] = [
     // must not follow it away.
     anchor: (c) => {
       if (!c.panelOpen) return undefined
-      const target = c.rect(SEL.check)
-      const avoid = c.rect(SEL.panel)
-      return target && avoid ? { target, avoid, side: 'left' } : undefined
+      return inDock(c, SEL.check)
     },
     // A check started (from the button or a key), or its answer is already in.
     done: (c) => {
@@ -128,9 +139,7 @@ export const TIPS: Tip[] = [
       const view = panelView(c)
       if (!view || view === 'passed' || view === 'checking' || view === 'hint') return undefined
       if (view !== 'notyet' && (c.stepIndex < 1 || c.stepAge < HELP_AFTER_MS)) return undefined
-      const target = c.rect(SEL.help)
-      const avoid = c.rect(SEL.panel)
-      return target && avoid ? { target, avoid, side: 'left' } : undefined
+      return inDock(c, SEL.help)
     },
     done: (c) => c.did('hint') || c.did('show_me') || panelView(c) === 'hint'
   },

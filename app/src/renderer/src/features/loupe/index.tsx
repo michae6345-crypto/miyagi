@@ -18,6 +18,7 @@ import { useRef, type ReactNode } from 'react'
 import type { Layout } from '../../../../preload/api'
 import type { Rect } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
+import { useDock } from '../../core/dock'
 import { color, fill, radius, shadows, spring, text } from '../../core/theme'
 import { useLauncherOpen } from '../launcher/store'
 import { hole, holeRadius, isUsableRect, MIN_VISIBLE_SHARE, overlapShare, toLocal } from '../spotlight/place'
@@ -43,6 +44,9 @@ function LoupeLayer({ layout }: { layout: Layout }): ReactNode {
   const local = t && isUsableRect(t.rect) ? toLocal(t.rect, layout.origin) : undefined
   const here = local && overlapShare(hole(local), screen) >= MIN_VISIBLE_SHARE ? local : undefined
   const on = !!(t && here && wantsZoom(here, (t as { zoom?: unknown }).zoom))
+  // The docked lesson panel (screen points): the callout never goes under it (demo test 1, G7).
+  const docked = useDock((d) => (d.open && !d.collapsed ? d.rect : undefined))
+  const panel = docked ? toLocal(docked, layout.origin) : undefined
   // Motion (docs/MOTION.md): keyed by position, every small move of the target (a scroll, the editor reflowing)
   // remounted the loupe, so a second callout regrew from the button while the first faded. Now a nearby move keeps
   // the callout and it glides there on the spring; only a jump to somewhere else grows a new one.
@@ -63,16 +67,16 @@ function LoupeLayer({ layout }: { layout: Layout }): ReactNode {
           exit={{ opacity: 0 }}
           transition={fade.in}
         >
-          <Callout target={here} glyph={glyphFrom(t?.caption)} bounds={bounds} reduced={reduced} />
+          <Callout target={here} glyph={glyphFrom(t?.caption)} bounds={bounds} avoid={panel ? [panel] : []} reduced={reduced} />
         </motion.div>
       )}
     </AnimatePresence>
   )
 }
 
-function Callout({ target, glyph, bounds, reduced }: { target: Rect; glyph?: string; bounds: Rect; reduced: boolean }): ReactNode {
+function Callout({ target, glyph, bounds, avoid, reduced }: { target: Rect; glyph?: string; bounds: Rect; avoid: Rect[]; reduced: boolean }): ReactNode {
   const ring = ringSize(target)
-  const box = placeCallout(hole(target), { w: ring.w + PAD * 2, h: ring.h + PAD * 2 }, bounds)
+  const box = placeCallout(hole(target), { w: ring.w + PAD * 2, h: ring.h + PAD * 2 }, bounds, avoid)
   const line = arrow(box, hole(target))
   // Grow out of the real button: start at its center, small, and spring to the callout.
   const from = { x: target.x + target.w / 2 - (box.x + box.w / 2), y: target.y + target.h / 2 - (box.y + box.h / 2) }
