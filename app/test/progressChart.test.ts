@@ -6,7 +6,8 @@ import assert from 'node:assert/strict'
 import { before, describe, test } from 'node:test'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { addDays, dayKey, EMPTY_V4, firstActive, mondayOf, weekBars, weeks12, weeksTitle, weeksWorthShowing, type V4 } from '../src/renderer/src/features/progress/v4/model'
+import { readFileSync } from 'node:fs'
+import { addDays, dayKey, EMPTY_V4, firstActive, mondayOf, nextSteps, weekBars, weekHeadline, weeks12, weeksTitle, weeksWorthShowing, type V4 } from '../src/renderer/src/features/progress/v4/model'
 
 // The test loader compiles JSX the classic way (React.createElement), as test/appsSidebar.test.ts does.
 ;(globalThis as { React?: unknown }).React = React
@@ -137,5 +138,58 @@ describe('bar charts: no guide line, no label on a bar', () => {
   test("the daily chart labels every day with something in it, today's 13 included", () => {
     const h = html(false, eyuel)
     for (const n of [15, 31, 9, 18, 13]) assert.match(h, new RegExp(`>${n}<`))
+  })
+})
+
+describe('the band: one number for the week (Adrian picked c, Nov 28)', () => {
+  test('before `activity` arrives: no number at all (never a 0 that then jumps)', () => {
+    assert.deepEqual(weekHeadline({ ...EMPTY_V4 }, NOW), { state: 'waiting' })
+  })
+  test("Eyuel's first day: 13 min and the steps that grew bon", () => {
+    const v = { ...days([[0, 13]]), week: { minutes: 13, steps: 4, mastered: 0 } }
+    assert.deepEqual(weekHeadline(v, NOW), { state: 'some', minutes: 13, steps: 4 })
+  })
+  test('without the engine week: summed from the last 7 days', () => {
+    assert.deepEqual(weekHeadline(days([[6, 15], [0, 13]]), NOW), { state: 'some', minutes: 28, steps: 2 })
+  })
+  test('steps only when minutes are not tracked', () => {
+    const v = { ...days([[0, 13]]), minutesKnown: false }
+    const h = weekHeadline(v, NOW)
+    assert.equal(h.state, 'some')
+    assert.equal(h.state === 'some' ? h.minutes : -1, undefined)
+  })
+  test('a learner back after a quiet week: "nothing yet", never "0 min"', () => {
+    assert.deepEqual(weekHeadline(days([[20, 30]]), NOW), { state: 'none' })
+  })
+})
+
+describe("the tracks' Next says how far along it is", () => {
+  const near = [
+    { label: 'Broadcasting', done: 2, need: 4, mastered: false },
+    { id: 'nn.layer', label: 'Layers as `matrices`', done: 3, need: 5, mastered: false }
+  ]
+  test('by label, ignoring case and backticks', () => {
+    assert.equal(nextSteps('broadcasting', near)?.done, 2)
+    assert.equal(nextSteps('Layers as matrices', near)?.id, 'nn.layer')
+  })
+  test('a skill with no steps yet: nothing (the name alone)', () => {
+    assert.equal(nextSteps('Loss', near), undefined)
+  })
+})
+
+describe('Progress says each number once (MIC-105)', () => {
+  const page = readFileSync(new URL('../src/renderer/src/features/progress/v4/Page.tsx', import.meta.url), 'utf8')
+  test('no second row of numbers, no recent passes, no rail plans, no closest-to-mastered list', () => {
+    for (const gone of ['practiced in all', 'practiced this week', 'Recently passed', 'Closest to mastered', 'Browse plans', 'skills mastered.']) {
+      assert.ok(!page.includes(gone), `"${gone}" is back on the page`)
+    }
+  })
+  test('one band with bon, the week and its bars; the weeks chart behind weeksWorthShowing', () => {
+    assert.match(page, /data-progress-band/)
+    assert.match(page, /weekHeadline\(v4, now\)/)
+    assert.match(page, /const many = v4\.activitySeen && weeksWorthShowing\(w12\)/)
+  })
+  test('the lede is first run only', () => {
+    assert.match(page, /const lede = first \?[^\n]*: ''/)
   })
 })

@@ -12,13 +12,14 @@ import { weeksTitle, type Bar } from './model'
 export const CHART_W = 684
 
 /** Where each bar sits and which values show: the daily chart labels every day, the weekly one Now and its peak. */
-export function barLayout(bars: Bar[], weekly: boolean, height: number, empty = false) {
+export function barLayout(bars: Bar[], weekly: boolean, height: number, empty = false, width = CHART_W) {
   const base = height - 30
   const top = 18
   const max = Math.max(...bars.map((b) => b.value), 0)
   const scale = Math.max(max, 1) * 1.08
-  const bw = weekly ? 40 : 60
-  const gap = bars.length > 1 ? (CHART_W - bars.length * bw) / (bars.length - 1) : 0
+  // Narrower than the page's chart (a layout option's band): bars narrow with it, text keeps its size.
+  const bw = Math.round(((weekly ? 40 : 60) * Math.min(width, CHART_W)) / CHART_W)
+  const gap = bars.length > 1 ? (width - bars.length * bw) / (bars.length - 1) : 0
   const peak = bars.reduce((p, b, i) => (b.value > bars[p].value ? i : p), 0)
   return bars.map((b, i) => {
     const h = (b.value / scale) * (base - top)
@@ -33,19 +34,19 @@ export function barLayout(bars: Bar[], weekly: boolean, height: number, empty = 
   })
 }
 
-export function Bars({ bars, minutes, weekly, height, empty }: { bars: Bar[]; minutes: boolean; weekly: boolean; height: number; empty?: boolean }): ReactNode {
+export function Bars({ bars, minutes, weekly, height, empty, width = CHART_W }: { bars: Bar[]; minutes: boolean; weekly: boolean; height: number; empty?: boolean; width?: number }): ReactNode {
   const unit = minutes ? 'minutes' : 'steps'
-  const marks = barLayout(bars, weekly, height, empty)
+  const marks = barLayout(bars, weekly, height, empty, width)
   const base = height - 30
   return (
     <svg
       role="img"
       aria-label={weekly ? weeksTitle(bars, unit).label : `This week, ${unit} a day`}
-      viewBox={`0 0 ${CHART_W} ${height}`}
+      viewBox={`0 0 ${width} ${height}`}
       className="block h-auto w-full"
       style={{ overflow: 'visible' }}
     >
-      <path d={`M0 ${base}H${CHART_W}`} stroke={fill.track} />
+      <path d={`M0 ${base}H${width}`} stroke={fill.track} />
       {marks.map(({ bar: b, x, w, h, value }) => {
         // A week still to come (the chart starts at the learner's first week): an empty slot, nothing drawn.
         if (b.future) return <g key={b.key} data-future />

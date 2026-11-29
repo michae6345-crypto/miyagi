@@ -374,6 +374,25 @@ export function weekNums(v: V4, now: number): WeekNums {
   const minutes = v.minutesKnown ? bars.reduce((n, b) => n + (v.days.get(b.key)?.minutes ?? 0), 0) : undefined
   return { minutes, steps }
 }
+/**
+ * The band's headline (MIC-105, Adrian's pick c): this week's one number. `waiting` until `activity` arrives (no zeros
+ * that then jump), `none` when nothing passed in the last 7 days (no "0 min"), else minutes (when tracked) and steps.
+ */
+export type WeekHeadline = { state: 'waiting' } | { state: 'none' } | { state: 'some'; minutes?: number; steps: number }
+export function weekHeadline(v: V4, now: number): WeekHeadline {
+  if (!v.activitySeen) return { state: 'waiting' }
+  const wk = weekNums(v, now)
+  const any = wk.steps > 0 || (wk.minutes ?? 0) > 0 || weekBars(v, now).some((b) => b.value > 0)
+  if (!any) return { state: 'none' }
+  return { state: 'some', minutes: wk.minutes, steps: wk.steps }
+}
+
+/** How far along a track's next skill is, from "closest to mastered" (by label, as the Tracks table names it). */
+export function nextSteps(label: string, near: SkillSteps[]): SkillSteps | undefined {
+  const k = plain(label).toLowerCase()
+  return near.find((s) => plain(s.label).toLowerCase() === k)
+}
+
 /** All-time numbers: the engine's `activity.totals` when sent, otherwise summed from the days (never guessed). */
 export function allNums(v: V4, lessonsFinished: number): { minutes?: number; steps: number; lessons: number } {
   let steps = 0
