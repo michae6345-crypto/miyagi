@@ -859,12 +859,13 @@ function postEvent(type, extra) {
     const req = http.request({ hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || 80, path: u.pathname,
       method: 'POST', timeout: EVENT_TIMEOUT_MS, headers });
     req.on('timeout', () => req.destroy());
-    req.on('error', () => { /* engine not running: fine */ });
+    req.on('error', () => { S.selectionWatch = false; /* engine not running: fine; no selections until it answers again */ });
     req.on('response', (r) => {
       // selectionWatch (0.0.9): the engine says whether an app turned "Explain what I highlight" on. Absent (an older
       // engine) or false: no selection is ever sent. Every reply carries it, so a switch in Settings lands within the
       // next event (focus, editor, save ...).
       let raw = '';
+      r.on('error', () => { /* destroyed mid-body (timeout): the flag stays as it was */ });
       r.setEncoding('utf8');
       r.on('data', (c) => { if (raw.length < 4096) raw += c; });
       r.on('end', () => {

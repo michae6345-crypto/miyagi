@@ -5,7 +5,7 @@
  *               stepped left off the lesson panel and anything reserved, always inside the work area; with no rect, in
  *               the right column (under the lesson panel, else at the work area's top right)
  *   panelSpot   where the explanation opens: the RIGHT column the lesson panel lives in (360 wide, 16 in), under the
- *               panel when there is room, else over the panel's lower part; never left of that column, so it never
+ *               panel when there is room, else over the panel in its largest free gap; never left of that column, so it never
  *               covers the editor or the selection
  *   overlaps    two rects touch
  *
@@ -21,7 +21,7 @@ export const INSET = 16
 /** Top of the right column with no lesson panel (theme.dock.top: under the menu bar and the island). */
 export const COLUMN_TOP = 52
 const GAP = 10
-/** Below this much room under the lesson panel, the explanation sits over the panel's lower part instead. */
+/** Below this much room under the lesson panel, the explanation sits over the panel, in its largest free gap. */
 export const MIN_ROOM = 170
 export const PANEL_MAX_H = 320
 
@@ -74,7 +74,7 @@ export function chipSpot(view: View, sel: Rect | undefined, avoid: readonly Rect
  * `clear`: rects that must stay clickable inside the lesson panel (its buttons, measured by the layer: Check my work,
  * Next step, Show me ...). With no room under the panel the explanation sits over the panel, in the LARGEST free gap
  * between its header, its controls and its footer. It never leaves the right column (left of it is the editor, which
- * layout.fit puts right beside the panel); when even the largest gap is short it takes that gap anyway and scrolls.
+ * layout.fit puts right beside the panel); when even the largest gap is under 96 pt the box is still 96 tall (it may cover a neighbouring control until closed).
  */
 export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = []): Rect {
   const wa = view.workArea
@@ -90,7 +90,8 @@ export function panelSpot(view: View, dock: Rect | undefined, wantH: number, cle
     const g = largestGap(dock.y + DOCK_HEADER, dock.y + dock.h - DOCK_FOOTER, clear)
     const gh = Math.max(96, g.end - g.start) // a short gap still gets a readable box (it scrolls)
     const y = Math.min(g.start, Math.max(dock.y + DOCK_HEADER, dock.y + dock.h - DOCK_FOOTER - gh))
-    return { x, y, w, h: Math.min(h, gh) }
+    const ph = Math.min(h, gh)
+    return { x, y: Math.max(wa.y + 8, Math.min(y, bottom - ph)), w, h: ph } // never past the work area's bottom
   }
   const x = columnX(view)
   const top = Math.max(COLUMN_TOP, wa.y + GAP)
