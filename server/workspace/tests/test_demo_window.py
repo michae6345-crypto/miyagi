@@ -66,7 +66,7 @@ def test_a_second_open_never_reopens_or_adds_a_window(tmp_path):
         calls.append(list(argv))
         return True
 
-    quiet = {"trusted": lambda: False, "previous": None, "arrange_windows": False}
+    quiet = {"trusted": lambda: False, "previous": None, "arrange_windows": False, "window_up": lambda ed: True}
     first = E.open_lesson_editor(folder, "nn.py", lesson_id="L", runner=run, focus=lambda: CODE,
                                  windows=lambda: [], **quiet)
     assert first["opened"] and not first.get("already")
@@ -134,7 +134,7 @@ def test_without_accessibility_nothing_tries_to_size_the_window(tmp_path, monkey
     monkeypatch.setattr(E, "AX", lambda: pytest.fail("no AX call without Accessibility"))
     calls: list = []
     rep = E.open_editor_report(folder, "nn.py", runner=lambda argv: calls.append(argv) or True, editor=VSC,
-                               trusted=lambda: False, previous=None, fullscreen=True)
+                               trusted=lambda: False, previous=None, fullscreen=True, window_up=lambda ed: True)
     assert rep["opened"] and rep["fullscreen"].startswith("skipped: Accessibility not granted")
     assert "-n" not in calls[0]
 

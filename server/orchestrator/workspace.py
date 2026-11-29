@@ -675,7 +675,8 @@ class Workspace:
                 workdir, file or _starter_pick(ws, workdir), lesson_id=self._key(), fullscreen=full and real,
                 explicit=explicit, runner=None if (real and not full) else self.run, **(holds if real else {}),
                 **({} if real else {"focus": lambda: None, "background": False, "arrange_windows": False,
-                                     "trusted": lambda: False, "previous": None, "windows": lambda: []}))
+                                     "trusted": lambda: False, "previous": None, "windows": lambda: [],
+                                     "window_up": lambda ed: True}))  # never this Mac's real VS Code windows
             self.opened = workdir
             return
         if self.opened == workdir:  # older S2: at most once per folder

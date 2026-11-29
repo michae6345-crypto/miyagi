@@ -11,6 +11,7 @@
  * Run from app/: node --import tsx --import ./test/setup.mjs --test --test-force-exit test/*.test.ts
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, afterEach, before, beforeEach, describe, test } from 'node:test'
@@ -299,6 +300,7 @@ describe('wired to auth.ts and cloud.ts', () => {
 
   test('a Google sign-in sends /v1/session (not /v1/link), caches the answer and tells the renderer', async () => {
     auth.setup(h.ctx)
+    await authRestored()
     cloudSession.setup(h.ctx)
     const g = await startGoogle(h)
     supa.codes.set('code-S', { challenge: g.challenge, user: ALICE })
@@ -320,6 +322,7 @@ describe('wired to auth.ts and cloud.ts', () => {
   test('launch while signed in: session:get with nothing cached asks the cloud; sign-out drops the numbers', async () => {
     writeSession(h.dir, supa.session(ALICE))
     auth.setup(h.ctx)
+    await authRestored()
     cloudSession.setup(h.ctx)
     const first = (await h.invoke('session:get')) as ReturnType<typeof viewOf>
     assert.equal(first.caps, undefined, 'nothing cached yet')

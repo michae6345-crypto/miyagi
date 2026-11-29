@@ -12,7 +12,8 @@
  *       otherwise                 → the Library (home: Continue, Ready to run, the progress entry)
  *   - A cold launch opens the Library too (the gate closed: the same home window, in its first-run flow at the login).
  *     Not when started at login, not with MIYAGI_QUIET_LAUNCH=1.
- *   - The menu bar item (Tray): Open miyagi, Start a lesson (the launcher), Settings…, Quit miyagi. It keeps miyagi
+ *   - The menu bar item (Tray): Open miyagi, Start a lesson (the launcher), End lesson (only while a lesson runs,
+ *     createLessonOn), Settings…, Quit miyagi. It keeps miyagi
  *     reachable with every window closed (the overlay app has no Dock icon until an app window opens, appWindows.ts).
  *     While the launch gate is closed (main/gate.ts: login and setup not through yet) it shows only Open miyagi and
  *     Quit miyagi, and nothing asks the overlay for the launcher or Settings.
@@ -29,6 +30,7 @@
  * popup over the non-focusable overlay. Typechecked; stage-checked through features/launch/web.ts.
  */
 import { app, Menu, nativeImage, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { cmd } from '../../common/wire'
 import { defineMainFeature } from '../context'
 import { gateIsOpen, gateView, onGate } from '../gate'
 import { getPrefs, onPrefsChange } from '../prefs'
@@ -54,6 +56,35 @@ app.on('open-file', (e) => {
 
 /** Kept for the life of the app: a Tray that gets garbage-collected leaves the menu bar. */
 let tray: Tray | undefined
+
+/** The engine event fields the End lesson item reads. */
+export type LessonEvent = { type: string; payload?: unknown }
+
+/**
+ * Whether the menus offer "End lesson" (Nov 28, Michael: the learner must be able to end a lesson at any point, also
+ * with the overlays hidden or the panel collapsed): a lesson of this run is on (its lesson.ready, until lesson.ended)
+ * and the engine is connected (offline, end_lesson can't go out). An "interrupted" end (an engine deploy) comes back
+ * with the same lesson, so it keeps the item; the disconnect that follows drops it until the replay's lesson.ready.
+ * `changed` runs only when the answer flips.
+ */
+export function createLessonOn(changed: () => void = () => undefined): { event(e: LessonEvent): void; status(connected: boolean): void; on(): boolean } {
+  let on = false
+  const put = (next: boolean): void => {
+    if (next === on) return
+    on = next
+    changed()
+  }
+  return {
+    event(e) {
+      if (e.type === 'lesson.ready') put(true)
+      else if (e.type === 'lesson.ended' && (e.payload as { reason?: unknown } | undefined)?.reason !== 'interrupted') put(false)
+    },
+    status(connected) {
+      if (!connected) put(false)
+    },
+    on: () => on
+  }
+}
 
 function startedAtLogin(): boolean {
   try {
@@ -133,12 +164,29 @@ export default defineMainFeature({
 
     const quitFromMenu = (): void => quitFor("the menu bar item's Quit miyagi", () => ctx.app.quit())
     const launcherKey = (): string => getPrefs().shortcuts.launcher ?? ctx.platform.accelerators.launcher
+
+    // End lesson, while a lesson runs: from the menu bar (overlays hidden, the panel collapsed) and the pill's
+    // right-click, two clicks from anywhere. The same end_lesson as the launcher's End: the engine answers lesson.ended
+    // "stopped", the island reads "Lesson saved · Undo" and goes idle, and hidden overlays come back (overlay-hide.ts).
+    // Sent from main, so it works even when the overlay is hidden. It never shows or focuses a miyagi window.
+    const lessonOn = createLessonOn(() => tray?.setContextMenu(Menu.buildFromTemplate(template())))
+    try {
+      ctx.engine.onEvent((e) => lessonOn.event(e))
+      if (typeof ctx.engine.onStatus === 'function') ctx.engine.onStatus((connected) => lessonOn.status(connected))
+    } catch {
+      /* a test context without an engine: no lesson ever runs */
+    }
+    const endLesson = (): void => {
+      if (lessonOn.on()) ctx.engine.send(cmd('end_lesson', {}))
+    }
+
     const template = (): MenuItemConstructorOptions[] =>
       gateIsOpen() ? full() : [{ label: 'Open miyagi', click: openHome }, { label: 'Quit miyagi', click: quitFromMenu }]
     const full = (): MenuItemConstructorOptions[] => [
       { label: 'Open miyagi', click: openHome },
       // The launcher's own global key (the learner's own when rebound), shown (not registered twice).
       { label: 'Start a lesson', accelerator: launcherKey(), registerAccelerator: false, click: () => askOverlay('launcher') },
+      ...(lessonOn.on() ? [{ label: 'End lesson', click: endLesson }] : []),
       { label: 'Show me around', click: () => askOverlay('tour') },
       { label: 'Settings…', click: () => askOverlay('settings') },
       { type: 'separator' },

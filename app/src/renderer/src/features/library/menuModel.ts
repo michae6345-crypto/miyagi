@@ -6,6 +6,8 @@
  *   Reset lesson          library.reset {id?, lessonId?}: back to step 1 with the starter files; the learner's old files
  *                         are set aside by the engine, never deleted. Only when engine.hello lists library.reset.
  *   Change lesson         the running lesson only: end_lesson (its place stays on the Continue row), then the Library.
+ *   End lesson            the running lesson only, two taps ("Tap to end"): end_lesson, the island offers Undo, and from
+ *                         the lesson panel the keyboard goes back to VS Code.
  *   Remove from library   library.remove {id}: Library cards and Home's continue card; the cached lesson moves aside on
  *                         the engine (recoverable), the lesson folder stays. Only when engine.hello lists library.remove.
  *
@@ -16,6 +18,7 @@ import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { openLibrary } from '../../core/surfaces'
 import { requestDashboard } from '../dashboard/store'
+import { handBackAfterCheck } from '../drawer/checkFocus'
 import { isLibraryId } from './sanitize'
 import { MENU_COPY, resetPayload, type MenuCaps, type MenuTarget } from './menuOptions'
 import { refresh } from './store'
@@ -72,8 +75,18 @@ export function changeLesson(): void {
   void openLibrary()
 }
 
+/**
+ * End lesson: the same end_lesson as the launcher's End (the engine answers lesson.ended "stopped": every store resets,
+ * the island reads "Lesson saved · Undo" and then goes idle). From the lesson panel the keyboard goes back to the
+ * learner's app (VS Code) once, never to a miyagi window: a press on the overlay makes miyagi the active app.
+ */
+export function endLesson(t: Pick<MenuTarget, 'where'>): void {
+  bridge.send(cmd('end_lesson', {}))
+  if (t.where === 'lesson') handBackAfterCheck()
+}
+
 export function outcomeLine(o: Outcome): string | undefined {
   return o === 'ok' ? undefined : o === 'timeout' ? MENU_COPY.slow : MENU_COPY.failed
 }
 
-export { capsFrom, MENU_COPY, menuOptions, resetPayload, type MenuCaps, type MenuOption, type MenuTarget, type MenuWhere } from './menuOptions'
+export { capsFrom, MENU_COPY, menuOptions, resetPayload, tapOutcome, type MenuCaps, type MenuOption, type MenuTarget, type MenuWhere } from './menuOptions'

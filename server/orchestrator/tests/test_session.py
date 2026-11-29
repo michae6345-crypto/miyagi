@@ -2704,7 +2704,8 @@ def test_preflight_card_actions_download_and_open_in_browser_are_handled(rig, mo
     run(go())
     assert opened[0] == ["open", "https://colab.research.google.com/"]
     assert rig.of("card")[-1]["title"] == "Tutorial files" and rig.of("card")[-1]["body"] == "Downloaded 0 files."
-    assert not any("Unknown action" in e["message"] for e in rig.of("error"))
+    from server.orchestrator.session import UNKNOWN_ACTION
+    assert not any(e["message"] == UNKNOWN_ACTION for e in rig.of("error"))  # every action above is a known one
 
 
 
@@ -2876,7 +2877,7 @@ def test_open_editor_without_code_on_path(tmp_path, monkeypatch):
         return argv[0] == "open"
 
     rep = ed.open_editor_report(folder, editor=vscode, runner=runner, arrange_windows=False, trusted=lambda: False,
-                                previous={})
+                                previous={}, window_up=lambda e: True)  # never this Mac's real VS Code windows
     assert rep["opened"] and calls[0][:2] == [str(fake_cli), str(folder.resolve())]  # never `-n`
     assert calls[1] == ["open", "-a", "Visual Studio Code", str(folder.resolve())]
 

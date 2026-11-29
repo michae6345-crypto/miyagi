@@ -116,7 +116,7 @@ def test_new_lesson_opens_a_new_window_over_an_older_miyagi_window(lessons, monk
     run = lambda a: calls.append(a) or True  # noqa: E731
     wins = lambda: A.vscode_windows([f"● calculator.py — {OLD}"])  # noqa: E731
     rep = E.open_lesson_editor(new, "calculator.py", lesson_id="L", runner=run, focus=lambda: None, windows=wins,
-                               trusted=lambda: False, previous=None, arrange_windows=False)
+                               trusted=lambda: False, previous=None, arrange_windows=False, window_up=lambda ed: True)
     # E21: `-n`, never `-r` (reusing the old lesson's window made it ask to save the old lesson's file)
     assert rep["reused_window"] and calls[0][:3] == ["/usr/local/bin/code", "-n", str(new.resolve())]
 

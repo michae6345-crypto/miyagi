@@ -1,6 +1,6 @@
 /**
  * Feature: drawer (v2, A1). The panel's header (Les-Anatomy "Collapse to pill" and "Step dots"): the tree and the
- * lowercase wordmark text, the lesson menu (Reset, Change lesson), "Fit VS Code beside" (only while VS Code reaches under the panel, fitBeside.ts), the Hide button (every overlay, tester Eyuel Nov 25), the collapse button, the lesson's title, the step dots and "Step N of M".
+ * lowercase wordmark text, the lesson menu (Reset, Change lesson, End lesson), "Fit VS Code beside" (only while VS Code reaches under the panel, fitBeside.ts), the Hide button (every overlay, tester Eyuel Nov 25), the collapse button, the lesson's title, the step dots and "Step N of M".
  */
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
@@ -31,7 +31,8 @@ export function Header({
   onCollapse: () => void
 }): ReactNode {
   const n = Math.min(total, Math.max(1, index + 1))
-  // The lesson menu (Nov 28, features/library/LessonMenu): Reset lesson, Change lesson. The one in-lesson place for it.
+  // The lesson menu (Nov 28, features/library/LessonMenu): Reset lesson, Change lesson, End lesson. The one in-lesson
+  // place for it; it stays live in every panel state (Checking, Not yet, Step done, complete, paused under a card).
   const lessonId = useLesson((s) => s.lesson?.id)
   const fit = useFitOffered()
   return (

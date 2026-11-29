@@ -5,6 +5,7 @@
  * Offline: a fake Supabase behind a stubbed fetch, a temp userData.
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -17,13 +18,14 @@ const ALICE = { sub: 'user-alice', email: 'alice@example.com', name: 'Alice Test
 let h: Harness
 let restore: () => void
 
-before(() => {
+before(async () => {
   const supa = new FakeSupabase()
   restore = stubFetch(supa, new FakeCloud())
   h = makeHarness()
   writeSession(h.dir, supa.session(ALICE, 3600)) // signed in on an earlier version: auth.bin, no age.json
   agegate.setup(h.ctx)
   auth.setup(h.ctx)
+  await authRestored()
 })
 after(() => {
   h.close()
@@ -68,6 +70,7 @@ test('the step only shows once: a relaunch with the result on file starts with t
     copyFileSync(join(h.dir, 'age.json'), join(h2.dir, 'age.json'))
     agegate.setup(h2.ctx)
     auth.setup(h2.ctx)
+    await authRestored() // auth.bin is read off the main thread (main/secureStore.ts)
     assert.equal(needsLogin(), false)
     assert.equal(gateView().login, true)
   } finally {

@@ -4,6 +4,7 @@
  * and the age step still blocks while no cloud token exists.
  */
 import assert from 'node:assert/strict'
+import { authRestored } from '../src/main/features/auth'
 import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,6 +95,7 @@ describe('the app side', () => {
     restore = stubFetch(new FakeSupabase(), new FakeCloud())
     h = makeHarness()
     auth.setup(h.ctx)
+    await authRestored()
     assert.equal(await accessToken(), undefined)
   })
 

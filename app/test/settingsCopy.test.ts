@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-const src = readFileSync(new URL('../src/renderer/src/features/settings/sections/General.tsx', import.meta.url), 'utf8')
+// The row (General.tsx) and its caption logic (islandPlace.ts) read together.
+const src = ['sections/General.tsx', 'islandPlace.ts'].map((f) => readFileSync(new URL(`../src/renderer/src/features/settings/${f}`, import.meta.url), 'utf8')).join('\n')
 
-test('General.tsx never mentions Boring Notch', () => {
+test('Settings > Island never mentions Boring Notch', () => {
   assert.doesNotMatch(src, /boring/i)
   assert.doesNotMatch(src, /other notch app/i)
 })

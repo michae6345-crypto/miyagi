@@ -570,7 +570,7 @@ def last_hint(session: Any, step: dict) -> dict | None:
 
 def fallback_answer(session: Any, kind: str, text: str | None) -> dict | None:
     """A question that couldn't reach Claude (no Wi-Fi): Explain more on a selection gets its offline card, any other
-    question the step's own Explain card, in place of "Couldn't reach Claude"."""
+    question the step's own Explain card, in place of "Couldn't reach miyagi cloud"."""
     step = session.step
     if step is None:
         return None

@@ -2,10 +2,11 @@
  * Feature: library. The lesson "..." menu (Nov 28), one component for every lesson card: Library rows and the preview,
  * Home's continue card, Progress's Continue, and the lesson panel's header. Logic in menuModel.ts.
  *
- * Neutral chrome only (no pastel, never the primary): a quiet "..." button and a small popover of rows. Reset and
- * Remove are two taps, as the cards' TwoTap: the first tap arms the row ("Start over from step 1?"), the second acts;
- * it disarms after ARM_MS. Keyboard: the trigger is a real button (Enter / Space opens), the rows take focus, arrows
- * move between them, Esc closes and returns focus. Every interactive part carries data-hit (the overlay's click-through).
+ * Neutral chrome only (no pastel, never the primary): a quiet "..." button and a small popover of rows. Reset, End
+ * lesson and Remove are two taps, as the cards' TwoTap: the first tap arms the row ("Start over from step 1?", "Tap to
+ * end"), the second acts; it disarms after ARM_MS, and one double-click never does both (menuOptions tapOutcome).
+ * Keyboard: the trigger is a real button (Enter / Space opens), the rows take focus, arrows move between them, Esc
+ * closes and returns focus. Every interactive part carries data-hit (the overlay's click-through).
  * A click on the menu never reaches the card under it (a row opens its preview on click).
  */
 import { motion } from 'motion/react'
@@ -14,15 +15,15 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { useCapability } from '../../core/lesson'
 import { color, fill, radius2, shadows, surface, type2 } from '../../core/theme'
 import { fade } from '../../core/ui/motion'
-import { capsFrom, changeLesson, MENU_COPY, menuOptions, outcomeLine, removeLesson, resetLesson, type MenuOption, type MenuTarget } from './menuModel'
+import { capsFrom, changeLesson, endLesson, MENU_COPY, menuOptions, outcomeLine, removeLesson, resetLesson, tapOutcome, type MenuOption, type MenuTarget } from './menuModel'
 import { primeCaps, useLibrary } from './store'
 
 /** How long an armed row waits for its second tap (the cards' TwoTap uses the same). */
 const ARM_MS = 10_000
 const W = 220
 
-const LABEL: Record<MenuOption, string> = { reset: MENU_COPY.reset, change: MENU_COPY.change, remove: MENU_COPY.remove }
-const ARMED: Partial<Record<MenuOption, string>> = { reset: MENU_COPY.resetArmed, remove: MENU_COPY.removeArmed }
+const LABEL: Record<MenuOption, string> = { reset: MENU_COPY.reset, change: MENU_COPY.change, end: MENU_COPY.end, remove: MENU_COPY.remove }
+const ARMED: Partial<Record<MenuOption, string>> = { reset: MENU_COPY.resetArmed, end: MENU_COPY.endArmed, remove: MENU_COPY.removeArmed }
 
 const stop = (e: SyntheticEvent): void => e.stopPropagation()
 
@@ -45,6 +46,8 @@ export function LessonMenu({ target, align = 'right' }: { target: MenuTarget; al
   const [line, setLine] = useState<string | undefined>()
   const root = useRef<HTMLSpanElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  /** When the armed row got its first tap (a second tap too soon after it is the same double-click). */
+  const armedAt = useRef(0)
 
   const close = (refocus = false): void => {
     setOpen(false)
@@ -76,16 +79,25 @@ export function LessonMenu({ target, align = 'right' }: { target: MenuTarget; al
 
   if (!options.length) return null
 
-  const act = async (o: MenuOption): Promise<void> => {
+  const act = async (o: MenuOption, detail?: number): Promise<void> => {
     if (busy) return
+    const now = Date.now()
+    const tap = tapOutcome(o, armed, armedAt.current, now, detail)
+    if (tap === 'ignore') return // one double-click is not two decisions
+    if (tap === 'arm') {
+      armedAt.current = now
+      setArmed(o)
+      setLine(undefined)
+      return
+    }
     if (o === 'change') {
       close()
       changeLesson()
       return
     }
-    if (armed !== o) {
-      setArmed(o)
-      setLine(undefined)
+    if (o === 'end') {
+      close()
+      endLesson(target)
       return
     }
     setBusy(true)
@@ -179,7 +191,7 @@ export function LessonMenu({ target, align = 'right' }: { target: MenuTarget; al
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   e.stopPropagation()
-                  void act(o)
+                  void act(o, e.detail)
                 }}
               >
                 {on ? (ARMED[o] ?? LABEL[o]) : LABEL[o]}

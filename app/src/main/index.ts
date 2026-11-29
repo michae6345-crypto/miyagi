@@ -12,6 +12,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, net, powerMonitor, s
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { V2_COMMANDS } from '../common/wire'
+import { islandFacts } from '../common/notch'
 import { setupIdentity } from './identity'
 import { EngineLink } from './engine'
 import { setShortcutCheck, setupPrefs, trackWindowBackground, windowBackground } from './prefs'
@@ -55,6 +56,7 @@ import { appendRotating, createIslandDiag, type IslandDiag } from './features/is
 import { helperPath } from './features/ptt'
 import { quitFor } from './features/crashLog'
 import { offerMoveToApplications } from './features/location'
+import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
 import { holdSplash, holdUntilPainted, showSplash, skipSplash } from './splash'
 
@@ -336,7 +338,7 @@ function layoutFor(win: BrowserWindow): Layout {
   const own = notchService?.layoutFor(display, getPrefs().island.place) ?? { ...notchFor(display), place: 'below' as const, coexist: false }
   // The island's display (the overlay's), for Settings' "In the notch" choice in any window (review, lesson-focus lane).
   const isl = notchService?.layoutFor(displayNow(), getPrefs().island.place)
-  const notch = { ...own, island: { hasNotch: !!isl?.hasNotch, known: !!isl?.known } }
+  const notch = { ...own, island: islandFacts(isl, display.id === displayNow().id) }
   return { notch, origin: { x: b.x, y: b.y }, width: b.width, height: b.height, pillTop: platform.pillTop, displayId: display.id, scaleFactor: display.scaleFactor, workArea: { x: wa.x - b.x, y: wa.y - b.y, width: wa.width, height: wa.height } }
 }
 
@@ -921,6 +923,9 @@ app.whenReady().then(async () => {
     openWindow: (route, args) => appWindows?.open(route, args),
     appWindow: (route) => appWindows?.get(route)
   })
+  // auth.bin is read off the main thread (main/secureStore.ts): the splash waits for it (HOLD_MAX_MS at most), so a
+  // stored session opens home signed in, and a Keychain prompt never leaves the screen empty.
+  holdSplash(authRestored())
   setupMenu()
   // A cold launch opens on the splash (main/splash.ts), in home's own frame; home opens and paints underneath it. Not when started at login
   // or for recordings (MIYAGI_QUIET_LAUNCH=1, the same switch features/launch.ts reads), not with MIYAGI_NO_SPLASH=1,

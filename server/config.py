@@ -354,9 +354,11 @@ def gemini_text_ok() -> bool:
 
 
 CLOUD_ERRORS = {  # plain card copy for the proxy's own refusals (no em dashes: UI copy)
-    "miyagi_paused": "miyagi is paused for a moment. Try again in a few minutes.",
+    # One line each, short enough for the pill (tests/test_error_copy.py). miyagi_auth: a 401 is healed by the app on
+    # its own (it mints a new install token, main/features/cloud.ts), so the way forward is a moment, not a relaunch.
+    "miyagi_paused": "miyagi is paused. Try again in a few minutes.",
     "miyagi_quota": "You've reached today's limit. It resets tomorrow.",
-    "miyagi_auth": "miyagi couldn't verify this Mac. Quit and reopen miyagi, then try again.",
+    "miyagi_auth": "miyagi couldn't verify this Mac. Try again in a moment.",
     "miyagi_region": "miyagi isn't available in your region yet.",  # the cloud's own words (451 region_unavailable)
 }
 
