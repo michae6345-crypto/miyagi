@@ -186,6 +186,8 @@ say() {
 drop_staging() { rm -rf "$STAGE_DIR"; }
 relaunch() { if [ "$RELAUNCH" = 1 ]; then open "$BUNDLE" >/dev/null 2>&1; fi; return 0; }
 plist() { PlistBuddy -c "Print :$1" "$2/Contents/Info.plist" 2>/dev/null; }
+# The device a path is on: BSD stat on macOS; GNU stat elsewhere (CI runs this helper's tests on Linux).
+if stat -f %d / >/dev/null 2>&1; then devof() { stat -f %d "$1"; }; else devof() { stat -c %d "$1"; }; fi
 # $1 >= $2 for x.y.z versions (a prerelease sorts below its release). Unreadable: no.
 ver_ge() {
   local re='^([0-9]+)\.([0-9]+)\.([0-9]+)(-(.+))?$' a1 a2 a3 ap b1 b2 b3 bp
@@ -245,7 +247,7 @@ if running; then say "kept $VERSION: miyagi is running again"; exit 0; fi
 OLD="$BUNDLE.old.$$"
 trap '' HUP INT TERM
 if ! mv "$BUNDLE" "$OLD"; then drop_staging; say "removed $VERSION: could not move $HAVE aside"; relaunch; exit 0; fi
-if [ "$(stat -f %d "$(dirname "$BUNDLE")")" = "$(stat -f %d "$STAGE_DIR")" ]; then
+if [ "$(devof "$(dirname "$BUNDLE")")" = "$(devof "$STAGE_DIR")" ]; then
   mv "$STAGED" "$BUNDLE"
 else
   ditto "$STAGED" "$BUNDLE"
