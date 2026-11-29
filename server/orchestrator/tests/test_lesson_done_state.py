@@ -316,28 +316,56 @@ def test_the_merged_headline_counts_the_merged_nodes():
     assert best_map(None, new)["headline"] == new["headline"]
 
 
-def test_a_replay_cut_off_by_a_quit_still_continues(lib_env):  # noqa: F811
-    """Mid-replay engine restart (a deploy's /end "interrupted", an app quit): the save is marked, and the learner gets
-    the Continue row, the resume card and the typed goal back at that step. Unmarked, the lesson stays done."""
-    from server.lesson import library
+def _interrupted_replay(folder: Path) -> str:
     from server.sessions import store
 
-    _, folder = lib_env
     _finished_then_replayed(folder)
     assert store.done_for(store.load())
     store.save({**store.load(), "interrupted": True})
     assert not store.done_for(store.load())
+    return (folder / "nn.py").read_text(encoding="utf-8")
+
+
+def test_a_replay_cut_off_by_a_quit_keeps_continue_and_the_card(lib_env):  # noqa: F811
+    """Mid-replay engine restart (a deploy's /end "interrupted", an app quit): the save is marked, so the learner still
+    gets the Continue row and the resume card. Unmarked, the lesson stays done."""
+    from server.lesson import library
+
+    _, folder = lib_env
+    _interrupted_replay(folder)
     assert [r for r in library.listing()["continue"] if r["lessonId"] == LESSON_ID]
     eng, _ = _engine()
     assert eng.resumer.pending_offer() is not None
-    assert curated.resumable_save(_graph(folder)) == str(folder)
+    assert curated.resumable_save(_graph(folder)) is None  # the typed-goal path: never this save
+    assert curated.resumable_save(_graph(folder), cont=True) == str(folder)  # the Continue row's path
 
-    async def go():
+
+def test_an_interrupted_replay_typed_goal_is_step_1_and_continue_is_step_3(lib_env):  # noqa: F811
+    """Coordinator, Nov 28: a typed goal ("Just teach me") of a lesson finished before always starts at step 1 on a
+    clean nn.py, also over an interrupted save newer than the finish; Continue goes back to step 3, the files kept."""
+    _, folder = lib_env
+    _interrupted_replay(folder)
+    eng, _ = _engine()
+
+    async def typed():
         await eng.session.learn_text("build a neural network")
         await asyncio.sleep(0.05)
         await eng.session.drain()
-    asyncio.run(go())
-    assert eng.session.idx == 2  # back at the replay's step 3
+    asyncio.run(typed())
+    assert eng.session.idx == 0 and eng.session.step["id"] == "nn1"
+    assert (folder / "nn.py").read_text(encoding="utf-8") == curated._starter()
+
+    _, folder2 = lib_env
+    mine = _interrupted_replay(folder2)  # the same Mac state again, a new engine, then the Continue row
+    eng2, _ = _engine()
+
+    async def cont():
+        await eng2.library_start("text-nn-from-scratch", cont=True)
+        await asyncio.sleep(0.05)
+        await eng2.session.drain()
+    asyncio.run(cont())
+    assert eng2.session.idx == 2 and eng2.session.step["id"] == "nn3"
+    assert (folder2 / "nn.py").read_text(encoding="utf-8") == mine
 
 
 def test_save_progress_marks_the_save_interrupted(lib_env):  # noqa: F811

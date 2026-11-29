@@ -275,7 +275,8 @@ class Resumer:
             self._pending = False
             if (saved is not None and lid and lid == saved.get("lessonId") and not saved.get("stopped")
                     and not is_demo(graph)  # a Demo start is always step 1, never a save's step
-                    and not store.done_for(saved)):  # Nov 28 (G2): a finished lesson's goal again is step 1
+                    and not store.finished_before(lid)):  # Nov 28 (G2): a finished lesson's goal again is step 1,
+                # also over an interrupted save (only the Continue row and the resume card bring that one back)
                 old = store.load_graph(saved)
                 if old is not None and len(old.get("steps") or []) > len(graph.get("steps") or []):
                     graph = old  # a partial rebuild: keep the full saved graph (later parts merge by id)

@@ -2591,7 +2591,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 return bool(saved and int(saved.get("stepIndex") or 0) >= 1 and not is_demo(graph))
             saved = store.load()
             return bool(lid and saved and saved.get("lessonId") == lid and not saved.get("stopped") and not is_demo(graph)
-                        and not store.done_for(saved))  # Nov 28: a finished lesson starts fresh (Resumer agrees)
+                        and not store.finished_before(lid))  # Nov 28: a finished lesson's goal is a fresh start
         except Exception:  # noqa: BLE001
             log.exception("reading the lesson save failed: keeping the lesson's files")
             return True

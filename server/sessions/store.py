@@ -362,7 +362,8 @@ def finished_at(lesson_id: str | None) -> float | None:
 
 def done_for(saved: dict | None) -> bool:
     """A save of a lesson that counts as done (finished_before), unless the save is a replay cut off by an app quit or
-    an engine restart (`interrupted`) newer than the last finish: that one continues (no stranded learner)."""
+    an engine restart (`interrupted`) newer than the last finish: that one keeps its Continue row and resume card (no
+    stranded learner). A typed goal of a finished lesson is always step 1 (finished_before), never this save."""
     if not isinstance(saved, dict):
         return False
     t = finished_at(saved.get("lessonId"))
