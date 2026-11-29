@@ -396,21 +396,27 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     installing = { ac, version: rel.version }
     // A staged one stays ready (and installs on quit) while a newer one comes down.
     if (phase !== 'ready') phase = 'downloading'
-    void runInstall(rel, ac.signal).then((ok) => {
-      installing = undefined
-      if (ok && !ac.signal.aborted && selfUpdate()) {
-        const before = staged
-        staged = { version: rel.version, notes: rel.notes.slice(0, MAX_NOTES) }
-        save({ staged })
-        tidy(dir, staged.version)
-        phase = 'ready'
-        console.info(`[updates] miyagi ${rel.version} is ready; it goes in when miyagi quits${before ? ` (in place of ${before.version})` : ''}`)
-      } else {
-        if (ok) rmVersion(rel.version)
-        if (phase === 'downloading') phase = latest ? 'available' : 'current'
-      }
-      publish()
-    })
+    void runInstall(rel, ac.signal)
+      .catch((err: unknown) => {
+        console.warn('[updates] auto-install: failed', err instanceof Error ? err.message : '')
+        rmVersion(rel.version)
+        return false
+      })
+      .then((ok) => {
+        installing = undefined
+        if (ok && !ac.signal.aborted && selfUpdate()) {
+          const before = staged
+          staged = { version: rel.version, notes: rel.notes.slice(0, MAX_NOTES) }
+          save({ staged })
+          tidy(dir, staged.version)
+          phase = 'ready'
+          console.info(`[updates] miyagi ${rel.version} is ready; it goes in when miyagi quits${before ? ` (in place of ${before.version})` : ''}`)
+        } else {
+          if (ok) rmVersion(rel.version)
+          if (phase === 'downloading') phase = latest ? 'available' : 'current'
+        }
+        publish()
+      })
   }
 
   /** Start the swap helper (install.ts swapScript): it waits for this process to end. */
@@ -524,7 +530,7 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     if (rule === 'drop' || (rule === 'check' && !selfUpdate())) dropStaged()
     tidy(dir, staged?.version)
     if (staged) {
-      resumeTimer = setTimeout(() => void resume(), d.resumeMs)
+      resumeTimer = setTimeout(() => void resume().catch(() => undefined), d.resumeMs)
       resumeTimer.unref?.()
     }
   }
