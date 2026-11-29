@@ -10,10 +10,11 @@
  */
 import { AnimatePresence, motion } from 'motion/react'
 import { X } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Layout } from '../../../../preload/api'
 import { useDock, useReserved } from '../../core/dock'
 import { toLocal } from '../../core/geometry'
+import { useLesson } from '../../core/lesson'
 import { glass, spring } from '../../core/theme'
 import { OptionButton, QuietButton, Spinner } from '../../core/ui/atoms'
 import { MiyagiMark } from '../../core/ui/Mark'
@@ -37,13 +38,11 @@ export function ExplainSelectLayer({ layout }: { layout: Layout }): ReactNode {
 function panelControls(dock: Rect | undefined): Rect[] {
   if (!dock || typeof document === 'undefined') return []
   const out: Rect[] = []
-  for (const el of Array.from(document.querySelectorAll('button, [role="button"]'))) {
-    if (el.closest('[data-explain-panel], [data-explain-chip]')) continue
+  // Inside the lesson panel itself (a step sliding in counts too); the code's Copy button is not one to keep clear.
+  for (const el of Array.from(document.querySelectorAll('[data-part="lesson-panel"] button, [data-part="lesson-panel"] [role="button"]'))) {
+    if (el.closest('[data-part="panel-code-copy"]')) continue
     const r = el.getBoundingClientRect()
-    const cx = r.x + r.width / 2
-    const cy = r.y + r.height / 2
-    if (r.width && r.height && cx >= dock.x && cx <= dock.x + dock.w && cy >= dock.y && cy <= dock.y + dock.h)
-      out.push({ x: r.x, y: r.y, w: r.width, h: r.height })
+    if (r.width && r.height) out.push({ x: Math.max(r.x, dock.x), y: r.y, w: Math.min(r.width, dock.w), h: r.height })
   }
   return out
 }
@@ -84,15 +83,31 @@ function Chip({ layout }: { layout: Layout }): ReactNode {
 
 function Panel({ layout }: { layout: Layout }): ReactNode {
   const ask = useExplainSelect((s) => s.ask)
+  const selRect = useExplainSelect((s) => s.shown?.rect)
   const dockRect = useDock((d) => (d.open ? d.rect : undefined))
+  const stepId = useLesson((s) => s.stepId)
   const ref = useRef<HTMLDivElement>(null)
   const [h, setH] = useState(160)
+  // Re-measure the lesson panel's controls once its motion settles (a new step slides in; its height springs).
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!ask) return
+    const t = setTimeout(() => setTick((n) => n + 1), 450)
+    const el = typeof document !== 'undefined' ? document.querySelector('[data-part="lesson-panel"]') : null
+    const ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => setTick((n) => n + 1)) : undefined
+    if (el && ro) ro.observe(el)
+    return () => {
+      clearTimeout(t)
+      ro?.disconnect()
+    }
+  }, [ask?.askId, dockRect?.h, dockRect?.y, stepId])
   useLayoutEffect(() => {
     const el = ref.current
     if (el && Math.abs(el.scrollHeight - h) > 2) setH(el.scrollHeight)
   })
   const dock = dockRect ? toLocal(dockRect, layout.origin) : undefined
-  const at = panelSpot(view(layout), dock, h, ask ? panelControls(dock) : [])
+  const sel = selRect ? toLocal(selRect, layout.origin) : undefined
+  const at = panelSpot(view(layout), dock, h, ask ? panelControls(dock) : [], sel)
   return (
     <AnimatePresence>
       {ask && (

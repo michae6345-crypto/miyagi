@@ -24,6 +24,8 @@ const GAP = 10
 /** Below this much room under the lesson panel, the explanation sits over the panel's lower part instead. */
 export const MIN_ROOM = 170
 export const PANEL_MAX_H = 320
+/** The least room the explanation takes over the lesson panel: its title, two lines and Simpler / More. */
+export const OVER_MIN = 150
 
 export function overlaps(a: Rect, b: Rect, pad = 0): boolean {
   return a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad
@@ -75,7 +77,7 @@ export function chipSpot(view: View, sel: Rect | undefined, avoid: readonly Rect
  * Next step, Show me ...). With no room under the panel the explanation sits over the panel's upper part, ending above
  * the first of them; when that leaves under 96 pt, it sits just left of the panel, level with its bottom.
  */
-export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = []): Rect {
+export function panelSpot(view: View, dock: Rect | undefined, wantH: number, clear: readonly Rect[] = [], sel?: Rect): Rect {
   const wa = view.workArea
   const bottom = wa.y + wa.h - INSET
   const h = clamp(wantH, 96, PANEL_MAX_H)
@@ -90,10 +92,18 @@ export function panelSpot(view: View, dock: Rect | undefined, wantH: number, cle
     const top = dock.y + DOCK_HEADER
     let limit = dock.y + dock.h - DOCK_FOOTER
     for (const r of clear) if (r.y + r.h > top && r.y - GAP < limit) limit = Math.max(top, r.y - GAP)
-    if (limit - top >= 96) return { x, y: top, w, h: Math.min(h, limit - top) }
-    // Nothing free in the column: just left of the panel, level with its bottom (never on the panel's controls).
+    if (limit - top >= OVER_MIN) return { x, y: top, w, h: Math.min(h, limit - top) }
+    // Nothing free in the column: just left of the panel, level with its bottom, else its top, never on the selection.
     const ph = Math.min(h, dock.h)
-    return { x: Math.max(wa.x + 8, dock.x - w - GAP), y: Math.max(wa.y + 8, dock.y + dock.h - ph), w, h: ph }
+    const lx = Math.max(wa.x + 8, dock.x - w - GAP)
+    const tries = [Math.max(wa.y + 8, dock.y + dock.h - ph), dock.y, Math.max(wa.y + 8, bottom - ph)]
+    for (const y of tries) {
+      const r = { x: lx, y, w, h: ph }
+      if (!sel || !overlaps(r, sel, 6)) return r
+    }
+    // Every place beside the panel touches the selection: over the panel's upper part after all (its controls may
+    // be covered until the learner closes it, but the code they asked about stays visible).
+    return { x, y: top, w, h: Math.max(OVER_MIN, Math.min(h, limit - top)) }
   }
   const x = columnX(view)
   const top = Math.max(COLUMN_TOP, wa.y + GAP)

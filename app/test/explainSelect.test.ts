@@ -133,6 +133,13 @@ describe('model: placement', () => {
     assert.ok(!M.overlaps(p, dock), 'off the panel')
     assert.ok(p.x + p.w <= dock.x)
   })
+  test('beside the panel never lands on the highlighted code', () => {
+    const dock = dockOf(LAPTOP, 830)
+    const controls = [{ x: dock.x + 16, y: dock.y + 60, w: 328, h: 30 }]
+    const sel = { x: 200, y: 700, w: 860, h: 60 } // a long line near the bottom, running under where the panel would go
+    const p = M.panelSpot(LAPTOP, dock, 240, controls, sel)
+    assert.ok(!M.overlaps(p, sel), 'the selection stays visible')
+  })
   test('a little room under the panel is used (it scrolls)', () => {
     const dock = dockOf(LAPTOP, 700)
     const p = M.panelSpot(LAPTOP, dock, 300)
