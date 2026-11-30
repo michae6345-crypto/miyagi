@@ -94,7 +94,7 @@ function createFakeVscode({ folders = [], config = {}, shellApi = true, openDela
   const decorationTypes = [];
   const ev = {
     activeEditor: new EventEmitter(), visibleEditors: new EventEmitter(), windowState: new EventEmitter(),
-    visibleRanges: new EventEmitter(),
+    visibleRanges: new EventEmitter(), selection: new EventEmitter(),
     openTerminal: new EventEmitter(), closeTerminal: new EventEmitter(),
     shellStart: new EventEmitter(), shellEnd: new EventEmitter(),
   };
@@ -109,6 +109,7 @@ function createFakeVscode({ folders = [], config = {}, shellApi = true, openDela
     TextEditorRevealType: { Default: 0, InCenter: 2 },
     NotebookEditorRevealType: { Default: 0, InCenter: 1, InCenterIfOutsideViewport: 2 },
     OverviewRulerLane: { Full: 7 },
+    TextEditorSelectionChangeKind: { Keyboard: 1, Mouse: 2, Command: 3 },
     window: {
       activeTextEditor: undefined,
       visibleTextEditors: editors,
@@ -122,6 +123,7 @@ function createFakeVscode({ folders = [], config = {}, shellApi = true, openDela
       onDidChangeVisibleTextEditors: ev.visibleEditors.event,
       onDidChangeWindowState: ev.windowState.event,
       onDidChangeTextEditorVisibleRanges: ev.visibleRanges.event,
+      onDidChangeTextEditorSelection: ev.selection.event,
       onDidOpenTerminal: ev.openTerminal.event,
       onDidCloseTerminal: ev.closeTerminal.event,
       createOutputChannel: () => ({ lines: [], appendLine(l) { this.lines.push(l); }, dispose() {} }),
@@ -245,6 +247,11 @@ function createFakeVscode({ folders = [], config = {}, shellApi = true, openDela
     type(doc, text) {
       doc.text = text; doc.isDirty = true; doc.version += 1;
       ws.change.fire({ document: doc, contentChanges: [] });
+    },
+    // The learner selects lines [startLine, endLine] (0-based) of `ed` with the mouse (kind 2) or keyboard (1); 3 = a command.
+    select(ed, startLine, endLine, kind = 2) {
+      ed.selection = new Selection(startLine, 0, endLine, ed.document.lineAt(endLine).text.length);
+      ev.selection.fire({ textEditor: ed, selections: [ed.selection], kind });
     },
     // A shell-integration command: start, stream `chunks`, end with `exitCode`.
     startCommand(terminal, commandLine, chunks, cwd) {

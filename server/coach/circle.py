@@ -1,4 +1,4 @@
-"""circle_ask(): the learner held Fn+Control, circled part of the screen and asked about it -> one answer card.
+"""circle_ask(): the learner held Control+Option (⌃⌥), circled part of the screen and asked about it -> one answer card.
 
 Input: the circled region (contract ScreenRegion: screen points, top-left origin, Electron's global space, the same
 space as spotlight.rect and the OCR boxes) and one fresh screen frame (E6 ScreenObservation + its picture).

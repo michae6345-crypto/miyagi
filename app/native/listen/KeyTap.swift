@@ -4,7 +4,7 @@ import CoreGraphics
 /// The listen-only key tap. It never swallows or alters an event. The callback stays trivial: it computes whether the
 /// chord is down and forwards changes and keyDowns to the Controller (same thread, the main run loop).
 final class KeyTap {
-    var chord: Chord = .fnControl
+    var chord: Chord = .controlOption
     var onChord: ((Bool) -> Void)?
     var onKeyDown: ((Int) -> Void)?
 

@@ -22,7 +22,7 @@
        and its own dylibs, which this keeps working regardless of who signed them. -->
   <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
-  <!-- Push to talk: miyagi-listen opens the microphone while Fn+Control is held (NSMicrophoneUsageDescription). Under the
+  <!-- Push to talk: miyagi-listen opens the microphone while Control+Option is held (or Talk to bon is pressed) (NSMicrophoneUsageDescription). Under the
        hardened runtime the mic stays silent without this, even after the user grants it in the TCC prompt. -->
   <key>com.apple.security.device.audio-input</key>
   <true/>

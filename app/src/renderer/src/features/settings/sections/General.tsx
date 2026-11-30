@@ -27,6 +27,8 @@ import { useHealth } from '../permissions'
 import { PanelRows, Select } from '../rows'
 import { Flat, Group, OnWord, PageHeader, Row } from '../ui'
 import { AmbientSettings } from '../../ambient/Settings'
+import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
+import { VoiceAskSettings } from '../../voice-ask/SettingsRow'
 import { actualPlace, islandCaption, islandPlaces, MOVE_WAIT_MS } from '../islandPlace'
 
 
@@ -123,6 +125,9 @@ export function General({ live }: { live: boolean }): ReactNode {
       <BuddyColor />
 
       <AmbientSettings />
+
+      <ExplainSelectSettings />
+      <VoiceAskSettings />
 
       <WorksWith health={health} inLesson={inLesson} />
 

@@ -86,7 +86,7 @@ Source of truth: `core/theme.ts` (tokens) and `app/brand/BRAND.md` (rules).
 | Open miyagi, ask | ⌥Space | Ctrl+Shift+Space |
 | Explain, Diagram, Show me, Hint | ⌃⌥E, ⌃⌥D, ⌃⌥S, ⌃⌥H | Alt+E, Alt+D, Alt+S, Alt+H |
 | Back | ⌃⌥← | Alt+← |
-| Push to talk | hold fn ⌃ (or ⌃⌥) | Not on Windows yet (the setting is hidden) |
+| Push to talk | hold ⌃⌥ (a key pressed with it is that shortcut, not a hold) | Not on Windows yet (the setting is hidden) |
 | Settings | ⌘, | Ctrl+, |
 | Where the island sits | In the notch, or below the menu bar | Top center of the screen (the setting is hidden) |
 | Setup steps | Sign in, Screen Recording, Accessibility, VS Code, engine | Sign in, VS Code, engine |
@@ -338,7 +338,7 @@ No video. miyagi writes the lesson and the panel docks on the right, beside your
 - ⌥Space during a lesson opens Ask about this step.
 - Continue goes back to the lesson. "Try asking" offers questions about this step.
 - End lesson is a quiet link in the footer, two taps, no key reaches it.
-- Under the hood: action ask {text}; the answer comes back as a card. Push to talk (hold fn ⌃) asks the same way, with speech turned into text on the Mac.
+- Under the hood: action ask {text}; the answer comes back as a card. Push to talk (hold ⌃⌥) asks the same way, with speech turned into text on the Mac.
 - Code: `launcher/Launcher.tsx`, `launcher/questions.ts`
 - Stage: `&scenario=lesson-panel&panel=working, Ctrl+K`
 - Screens: `screens/ask.webp`

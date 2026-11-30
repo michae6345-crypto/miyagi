@@ -38,7 +38,7 @@ export interface Prerequisite { id: string; title: string; why: string; status: 
 export interface OutlineStep { index: number; title: string; kind?: StepKind; what?: string; estMinutes?: number; skillIds?: string[] }   // skillIds: as StepSummary.skillIds
 export interface LessonOutline { count: number; steps: OutlineStep[]; estMinutes?: number }   // estMinutes: the whole lesson (the sum of the rows'), when every row has one
 export interface LearnFirstItem { title: string; minutes: number; kind: "notebook" | "interactive" | "video" | "read"; covers: string }   // a short mini-lesson for a prerequisite not passed yet; covers: Prerequisite.id; the app starts one with learn {query: title, mode: "lesson"} ("video" kind: mode "video")
-/** Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding the push-to-talk keys (Fn+Control).
+/** Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding the push-to-talk keys (Control+Option, ⌃⌥).
  *  Screen POINTS, TOP-LEFT origin, in Electron's global screen space (the spotlight.rect space: the primary display's frame
  *  starts at 0,0; another display has its own offset, maybe negative). displayId: Electron's Display.id, which on macOS is the
  *  CGDirectDisplayID the engine captures (server/screen/sck.py capture(display_id)). scale: that display's scaleFactor (pixels per point). */
@@ -272,6 +272,20 @@ export interface EngineEvents {
   "error.seen": SeenError | { id: string; clear: true };
   /** Answer to error.explain: { id, pending: true } at once, then the explanation (or error: why there is none). */
   "error.explanation": ErrorExplanation;
+  /** Explain what I highlight (Nov 28, opt-in): the learner selected text in VS Code (the companion reports it; the engine adds
+   *  where it is on screen when Accessibility can tell). Sent only to an app that turned it on with selection.watch {on: true},
+   *  in any lesson state and outside a lesson, never logged and never kept in /events history. At most one every 300 ms; a
+   *  selection under 2 characters or over SELECTION_MAX_CHARS is cut or ignored. { cleared: true }: the selection went.
+   *  Nothing leaves the Mac until the learner presses the chip (selection.explain). */
+  "selection.seen": SelectionSeen | { cleared: true; selId?: string };
+  /** Answer to selection.explain: { askId, selId, pending: true } at once, then { askId, selId, title, lines } (1-4 short lines),
+   *  or { askId, selId, error }. Never a `card`: the island and the lesson panel are left as they are (a passed step stays passed). */
+  "selection.explanation": SelectionExplanation;
+  /** Talk to bon (Nov 28, opt-in): the answer to bon.ask. { askId, pending: true, question } at once, then { askId, question,
+   *  title, lines } (1-4 short lines), or { askId, error }. Never a `card` and never a `status` change: the island, the lesson
+   *  panel and the step's state are left as they are (a passed step stays passed). stepId / stepTitle: the step the question
+   *  was asked in (absent outside a lesson), so an answer that lands after Next step still shows, marked with that step. */
+  "bon.answer": BonAnswer;
   /** Answer to setup.scan, and sent again after each setup.fix finishes: what the open project needs on this Mac. Read from the
    *  project's own files on this Mac (requirements.txt, pyproject.toml, package.json, .nvmrc, Dockerfile ...), no model call. */
   "setup.report": SetupReport;
@@ -650,6 +664,31 @@ export interface AmbientTarget { x: number; y: number; w: number; h: number; dis
  *  seen again since. */
 export interface SeenError { id: string; app: string; kind: AmbientErrorKind; title: string; lines: string[]; file?: string; line?: number; col?: number;
                              exitCode?: number; lang?: string; rect?: AmbientTarget; at: string; again?: number }
+/** selection.seen (Nov 28). selId: the engine's id for this selection ("sel-" + counter). source: "vscode" (the companion).
+ *  title: "About `<first line…>`". text: the selection, secrets masked, at most SELECTION_MAX_CHARS. chars: text's length.
+ *  file / relPath / startLine / endLine: where it is. rect: the selection's lines on screen (screen points, the spotlight's
+ *  space), absent when Accessibility can't tell: the app then puts the chip at the right edge. */
+export interface SelectionSeen { selId: string; source: "vscode"; title: string; text: string; chars: number; file?: string; relPath?: string;
+                                 startLine?: number; endLine?: number; languageId?: string; rect?: { x: number; y: number; w: number; h: number } }
+/** selection.explanation (Nov 28). lines: 1-4 short lines (the explanation split at sentence ends). style: the one asked.
+ *  error: "gone" (the selection is no longer held), "failed" (Claude couldn't answer), "off" (selection.watch is off). */
+export interface SelectionExplanation { askId: string; selId: string; pending?: boolean; title?: string; lines?: string[];
+                                        style?: "plain" | "simpler" | "more"; error?: "gone" | "failed" | "off" }
+/** selection.seen.text is cut at this many characters (the companion's explain limit). */
+export const SELECTION_MAX_CHARS = 2000
+/** bon.answer (Nov 28, talk to bon). question: the question as the engine took it (cleaned, cut at BON_ASK_MAX_CHARS).
+ *  title: <= 6 words. lines: 1-4 short lines (the answer split at sentence ends). style: the one asked. selId: the selection it
+ *  used, when there was one. error: "empty" (no words), "cap" (too many asks this hour; BON_ASKS_PER_HOUR), "failed" (Claude
+ *  couldn't answer). */
+export interface BonAnswer { askId: string; pending?: boolean; question?: string; title?: string; lines?: string[];
+                             style?: "plain" | "simpler" | "more"; selId?: string; stepId?: string; stepTitle?: string;
+                             error?: "empty" | "cap" | "failed" }
+/** bon.ask.question is cut at this many characters (a spoken question is a sentence or two). */
+export const BON_ASK_MAX_CHARS = 500
+/** The engine answers at most this many bon.ask per rolling hour; past it, bon.answer {error: "cap"} (no model call). */
+export const BON_ASKS_PER_HOUR = 30
+
+
 /** error.explanation. title <= 8 words; why: what went wrong in plain words (<= 40); fix: the likely fix (<= 25 words).
  *  diff: an optional unified diff for file (shown, never applied by itself). command: an optional terminal fix to copy
  *  ("pip install pandas"). install: when the fix is installing a tool, its row (Install -> setup.fix {tool}). target: where
@@ -679,7 +718,7 @@ export interface AppCommands {
   "build_lesson": { resultIds: string[] };
   /** explain: no text = explain the current step (Explain button / shortcut, unchanged). text = the learner's selection (the drawer's "Explain more" pop-up on selected lesson text):
    *  the engine answers with a card {kind: "explain", title: "About `<start of the selection>`", body}: the selection explained, the current step as context. VS Code's "Miyagi: Explain this" gives the same card (it reaches the engine over POST /vscode/event, not this socket).
-   *  ask + region (Circle to ask, Nov 22): the learner held Fn+Control and circled part of the screen. text = the spoken words, or
+   *  ask + region (Circle to ask, Nov 22): the learner held Control+Option (⌃⌥) and circled part of the screen. text = the spoken words, or
    *  "What is this?" when nothing was said (the engine uses that too when text is empty). source "circle". askId: the app's id for
    *  this ask; the answer card echoes it. Works with or without a lesson. The engine crops region, reads the text boxes inside it,
    *  and answers with a card {kind: "answer", askId, region}, then maybe annotate {marks: [{why: "answer", askId, ...}]}. The crop is
@@ -720,6 +759,17 @@ export interface AppCommands {
   /** Nov 28 (lesson menu): take a cached lesson off the library. The cache file moves to a sibling removed folder
    *  (recoverable); its Continue rows go; the lesson folder is never touched. -> library; unknown id: error. */
   "library.remove": { id: string };
+  /** Nov 28 (lesson menu v2): the Undo after a remove. The newest copy of that lesson in the removed folder moves back into
+   *  the library. -> library; unknown id (nothing removed under it): error. */
+  "library.restore": { id: string };
+  /** Nov 28 (lesson menu v2): "Open lesson folder in VS Code". id and/or lessonId, at least one. The folder is the one
+   *  library.start uses (made if missing, never filled by a model call); the running lesson opens its own folder. VS Code
+   *  only. -> library; unknown: error. */
+  "library.open_folder": { id?: string; lessonId?: string };
+  /** Nov 28 (lesson menu v2): "Mark as done" / "Mark as not done". The learner's own mark on a lesson's finished state, so
+   *  Library and Progress show it done (or not). Never a counted pass: skills, bon and reviews stay as they are. A plan
+   *  lesson linked to it is marked too (then `plans`). -> library and progress; unknown: error. */
+  "library.mark": { id?: string; lessonId?: string; done: boolean };
   "progress.get": {};                                // -> progress
   /** The lesson panel docked beside the editor (screen points): the engine keeps boxes and VS Code clear of it. rect absent = closed. */
   "panel.state": { open: boolean; rect?: { x: number; y: number; w: number; h: number } };
@@ -731,7 +781,7 @@ export interface AppCommands {
   /** Nov 22 (Skills page). set_goal: the learner picked a capstone (the engine answers a fresh `progress`). skills.ack: the unlock events up to `until` (an event's `at`) have played. */
   "set_goal": { capstoneId: string };
   "skills.ack": { until: string | number };
-  /** Nov 22 (push to talk speed): the learner is holding the push-to-talk keys (Fn+Control) past the minimum hold and
+  /** Nov 22 (push to talk speed): the learner is holding the push-to-talk keys (Control+Option, ⌃⌥) past the minimum hold and
    *  the mic is open, so an ask (spoken, or a circle) is likely within a few seconds. The engine gets ready for it: open
    *  or reuse its keep-alive links (app to engine to cloud to Anthropic) and warm the prompt cache for the fixed ask
    *  system prompt. No reply event, no card, never a learner-visible effect; safe to ignore or repeat. pttId: the hold's
@@ -794,6 +844,25 @@ export interface AppCommands {
   "help.ask": { text: string; reqId?: string; app?: string; source?: AskSource };
   /** The help card's Next / Back / close. next / back -> help.steps with current moved; close: the engine stops watching, no reply. */
   "help.nav": { reqId?: string; to: "next" | "back" | "close" };
+
+  // ---------- explain what I highlight (Nov 28, opt-in): send one only when engine.hello.capabilities lists its type ----------
+  /** Turn selection.seen on or off for this app (Settings > "Explain what I highlight"; the app sends it on every connect). The
+   *  engine starts with it off. Local only. */
+  "selection.watch": { on: boolean };
+  /** The learner pressed the chip (or Simpler / More in the panel). selId: the selection.seen it is about (the engine keeps the
+   *  last few). style: plain (default), simpler (shorter, plainer words), more (one level deeper). askId: the app's id, echoed.
+   *  One coach call (explain_selection: Sonnet; never Opus). -> selection.explanation. Works in every lesson state. */
+  "selection.explain": { selId: string; askId: string; style?: "plain" | "simpler" | "more" };
+
+  // ---------- talk to bon (Nov 28, opt-in): send it only when engine.hello.capabilities lists "bon.ask" ----------
+  /** The learner asked bon a question (Settings > "Talk to bon"): spoken with push to talk (the words are turned into text on
+   *  the Mac; no audio ever reaches the engine), or typed. question: the words (<= BON_ASK_MAX_CHARS). selId: a held
+   *  selection.seen the question is about ("what does this part mean?" with code highlighted; only while this app has
+   *  selection.watch on). Without one, the code around the learner's place in the current step is the context. style: plain
+   *  (default); simpler / more: the panel's follow-ups, sent again with the same question. askId: the app's id, echoed.
+   *  One coach call (server/coach/bon_ask.py: Haiku, or Sonnet for a plain question about a selection; never Opus), at most
+   *  BON_ASKS_PER_HOUR an hour. -> bon.answer. Works in every lesson state and with no lesson. */
+  "bon.ask": { askId: string; question: string; selId?: string; style?: "plain" | "simpler" | "more"; source?: AskSource };
 }
 // Engine -> app answer to config.keys: which keys are present and valid (never echo the keys themselves)
 export interface KeyStatusEvent { "config.status": { anthropic: KeyState; gemini: KeyState; elevenlabs: KeyState; tigerUrl: KeyState;

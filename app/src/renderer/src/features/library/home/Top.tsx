@@ -180,7 +180,7 @@ export function ContinueCard({ view, action, menu }: { view: ContView; action: R
   const card = useCardSurface()
   const f = view.fraction === undefined ? undefined : Math.max(0, Math.min(1, view.fraction))
   return (
-    <section aria-labelledby="home-continue" data-home-hero className="relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 12, padding: '14px 16px 14px 14px', columnGap: 16, rowGap: 12 }}>
+    <section aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 12, padding: '14px 16px 14px 14px', columnGap: 16, rowGap: 12 }}>
       <Cover kind={view.cover} width={132} />
       <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 180 }}>
         <span style={{ fontSize: T.small, color: color.label, fontVariantNumeric: 'tabular-nums' }}>{view.kicker}</span>

@@ -82,7 +82,12 @@ const KNOWN = new Set<string>([
   'error.seen',
   'error.explanation',
   'setup.report',
-  'help.steps'
+  'help.steps',
+  // explain what I highlight (Nov 28, opt-in): features/explain-select
+  'selection.seen',
+  'selection.explanation',
+  // talk to bon (Nov 28, opt-in): features/voice-ask
+  'bon.answer'
 ] satisfies (keyof EngineEvents | 'config.status')[])
 
 /**
@@ -94,12 +99,18 @@ export const V2_COMMANDS = ['health.get', 'permission.open', 'library.list', 'li
   'review.start', 'data.delete',
   // the lesson menu (Nov 28, contract library.reset / library.remove), gated like the rest
   'library.reset', 'library.remove',
+  // lesson menu v2 (Nov 28, contract library.restore / library.open_folder / library.mark), gated like the rest
+  'library.restore', 'library.open_folder', 'library.mark',
   // ui-v4 (Nov 24, shared/contracts/UI-V4.md), gated like the rest: sent only when engine.hello lists them
   'activity.get', 'bon.get', 'bon.import', 'plans.list', 'plan.start', 'plan.remove', 'playlist.get', 'plan.propose', 'link.get', 'proof.get', 'data.get',
   // ambient help (Nov 24, shared/contracts/AMBIENT-HELP.md), gated like the rest
   'ambient.set', 'error.explain', 'error.dismiss', 'setup.scan', 'setup.fix', 'help.ask', 'help.nav',
   // Nov 28 (snap beside): the lesson panel's "Fit VS Code beside", gated like the rest
-  'layout.fit'] as const satisfies readonly (keyof AppCommands)[]
+  'layout.fit',
+  // explain what I highlight (Nov 28), gated like the rest
+  'selection.watch', 'selection.explain',
+  // talk to bon (Nov 28), gated like the rest
+  'bon.ask'] as const satisfies readonly (keyof AppCommands)[]
 export type V2Command = (typeof V2_COMMANDS)[number]
 
 /** Parse one WebSocket frame. Accepts `{type, payload}` (contract) and, leniently, flat `{type, ...fields}`. */

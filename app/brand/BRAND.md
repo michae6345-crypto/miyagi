@@ -105,7 +105,7 @@ The overlay should feel like a first-party Apple feature (Spotlight, Dynamic Isl
 - It holds a few seconds, then fades; it also fades when the learner goes there, the step changes, or on Esc.
 - An optional label of at most 4 words sits beside the loop.
 - Reduced motion: no grow, the finished stroke fades in.
-The learner's own circle-to-ask ink (drawn while Fn+Control is held) is theirs, not an annotation, and keeps the same no-green, no-glow rules.
+The learner's own circle-to-ask ink (drawn while Control+Option, ⌃⌥, is held) is theirs, not an annotation, and keeps the same no-green, no-glow rules.
 
 ## Files
 

@@ -57,6 +57,8 @@ ROUTES: dict[str, Route] = {
     "coach.diagnose": _coach("diagnose", SONNET),
     "coach.explain": _coach("explain"),
     "coach.explain_selection": _coach("explain_selection", SONNET),
+    "coach.bon_ask": _coach("bon_ask"),  # talk to bon (Nov 28, coach/bon_ask.py): a spoken or typed question, Haiku
+    "coach.bon_ask_selection": _coach("bon_ask_selection", SONNET),  # ...a plain question about highlighted code (D1)
     "coach.circle_ask": _coach("circle_ask"),  # circle to ask (Nov 22): Haiku reads the circled crop
     "coach.hint": _coach("hint"),
     "coach.judge": _coach("judge"),

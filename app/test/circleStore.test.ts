@@ -33,7 +33,7 @@ const features: Record<string, (p?: unknown) => void> = {}
 const g = globalThis as unknown as Record<string, unknown>
 const noop = (): (() => void) => () => {}
 const tut = {
-  platform: { os: 'darwin', keys: { ptt: 'fn ⌃' }, pillTop: 0 },
+  platform: { os: 'darwin', keys: { ptt: '⌃⌥' }, pillTop: 0 },
   onEvent: noop,
   onStatus: noop,
   on: noop,

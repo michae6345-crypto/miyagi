@@ -34,9 +34,12 @@ type Store = {
   owned: boolean
   /** The first-use / permission card, if showing. */
   card?: PttCard
+  /** Settings > "Talk to bon" (features/voice-ask), main's voice-ask.json: the learner's opt-in that runs the listener
+   *  while PTT_ENABLED is false. bon's bubble is the face of a hold then, not the island's pill. */
+  voiceAsk: boolean
 }
 
-export const usePtt = create<Store>(() => ({ ptt: PTT_REST, owned: false, card: undefined }))
+export const usePtt = create<Store>(() => ({ ptt: PTT_REST, owned: false, card: undefined, voiceAsk: false }))
 const set = usePtt.setState
 const get = usePtt.getState
 
@@ -114,11 +117,9 @@ export function receive(next: PttState): void {
   }
   set({ ptt: next })
 
-  // First use: the chord went down and the microphone was never asked about. A card, never a surprise prompt.
-  if (next.phase === 'arming' && prev.phase !== 'arming') {
-    if (next.perms.mic === 'undetermined') openCard('mic')
-    else if (next.perms.mic === 'denied') openCard('mic-denied')
-  }
+  // First use: the microphone was never asked about (or was refused). A card, never a surprise prompt. Not on the chord
+  // going down: ⌃⌥ is also the start of the app's shortcuts (⌃⌥E ...), so only a hold that passed the minimum and found
+  // the mic closed says so (the helper's mic_undetermined / mic_denied error, below).
   if (next.phase === 'error' && prev.phase !== 'error') {
     if (next.code === 'input_denied' || next.code === 'tap_failed') openCard('input')
     else if (next.code === 'mic_undetermined') openCard('mic')
@@ -139,6 +140,24 @@ onUi('dismiss', () => {
     bridge.invoke('ptt:cancel').catch(() => undefined)
   }
 })
+// One of the app's own ⌃⌥ shortcuts fired (⌃⌥E, ⌃⌥H ...: main's global keys reach the overlay as 'shortcut'). The
+// helper's key tap may never see a registered hot key, so the hold is cancelled here: the shortcut does its job and the
+// mic never opens for it. Never claims the shortcut.
+// Only a hold not yet released (arming / listening): a click on a lesson control during the release tail ('sending') is
+// not part of a ⌃⌥ press and must not throw away a question already asked. The quit key's first press (it only asks on
+// the island, 'quit:confirm') and the launcher opening count too.
+const cancelForShortcut = (): void => {
+  const { phase, released } = get().ptt
+  if (!isRouter() || !(phase === 'listening' || (phase === 'arming' && !released))) return
+  release()
+  bridge.invoke('ptt:cancel').catch(() => undefined)
+}
+onUi('shortcut', () => {
+  cancelForShortcut()
+  return false
+})
+bridge.onFeature('quit:confirm', cancelForShortcut)
+bridge.on('launcher:open', cancelForShortcut)
 // The engine link dropped: nothing can be asked now, so the island lets go.
 let wasConnected = useLesson.getState().connected
 useLesson.subscribe((s) => {
@@ -161,10 +180,31 @@ onGateOpen(maybeInputCard)
 /** Only the overlay routes the words (every window hears the broadcast; the launcher must not ask twice). */
 const isRouter = (): boolean => !isElectron || document.documentElement.dataset.route === 'overlay'
 
-/** Another feature may take a session's words first (features/circle: the words go with the circled region). */
-let claimer: ((f: { id: string; text: string }) => boolean) | undefined
-export function claimFinals(fn: (f: { id: string; text: string }) => boolean): void {
-  claimer = fn
+/**
+ * Other features may take a session's words first, lowest `order` first: features/circle (0: the words go with the
+ * circled region), then features/voice-ask (10: bon answers in the right-side panel). The first that returns true has
+ * them. Returns an unsubscribe.
+ */
+type Claimer = { fn: (f: { id: string; text: string }) => boolean; order: number }
+const claimers: Claimer[] = []
+export function claimFinals(fn: (f: { id: string; text: string }) => boolean, order = 0): () => void {
+  const c = { fn, order }
+  claimers.push(c)
+  claimers.sort((a, b) => a.order - b.order)
+  return () => {
+    const i = claimers.indexOf(c)
+    if (i >= 0) claimers.splice(i, 1)
+  }
+}
+const claimed = (f: { id: string; text: string }): boolean => {
+  for (const c of [...claimers]) {
+    try {
+      if (c.fn(f)) return true
+    } catch (err) {
+      console.warn('[ptt] a claimer failed', err)
+    }
+  }
+  return false
 }
 
 export function routeFinal(f: { id: string; text: string }): Routed {
@@ -172,7 +212,7 @@ export function routeFinal(f: { id: string; text: string }): Routed {
   if (!isRouter() || seen === f.id) return 'none'
   seen = f.id
   const text = f.text.trim()
-  if (claimer?.({ id: f.id, text })) return 'none'
+  if (claimed({ id: f.id, text })) return 'none'
   const lesson = useLesson.getState()
   const where = routeFor(text, !!lesson.lesson && !!lesson.stepId)
   if (where === 'ask') sendAction('ask', text)
@@ -242,7 +282,7 @@ const partialFns = new Set<PartialFn>()
 /**
  * The push-to-talk keys went down (the helper's ptt down, before the 250 ms debounce). Local work only: main asks the
  * engine to warm up (ask.warm, a paid cache write) later, once the hold passes the minimum and the mic opens
- * ('listening'), so taps and Fn+Control+arrow presses cost nothing. Circle to ask: prepare the capture for this hold
+ * ('listening'), so taps and ⌃⌥ shortcuts (⌃⌥E ...) cost nothing. Circle to ask: prepare the capture for this hold
  * here (prefetch SCShareableContent and our own windows to exclude), keyed by id. Returns an unsubscribe.
  */
 export function onPttDown(fn: DownFn): () => void {
@@ -283,4 +323,47 @@ bridge.onFeature('ptt:down', (p) => {
 bridge.onFeature('ptt:partial', (p) => {
   const f = p as { id?: unknown; text?: unknown } | undefined
   if (f && typeof f.id === 'string' && typeof f.text === 'string') receivePartial({ id: f.id, text: f.text })
+})
+
+// ---- talk to bon (Nov 28, features/voice-ask): the opt-in and the mic levels -------------------------------------------
+
+/** Settings > "Talk to bon": main keeps it (voice-ask.json) and starts or stops the listener with it. */
+export function setVoiceAsk(on: boolean): Promise<boolean> {
+  set({ voiceAsk: on }) // at once, so the row doesn't lag; main's answer (and broadcast) settles it
+  return bridge
+    .invoke<boolean>('ptt:voice-ask', on)
+    .then((v) => {
+      if (typeof v === 'boolean') set({ voiceAsk: v })
+      return get().voiceAsk
+    })
+    .catch(() => get().voiceAsk)
+}
+bridge.onFeature('ptt:voice-ask', (v) => {
+  if (typeof v === 'boolean' && v !== get().voiceAsk) set({ voiceAsk: v })
+})
+bridge
+  .invoke<boolean>('ptt:voice-ask-get')
+  .then((v) => typeof v === 'boolean' && v !== get().voiceAsk && set({ voiceAsk: v }))
+  .catch(() => undefined) // not on a Mac (or the stage without its stand-in): off
+
+/** Ask main for the hold's mic levels (voice-ask, only while Talk to bon is on). */
+export function setLevels(on: boolean): void {
+  bridge.invoke('ptt:levels', on).catch(() => undefined)
+}
+
+type LevelFn = (l: { id: string; v: number }) => void
+const levelFns = new Set<LevelFn>()
+/** Each mic level (0..1) of the hold in flight, ~12 a second while the mic is open. Returns an unsubscribe. */
+export function onPttLevel(fn: LevelFn): () => void {
+  levelFns.add(fn)
+  return () => void levelFns.delete(fn)
+}
+/** main's 'ptt:level' (or the stage's mock). Only the current hold's. */
+export function receiveLevel(l: { id: string; v: number }): void {
+  if (l.id !== get().ptt.id || !Number.isFinite(l.v)) return
+  call(levelFns, { id: l.id, v: Math.min(1, Math.max(0, l.v)) })
+}
+bridge.onFeature('ptt:level', (p) => {
+  const l = p as { id?: unknown; v?: unknown } | undefined
+  if (l && typeof l.id === 'string' && typeof l.v === 'number') receiveLevel({ id: l.id, v: l.v })
 })

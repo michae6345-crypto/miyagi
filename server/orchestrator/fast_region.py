@@ -1,6 +1,6 @@
 """Fast circle to ask (lane eng-fast-ask, Nov 22): the app's crop made safe to send, and the fallback capture + crop.
 
-The normal path: the app's helper (miyagi-listen) captures the circled region while Fn+Control is still held and
+The normal path: the app's helper (miyagi-listen) captures the circled region while Control+Option (⌃⌥) is still held and
 the action ask carries it (capture: AskCapture); circle_ask.answer reads it with shared.capture_file.take_capture.
 That crop is the raw screen, so it is never sent as is: from_capture() runs redact_capture() in a worker thread
 (Vision OCR on the crop, every line through server/screen/privacy, every secret row blacked out and other projects'

@@ -1,4 +1,4 @@
-"""Circle to ask (Nov 22): the learner held Fn+Control, circled part of the screen and (maybe) said something.
+"""Circle to ask (Nov 22): the learner held Control+Option (⌃⌥), circled part of the screen and (maybe) said something.
 
 The app sends the existing ask command with the circle's bounding box:
     action {kind: "ask", text: <spoken words or "What is this?">, region: ScreenRegion, source: "circle", askId}

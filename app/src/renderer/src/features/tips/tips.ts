@@ -187,7 +187,7 @@ export const TIPS: Tip[] = [
     id: 'circle',
     title: 'Circle to ask',
     // The push-to-talk keys, as the learner set them (Settings > General), drawn from the platform's keycaps.
-    body: () => ['Hold ', { key: usePrefs.getState().ptt.chord === 'control+option' ? 'ptt_alt' : 'ptt' }, ' and circle anything to ask.'],
+    body: () => ['Hold ', { key: 'ptt' }, ' and circle anything to ask.'],
     // Only when the keys can work (push to talk on, its helper ready, Input Monitoring not off), and after the first
     // things to learn: on the step pill in a lesson, or on the idle pill once the launcher's tip is seen.
     anchor: (c) => {

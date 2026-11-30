@@ -22,7 +22,7 @@ import { words as buddyWords } from '../../buddy/name'
 import { PushToTalk } from '../../ptt/SettingsRows'
 import { startTour } from '../../tips/tourStore'
 import { requestClose } from '../store'
-import { useUpdates } from '../../updates/store'
+import { UpdatesGroup } from '../../updates/Settings'
 import { setPagePanel } from '../nav'
 import { useHealth } from '../permissions'
 import { FACTS, POLICY_LINE, ROUTE, type Fact, type FactId } from '../privacy/facts'
@@ -36,6 +36,8 @@ import { DeleteAccount } from '../sections/Privacy'
 import { APP_GROUPS, APPS, appCaption, clearCache, clearHistory, size, tryInvoke, useYourData, type AppRow } from './data'
 import { isElectron } from '../../../bridge'
 import { AmbientSettings } from '../../ambient/Settings'
+import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
+import { VoiceAskSettings } from '../../voice-ask/SettingsRow'
 import type { HealthItem } from '../../../../../../../shared/contracts/events'
 
 /** Two columns 56 apart (one under the other when the panel is narrower than two 330 px columns). */
@@ -130,11 +132,6 @@ function BuddyRow(): ReactNode {
   )
 }
 
-function UpdatesRow(): ReactNode {
-  const current = useUpdates((u) => u.view?.current)
-  return <SettingRowById id="updates" label={current ? `${copy.name} ${current}` : 'Updates'} caption="miyagi also checks on its own." />
-}
-
 export function General4(): ReactNode {
   const launchAtLogin = usePrefs((s) => s.launchAtLogin)
   // The launcher key would not register (another app owns it, main/shortcutKeys.ts): say so here.
@@ -179,9 +176,9 @@ export function General4(): ReactNode {
             <Row label={`Set up ${copy.name}`} caption="Check permissions and VS Code again." right={<QuietButton label="Open setup" onClick={() => void openOnboarding()} />} />
           </Group>
           <AmbientSettings />
-          <Group label="Updates">
-            <UpdatesRow />
-          </Group>
+          <ExplainSelectSettings />
+          <VoiceAskSettings />
+          <UpdatesGroup versioned />
           <Group label="Reset">
             <SettingRowById id="reset-local" caption="Your lessons and skills stay." />
           </Group>

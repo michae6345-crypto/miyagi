@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
 
-const VERSION = '0.0.8';
+const VERSION = '0.0.9';
 const DEFAULT_PORT = 8791;
 const PORT_SPAN = 9;
 const ACTION_DEADLINE_MS = 250; // the engine's client gives up after 300 ms
@@ -27,6 +27,8 @@ const EXPLAIN_MAX_CHARS = 2000; // "Miyagi: Explain this": the selection sent to
 const EXPLAIN_AROUND_LINES = 12; // ...plus this many lines above and below it, so Claude reads it in context
 const EXPLAIN_AROUND_CHARS = 3000;
 const EXPLAIN_REPEAT_MS = 1000; // the same selection again within this of the last press: dropped (a held key)
+const SELECTION_SETTLE_MS = 350; // `selection` (0.0.9): sent once the selection stops changing for this long
+const SELECTION_MIN_CHARS = 2; // shorter selections (a stray click-drag) are not reported
 const PROPOSED_SCHEME = 'miyagi-proposed';
 const PENDING = Symbol('pending');
 // .ipynb opens in VS Code's notebook editor (its built-in ipynb notebook type; the Jupyter extension runs the cells),
@@ -857,8 +859,22 @@ function postEvent(type, extra) {
     const req = http.request({ hostname: u.hostname.replace(/^\[|\]$/g, ''), port: u.port || 80, path: u.pathname,
       method: 'POST', timeout: EVENT_TIMEOUT_MS, headers });
     req.on('timeout', () => req.destroy());
-    req.on('error', () => { /* engine not running: fine */ });
-    req.on('response', (r) => r.resume());
+    req.on('error', () => { S.selectionWatch = false; /* engine not running: fine; no selections until it answers again */ });
+    req.on('response', (r) => {
+      // selectionWatch (0.0.9): the engine says whether an app turned "Explain what I highlight" on. Absent (an older
+      // engine) or false: no selection is ever sent. Every reply carries it, so a switch in Settings lands within the
+      // next event (focus, editor, save ...).
+      let raw = '';
+      r.on('error', () => { /* destroyed mid-body (timeout): the flag stays as it was */ });
+      r.setEncoding('utf8');
+      r.on('data', (c) => { if (raw.length < 4096) raw += c; });
+      r.on('end', () => {
+        try {
+          const j = JSON.parse(raw);
+          if (j && typeof j === 'object') S.selectionWatch = j.selectionWatch === true;
+        } catch (_) { /* not JSON: leave it */ }
+      });
+    });
     req.end(body);
   } catch (_) { /* best effort */ }
 }
@@ -1020,6 +1036,38 @@ function explainSelection() {
   return true;
 }
 
+// ---------------------------------------------------------------- `selection` (0.0.9): explain what I highlight
+
+// The settled editor selection -> postEvent('selection', selectionPayload) (the same fields as explain_selection), or
+// {cleared: true} once when it goes. Only while the engine's last reply said selectionWatch: true (an app turned
+// "Explain what I highlight" on with selection.watch); then bon offers an Explain chip beside it. Mouse and keyboard selections only (not a selection a
+// command or miyagi itself made). Shows nothing in VS Code.
+function selectionEvent(ed) {
+  if (!ed || !ed.document || !ed.selection || ed.selection.isEmpty) return { cleared: true };
+  const p = selectionPayload(ed);
+  if (!p || p.text.trim().length < SELECTION_MIN_CHARS) return { cleared: true };
+  return p;
+}
+
+function onSelection(e) {
+  const kinds = vscode.TextEditorSelectionChangeKind;
+  if (e && kinds && e.kind === kinds.Command) return;
+  if (!S.selectionWatch) { // off (or an engine that doesn't know it): no selected text ever leaves VS Code
+    clearTimeout(S.selectionTimer);
+    return;
+  }
+  clearTimeout(S.selectionTimer);
+  S.selectionTimer = setTimeout(() => {
+    if (!S.selectionWatch) return; // turned off while it settled
+    const ev = selectionEvent(e && e.textEditor);
+    // Every settled selection goes (the same text selected again brings bon's chip back); only a repeated "cleared" is
+    // dropped (each cursor move would otherwise post one). The engine drops them all unless the app turned it on.
+    if (ev.cleared && S.selectionCleared) return;
+    S.selectionCleared = !!ev.cleared;
+    postEvent('selection', ev);
+  }, SELECTION_SETTLE_MS);
+}
+
 // ---------------------------------------------------------------- lifecycle
 
 async function activate(context) {
@@ -1041,6 +1089,7 @@ async function activate(context) {
   subs.push(w.onDidChangeActiveTextEditor(onEditor));
   subs.push(w.onDidChangeVisibleTextEditors((eds) => { if (S.highlight) for (const ed of eds) paintHighlight(ed); }));
   subs.push(w.onDidChangeWindowState(onWindowState));
+  if (typeof w.onDidChangeTextEditorSelection === 'function') subs.push(w.onDidChangeTextEditorSelection(onSelection));
   if (typeof w.onDidChangeTextEditorVisibleRanges === 'function') subs.push(w.onDidChangeTextEditorVisibleRanges(onVisible));
   subs.push(ws.onDidSaveTextDocument(onSave));
   subs.push(ws.onDidChangeTextDocument(onDocChange));
@@ -1067,6 +1116,7 @@ async function activate(context) {
 }
 
 function deactivate() {
+  clearTimeout(S.selectionTimer);
   const srv = S.server;
   S.server = null;
   if (srv) {
@@ -1084,5 +1134,5 @@ function deactivate() {
     proposed: new Map(), dirty: new Map(), lastFocusedAt: 0 });
 }
 
-module.exports = { activate, deactivate, _internal: { S, cleanOutput, tailLines, editToReplace, refuse, selectionPayload, notebookCellForLine,
+module.exports = { activate, deactivate, _internal: { S, cleanOutput, tailLines, editToReplace, refuse, selectionPayload, selectionEvent, onSelection, notebookCellForLine,
   engineTarget, liveTokens } };

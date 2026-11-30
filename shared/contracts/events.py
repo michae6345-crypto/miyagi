@@ -515,7 +515,7 @@ class ScreenAvoid(_Model):
 
 
 class ScreenRegion(_Model):
-    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Fn+Control.
+    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Control+Option (⌃⌥).
 
     Screen POINTS, TOP-LEFT origin, in Electron's global screen space (the spotlight.rect space: the primary display's
     frame starts at 0,0; another display has its own offset, maybe negative). displayId: Electron's Display.id, which on
@@ -1757,6 +1757,71 @@ class SeenErrorClear(_Model):
 ErrorSeen = SeenError | SeenErrorClear
 
 
+
+# ---------- explain what I highlight (Nov 28, opt-in) ----------
+SELECTION_MAX_CHARS = 2000
+SelectionStyle = Literal["plain", "simpler", "more"]
+
+
+class SelectionRect(_Model):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class SelectionSeenSel(_Model):
+    """selection.seen: the learner selected text in VS Code (only to apps that sent selection.watch {on: true})."""
+    selId: str = Field(min_length=1, max_length=40)
+    source: Literal["vscode"]
+    title: str = Field(max_length=80)
+    text: str = Field(max_length=SELECTION_MAX_CHARS)
+    chars: int
+    file: str | None = None
+    relPath: str | None = None
+    startLine: int | None = None
+    endLine: int | None = None
+    languageId: str | None = None
+    rect: SelectionRect | None = None
+
+
+class SelectionSeenClear(_Model):
+    cleared: Literal[True]
+    selId: str | None = None
+
+
+SelectionSeen = SelectionSeenSel | SelectionSeenClear
+
+
+class SelectionExplanation(_Model):
+    """selection.explanation: {askId, selId, pending} at once, then {title, lines (1-4)} or error."""
+    askId: str
+    selId: str
+    pending: bool | None = None
+    title: str | None = None
+    lines: list[str] | None = Field(default=None, max_length=4)
+    style: SelectionStyle | None = None
+    error: Literal["gone", "failed", "off"] | None = None
+
+
+# ---------- talk to bon (Nov 28, opt-in) ----------
+BON_ASK_MAX_CHARS = 500
+BON_ASKS_PER_HOUR = 30
+
+
+class BonAnswer(_Model):
+    """bon.answer: {askId, pending, question} at once, then {question, title, lines (1-4)} or error."""
+    askId: str
+    pending: bool | None = None
+    question: str | None = Field(default=None, max_length=BON_ASK_MAX_CHARS)
+    title: str | None = None
+    lines: list[str] | None = Field(default=None, max_length=4)
+    style: SelectionStyle | None = None
+    selId: str | None = None
+    stepId: str | None = None
+    stepTitle: str | None = None
+    error: Literal["empty", "cap", "failed"] | None = None
+
 class ErrorExplanation(_Model):
     """error.explanation: {id, pending: True} at once, then the explanation, or error (AmbientFail) + retryInS.
     title <= 8 words; why <= 40 words; fix <= 25 words. diff: unified diff for file (shown, never applied by itself).
@@ -1881,6 +1946,11 @@ ENGINE_EVENTS: dict[str, Any] = {
     "error.explanation": ErrorExplanation,
     "setup.report": SetupReport,
     "help.steps": HelpSteps,
+    # explain what I highlight (Nov 28)
+    "selection.seen": TypeAdapter(SelectionSeen),
+    "selection.explanation": SelectionExplanation,
+    # talk to bon (Nov 28)
+    "bon.answer": BonAnswer,
 }
 
 EngineEventType = Literal[
@@ -1894,6 +1964,8 @@ EngineEventType = Literal[
     "engine.hello", "health", "lesson.paused", "lesson.resumed", "blocker", "layout.editor", "library", "library.item", "progress",
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
+    "selection.seen", "selection.explanation",
+    "bon.answer",
 ]
 
 
@@ -1946,7 +2018,7 @@ class Action(_Model):
     # explain + text: text = the learner's selection (the drawer's "Explain more"): the engine answers with a card
     # {kind: "explain", title: "About `<start of the selection>`", body}. explain without text: the current step.
     text: str | None = None
-    # ask + region (Circle to ask, Nov 22): the learner held Fn+Control and circled part of the screen. text = the
+    # ask + region (Circle to ask, Nov 22): the learner held Control+Option (⌃⌥) and circled part of the screen. text = the
     # spoken words, or "What is this?" when nothing was said (also the engine's default for empty text). Works with
     # or without a lesson. The engine crops region, reads the text boxes inside it, answers with a card
     # {kind: "answer", askId, region}, then maybe annotate {marks: [{why: "answer", askId, ...}]}. The crop is used
@@ -2050,6 +2122,28 @@ class LibraryRemove(_Model):
     """Nov 28 (lesson menu): move a cached lesson out of the library (recoverable); the lesson folder stays. -> library"""
 
     id: str = Field(pattern=LIBRARY_ID_PATTERN)
+
+
+class LibraryRestore(_Model):
+    """Nov 28 (lesson menu v2): the Undo after a remove: the lesson moves back from the removed folder. -> library"""
+
+    id: str = Field(pattern=LIBRARY_ID_PATTERN)
+
+
+class LibraryOpenFolder(_Model):
+    """Nov 28 (lesson menu v2): open the lesson's folder in VS Code (library id and/or engine lesson id; at least one).
+    The folder library.start uses, made if missing (no model call). -> library"""
+
+    id: str | None = Field(default=None, pattern=LIBRARY_ID_PATTERN)
+    lessonId: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class LibraryMark(_Model):
+    """Nov 28 (lesson menu v2): the learner marks a lesson done / not done (never a counted pass). -> library, progress"""
+
+    id: str | None = Field(default=None, pattern=LIBRARY_ID_PATTERN)
+    lessonId: str | None = Field(default=None, min_length=1, max_length=200)
+    done: bool
 
 
 class ProgressGet(_Model):
@@ -2188,6 +2282,27 @@ class ErrorExplain(_Model):
     reqId: str | None = Field(default=None, max_length=64)
 
 
+
+class SelectionWatch(_Model):
+    """Explain what I highlight on / off for this connection (the engine starts with it off)."""
+    on: bool
+
+
+class SelectionExplain(_Model):
+    """The chip, or Simpler / More: explain held selection selId. -> selection.explanation"""
+    selId: str = Field(min_length=1, max_length=40)
+    askId: str = Field(min_length=1, max_length=64)
+    style: SelectionStyle | None = None
+
+
+class BonAsk(_Model):
+    """Talk to bon: the learner's question (spoken or typed), maybe about held selection selId. -> bon.answer"""
+    askId: str = Field(min_length=1, max_length=64)
+    question: str = Field(max_length=4 * BON_ASK_MAX_CHARS)  # the engine cuts it to BON_ASK_MAX_CHARS; empty -> error "empty"
+    selId: str | None = Field(default=None, max_length=40)
+    style: SelectionStyle | None = None
+    source: str | None = None  # "typed" | "voice" (AskSource); a plain str, as Action.source
+
 class ErrorDismiss(_Model):
     id: str = Field(min_length=1, max_length=80)
 
@@ -2238,6 +2353,9 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "library.start": LibraryStart,
     "library.reset": LibraryReset,
     "library.remove": LibraryRemove,
+    "library.restore": LibraryRestore,
+    "library.open_folder": LibraryOpenFolder,
+    "library.mark": LibraryMark,
     "progress.get": ProgressGet,
     "panel.state": PanelState,
     "layout.fit": LayoutFit,
@@ -2266,26 +2384,37 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     "setup.fix": SetupFix,
     "help.ask": HelpAsk,
     "help.nav": HelpNav,
+    # explain what I highlight (Nov 28)
+    "selection.watch": SelectionWatch,
+    "selection.explain": SelectionExplain,
+    # talk to bon (Nov 28)
+    "bon.ask": BonAsk,
 }
 
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
                          "card.shown", "card.closed",
                          "health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
-                         "library.reset", "library.remove",
+                         "library.reset", "library.remove", "library.restore", "library.open_folder", "library.mark",
                          "layout.fit", "set_goal", "skills.ack", "ask.warm", "review.start", "data.delete",
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
-                         "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav"]
+                         "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav",
+                         "selection.watch", "selection.explain", "bon.ask"]
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
                                     "ask.warm", "set_goal", "skills.ack", "review.start", "data.delete", "layout.fit",
-                                    "library.reset", "library.remove")  # Nov 28: the lesson menu
+                                    "library.reset", "library.remove",  # Nov 28: the lesson menu
+                                    "library.restore", "library.open_folder", "library.mark")  # Nov 28: lesson menu v2
 # ui-v4 (Nov 24): the commands an engine lists in engine.hello.capabilities once it answers them.
 UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get",
                                        "plan.propose", "link.get", "proof.get", "data.get")
 # ambient help (Nov 24, AMBIENT-HELP.md): the commands an engine lists in engine.hello.capabilities once it answers them.
 AMBIENT_CAPABILITIES: tuple[str, ...] = ("ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav")
+# explain what I highlight (Nov 28): the commands an engine lists in engine.hello.capabilities once it answers them.
+SELECTION_CAPABILITIES: tuple[str, ...] = ("selection.watch", "selection.explain")
+# talk to bon (Nov 28): listed in engine.hello.capabilities once the engine answers it.
+BON_ASK_CAPABILITIES: tuple[str, ...] = ("bon.ask",)
 CONTRACT_VERSION = "2026-11-20"
 
 

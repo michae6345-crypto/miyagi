@@ -3,7 +3,8 @@
  * Brief: app/agents/library.md
  *
  *   bridge.invoke('library:caps')        → { list, get, start, reset, remove }: what this engine says it understands (engine.hello);
- *                                          reset / remove: the lesson menu's library.reset / library.remove (Nov 28)
+ *                                          reset / remove: the lesson menu's library.reset / library.remove (Nov 28);
+ *                                          restore / openFolder / mark: library.restore / .open_folder / .mark (v2)
  *   bridge.invoke('library:list')        → LibraryItem[] (cleaned), [] on any failure
  *   bridge.invoke('library:get', id)     → { item, steps, overview? }, null when the engine answered without one,
  *                                          rejects when nothing answered (so the window asks again later)
@@ -138,7 +139,10 @@ export default defineMainFeature({
       get: engine.can('library.get'),
       start: engine.can('library.start'),
       reset: engine.can('library.reset'),
-      remove: engine.can('library.remove')
+      remove: engine.can('library.remove'),
+      restore: engine.can('library.restore'),
+      openFolder: engine.can('library.open_folder'),
+      mark: engine.can('library.mark')
     }))
 
     ctx.handle('library:list', async (): Promise<LibraryItem[]> => {

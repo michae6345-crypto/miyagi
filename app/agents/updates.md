@@ -45,11 +45,15 @@ Screens: `/Users/tripi/sand hacks/miyagi-v2/screens/round3/updates-*.jpg` (offer
    - Press: `const v = await bridge.invoke<UpdateView>('updates:check')` (type from `features/updates/manifest`), or import `checkNow()` from `features/updates/store`.
    - Captions: `phase 'checking'` "Checking…" with the Spinner · `'current'` "You have the latest miyagi." · `'available'` "miyagi {latest.version} is ready." with a **Download** button (`bridge.invoke('updates:download')`) · `'failed'` "Could not check. Try again later." · `'off'` hide the row.
    - In the stage, `features/updates/web.ts` answers these (add `&upd=available` to see an offer).
-2. **scripts lane (`scripts/ship-mac.sh --publish`)**: give the `mac` release a version, or the app can't tell it is newer. After the upload: `gh release edit mac --repo "$REPO" --title "miyagi $(node -p "require('./package.json').version")" --notes-file <notes>` (the notes file may end with `Version: x.y.z`). Bump `package.json` `version` for every published build. Same for `windows`. Optional: also upload a `miyagi-update.json` manifest and set `MIYAGI_UPDATE_URL` at build time (or move to R2 at `downloads.miyagi.study/mac/latest.json`).
+2. **Done (build-version lane, `michael/app-build-version`, Nov 28):** `scripts/build-version.sh` gives every build its own `<major>.<minor>.<N>` (N = the number of commits in HEAD's history), and `ship-mac.sh` stamps it into the app (`-c.extraMetadata.version`) and titles the release `miyagi <version>` with it, so no per-build bump of `package.json` is needed. See SHIP.md, "Versions". The original ask, kept for the record:
+   **scripts lane (`scripts/ship-mac.sh --publish`)**: give the `mac` release a version, or the app can't tell it is newer. After the upload: `gh release edit mac --repo "$REPO" --title "miyagi $(node -p "require('./package.json').version")" --notes-file <notes>` (the notes file may end with `Version: x.y.z`). Bump `package.json` `version` for every published build. Same for `windows`. Optional: also upload a `miyagi-update.json` manifest and set `MIYAGI_UPDATE_URL` at build time (or move to R2 at `downloads.miyagi.study/mac/latest.json`).
 3. **safeOpen: no change needed.** `github.com` (release downloads) and `miyagi.study` subdomains (a future `downloads.miyagi.study`) are already allowlisted. A different download host (e.g. a raw `*.r2.dev` URL) would need a line in `ALLOWED_HOSTS`.
 4. **integrator: `agents/ports.json`**: add `"updates": 5611`.
 
 ## Signed-app path (when the Apple Developer account exists)
+**Superseded (Nov 28) by `agents/auto-install.md`:** no electron-updater. A notarized copy in Applications downloads
+the same official dmg, verifies it and swaps itself on quit; everything else keeps this check-only path.
+
 Today: no auto-install, by design. Once the app is signed with a Developer ID and notarized (DISTRIBUTION-PLAN section 3), switch to in-place updates:
 
 1. `npm i electron-updater` (a dependency, not dev).

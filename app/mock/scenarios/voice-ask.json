@@ -1,0 +1,247 @@
+{
+  "name": "voice-ask",
+  "on": {
+    "connect": "va_connect",
+    "bon.ask": "va_answer"
+  },
+  "segments": {
+    "va_connect": [
+      {
+        "wait": 100,
+        "type": "status",
+        "payload": {
+          "state": "idle"
+        }
+      },
+      {
+        "wait": 200,
+        "type": "lesson.ready",
+        "payload": {
+          "lesson": {
+            "id": "lp-mnist",
+            "title": "Code your first neural network with TensorFlow",
+            "mode": "lesson",
+            "builtBy": "curated",
+            "sources": [
+              {
+                "id": "src-video",
+                "kind": "video",
+                "title": "Code your first neural network with TensorFlow",
+                "url": "https://www.youtube.com/watch?v=lpmnist0001",
+                "videoId": "lpmnist0001"
+              }
+            ],
+            "outline": {
+              "count": 6,
+              "steps": [
+                {
+                  "index": 0,
+                  "title": "Load the data",
+                  "kind": "code",
+                  "what": "Load MNIST and look at its shape."
+                },
+                {
+                  "index": 1,
+                  "title": "Normalize the pixels",
+                  "kind": "code",
+                  "what": "Scale both image sets to values between 0 and 1."
+                },
+                {
+                  "index": 2,
+                  "title": "Build the model",
+                  "kind": "code",
+                  "what": "Stack a Flatten layer and two Dense layers."
+                },
+                {
+                  "index": 3,
+                  "title": "Compile it",
+                  "kind": "code",
+                  "what": "Pick the optimizer, the loss and a metric."
+                },
+                {
+                  "index": 4,
+                  "title": "Train it",
+                  "kind": "run",
+                  "what": "Fit the model for five epochs."
+                },
+                {
+                  "index": 5,
+                  "title": "Check the accuracy",
+                  "kind": "code",
+                  "what": "Evaluate the model on the test set."
+                }
+              ]
+            }
+          },
+          "steps": [
+            {
+              "id": "lp-1",
+              "index": 0,
+              "title": "Load the data",
+              "kind": "code",
+              "what": "Load MNIST and look at its shape.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 0,
+                "end": 95
+              }
+            },
+            {
+              "id": "lp-2",
+              "index": 1,
+              "title": "Normalize the pixels",
+              "kind": "code",
+              "what": "Scale both image sets to values between 0 and 1.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 95,
+                "end": 180
+              }
+            },
+            {
+              "id": "lp-3",
+              "index": 2,
+              "title": "Build the model",
+              "kind": "code",
+              "what": "Stack a Flatten layer and two Dense layers.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 180,
+                "end": 300
+              }
+            },
+            {
+              "id": "lp-4",
+              "index": 3,
+              "title": "Compile it",
+              "kind": "code",
+              "what": "Pick the optimizer, the loss and a metric.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 300,
+                "end": 380
+              }
+            },
+            {
+              "id": "lp-5",
+              "index": 4,
+              "title": "Train it",
+              "kind": "run",
+              "what": "Fit the model for five epochs.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 380,
+                "end": 520
+              }
+            },
+            {
+              "id": "lp-6",
+              "index": 5,
+              "title": "Check the accuracy",
+              "kind": "code",
+              "what": "Evaluate the model on the test set.",
+              "video": {
+                "videoId": "lpmnist0001",
+                "start": 520,
+                "end": 600
+              }
+            }
+          ]
+        }
+      },
+      {
+        "wait": 100,
+        "type": "step.started",
+        "payload": {
+          "stepId": "lp-1",
+          "index": 0,
+          "title": "Load the data",
+          "instructions": "Load MNIST and look at its shape.",
+          "kind": "code"
+        }
+      }
+    ],
+    "va_answer": [
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-1",
+          "pending": true,
+          "question": "What does this part mean?",
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      },
+      {
+        "wait": 1400,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-1",
+          "question": "What does this part mean?",
+          "title": "Scaling the pixels",
+          "lines": [
+            "The 255 turns each pixel into a number between 0 and 1.",
+            "Pixels start as whole numbers up to 255.",
+            "Small, even inputs help the network learn faster."
+          ],
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-2",
+          "pending": true,
+          "question": "What does this part mean?",
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-2",
+          "question": "What does this part mean?",
+          "title": "Scaling the pixels",
+          "lines": [
+            "It shrinks every pixel to a number from 0 to 1.",
+            "Smaller numbers are easier for the network to learn from."
+          ],
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-3",
+          "pending": true,
+          "question": "What does this part mean?",
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-3",
+          "question": "What does this part mean?",
+          "title": "Scaling the pixels",
+          "lines": [
+            "Each pixel is a byte, 0 to 255, so dividing by 255.0 maps it into 0 to 1.",
+            "Gradients stay in a sane range, so one learning rate works for every weight.",
+            "Beginners often divide only x_train and forget x_test."
+          ],
+          "stepId": "lp-1",
+          "stepTitle": "Load the data"
+        }
+      }
+    ]
+  }
+}

@@ -101,7 +101,9 @@ func syncTap() {
 }
 
 tap.onChord = { down in
-    if down { Capture.warm() }   // circle to ask: the window list now, and the first (slow) screenshot once per process
+    // circle to ask: the window list now, and the first (slow) screenshot once per process. Only when circle can run
+    // (config warmCapture): every ⌃⌥ shortcut starts with the chord going down.
+    if down && ctl.config.warmCapture { Capture.warm() }
     ctl.chordChanged(down: down)
 }
 tap.onKeyDown = { code in ctl.keyDown(keyCode: code) }
@@ -140,6 +142,8 @@ func handle(_ obj: [String: Any]) {
         // The release tail's warm cap (Tail.swift, 300...1500 ms; default 1000). finalWaitMs is its old name.
         if let v = (obj["tailMs"] as? Int) ?? (obj["finalWaitMs"] as? Int) { c.tailMs = Tail.clamp(v) }
         if let v = obj["locale"] as? String, !v.isEmpty { c.locale = v }
+        if let v = obj["levels"] as? Bool { c.levels = v }   // talk to bon: mic levels for the voice bubble
+        if let v = obj["warmCapture"] as? Bool { c.warmCapture = v }
         ctl.apply(config: c)
     case "context":
         let terms = (obj["terms"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
@@ -157,6 +161,10 @@ func handle(_ obj: [String: Any]) {
             }
         default: Perms.refresh(force: true)
         }
+    case "hold":
+        // Talk to bon's button on the dashboard (Nov 29): a hold with no keys. down starts one (the same session rules:
+        // the minimum hold, the 60 s cap, the release tail), up ends it. Ignored while push to talk is disabled.
+        if let down = obj["down"] as? Bool { ctl.chordChanged(down: down) }
     case "cancel":
         ctl.cancelAll("esc")
     case "capture":
