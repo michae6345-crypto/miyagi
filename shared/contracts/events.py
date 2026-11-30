@@ -387,6 +387,41 @@ class LessonUpdated(_Model):
     parts: PartsProgress | None = None
 
 
+# ---------- architecture map (Nov 29) ----------
+CODE_SPAN_MAX = 20  # a CodeAnchor spans at most this many lines
+CODE_LOCATE_MAX = 12  # code.locate takes at most this many parts
+
+
+class CodeAnchor(_Model):
+    """Where one part of a step's diagram is made in the code. file: the lesson file, relative to the lesson folder ("nn.py").
+    match: the text of the part's first line, plain text first, then a regex (workspace.anchor_line), never a line number.
+    lines: the span from there (default 1, at most CODE_SPAN_MAX); until: the span's last line (text, then regex), wins over lines."""
+    file: str = Field(min_length=1, max_length=260)
+    match: str = Field(min_length=1, max_length=400)
+    lines: int | None = Field(default=None, ge=1, le=CODE_SPAN_MAX)
+    until: str | None = Field(default=None, max_length=400)
+
+
+class DiagramRegion(_Model):
+    """A part's place on a picture with no elements, normalized 0..1 from its top-left."""
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class DiagramPart(_Model):
+    """One part of a step's diagram. id: stable within the lesson. label: <= 3 words. note: what its code does, <= 12 words.
+    element: a part the app's drawing marks ("layer:<k>", "weights:<k>", "weights" for a network). region: on a picture
+    with no elements. code: where it is made (absent: no code of its own)."""
+    id: str = Field(min_length=1, max_length=40)
+    label: str = Field(min_length=1, max_length=40)
+    note: str = Field(max_length=120)
+    element: str | None = Field(default=None, max_length=40)
+    region: DiagramRegion | None = None
+    code: CodeAnchor | None = None
+
+
 class StepStarted(_Model):
     stepId: str
     index: int
@@ -403,6 +438,8 @@ class StepStarted(_Model):
     replay: bool | None = None  # a reconnect's / restore's replay of the step already running (not a new step)
     where: str | None = None  # v2 (Les-Working): the line above the code ("Type this in the new cell")
     then: str | None = None  # v2: the line under it ("Then run it with the arrow beside the cell.")
+    diagramParts: list[DiagramPart] | None = None  # architecture map (Nov 29): the parts of this step's diagram and their code
+    diagramFocus: list[str] | None = None  # the part ids this step is about (the diagram opens with only those marked)
 
 
 class CheckUpdated(_Model):
@@ -1803,6 +1840,26 @@ class SelectionExplanation(_Model):
     style: SelectionStyle | None = None
     error: Literal["gone", "failed", "off"] | None = None
 
+
+LocateReason = Literal["not_in_file", "off_screen", "file_not_active", "no_editor", "no_lesson", "unavailable"]
+
+
+class LocatedPart(_Model):
+    """One part of code.located, in the order asked. line / endLine: the span found (1-based). rect: those lines on screen
+    (screen points, the spotlight's space), absent when they can't be seen; then reason (and direction for off_screen)."""
+    id: str
+    line: int | None = None
+    endLine: int | None = None
+    rect: SelectionRect | None = None
+    reason: LocateReason | None = None
+    direction: Literal["up", "down"] | None = None
+
+
+class CodeLocated(_Model):
+    """code.located: the answer to code.locate (architecture map, Nov 29). Never a card, never logged."""
+    reqId: str
+    parts: list[LocatedPart]
+
 class ErrorExplanation(_Model):
     """error.explanation: {id, pending: True} at once, then the explanation, or error (AmbientFail) + retryInS.
     title <= 8 words; why <= 40 words; fix <= 25 words. diff: unified diff for file (shown, never applied by itself).
@@ -1930,6 +1987,8 @@ ENGINE_EVENTS: dict[str, Any] = {
     # explain what I highlight (Nov 28)
     "selection.seen": TypeAdapter(SelectionSeen),
     "selection.explanation": SelectionExplanation,
+    # architecture map (Nov 29)
+    "code.located": CodeLocated,
 }
 
 EngineEventType = Literal[
@@ -1944,6 +2003,7 @@ EngineEventType = Literal[
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
     "selection.seen", "selection.explanation",
+    "code.located",
 ]
 
 
@@ -2272,6 +2332,18 @@ class SelectionExplain(_Model):
     askId: str = Field(min_length=1, max_length=64)
     style: SelectionStyle | None = None
 
+class LocateAsk(_Model):
+    id: str = Field(min_length=1, max_length=40)
+    code: CodeAnchor
+
+
+class CodeLocate(_Model):
+    """Architecture map (Nov 29): where are these parts' code lines on screen? reveal: scroll that part's lines into view in
+    the lesson's VS Code first (when off screen). -> code.located {reqId}. Read-only, no model call."""
+    reqId: str = Field(min_length=1, max_length=64)
+    parts: list[LocateAsk] = Field(max_length=CODE_LOCATE_MAX)
+    reveal: str | None = Field(default=None, max_length=40)
+
 class ErrorDismiss(_Model):
     id: str = Field(min_length=1, max_length=80)
 
@@ -2356,6 +2428,8 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     # explain what I highlight (Nov 28)
     "selection.watch": SelectionWatch,
     "selection.explain": SelectionExplain,
+    # architecture map (Nov 29)
+    "code.locate": CodeLocate,
 }
 
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
@@ -2366,7 +2440,7 @@ AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
                          "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav",
-                         "selection.watch", "selection.explain"]
+                         "selection.watch", "selection.explain", "code.locate"]
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
@@ -2380,6 +2454,8 @@ UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", 
 AMBIENT_CAPABILITIES: tuple[str, ...] = ("ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav")
 # explain what I highlight (Nov 28): the commands an engine lists in engine.hello.capabilities once it answers them.
 SELECTION_CAPABILITIES: tuple[str, ...] = ("selection.watch", "selection.explain")
+# architecture map (Nov 29): the command an engine lists in engine.hello.capabilities once it answers it.
+ARCH_MAP_CAPABILITIES: tuple[str, ...] = ("code.locate",)
 CONTRACT_VERSION = "2026-11-20"
 
 

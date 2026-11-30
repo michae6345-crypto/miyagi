@@ -84,7 +84,8 @@ export interface EngineEvents {
   /** a long video's next part was built: new steps APPENDED (ids never change, earlier steps never edited) */
   "lesson.updated": { steps: StepSummary[]; complete: boolean; parts?: { done: number; failed: number; total: number } };
   "step.started": { stepId: string; index: number; title: string; instructions: string; video?: VideoSegment | null; details?: string; kind?: StepKind; what?: string; why?: string; concepts?: string[]; code?: string; estMinutes?: number; replay?: boolean;
-                    where?: string; then?: string };   // v2 (Les-Working): where = the line above the code ("Type this in the new cell"); then = the line under it ("Then run it with the arrow beside the cell.")   // replay: a reconnect's / restore's replay of the step already running (not a new step)   // estMinutes: about how long this step takes ("about 4 min")   // code: the exact code to type / command to run, in full (never truncated)   // what: what you build in this step (<= 12 words); why: what it means (<= 25 words); concepts: primer ids   // instructions: ONE concrete action ("Create calculator.py and type print(…)"); details: the full explanation; video null/absent: no player for this step
+                    where?: string; then?: string;
+                    diagramParts?: DiagramPart[]; diagramFocus?: string[] };   // architecture map (Nov 29): diagramParts = the parts of this step's diagram and where the code makes each (hand-written per lesson; absent: the diagram as before); diagramFocus = the part ids this step is about (the diagram opens with only those marked)   // v2 (Les-Working): where = the line above the code ("Type this in the new cell"); then = the line under it ("Then run it with the arrow beside the cell.")   // replay: a reconnect's / restore's replay of the step already running (not a new step)   // estMinutes: about how long this step takes ("about 4 min")   // code: the exact code to type / command to run, in full (never truncated)   // what: what you build in this step (<= 12 words); why: what it means (<= 25 words); concepts: primer ids   // instructions: ONE concrete action ("Create calculator.py and type print(…)"); details: the full explanation; video null/absent: no player for this step
   "check.updated": { stepId: string; checkId: string; label: string; status: CheckStatus; detail?: string; epoch?: number; gen?: number };   // epoch / gen: the lesson and step generation the engine sent it under (optional, additive)
   "step.passed": { stepId: string; nextStepId?: string; pending?: boolean; skipped?: boolean; already?: boolean; summary?: string;
                    key?: string; counted?: boolean; assisted?: boolean; skillIds?: string[]; proofId?: string };   // ui-v4 (Nov 24), all optional: key = "<lessonId>:<stepId>", the pass's stable id (bon, activity.recent and mastery de-dupe on it); counted: this pass grew bon's count (not skipped, not already, never a key counted before; a `bon` push follows); assisted: passed after Show me's snippet, a level-3 hint or Do it for me (it counts for bon, not toward mastery); skillIds: the SkillInfo ids it is evidence for (as StepSummary.skillIds); proofId: the Proof kept for it (proof.get)   // summary (v2, Les-Passed / Prog-Step-Passed): what the learner just did, <= 12 words   // already: its code was already in the file (pasted ahead / Do it for me): passed without starting; ONE card "You already did steps 2–3" follows   // skipped: the learner pressed Skip (action skip_step): not a pass, never green  // pending: no next step YET (the next part is still building); the engine continues on lesson.updated
@@ -281,6 +282,8 @@ export interface EngineEvents {
   /** Answer to selection.explain: { askId, selId, pending: true } at once, then { askId, selId, title, lines } (1-4 short lines),
    *  or { askId, selId, error }. Never a `card`: the island and the lesson panel are left as they are (a passed step stays passed). */
   "selection.explanation": SelectionExplanation;
+  /** Architecture map (Nov 29): the answer to code.locate. Never a card, never logged; the lesson is left as it is. */
+  "code.located": CodeLocated;
   /** Answer to setup.scan, and sent again after each setup.fix finishes: what the open project needs on this Mac. Read from the
    *  project's own files on this Mac (requirements.txt, pyproject.toml, package.json, .nvmrc, Dockerfile ...), no model call. */
   "setup.report": SetupReport;
@@ -672,6 +675,28 @@ export interface SelectionExplanation { askId: string; selId: string; pending?: 
 /** selection.seen.text is cut at this many characters (the companion's explain limit). */
 export const SELECTION_MAX_CHARS = 2000
 
+/** Architecture map (Nov 29): where one part of a step's diagram is made in the code. file: the lesson file, relative to the
+ *  lesson folder ("nn.py"). match: the text of the part's first line, found as plain text first, then as a regex (the engine's
+ *  anchor_line rules), never a line number, so it survives edits. lines: how many lines the part spans from there (default 1,
+ *  at most CODE_SPAN_MAX); until: the text (then regex) of the span's last line, searched from the first (wins over lines). */
+export interface CodeAnchor { file: string; match: string; lines?: number; until?: string }
+/** One part of a step's diagram (step.started.diagramParts). id: stable within the lesson ("input", "hidden1", "weights").
+ *  label: <= 3 words ("Hidden layer 1"). note: what that code does, <= 12 words, shown beside the circled lines.
+ *  element: a part the app's own drawing marks. For a network: "layer:<k>" (0 = the input ... the last = the output),
+ *  "weights:<k>" (the connections from layer k to k + 1) or "weights" (all of them). region: where the part is on a picture
+ *  with no elements, normalized 0..1 from its top-left. code: where it is made (absent: no code of its own). */
+export interface DiagramPart { id: string; label: string; note: string; element?: string; region?: { x: number; y: number; w: number; h: number }; code?: CodeAnchor }
+/** One part of code.located, in the order asked. line / endLine: the span found (1-based). rect: those lines on screen (screen
+ *  points, the spotlight's space), absent when they can't be seen. reason (no rect): not_in_file (the anchor isn't in the file,
+ *  or not yet), off_screen (scrolled away; direction says which way), file_not_active (another file is in front), no_editor (no
+ *  VS Code window holds the lesson), no_lesson (no lesson running), unavailable (Accessibility / the screen reader can't tell). */
+export interface LocatedPart { id: string; line?: number; endLine?: number; rect?: { x: number; y: number; w: number; h: number };
+                               reason?: "not_in_file" | "off_screen" | "file_not_active" | "no_editor" | "no_lesson" | "unavailable"; direction?: "up" | "down" }
+export interface CodeLocated { reqId: string; parts: LocatedPart[] }
+/** A CodeAnchor spans at most this many lines; code.locate takes at most CODE_LOCATE_MAX parts. */
+export const CODE_SPAN_MAX = 20
+export const CODE_LOCATE_MAX = 12
+
 /** error.explanation. title <= 8 words; why: what went wrong in plain words (<= 40); fix: the likely fix (<= 25 words).
  *  diff: an optional unified diff for file (shown, never applied by itself). command: an optional terminal fix to copy
  *  ("pip install pandas"). install: when the fix is installing a tool, its row (Install -> setup.fix {tool}). target: where
@@ -836,6 +861,11 @@ export interface AppCommands {
    *  last few). style: plain (default), simpler (shorter, plainer words), more (one level deeper). askId: the app's id, echoed.
    *  One coach call (explain_selection: Sonnet; never Opus). -> selection.explanation. Works in every lesson state. */
   "selection.explain": { selId: string; askId: string; style?: "plain" | "simpler" | "more" };
+  /** Architecture map (Nov 29): where are these parts' code lines on screen? Read-only (the file as VS Code holds it, unsaved
+   *  edits included; Accessibility / the screen reader for the rects), no model call. reveal: that part's lines are scrolled into
+   *  view in the lesson's VS Code window first (the companion's reveal; never a new window), when they are off screen.
+   *  -> code.located {reqId}. Only when engine.hello.capabilities lists it. */
+  "code.locate": { reqId: string; parts: { id: string; code: CodeAnchor }[]; reveal?: string };
 }
 // Engine -> app answer to config.keys: which keys are present and valid (never echo the keys themselves)
 export interface KeyStatusEvent { "config.status": { anthropic: KeyState; gemini: KeyState; elevenlabs: KeyState; tigerUrl: KeyState;
