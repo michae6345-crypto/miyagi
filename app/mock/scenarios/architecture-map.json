@@ -1,0 +1,1483 @@
+{
+ "name": "architecture-map",
+ "on": {
+  "connect": "stepam1",
+  "code.locate@stepam1": "am-located-1",
+  "code.locate@stepam3": "am-located-3",
+  "action:check_step@stepam1": "stepam3",
+  "action:skip_step@stepam1": "stepam3"
+ },
+ "segments": {
+  "stepam1": [
+   {
+    "wait": 1,
+    "type": "status",
+    "payload": {
+     "state": "thinking"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Setting up your project folder",
+     "progress": 0.5
+    }
+   },
+   {
+    "wait": 57,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Lesson ready",
+     "progress": 1.0
+    }
+   },
+   {
+    "wait": 401,
+    "type": "lesson.ready",
+    "payload": {
+     "lesson": {
+      "id": "lesson-nn-from-scratch",
+      "title": "A neural net from scratch",
+      "sources": [],
+      "complete": true,
+      "builtBy": "curated",
+      "mode": "lesson",
+      "primer": [
+       {
+        "id": "p1",
+        "title": "A neuron holds a number",
+        "body": "The input neuron holds x. Each hidden neuron holds a number between -1 and 1, its activation, computed from the layer before it. The output neuron holds the network's answer, y."
+       },
+       {
+        "id": "p2",
+        "title": "Weights and a bias",
+        "body": "Each connection multiplies the signal by a weight: positive pushes the next neuron up, negative pushes it down. The bias shifts where the neuron switches on.",
+        "code": "z = h1 * w1 + h2 * w2 + h3 * w3 + h4 * w4 + b"
+       },
+       {
+        "id": "p3",
+        "title": "tanh bends",
+        "body": "tanh squishes any total into -1..1. Stacking these bends is what lets the network draw a curve; the output skips tanh, so it can answer any number.",
+        "code": "np.tanh(z)"
+       },
+       {
+        "id": "p4",
+        "title": "Learning goes downhill",
+        "body": "The loss says how wrong the outputs are. Backprop finds which way each weight should move to lower it, and each training step moves it a little that way.",
+        "code": "W -= lr * dW"
+       }
+      ],
+      "overview": "We'll build a neural network with nothing but NumPy and teach it to draw a curve: y = sin(x) for x from -π to π. One input (x), two hidden layers of 4 neurons, one output (y). First the network and its forward pass, then backprop, then a training loop, and last a test that prints -1, 0, 1 for -π/2, 0, π/2.",
+      "build": {
+       "summary": "A 1-4-4-1 neural network in NumPy that learns y = sin(x).",
+       "outcome": "Run it and the loss falls below 0.01; it prints [-1.0, 0.0, 1.0] for x = -π/2, 0, π/2.",
+       "estMinutes": 14
+      },
+      "flow": [
+       {
+        "label": "Input",
+        "detail": "x",
+        "stepIndex": 1
+       },
+       {
+        "label": "Hidden layer 1",
+        "detail": "tanh(X·W1 + b1)",
+        "stepIndex": 1
+       },
+       {
+        "label": "Hidden layer 2",
+        "detail": "tanh(h1·W2 + b2)",
+        "stepIndex": 1
+       },
+       {
+        "label": "Output",
+        "detail": "h2·W3 + b3",
+        "stepIndex": 1
+       },
+       {
+        "label": "Backprop",
+        "detail": "chain rule",
+        "stepIndex": 2
+       },
+       {
+        "label": "Gradient step",
+        "detail": "W -= lr·dW",
+        "stepIndex": 3
+       }
+      ],
+      "prerequisites": [
+       {
+        "id": "numpy-arrays",
+        "title": "NumPy arrays",
+        "why": "X, y and every weight are arrays.",
+        "status": "unknown"
+       },
+       {
+        "id": "matrix-multiply",
+        "title": "Matrix multiply",
+        "why": "X @ W1 runs every hidden neuron at once.",
+        "status": "unknown"
+       },
+       {
+        "id": "derivatives",
+        "title": "Derivatives",
+        "why": "Backprop multiplies slopes along the network.",
+        "status": "unknown"
+       }
+      ],
+      "learnFirst": [
+       {
+        "title": "NumPy arrays",
+        "minutes": 5,
+        "kind": "read",
+        "covers": "numpy-arrays"
+       },
+       {
+        "title": "Matrix multiplication",
+        "minutes": 6,
+        "kind": "interactive",
+        "covers": "matrix-multiply"
+       }
+      ],
+      "outline": {
+       "count": 6,
+       "steps": [
+        {
+         "index": 1,
+         "title": "Build the network",
+         "kind": "code",
+         "what": "The sine data, random weights and a forward pass",
+         "estMinutes": 4
+        },
+        {
+         "index": 2,
+         "title": "Backprop",
+         "kind": "code",
+         "what": "A gradient for every weight, with the chain rule",
+         "estMinutes": 3
+        },
+        {
+         "index": 3,
+         "title": "Write the training loop",
+         "kind": "code",
+         "what": "A loop that steps every weight downhill 20,000 times",
+         "estMinutes": 3
+        },
+        {
+         "index": 4,
+         "title": "Train it",
+         "kind": "run",
+         "what": "Run it and watch the loss fall",
+         "estMinutes": 1
+        },
+        {
+         "index": 5,
+         "title": "Test it",
+         "kind": "code",
+         "what": "Print its answers and the weights it learned",
+         "estMinutes": 2
+        },
+        {
+         "index": 6,
+         "title": "See what it learned",
+         "kind": "run",
+         "what": "Run it: it answers -1, 0, 1",
+         "estMinutes": 1
+        }
+       ],
+       "estMinutes": 14
+      }
+     },
+     "steps": [
+      {
+       "id": "nn1",
+       "index": 1,
+       "title": "Build the network",
+       "kind": "code",
+       "what": "The sine data, random weights and a forward pass",
+       "estMinutes": 4
+      },
+      {
+       "id": "nn2",
+       "index": 2,
+       "title": "Backprop",
+       "kind": "code",
+       "what": "A gradient for every weight, with the chain rule",
+       "estMinutes": 3
+      },
+      {
+       "id": "nn3",
+       "index": 3,
+       "title": "Write the training loop",
+       "kind": "code",
+       "what": "A loop that steps every weight downhill 20,000 times",
+       "estMinutes": 3
+      },
+      {
+       "id": "nn4",
+       "index": 4,
+       "title": "Train it",
+       "kind": "run",
+       "what": "Run it and watch the loss fall",
+       "estMinutes": 1
+      },
+      {
+       "id": "nn5",
+       "index": 5,
+       "title": "Test it",
+       "kind": "code",
+       "what": "Print its answers and the weights it learned",
+       "estMinutes": 2
+      },
+      {
+       "id": "nn6",
+       "index": 6,
+       "title": "See what it learned",
+       "kind": "run",
+       "what": "Run it: it answers -1, 0, 1",
+       "estMinutes": 1
+      }
+     ],
+     "replay": true
+    }
+   },
+   {
+    "wait": 2,
+    "type": "step.started",
+    "payload": {
+     "stepId": "nn1",
+     "index": 1,
+     "title": "Build the network",
+     "instructions": "In nn.py, paste this under # The network",
+     "details": "Under # The network, add the data (y = sin(x)), the weights and the forward pass.",
+     "kind": "code",
+     "what": "The sine data, random weights and a forward pass",
+     "why": "Every guess the network makes is this forward pass: x goes through two layers of tanh neurons, and the output neuron adds them up into y.",
+     "concepts": [
+      "p1",
+      "p2",
+      "p3"
+     ],
+     "code": "X = np.linspace(-np.pi, np.pi, 50).reshape(-1, 1)\ny = np.sin(X)\n\nnp.random.seed(0)\nW1 = np.random.randn(1, 4)\nb1 = np.zeros((1, 4))\nW2 = np.random.randn(4, 4)\nb2 = np.zeros((1, 4))\nW3 = np.random.randn(4, 1) * 0.1\nb3 = np.zeros((1, 1))\n\ndef forward(X):\n    h1 = np.tanh(X @ W1 + b1)\n    h2 = np.tanh(h1 @ W2 + b2)\n    return h1, h2, h2 @ W3 + b3",
+     "estMinutes": 4,
+     "diagramParts": [
+      {
+       "id": "input",
+       "label": "Input x",
+       "note": "50 x values from -π to π, and their targets sin(x).",
+       "element": "layer:0",
+       "code": {
+        "file": "nn.py",
+        "match": "X = np.linspace",
+        "until": "y = np.sin(X)"
+       }
+      },
+      {
+       "id": "hidden1",
+       "label": "Hidden layer 1",
+       "note": "Four tanh neurons: x times W1, plus b1.",
+       "element": "layer:1",
+       "code": {
+        "file": "nn.py",
+        "match": "h1 = np.tanh("
+       }
+      },
+      {
+       "id": "weights",
+       "label": "Weights",
+       "note": "Random starting weights, and a zero bias for each layer.",
+       "element": "weights",
+       "code": {
+        "file": "nn.py",
+        "match": "W1 = np.random.randn",
+        "until": "b3 = np.zeros"
+       }
+      },
+      {
+       "id": "hidden2",
+       "label": "Hidden layer 2",
+       "note": "Four more tanh neurons, fed by h1 through W2.",
+       "element": "layer:2",
+       "code": {
+        "file": "nn.py",
+        "match": "h2 = np.tanh("
+       }
+      },
+      {
+       "id": "output",
+       "label": "Output y",
+       "note": "No tanh here: y is h2 times W3, plus b3.",
+       "element": "layer:3",
+       "code": {
+        "file": "nn.py",
+        "match": "return h1, h2, h2 @ W3"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn1",
+     "checkId": "nn1p1",
+     "label": "nn.py has the sine data",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn1",
+     "checkId": "nn1p2",
+     "label": "nn.py creates W1, W2 and W3",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn1",
+     "checkId": "nn1p3",
+     "label": "nn.py defines forward with two tanh layers",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn1",
+     "checkId": "nn1p4",
+     "label": "nn.py's hidden layers use tanh, its output doesn't",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "spotlight",
+    "payload": {
+     "clear": true
+    }
+   },
+   {
+    "wait": 0,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   },
+   {
+    "wait": 300,
+    "type": "diagram",
+    "payload": {
+     "kind": "network",
+     "caption": "What you're building: x goes in, y comes out. Brightness is a neuron's activation; blue weights push up, brown push down.",
+     "stepId": "nn1",
+     "data": {
+      "layers": [
+       1,
+       4,
+       4,
+       1
+      ],
+      "activation": "tanh",
+      "derivatives": [],
+      "residual": "",
+      "preview": true,
+      "inputs": [
+       "x"
+      ],
+      "output": "ŷ",
+      "labels": {
+       "input": [
+        "x"
+       ],
+       "output": [
+        "y"
+       ]
+      },
+      "placement": "drawer",
+      "mode": "forward",
+      "frames": [
+       {
+        "input": -1.5708,
+        "target": -1.0,
+        "W": [
+         [
+          [
+           1.4126,
+           0.3837,
+           0.3167,
+           1.825
+          ]
+         ],
+         [
+          [
+           1.8905,
+           -1.1331,
+           0.8314,
+           -1.6844
+          ],
+          [
+           -0.1167,
+           0.7277,
+           1.1001,
+           3.1575
+          ],
+          [
+           0.7138,
+           0.2744,
+           0.7996,
+           1.5243
+          ],
+          [
+           1.4869,
+           0.2876,
+           -0.9545,
+           -2.3293
+          ]
+         ],
+         [
+          [
+           -1.3068
+          ],
+          [
+           -0.1627
+          ],
+          [
+           1.1697
+          ],
+          [
+           -1.6135
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          -1.5708
+         ],
+         [
+          -0.9766,
+          -0.539,
+          -0.4601,
+          -0.9935
+         ],
+         [
+          -0.9985,
+          0.2935,
+          -0.6775,
+          0.9148
+         ],
+         [
+          -1.0114
+         ]
+        ]
+       },
+       {
+        "input": 0.0,
+        "target": 0.0,
+        "W": [
+         [
+          [
+           1.4126,
+           0.3837,
+           0.3167,
+           1.825
+          ]
+         ],
+         [
+          [
+           1.8905,
+           -1.1331,
+           0.8314,
+           -1.6844
+          ],
+          [
+           -0.1167,
+           0.7277,
+           1.1001,
+           3.1575
+          ],
+          [
+           0.7138,
+           0.2744,
+           0.7996,
+           1.5243
+          ],
+          [
+           1.4869,
+           0.2876,
+           -0.9545,
+           -2.3293
+          ]
+         ],
+         [
+          [
+           -1.3068
+          ],
+          [
+           -0.1627
+          ],
+          [
+           1.1697
+          ],
+          [
+           -1.6135
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ]
+       },
+       {
+        "input": 1.5708,
+        "target": 1.0,
+        "W": [
+         [
+          [
+           1.4126,
+           0.3837,
+           0.3167,
+           1.825
+          ]
+         ],
+         [
+          [
+           1.8905,
+           -1.1331,
+           0.8314,
+           -1.6844
+          ],
+          [
+           -0.1167,
+           0.7277,
+           1.1001,
+           3.1575
+          ],
+          [
+           0.7138,
+           0.2744,
+           0.7996,
+           1.5243
+          ],
+          [
+           1.4869,
+           0.2876,
+           -0.9545,
+           -2.3293
+          ]
+         ],
+         [
+          [
+           -1.3068
+          ],
+          [
+           -0.1627
+          ],
+          [
+           1.1697
+          ],
+          [
+           -1.6135
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          1.5708
+         ],
+         [
+          0.9766,
+          0.539,
+          0.4601,
+          0.9935
+         ],
+         [
+          0.9985,
+          -0.2935,
+          0.6775,
+          -0.9148
+         ],
+         [
+          1.0114
+         ]
+        ]
+       }
+      ],
+      "samples": [
+       [
+        -1.5708
+       ],
+       [
+        0.0
+       ],
+       [
+        1.5708
+       ]
+      ],
+      "targets": [
+       -1.0,
+       0.0,
+       1.0
+      ],
+      "target": 1.0
+     }
+    }
+   }
+  ],
+  "am-located-1": [
+   {
+    "wait": 120,
+    "type": "code.located",
+    "payload": {
+     "reqId": "mock",
+     "parts": [
+      {
+       "id": "input",
+       "line": 5,
+       "endLine": 6,
+       "rect": {
+        "x": 64.0,
+        "y": 136.0,
+        "w": 365.8,
+        "h": 36.0
+       }
+      },
+      {
+       "id": "hidden1",
+       "line": 17,
+       "endLine": 17,
+       "rect": {
+        "x": 64.0,
+        "y": 352.0,
+        "w": 221.4,
+        "h": 18.0
+       }
+      },
+      {
+       "id": "weights",
+       "line": 9,
+       "endLine": 14,
+       "rect": {
+        "x": 64.0,
+        "y": 208.0,
+        "w": 243.0,
+        "h": 108.0
+       }
+      },
+      {
+       "id": "hidden2",
+       "line": 18,
+       "endLine": 18,
+       "rect": {
+        "x": 64.0,
+        "y": 370.0,
+        "w": 228.6,
+        "h": 18.0
+       }
+      },
+      {
+       "id": "output",
+       "line": 19,
+       "endLine": 19,
+       "rect": {
+        "x": 64.0,
+        "y": 388.0,
+        "w": 235.8,
+        "h": 18.0
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "stepam3": [
+   {
+    "wait": 200,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "nn1",
+     "nextStepId": "nn3"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "status",
+    "payload": {
+     "state": "passed"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "status",
+    "payload": {
+     "state": "thinking"
+    }
+   },
+   {
+    "wait": 1000,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn2",
+     "checkId": "nn2p1",
+     "label": "nn.py defines backward",
+     "status": "pass",
+     "detail": "found in nn.py"
+    }
+   },
+   {
+    "wait": 350,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn2",
+     "checkId": "nn2p2",
+     "label": "nn.py sends the error back through W3 and W2",
+     "status": "pass",
+     "detail": "found in nn.py"
+    }
+   },
+   {
+    "wait": 351,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn2",
+     "checkId": "nn2p3",
+     "label": "nn.py's error starts as 2 * (out - y) / len(X)",
+     "status": "pass",
+     "detail": "found in nn.py"
+    }
+   },
+   {
+    "wait": 351,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn2",
+     "checkId": "nn2p4",
+     "label": "nn.py uses the tanh slope 1 - h² on both layers",
+     "status": "pass",
+     "detail": "found in nn.py"
+    }
+   },
+   {
+    "wait": 350,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "nn2",
+     "nextStepId": "nn3"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "status",
+    "payload": {
+     "state": "passed"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "spotlight",
+    "payload": {
+     "clear": true
+    }
+   },
+   {
+    "wait": 401,
+    "type": "step.started",
+    "payload": {
+     "stepId": "nn3",
+     "index": 3,
+     "title": "Write the training loop",
+     "instructions": "In nn.py, paste the loop under # Training",
+     "details": "Under # Training, add the training loop. It prints the loss every 2,000 epochs.",
+     "kind": "code",
+     "what": "A loop that steps every weight downhill 20,000 times",
+     "why": "Each step lowers the loss a little. The loop prints the loss every 2,000 epochs so you can watch it fall.",
+     "concepts": [
+      "p4"
+     ],
+     "code": "lr = 0.1\nfor epoch in range(20000):\n    h1, h2, out = forward(X)\n    dW3, db3, dW2, db2, dW1, db1 = backward(X, y, h1, h2, out)\n    W3 -= lr * dW3\n    b3 -= lr * db3\n    W2 -= lr * dW2\n    b2 -= lr * db2\n    W1 -= lr * dW1\n    b1 -= lr * db1\n    loss = np.mean((out - y) ** 2)\n    if epoch % 2000 == 0:\n        print(f\"epoch {epoch:5d}  loss {loss:.4f}\")",
+     "estMinutes": 3,
+     "diagramParts": [
+      {
+       "id": "input",
+       "label": "Input x",
+       "note": "50 x values from -π to π, and their targets sin(x).",
+       "element": "layer:0",
+       "code": {
+        "file": "nn.py",
+        "match": "X = np.linspace",
+        "until": "y = np.sin(X)"
+       }
+      },
+      {
+       "id": "hidden1",
+       "label": "Hidden layer 1",
+       "note": "Four tanh neurons: x times W1, plus b1.",
+       "element": "layer:1",
+       "code": {
+        "file": "nn.py",
+        "match": "h1 = np.tanh("
+       }
+      },
+      {
+       "id": "weights",
+       "label": "Weights",
+       "note": "Random starting weights, and a zero bias for each layer.",
+       "element": "weights",
+       "code": {
+        "file": "nn.py",
+        "match": "W1 = np.random.randn",
+        "until": "b3 = np.zeros"
+       }
+      },
+      {
+       "id": "hidden2",
+       "label": "Hidden layer 2",
+       "note": "Four more tanh neurons, fed by h1 through W2.",
+       "element": "layer:2",
+       "code": {
+        "file": "nn.py",
+        "match": "h2 = np.tanh("
+       }
+      },
+      {
+       "id": "output",
+       "label": "Output y",
+       "note": "No tanh here: y is h2 times W3, plus b3.",
+       "element": "layer:3",
+       "code": {
+        "file": "nn.py",
+        "match": "return h1, h2, h2 @ W3"
+       }
+      },
+      {
+       "id": "update",
+       "label": "Weight update",
+       "note": "Every epoch moves each weight and bias a little downhill.",
+       "element": "weights",
+       "code": {
+        "file": "nn.py",
+        "match": "W3 -= lr * dW3",
+        "until": "b1 -= lr * db1"
+       }
+      },
+      {
+       "id": "loss",
+       "label": "Loss",
+       "note": "How wrong the outputs are: the mean squared error.",
+       "element": "layer:3",
+       "code": {
+        "file": "nn.py",
+        "match": "loss = np.mean((out - y) ** 2)"
+       }
+      }
+     ],
+     "diagramFocus": [
+      "weights",
+      "update"
+     ]
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn3",
+     "checkId": "nn3p1",
+     "label": "nn.py has the training loop",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn3",
+     "checkId": "nn3p2",
+     "label": "nn.py moves every weight and bias downhill",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn3",
+     "checkId": "nn3p4",
+     "label": "nn.py's loss is the mean squared error",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "nn3",
+     "checkId": "nn3p3",
+     "label": "nn.py prints the loss",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 0,
+    "type": "spotlight",
+    "payload": {
+     "clear": true
+    }
+   },
+   {
+    "wait": 0,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   },
+   {
+    "wait": 300,
+    "type": "diagram",
+    "payload": {
+     "kind": "network",
+     "caption": "Your loop will move every weight a small step downhill, 20,000 times. Run it at the next step to see it.",
+     "stepId": "nn3",
+     "data": {
+      "layers": [
+       1,
+       4,
+       4,
+       1
+      ],
+      "activation": "tanh",
+      "derivatives": [],
+      "residual": "",
+      "preview": true,
+      "inputs": [
+       "x"
+      ],
+      "output": "ŷ",
+      "labels": {
+       "input": [
+        "x"
+       ],
+       "output": [
+        "y"
+       ]
+      },
+      "placement": "drawer",
+      "mode": "forward",
+      "frames": [
+       {
+        "input": -1.5708,
+        "target": -1.0,
+        "W": [
+         [
+          [
+           1.7641,
+           0.4002,
+           0.9787,
+           2.2409
+          ]
+         ],
+         [
+          [
+           1.8676,
+           -0.9773,
+           0.9501,
+           -0.1514
+          ],
+          [
+           -0.1032,
+           0.4106,
+           0.144,
+           1.4543
+          ],
+          [
+           0.761,
+           0.1217,
+           0.4439,
+           0.3337
+          ],
+          [
+           1.4941,
+           -0.2052,
+           0.3131,
+           -0.8541
+          ]
+         ],
+         [
+          [
+           -0.2553
+          ],
+          [
+           0.0654
+          ],
+          [
+           0.0864
+          ],
+          [
+           -0.0742
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          -1.5708
+         ],
+         [
+          -0.9922,
+          -0.5571,
+          -0.9117,
+          -0.9982
+         ],
+         [
+          -0.9993,
+          0.6831,
+          -0.9402,
+          -0.1111
+         ],
+         [
+          0.2268
+         ]
+        ]
+       },
+       {
+        "input": 0.0,
+        "target": 0.0,
+        "W": [
+         [
+          [
+           1.7641,
+           0.4002,
+           0.9787,
+           2.2409
+          ]
+         ],
+         [
+          [
+           1.8676,
+           -0.9773,
+           0.9501,
+           -0.1514
+          ],
+          [
+           -0.1032,
+           0.4106,
+           0.144,
+           1.4543
+          ],
+          [
+           0.761,
+           0.1217,
+           0.4439,
+           0.3337
+          ],
+          [
+           1.4941,
+           -0.2052,
+           0.3131,
+           -0.8541
+          ]
+         ],
+         [
+          [
+           -0.2553
+          ],
+          [
+           0.0654
+          ],
+          [
+           0.0864
+          ],
+          [
+           -0.0742
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ]
+       },
+       {
+        "input": 1.5708,
+        "target": 1.0,
+        "W": [
+         [
+          [
+           1.7641,
+           0.4002,
+           0.9787,
+           2.2409
+          ]
+         ],
+         [
+          [
+           1.8676,
+           -0.9773,
+           0.9501,
+           -0.1514
+          ],
+          [
+           -0.1032,
+           0.4106,
+           0.144,
+           1.4543
+          ],
+          [
+           0.761,
+           0.1217,
+           0.4439,
+           0.3337
+          ],
+          [
+           1.4941,
+           -0.2052,
+           0.3131,
+           -0.8541
+          ]
+         ],
+         [
+          [
+           -0.2553
+          ],
+          [
+           0.0654
+          ],
+          [
+           0.0864
+          ],
+          [
+           -0.0742
+          ]
+         ]
+        ],
+        "b": [
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         [
+          0.0
+         ]
+        ],
+        "a": [
+         [
+          1.5708
+         ],
+         [
+          0.9922,
+          0.5571,
+          0.9117,
+          0.9982
+         ],
+         [
+          0.9993,
+          -0.6831,
+          0.9402,
+          0.1111
+         ],
+         [
+          -0.2268
+         ]
+        ]
+       }
+      ],
+      "samples": [
+       [
+        -1.5708
+       ],
+       [
+        0.0
+       ],
+       [
+        1.5708
+       ]
+      ],
+      "targets": [
+       -1.0,
+       0.0,
+       1.0
+      ],
+      "target": 1.0
+     }
+    }
+   }
+  ],
+  "am-located-3": [
+   {
+    "wait": 120,
+    "type": "code.located",
+    "payload": {
+     "reqId": "mock",
+     "parts": [
+      {
+       "id": "input",
+       "line": 5,
+       "endLine": 6,
+       "rect": {
+        "x": 64.0,
+        "y": 136.0,
+        "w": 365.8,
+        "h": 36.0
+       }
+      },
+      {
+       "id": "hidden1",
+       "line": 17,
+       "endLine": 17,
+       "rect": {
+        "x": 64.0,
+        "y": 352.0,
+        "w": 221.4,
+        "h": 18.0
+       }
+      },
+      {
+       "id": "weights",
+       "line": 9,
+       "endLine": 14,
+       "rect": {
+        "x": 64.0,
+        "y": 208.0,
+        "w": 243.0,
+        "h": 108.0
+       }
+      },
+      {
+       "id": "hidden2",
+       "line": 18,
+       "endLine": 18,
+       "rect": {
+        "x": 64.0,
+        "y": 370.0,
+        "w": 228.6,
+        "h": 18.0
+       }
+      },
+      {
+       "id": "output",
+       "line": 19,
+       "endLine": 19,
+       "rect": {
+        "x": 64.0,
+        "y": 388.0,
+        "w": 235.8,
+        "h": 18.0
+       }
+      },
+      {
+       "id": "update",
+       "reason": "not_in_file"
+      },
+      {
+       "id": "loss",
+       "reason": "not_in_file"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "stageEditor": {
+  "stepam1": {
+   "lines": [
+    "# A neural net from scratch: 1 input, two hidden layers of 4 neurons, 1 output. It learns the curve y = sin(x).",
+    "import numpy as np",
+    "",
+    "# The network",
+    "X = np.linspace(-np.pi, np.pi, 50).reshape(-1, 1)",
+    "y = np.sin(X)",
+    "",
+    "np.random.seed(0)",
+    "W1 = np.random.randn(1, 4)",
+    "b1 = np.zeros((1, 4))",
+    "W2 = np.random.randn(4, 4)",
+    "b2 = np.zeros((1, 4))",
+    "W3 = np.random.randn(4, 1) * 0.1",
+    "b3 = np.zeros((1, 1))",
+    "",
+    "def forward(X):",
+    "    h1 = np.tanh(X @ W1 + b1)",
+    "    h2 = np.tanh(h1 @ W2 + b2)",
+    "    return h1, h2, h2 @ W3 + b3",
+    "",
+    "# Backprop",
+    "",
+    "# Training",
+    "",
+    "# Test it"
+   ]
+  },
+  "stepam3": {
+   "lines": [
+    "# A neural net from scratch: 1 input, two hidden layers of 4 neurons, 1 output. It learns the curve y = sin(x).",
+    "import numpy as np",
+    "",
+    "# The network",
+    "X = np.linspace(-np.pi, np.pi, 50).reshape(-1, 1)",
+    "y = np.sin(X)",
+    "",
+    "np.random.seed(0)",
+    "W1 = np.random.randn(1, 4)",
+    "b1 = np.zeros((1, 4))",
+    "W2 = np.random.randn(4, 4)",
+    "b2 = np.zeros((1, 4))",
+    "W3 = np.random.randn(4, 1) * 0.1",
+    "b3 = np.zeros((1, 1))",
+    "",
+    "def forward(X):",
+    "    h1 = np.tanh(X @ W1 + b1)",
+    "    h2 = np.tanh(h1 @ W2 + b2)",
+    "    return h1, h2, h2 @ W3 + b3",
+    "",
+    "# Backprop",
+    "def backward(X, y, h1, h2, out):",
+    "    d_out = 2 * (out - y) / len(X)",
+    "    d_h2 = d_out @ W3.T * (1 - h2 ** 2)",
+    "    d_h1 = d_h2 @ W2.T * (1 - h1 ** 2)",
+    "    return h2.T @ d_out, d_out.sum(0), h1.T @ d_h2, d_h2.sum(0), X.T @ d_h1, d_h1.sum(0)",
+    "",
+    "# Training",
+    "",
+    "# Test it"
+   ]
+  },
+  "geometry": {
+   "x": 64.0,
+   "y": 64.0,
+   "pitch": 18.0,
+   "fontSize": 12
+  }
+ }
+}

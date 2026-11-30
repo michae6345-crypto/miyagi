@@ -1,0 +1,770 @@
+[
+ {
+  "file": "architecture-map-light-1-flyout.png",
+  "note": null,
+  "present": [
+   "diagram-flyout",
+   "arch-expand",
+   "arch-explain-small",
+   "arch-strokes",
+   "lesson-panel"
+  ],
+  "stop": null,
+  "why": null,
+  "stripText": null,
+  "drawing": true,
+  "els": [
+   "weights@833,124,66x128",
+   "layer:0@698,173,38x30",
+   "weights:0@736,124,66x128",
+   "layer:1@803,124,30x128",
+   "weights:1@833,124,66x128",
+   "layer:2@899,124,30x128",
+   "weights:2@929,124,66x128",
+   "layer:3@996,173,38x30"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:1",
+   "layer:1:1",
+   "layer:2:1",
+   "layer:3:1"
+  ],
+  "branches": [],
+  "store": {
+   "connected": true,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-2-tour-input.png",
+  "note": "50 x values from -π to π, and their targets sin(x).",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "input",
+  "why": "ok",
+  "stripText": "Input x50 x values from -π to π, and their targets sin(x).nn.py · lines 5–61 of 5BackNext",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:1",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:0.3"
+  ],
+  "branches": [
+   "input"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-3-tour-weights.png",
+  "note": "Random starting weights, and a zero bias for each layer.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "weights",
+  "why": "ok",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–143 of 5BackNext",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [
+   "weights"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 2,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-4-tour-output.png",
+  "note": "No tanh here: y is h2 times W3, plus b3.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "output",
+  "why": "ok",
+  "stripText": "Output yNo tanh here: y is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:1",
+   "weights:0.3"
+  ],
+  "branches": [
+   "output"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 4,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-5-click-hidden1.png",
+  "note": "Four tanh neurons: x times W1, plus b1.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "hidden1",
+  "why": "ok",
+  "stripText": "Hidden layer 1Four tanh neurons: x times W1, plus b1.nn.py · line 17",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:0.3",
+   "layer:1:1",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:0.3"
+  ],
+  "branches": [
+   "hidden1"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "one",
+   "stops": [
+    "hidden1"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-6-closed.png",
+  "note": null,
+  "present": [
+   "arch-strokes"
+  ],
+  "stop": null,
+  "why": null,
+  "stripText": null,
+  "drawing": false,
+  "els": [],
+  "dims": [],
+  "branches": [],
+  "store": {
+   "connected": true,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-7-step3-focus.png",
+  "note": "Random starting weights, and a zero bias for each layer.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "weights",
+  "why": "ok",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–14",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [
+   "weights"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "focus",
+   "stops": [
+    "weights"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect",
+    "update": "not_in_file",
+    "loss": "not_in_file"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-1-flyout.png",
+  "note": null,
+  "present": [
+   "diagram-flyout",
+   "arch-expand",
+   "arch-explain-small",
+   "arch-strokes",
+   "lesson-panel"
+  ],
+  "stop": null,
+  "why": null,
+  "stripText": null,
+  "drawing": true,
+  "els": [
+   "weights@833,124,66x128",
+   "layer:0@698,173,38x30",
+   "weights:0@736,124,66x128",
+   "layer:1@803,124,30x128",
+   "weights:1@833,124,66x128",
+   "layer:2@899,124,30x128",
+   "weights:2@929,124,66x128",
+   "layer:3@996,173,38x30"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:1",
+   "layer:1:1",
+   "layer:2:1",
+   "layer:3:1"
+  ],
+  "branches": [],
+  "store": {
+   "connected": true,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-2-tour-input.png",
+  "note": "50 x values from -π to π, and their targets sin(x).",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "input",
+  "why": "ok",
+  "stripText": "Input x50 x values from -π to π, and their targets sin(x).nn.py · lines 5–61 of 5BackNext",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:1",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:0.3"
+  ],
+  "branches": [
+   "input"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-3-tour-weights.png",
+  "note": "Random starting weights, and a zero bias for each layer.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "weights",
+  "why": "ok",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–143 of 5BackNext",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [
+   "weights"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 2,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-4-tour-output.png",
+  "note": "No tanh here: y is h2 times W3, plus b3.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "output",
+  "why": "ok",
+  "stripText": "Output yNo tanh here: y is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:1",
+   "weights:0.3"
+  ],
+  "branches": [
+   "output"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "tour",
+   "stops": [
+    "input",
+    "hidden1",
+    "weights",
+    "hidden2",
+    "output"
+   ],
+   "i": 4,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-5-click-hidden1.png",
+  "note": "Four tanh neurons: x times W1, plus b1.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "hidden1",
+  "why": "ok",
+  "stripText": "Hidden layer 1Four tanh neurons: x times W1, plus b1.nn.py · line 17",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:0.3",
+   "weights:1:0.3",
+   "weights:2:0.3",
+   "layer:0:0.3",
+   "layer:1:1",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:0.3"
+  ],
+  "branches": [
+   "hidden1"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "one",
+   "stops": [
+    "hidden1"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-6-closed.png",
+  "note": null,
+  "present": [
+   "arch-strokes"
+  ],
+  "stop": null,
+  "why": null,
+  "stripText": null,
+  "drawing": false,
+  "els": [],
+  "dims": [],
+  "branches": [],
+  "store": {
+   "connected": true,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect"
+   }
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-7-step3-focus.png",
+  "note": "Random starting weights, and a zero bias for each layer.",
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "arch-note",
+   "lesson-panel"
+  ],
+  "stop": "weights",
+  "why": "ok",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–14",
+  "drawing": true,
+  "els": [
+   "weights@970,141,147x233",
+   "layer:0@698,230,70x55",
+   "weights:0@768,141,147x233",
+   "layer:1@915,141,55x233",
+   "weights:1@970,141,147x233",
+   "layer:2@1118,141,55x233",
+   "weights:2@1173,141,147x233",
+   "layer:3@1320,230,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [
+   "weights"
+  ],
+  "store": {
+   "connected": true,
+   "view": "board",
+   "mode": "focus",
+   "stops": [
+    "weights"
+   ],
+   "i": 0,
+   "located": {
+    "input": "rect",
+    "hidden1": "rect",
+    "weights": "rect",
+    "hidden2": "rect",
+    "output": "rect",
+    "update": "not_in_file",
+    "loss": "not_in_file"
+   }
+  },
+  "errors": []
+ }
+]

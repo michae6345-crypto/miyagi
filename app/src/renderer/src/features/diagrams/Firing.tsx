@@ -13,10 +13,17 @@
  *             W[k][i][j] is the weight from neuron i of layer k to neuron j of layer k+1; `a` is every activation.
  * In train mode the frames play through (weights and activations interpolated); a new event's weights tween in from
  * what was on screen. Reduced motion: no pulses, no tweens, everything lit.
+ *
+ * `parts` (arch-map, Nov 29; absent = exactly the markup above, test/firingParts.test.ts): every element of the drawing
+ * ("layer:k", "weights:k" = the edges out of layer k, "weights" = all of them) gets a transparent rect carrying
+ * data-arch-el, on top, for clicks and for arch-map to measure; elements outside `lit` draw at DIM; `hot` (and the one
+ * under the pointer) a touch stronger; `wide` (the board) drops the 588 px cap and draws the data's labels over the
+ * columns and the bands.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useReducedMotion } from 'motion/react'
-import { color, font } from '../../core/theme'
+import { color, duration, ease as easing, font } from '../../core/theme'
+import { DIM, type FiringParts } from '../arch-map/types'
 
 /**
  * Mockup 11 (Michael, Sun 2:58 AM): the network sits on its own black card in both appearances (the island color), so
@@ -164,7 +171,60 @@ function useStep(run: boolean): number {
 /** Mockup beats for 1-4-4-1; other depths spread the last beat evenly. */
 const beat = (arr: number[], l: number, n: number): number => (n <= arr.length ? arr[l] : (arr[arr.length - 1] * l) / Math.max(1, n - 1))
 
-export function Firing({ data }: { data: Record<string, unknown>; compact?: boolean }): ReactNode {
+// ---- parts (arch-map) ----------------------------------------------------------------------
+/** A hit / measure rect reaches this far past a neuron's center (the ring plus 6). */
+const HIT = R + 6
+/** Wide mode's column spacing ("Hidden layer 1", "Weights", "Hidden layer 2" on one row at 12 px). */
+const COL_WIDE = 168
+/** A dimmed element under the pointer (or focused) lifts to this. */
+const LIFT = 0.6
+/** Wide-mode labels: 12 px, one row every LABEL_ROW above the columns; widths estimated at LABEL_CH per character. */
+const LABEL_PX = 12
+const LABEL_ROW = 16
+const LABEL_CH = 6.6
+const LABEL_GAP = 8
+/** The input / output names are 13 px italic: NAME_CH per character (as `nameW`). */
+const NAME_CH = 7.4
+const FADE = `opacity ${duration.base}s cubic-bezier(${easing.out.join(',')})`
+
+/** Is this element drawn at full strength? 'weights' lights every band; a lit band keeps the 'weights' label lit. */
+function litIn(lit: string[] | undefined, el: string): boolean {
+  if (!lit || lit.includes(el)) return true
+  if (el.startsWith('weights:')) return lit.includes('weights')
+  return el === 'weights' && lit.some((e) => e.startsWith('weights:'))
+}
+/** Is `el` the shown element (or inside it: every band is inside 'weights')? */
+const within = (el: string, hot: string | undefined): boolean => !!hot && (el === hot || (hot === 'weights' && el.startsWith('weights:')))
+
+type Box = { x: number; y: number; w: number; h: number }
+type Label = { el: string; text: string; x: number; w: number; row: number }
+
+/**
+ * Wide-mode labels: every layer's over its column (row 0), every band's over the middle of its band ('weights' on the
+ * middle band unless a 'weights:k' names it), raised a row while it would touch a label already placed.
+ */
+function placeLabels(labels: Record<string, string>, cols: number[], mid: number): Label[] {
+  const out: Label[] = []
+  const width = (t: string): number => t.length * LABEL_CH
+  cols.forEach((cx, k) => {
+    const text = labels[`layer:${k}`]
+    if (text) out.push({ el: `layer:${k}`, text, x: cx, w: width(text), row: 0 })
+  })
+  const bands: [string, number][] = []
+  for (let k = 0; k < cols.length - 1; k++) if (labels[`weights:${k}`]) bands.push([`weights:${k}`, k])
+  if (labels.weights) bands.push(['weights', mid])
+  for (const [el, k] of bands) {
+    const text = labels[el]
+    const x = (cols[k] + cols[k + 1]) / 2
+    const w = width(text)
+    let row = 0
+    while (out.some((o) => o.row === row && Math.abs(o.x - x) < (o.w + w) / 2 + LABEL_GAP)) row++
+    out.push({ el, text, x, w, row })
+  }
+  return out
+}
+
+export function Firing({ data, parts }: { data: Record<string, unknown>; compact?: boolean; parts?: FiringParts }): ReactNode {
   const ink = INK
   const raw = (data.frames as RawFrame[]) ?? []
   const given = Array.isArray(data.layers) ? (data.layers as number[]) : undefined
@@ -181,6 +241,8 @@ export function Firing({ data }: { data: Record<string, unknown>; compact?: bool
   const reduced = !!useReducedMotion()
   const t = useClock(!reduced && frames.length > 0)
   const still = useStep(reduced && mode === 'train' && frames.length > 1)
+  /** parts: the element under the pointer (or keyboard focus), lifted. */
+  const [over, setOver] = useState<string | undefined>(undefined)
 
   // ---- which frame is on screen ------------------------------------------------------------
   let frame = frames[frames.length - 1]
@@ -227,19 +289,82 @@ export function Firing({ data }: { data: Record<string, unknown>; compact?: bool
 
   // ---- geometry: columns COL apart, rows ROW apart, every layer centered --------------------
   const nameW = (names: unknown[]): number => Math.max(0, ...names.map((v) => String(v ?? '').length)) * 7.4 + R + 10
-  const padL = Math.max(R + 4, Math.ceil(nameW(inNames)))
-  const padR = Math.max(R + 4, Math.ceil(nameW(outNames)))
-  const VW = padL + COL * L + padR
+  // parts.wide: the data's labels over the columns; the first and last columns' labels must fit inside the drawing.
+  const wide = !!parts?.wide
+  const named = wide ? parts?.labels : undefined
+  // Wide: columns a little further apart, so a band's label fits between its columns' labels.
+  const colW = wide ? COL_WIDE : COL
+  const halfLabel = (el: string): number => (named?.[el] ? Math.ceil((named[el].length * LABEL_CH) / 2 + 4) : 0)
+  const padL = Math.max(R + 4, Math.ceil(nameW(inNames)), halfLabel('layer:0'))
+  const padR = Math.max(R + 4, Math.ceil(nameW(outNames)), halfLabel(`layer:${L}`))
+  const VW = padL + colW * L + padR
   const mid = VH / 2 - 6
   const pos = layers.map((n, l) => {
-    const cx = padL + l * COL
+    const cx = padL + l * colW
     const gap = Math.min(ROW, (VH - 40) / Math.max(1, n))
     return Array.from({ length: n }, (_, i) => ({ x: cx, y: mid + (i - (n - 1) / 2) * gap }))
   })
   const maxW = Math.max(1e-6, ...frame.W.flat(2).map(Math.abs))
 
+  // ---- parts (arch-map): element rects, labels, dimming. Without parts none of this reaches the markup. ----------
+  const cols = layers.map((_, l) => padL + l * colW)
+  /** A column's neurons, top to bottom, padded HIT (its center row when it has none). */
+  const span = (l: number): [number, number] => {
+    const c = pos[l] ?? []
+    return c.length ? [c[0].y - HIT, c[c.length - 1].y + HIT] : [mid - HIT, mid + HIT]
+  }
+  const midBand = Math.floor((L - 1) / 2)
+  const boxes: [string, Box][] = []
+  if (parts) {
+    const nameSpan = (names: unknown[]): number => Math.max(0, ...names.map((v) => String(v ?? '').length)) * NAME_CH
+    // The edges between columns k and k+1: inset HIT at each end, over both columns' height.
+    const band = (k: number): Box => {
+      const [a0, a1] = span(k)
+      const [b0, b1] = span(k + 1)
+      const y = Math.min(a0, b0)
+      return { x: cols[k] + HIT, y, w: cols[k + 1] - cols[k] - 2 * HIT, h: Math.max(a1, b1) - y }
+    }
+    // 'weights' first (measure only: it rings the middle band), then left to right (the tab order): each column (with
+    // its x / y names), then the band after it. Columns and bands only touch, so any order hit-tests the same.
+    boxes.push(['weights', band(midBand)])
+    for (let l = 0; l <= L; l++) {
+      const [y0, y1] = span(l)
+      let x0 = cols[l] - HIT
+      let x1 = cols[l] + HIT
+      if (l === 0 && inNames.length) x0 = Math.min(x0, cols[l] - R - 8 - nameSpan(inNames) - 4)
+      if (l === L && outNames.length) x1 = Math.max(x1, cols[l] + R + 8 + nameSpan(outNames) + 4)
+      x0 = Math.max(0, x0)
+      x1 = Math.min(VW, x1)
+      boxes.push([`layer:${l}`, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }])
+      if (l < L) boxes.push([`weights:${l}`, band(l)])
+    }
+  }
+  const placed = named ? placeLabels(named, cols, midBand) : []
+  /** Row 0's baseline: 10 px above the tallest column's rect, so a ring round the column clears its label. */
+  const rowBase = Math.min(...layers.map((_, l) => span(l)[0])) - 10
+  const top = placed.length ? Math.min(0, Math.floor(rowBase - Math.max(...placed.map((p) => p.row)) * LABEL_ROW - LABEL_PX)) : 0
+  const strong = (el: string): boolean => !!parts && (within(el, parts.hot) || within(el, over))
+  /** A label is stronger only for its own element ('weights' shown doesn't bold a 'weights:k' label). */
+  const strongLabel = (el: string): boolean => !!parts && (parts.hot === el || over === el)
+  const alpha = (el: string): number => (litIn(parts?.lit, el) ? 1 : within(el, over) ? LIFT : DIM)
+  /** With parts: the element's drawing in a group at its strength. Without: the children as they were. */
+  const dim = (el: string, key: string, kids: ReactNode): ReactNode =>
+    parts ? (
+      <g key={key} data-arch-g={el} style={{ opacity: alpha(el), transition: FADE }}>
+        {kids}
+      </g>
+    ) : (
+      kids
+    )
+  const press = (el: string, onPart: (el: string) => void) => (e: KeyboardEvent): void => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    onPart(el)
+  }
+  const leave = (el: string) => (): void => setOver((o) => (o === el ? undefined : o))
+
   // Comet pulses: a dim tail (~42% of the edge) and a bright nose, brightness 0.28 + 0.72·(|w|·a)^0.8. No halo.
-  const pulses: ReactNode[] = []
+  const pulses: ReactNode[][] = Array.from({ length: L }, () => [])
   if (!reduced) {
     for (let k = 0; k < L; k++) {
       const p = (local - beat(PULSE_AT, k, L)) / TRAVEL_MS
@@ -261,7 +386,7 @@ export function Firing({ data }: { data: Record<string, unknown>; compact?: bool
           const bright = 0.28 + 0.72 * s
           const stroke = w >= 0 ? POS : NEG
           const width = 1.2 + 2.2 * s
-          pulses.push(
+          pulses[k].push(
             <g key={`p${k}-${i}-${j}`}>
               <line x1={tl.x} y1={tl.y} x2={h.x} y2={h.y} stroke={stroke} strokeOpacity={bright * 0.45} strokeWidth={width} strokeLinecap="round" />
               <line x1={nose.x} y1={nose.y} x2={h.x} y2={h.y} stroke={stroke} strokeOpacity={bright} strokeWidth={width + 0.6} strokeLinecap="round" />
@@ -274,66 +399,133 @@ export function Firing({ data }: { data: Record<string, unknown>; compact?: bool
 
   const net = (
     <svg
-      viewBox={`0 0 ${VW} ${VH}`}
+      viewBox={`0 ${top} ${VW} ${VH - top}`}
       width="100%"
       className="mx-auto block max-w-full"
-      style={{ fontFamily: font.ui, maxWidth: 588 }}
-      role="img"
+      style={{ fontFamily: font.ui, maxWidth: wide ? undefined : 588 }}
+      role={parts?.onPart ? 'group' : 'img'}
       aria-label={`A ${layers.join('-')} neural network firing layer by layer`}
+      data-arch-drawing={parts ? '' : undefined}
     >
-      {frame.W.map((m, k) =>
-        m.flatMap((row, i) =>
-          row.map((w, j) => {
-            const a = pos[k]?.[i]
-            const b = pos[k + 1]?.[j]
-            if (!a || !b) return null
-            const s = Math.min(1, Math.abs(w) / maxW)
+      {frame.W.map((m, k) => {
+        const hotBand = strong(`weights:${k}`)
+        return dim(
+          `weights:${k}`,
+          `e${k}`,
+          m.flatMap((row, i) =>
+            row.map((w, j) => {
+              const a = pos[k]?.[i]
+              const b = pos[k + 1]?.[j]
+              if (!a || !b) return null
+              const s = Math.min(1, Math.abs(w) / maxW)
+              return (
+                <line
+                  key={`e${k}-${i}-${j}`}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={w >= 0 ? POS : NEG}
+                  strokeOpacity={hotBand ? Math.min(1, (0.1 + 0.62 * s) * 1.3) : 0.1 + 0.62 * s}
+                  strokeWidth={0.6 + 3.4 * s}
+                  strokeLinecap="round"
+                />
+              )
+            })
+          )
+        )
+      })}
+      {pulses.map((band, k) => dim(`weights:${k}`, `p${k}`, band))}
+      {pos.map((col, l) => {
+        const hotLayer = strong(`layer:${l}`)
+        return dim(
+          `layer:${l}`,
+          `n${l}`,
+          col.map((p, i) => {
+            const f = flash(l)
+            const strength = clamp01(Math.abs(acts[l]?.[i] ?? 0))
             return (
-              <line
-                key={`e${k}-${i}-${j}`}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke={w >= 0 ? POS : NEG}
-                strokeOpacity={0.1 + 0.62 * s}
-                strokeWidth={0.6 + 3.4 * s}
-                strokeLinecap="round"
-              />
+              <g key={`n${l}-${i}`}>
+                {f > 0 && f < 1 && strength > 0.05 && (
+                  <circle cx={p.x} cy={p.y} r={R + 2 + 7 * ease(f)} fill="none" stroke={ink.text} strokeOpacity={0.45 * (1 - f) * strength} strokeWidth={1.25} />
+                )}
+                <circle cx={p.x} cy={p.y} r={R} fill={greyOf(level(l, i))} stroke={hotLayer ? ink.text : ink.ring} strokeWidth={hotLayer ? 1.75 : 1.25} />
+              </g>
             )
           })
         )
+      })}
+      {dim(
+        'layer:0',
+        'in',
+        pos[0].map((p, i) => (
+          <text key={`in${i}`} x={p.x - R - 8} y={p.y + 4.5} textAnchor="end" fontSize={13} fontStyle="italic" fill={ink.label}>
+            {inNames[i] ?? ''}
+          </text>
+        ))
       )}
-      {pulses}
-      {pos.map((col, l) =>
-        col.map((p, i) => {
-          const f = flash(l)
-          const strength = clamp01(Math.abs(acts[l]?.[i] ?? 0))
-          return (
-            <g key={`n${l}-${i}`}>
-              {f > 0 && f < 1 && strength > 0.05 && (
-                <circle cx={p.x} cy={p.y} r={R + 2 + 7 * ease(f)} fill="none" stroke={ink.text} strokeOpacity={0.45 * (1 - f) * strength} strokeWidth={1.25} />
-              )}
-              <circle cx={p.x} cy={p.y} r={R} fill={greyOf(level(l, i))} stroke={ink.ring} strokeWidth={1.25} />
-            </g>
-          )
-        })
+      {dim(
+        `layer:${L}`,
+        'out',
+        pos[L].map((p, i) => (
+          <text key={`out${i}`} x={p.x + R + 8} y={p.y + 4.5} fontSize={13} fontStyle="italic" fill={ink.label}>
+            {outNames[i] ?? ''}
+          </text>
+        ))
       )}
-      {pos[0].map((p, i) => (
-        <text key={`in${i}`} x={p.x - R - 8} y={p.y + 4.5} textAnchor="end" fontSize={13} fontStyle="italic" fill={ink.label}>
-          {inNames[i] ?? ''}
-        </text>
-      ))}
-      {pos[L].map((p, i) => (
-        <text key={`out${i}`} x={p.x + R + 8} y={p.y + 4.5} fontSize={13} fontStyle="italic" fill={ink.label}>
-          {outNames[i] ?? ''}
-        </text>
-      ))}
-      {pos.slice(1, L).map((col, h) => (
-        <text key={`h${h}`} x={col[0].x} y={VH - 6} textAnchor="middle" fontSize={11} fill={ink.faint}>
-          hidden {h + 1}
-        </text>
-      ))}
+      {pos.slice(1, L).map((col, h) =>
+        named?.[`layer:${h + 1}`]
+          ? null
+          : dim(
+              `layer:${h + 1}`,
+              `hc${h}`,
+              <text key={`h${h}`} x={col[0].x} y={VH - 6} textAnchor="middle" fontSize={11} fill={ink.faint}>
+                hidden {h + 1}
+              </text>
+            )
+      )}
+      {placed.map((lb) =>
+        dim(
+          lb.el,
+          `lb-${lb.el}`,
+          <text
+            x={lb.x}
+            y={rowBase - lb.row * LABEL_ROW}
+            textAnchor="middle"
+            fontSize={LABEL_PX}
+            fontWeight={strongLabel(lb.el) ? 600 : undefined}
+            fill={strongLabel(lb.el) ? ink.text : ink.label}
+            style={{ pointerEvents: 'none' }}
+          >
+            {lb.text}
+          </text>
+        )
+      )}
+      {boxes.map(([el, b]) => {
+        // 'weights' only measures (the bands under it take the clicks: a click on band k is 'weights:k').
+        const onPart = el === 'weights' ? undefined : parts?.onPart
+        const box = { 'data-arch-el': el, x: b.x, y: b.y, width: b.w, height: b.h, fill: 'transparent' }
+        if (!onPart) return <rect key={`hit-${el}`} {...box} aria-hidden="true" style={{ pointerEvents: 'none' }} />
+        const name = parts?.labels?.[el] ?? (el.startsWith('weights:') ? parts?.labels?.weights : undefined) ?? el
+        return (
+          <rect
+            key={`hit-${el}`}
+            {...box}
+            role="button"
+            tabIndex={0}
+            aria-label={name}
+            // No outline (a browser's default ring is blue on an svg rect): focus lifts the element itself (setOver), the
+            // same visible change as the pointer on it.
+            style={{ cursor: 'pointer', outline: 'none' }}
+            onClick={() => onPart(el)}
+            onKeyDown={press(el, onPart)}
+            onMouseEnter={() => setOver(el)}
+            onMouseLeave={leave(el)}
+            onFocus={() => setOver(el)}
+            onBlur={leave(el)}
+          />
+        )
+      })}
     </svg>
   )
 

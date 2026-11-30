@@ -48,6 +48,7 @@ from . import captions  # V9: a box's caption never restates the code it sits on
 from .card_copy import ran as _ran  # t7: a run in plain words ("Ran nn.py", not "Ran .venv/bin/python nn.py")
 from . import spot_lines  # t5: which editor line a lesson box goes on
 from . import typo_card  # Nov 15: terminal-command typos on run steps, no model call
+from . import code_locate  # architecture map (Nov 29): step.started diagramParts / diagramFocus
 from . import ui_targets  # t6: VS Code's real controls (AX) boxed: Terminal, save, open the file, ...
 from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, its words beside it (free)
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
@@ -4029,6 +4030,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         seg = self._segment(step)
         if seg:
             p["video"] = seg
+        p.update(code_locate.step_fields(step))  # architecture map (Nov 29): the step's diagram parts + focus, when it has them
         return p
 
     async def start_step(self, idx: int, seek_to: float | None = None) -> None:

@@ -85,7 +85,9 @@ const KNOWN = new Set<string>([
   'help.steps',
   // explain what I highlight (Nov 28, opt-in): features/explain-select
   'selection.seen',
-  'selection.explanation'
+  'selection.explanation',
+  // architecture map (Nov 29): features/arch-map
+  'code.located'
 ] satisfies (keyof EngineEvents | 'config.status')[])
 
 /**
@@ -106,7 +108,9 @@ export const V2_COMMANDS = ['health.get', 'permission.open', 'library.list', 'li
   // Nov 28 (snap beside): the lesson panel's "Fit VS Code beside", gated like the rest
   'layout.fit',
   // explain what I highlight (Nov 28), gated like the rest
-  'selection.watch', 'selection.explain'] as const satisfies readonly (keyof AppCommands)[]
+  'selection.watch', 'selection.explain',
+  // architecture map (Nov 29), gated like the rest
+  'code.locate'] as const satisfies readonly (keyof AppCommands)[]
 export type V2Command = (typeof V2_COMMANDS)[number]
 
 /** Parse one WebSocket frame. Accepts `{type, payload}` (contract) and, leniently, flat `{type, ...fields}`. */

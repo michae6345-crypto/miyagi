@@ -75,7 +75,7 @@ export function useHere(marks: Shown[], layout: Layout): Shown[] {
 }
 
 /** A mark, its stroke, and how long after the buddy lands its stroke starts (seconds). */
-type Drawn = { mark: Shown; r: Reach; delay: number }
+export type Drawn = { mark: Shown; r: Reach; delay: number }
 
 export function ReachLayer({ layout }: { layout: Layout }): ReactNode {
   const marks = usePointing((s) => s.marks)
@@ -163,8 +163,10 @@ export function ReachLayer({ layout }: { layout: Layout }): ReactNode {
  * One stroke. Its outline is rebuilt each frame from a few numbers (marks.ts ribbon): how far its head and its tail
  * have got, how hard it is pressed, and whether the pointer is on it. So it has a fine tip while it grows, and its
  * tail can run after its head. Four fills: the branch and the loop, each over its keyline.
+ * `keep` (features/arch-map, Nov 29): the branch stays drawn after it lands (its tail never follows), so a part of the
+ * diagram stays joined to its code until the stroke leaves. Absent: bon's own stroke, which lets go of its branch.
  */
-function Stroke({ mark, r, delay, near, reduced }: Drawn & { near: boolean; reduced: boolean }): ReactNode {
+export function Stroke({ mark, r, delay, near, reduced, keep = false }: Drawn & { near: boolean; reduced: boolean; keep?: boolean }): ReactNode {
   const [present, safeToRemove] = usePresence()
   const skin = useSkin()
   // These run 0 to 1 and are turned into shares of THIS render's stroke below, so a stroke whose start or target
@@ -172,7 +174,7 @@ function Stroke({ mark, r, delay, near, reduced }: Drawn & { near: boolean; redu
   /** How far the head has got along the stroke. */
   const head = useMotionValue(reduced ? 1 : 0)
   /** How far the tail has followed the head toward the start of the loop. */
-  const follow = useMotionValue(reduced ? 1 : 0)
+  const follow = useMotionValue(reduced && !keep ? 1 : 0)
   /** Leaving: how far the tail has run on from there up to the head. */
   const eat = useMotionValue(0)
   /** The landing: 0 until the head arrives, then to 1; the press is the hump in between. */
@@ -197,8 +199,8 @@ function Stroke({ mark, r, delay, near, reduced }: Drawn & { near: boolean; redu
     const runs = [
       animate(head, 1, { duration: t, ease: ease.out, delay }),
       animate(landed, 1, { duration: PRESS_S, ease: ease.out, delay: delay + t * 0.92 }),
-      // The tail sets off when the head is well on its way and arrives a moment after it.
-      animate(follow, 1, { duration: t * 0.75, ease: ease.inOut, delay: delay + t * 0.4 })
+      // The tail sets off when the head is well on its way and arrives a moment after it (not for a kept branch).
+      ...(keep ? [] : [animate(follow, 1, { duration: t * 0.75, ease: ease.inOut, delay: delay + t * 0.4 })])
     ]
     return () => runs.forEach((x) => x.stop())
     // Once per arrival and once per leaving: a mark that only moved keeps its stroke where it has got to.

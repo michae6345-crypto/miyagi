@@ -205,7 +205,61 @@
     "Losing the indentation inside def forward.",
     "Putting tanh on the output too: only the hidden layers use it."
    ],
-   "estMinutes": 4
+   "estMinutes": 4,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    }
+   ]
   },
   {
    "id": "nn2",
@@ -298,7 +352,107 @@
     "Writing W3 instead of W3.T, so the shapes don't line up.",
     "Forgetting tanh's slope (1 - h ** 2) on a hidden layer."
    ],
-   "estMinutes": 3
+   "estMinutes": 3,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    },
+    {
+     "id": "error",
+     "label": "Output error",
+     "element": "layer:3",
+     "note": "How far each answer is from sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "d_out = 2 * (out - y)"
+     }
+    },
+    {
+     "id": "back-w3",
+     "label": "Back through W3",
+     "element": "weights:2",
+     "note": "The error flows back through W3, times tanh's slope.",
+     "code": {
+      "file": "nn.py",
+      "match": "d_h2 = d_out @ W3.T"
+     }
+    },
+    {
+     "id": "back-w2",
+     "label": "Back through W2",
+     "element": "weights:1",
+     "note": "Then back through W2 to hidden layer 1.",
+     "code": {
+      "file": "nn.py",
+      "match": "d_h1 = d_h2 @ W2.T"
+     }
+    },
+    {
+     "id": "grads",
+     "label": "Gradients",
+     "element": "weights",
+     "note": "One gradient for every weight and bias.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h2.T @ d_out"
+     }
+    }
+   ],
+   "diagram_focus": [
+    "error",
+    "back-w3",
+    "back-w2",
+    "grads"
+   ]
   },
   {
    "id": "nn3",
@@ -393,7 +547,86 @@
     "Writing += instead of -=, so the weights step uphill.",
     "Typing range(2000) instead of range(20000), so it trains for too few epochs."
    ],
-   "estMinutes": 3
+   "estMinutes": 3,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    },
+    {
+     "id": "update",
+     "label": "Weight update",
+     "element": "weights",
+     "note": "Every epoch moves each weight and bias a little downhill.",
+     "code": {
+      "file": "nn.py",
+      "match": "W3 -= lr * dW3",
+      "until": "b1 -= lr * db1"
+     }
+    },
+    {
+     "id": "loss",
+     "label": "Loss",
+     "element": "layer:3",
+     "note": "How wrong the outputs are: the mean squared error.",
+     "code": {
+      "file": "nn.py",
+      "match": "loss = np.mean((out - y) ** 2)"
+     }
+    }
+   ],
+   "diagram_focus": [
+    "weights",
+    "update"
+   ]
   },
   {
    "id": "nn4",
@@ -457,7 +690,61 @@
     "Starting W1, W2 and W3 at zero: every hidden neuron stays identical and the loss never moves.",
     "Running before saving, so the old file runs."
    ],
-   "estMinutes": 1
+   "estMinutes": 1,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    }
+   ]
   },
   {
    "id": "nn5",
@@ -521,7 +808,97 @@
    "common_mistakes": [
     "Printing h2 instead of out."
    ],
-   "estMinutes": 2
+   "estMinutes": 2,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    },
+    {
+     "id": "learned",
+     "label": "Learned weights",
+     "element": "weights",
+     "note": "Prints every weight and bias it learned.",
+     "code": {
+      "file": "nn.py",
+      "match": "for name, w in ((\"W1\", W1)",
+      "lines": 2
+     }
+    },
+    {
+     "id": "test-in",
+     "label": "Test inputs",
+     "element": "layer:0",
+     "note": "Three test inputs: -π/2, 0 and π/2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1, h2, out = forward(np.array("
+     }
+    },
+    {
+     "id": "test-out",
+     "label": "Its answers",
+     "element": "layer:3",
+     "note": "Rounded answers: a trained network prints -1, 0, 1.",
+     "code": {
+      "file": "nn.py",
+      "match": "print((np.round(out, 1)"
+     }
+    }
+   ],
+   "diagram_focus": [
+    "learned",
+    "test-in",
+    "test-out"
+   ]
   },
   {
    "id": "nn6",
@@ -578,7 +955,61 @@
    "common_mistakes": [
     "Reading the loss or weight lines instead of the last line, [-1.0, 0.0, 1.0]."
    ],
-   "estMinutes": 1
+   "estMinutes": 1,
+   "diagram_parts": [
+    {
+     "id": "input",
+     "label": "Input x",
+     "element": "layer:0",
+     "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {
+      "file": "nn.py",
+      "match": "X = np.linspace",
+      "until": "y = np.sin(X)"
+     }
+    },
+    {
+     "id": "hidden1",
+     "label": "Hidden layer 1",
+     "element": "layer:1",
+     "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {
+      "file": "nn.py",
+      "match": "h1 = np.tanh("
+     }
+    },
+    {
+     "id": "weights",
+     "label": "Weights",
+     "element": "weights",
+     "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {
+      "file": "nn.py",
+      "match": "W1 = np.random.randn",
+      "until": "b3 = np.zeros"
+     }
+    },
+    {
+     "id": "hidden2",
+     "label": "Hidden layer 2",
+     "element": "layer:2",
+     "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {
+      "file": "nn.py",
+      "match": "h2 = np.tanh("
+     }
+    },
+    {
+     "id": "output",
+     "label": "Output y",
+     "element": "layer:3",
+     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {
+      "file": "nn.py",
+      "match": "return h1, h2, h2 @ W3"
+     }
+    }
+   ]
   }
  ],
  "build": {
