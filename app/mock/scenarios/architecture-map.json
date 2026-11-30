@@ -238,7 +238,8 @@
        "what": "Run it: it answers -1, 0, 1",
        "estMinutes": 1
       }
-     ]
+     ],
+     "replay": true
     }
    },
    {
@@ -1397,25 +1398,11 @@
       },
       {
        "id": "update",
-       "line": 33,
-       "endLine": 38,
-       "rect": {
-        "x": 64.0,
-        "y": 640.0,
-        "w": 142.0,
-        "h": 108.0
-       }
+       "reason": "not_in_file"
       },
       {
        "id": "loss",
-       "line": 39,
-       "endLine": 39,
-       "rect": {
-        "x": 64.0,
-        "y": 748.0,
-        "w": 257.5,
-        "h": 18.0
-       }
+       "reason": "not_in_file"
       }
      ]
     }
@@ -1482,19 +1469,6 @@
     "    return h2.T @ d_out, d_out.sum(0), h1.T @ d_h2, d_h2.sum(0), X.T @ d_h1, d_h1.sum(0)",
     "",
     "# Training",
-    "lr = 0.1",
-    "for epoch in range(20000):",
-    "    h1, h2, out = forward(X)",
-    "    dW3, db3, dW2, db2, dW1, db1 = backward(X, y, h1, h2, out)",
-    "    W3 -= lr * dW3",
-    "    b3 -= lr * db3",
-    "    W2 -= lr * dW2",
-    "    b2 -= lr * db2",
-    "    W1 -= lr * dW1",
-    "    b1 -= lr * db1",
-    "    loss = np.mean((out - y) ** 2)",
-    "    if epoch % 2000 == 0:",
-    "        print(f\"epoch {epoch:5d}  loss {loss:.4f}\")",
     "",
     "# Test it"
    ]
