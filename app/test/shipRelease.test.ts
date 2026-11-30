@@ -79,11 +79,11 @@ describe('readRelease on ship-mac.sh output', () => {
     // The card's "What's new" is exactly the six lines under the heading, nothing from Install.
     assert.deepEqual(r.notes, [
       'Notarized by Apple, so it opens like any other Mac app.',
-      "No API key to set up. AI help runs on miyagi's cloud.",
+      "Updates download on their own. Restart when you're ready.",
+      'Click a lesson and one card tells you everything about it.',
       'Setup turns each permission green as soon as you allow it.',
-      'A Keychain password prompt no longer stops miyagi from opening.',
       'Check my work reads the code you have, and Continue picks up where you left off.',
-      'End a lesson from the lesson menu or the menu bar.'
+      'A Keychain password prompt no longer stops miyagi from opening.'
     ])
     assert.equal(isNewer(r, '0.1.0'), true, '0.1.0 is offered the update')
     assert.equal(isNewer(r, VERSION), false)

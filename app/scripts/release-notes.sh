@@ -16,11 +16,11 @@ case "$BUILD" in *[!0-9a-f]*) echo "[notes] bad build sha: $BUILD" >&2; exit 1 ;
 cat <<EOF
 ## What's new
 - Notarized by Apple, so it opens like any other Mac app.
-- No API key to set up. AI help runs on miyagi's cloud.
+- Updates download on their own. Restart when you're ready.
+- Click a lesson and one card tells you everything about it.
 - Setup turns each permission green as soon as you allow it.
-- A Keychain password prompt no longer stops miyagi from opening.
 - Check my work reads the code you have, and Continue picks up where you left off.
-- End a lesson from the lesson menu or the menu bar.
+- A Keychain password prompt no longer stops miyagi from opening.
 
 ## Install
 miyagi is a tutor that walks you through a lesson inside the app you're learning.
@@ -46,7 +46,7 @@ miyagi has no Dock icon. It lives in the menu bar. Press ⌥Space to open it.
 - If Screen Recording looks on but miyagi keeps asking, select miyagi in that list, press the minus button, then open miyagi again.
 
 ## Updates
-miyagi checks for a new version when it starts and every 6 hours, never during a lesson. When one is ready, a card offers Download. Quit miyagi, then drag the new copy to Applications.
+miyagi checks for a new version when it starts and every 6 hours. It downloads the update in the background and installs it when you quit, never during a lesson. To finish sooner, click Restart on the card. You can turn this off in Settings, About, Updates.
 
 ## Help
 Email support@miyagi.study. Privacy: [miyagi.study/privacy](https://miyagi.study/privacy)
