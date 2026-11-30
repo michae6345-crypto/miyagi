@@ -6,6 +6,8 @@
 import { create } from 'zustand'
 import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
+import { useWhatsNewPage } from '../whatsnew/pageOpen'
+import { closeLicenses } from './licenses'
 import { isPanel, type PanelId } from './panels'
 
 /** `place: 'notch'` + `radii`: the island lives in the notch (the sheet starts flat on the display top with the notch's radii). */
@@ -51,6 +53,13 @@ bridge.onFeature('settings:open', (p) => {
 // Already open: openSettings(section) only switches the section.
 bridge.onFeature('settings:section', (p) => setSection((p as { section?: unknown } | undefined)?.section))
 bridge.onFeature('settings:close', () => requestClose())
+// What's new's See all (features/whatsnew, island card): the sheet switches to About, where the page opens. Main's
+// settings:open only takes the five core sections, so the switch comes this way.
+useWhatsNewPage.subscribe((s, prev) => {
+  if (s.jump === prev.jump) return
+  closeLicenses()
+  setSection('about')
+})
 
 /** Resolves on the next config.status after `since`, or false after `ms`. */
 export function nextStatus(since: number, ms = 3000): Promise<boolean> {

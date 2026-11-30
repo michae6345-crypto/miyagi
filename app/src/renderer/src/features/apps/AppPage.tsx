@@ -15,14 +15,16 @@
  *   make      make your own in this app: from a video, or from a goal (the two plan dialogs)
  *
  * Data: the plans catalog, the Library's items, the learner's plans. A click never starts a lesson from here except the
- * one Start button; rows open the plan or the lesson's preview.
+ * one Start button; rows open the plan or the lesson card (features/lesson-card).
  */
 import { ArrowUpRight, Check, Eye, Flag, List, Monitor, Play, SquarePlay, Sprout, ChevronRight } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import type { LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 import { color, radius2, surface, type2 } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { openDetail, useLibrary } from '../library/store'
+import { useLibrary } from '../library/store'
+import { openLessonCard } from '../lesson-card/store'
+import { rowLabel } from '../plans/lessonRow'
 import { aboutHours, afterTitles, checkedBy, endsWith, hoursShort, planMinutes, PLANS, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { openDialog, showPlan, showPlans, startNext, startPlan, usePlans } from '../plans/store'
 import { artFor, Thumb } from '../plans/Thumb'
@@ -153,7 +155,7 @@ function FirstLessons({ plan, mine, narrow }: { plan: CatalogPlan; mine?: PlanSt
         {plan.lessons.slice(0, FIRST_LESSONS).map((l, i) => {
           const passed = mine?.lessons[i]?.state === 'done'
           return (
-            <TableRow key={l.title} template={template} label={`${l.title}, open the plan`} onClick={() => showPlan(plan.id)} data={{ 'data-app-lesson': String(i + 1) }}>
+            <TableRow key={l.title} template={template} label={rowLabel(l.title, i + 1, false)} onClick={() => openLessonCard({ kind: 'plan', planId: plan.id, index: i })} data={{ 'data-app-lesson': String(i + 1), 'aria-haspopup': 'dialog' }}>
               <span style={{ ...meta, display: 'flex' }}>
                 {passed ? (
                   <span aria-label="Passed" className="flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: radius2.round, background: color.green, color: color.onGreen }}>
@@ -215,7 +217,7 @@ function Yours({ c }: { c: AppContent }): ReactNode {
           </TableRow>
         ))}
         {c.lessons.map((i) => (
-          <TableRow key={i.id} template={template} label={`Open ${i.title}`} onClick={() => openDetail(i.id)} data={{ 'data-app-mylesson': i.id }}>
+          <TableRow key={i.id} template={template} label={`Open ${i.title}`} onClick={() => openLessonCard({ kind: 'library', id: i.id })} data={{ 'data-app-mylesson': i.id, 'aria-haspopup': 'dialog' }}>
             <span className="truncate" style={{ fontWeight: 600 }}>
               {i.title}
             </span>

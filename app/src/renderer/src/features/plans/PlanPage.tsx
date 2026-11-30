@@ -13,15 +13,15 @@
 import { Check, Eye, Flag, GitFork, List, Play, SquarePlay, SquareTerminal, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PlanLessonState, PlanState } from '../../../../../../shared/contracts/events'
-import { useLesson } from '../../core/lesson'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { color, copy, radius2, type2 } from '../../core/theme'
+import { color, radius2, type2 } from '../../core/theme'
 import { PageHeader } from '../shell/ui'
 import { aboutHours, checkedBy, nextPlans, planById, planMinutes, playlistInfoFromCatalog, playlistsFor, skillLabel, type CatalogPlan } from './catalog'
 import { addPlaylistPlan, myPlan, removePlan, showPlan, startLesson, startNext, startPlan, usePlans } from './store'
 import { artFor, artForId, Thumb, type Art } from './Thumb'
 import { hair, meta, SectionLabel, SkillChip, TableHead, TableRow, useWidth } from './ui'
-import { lessonGate, rowLabel } from './lessonRow'
+import { rowLabel } from './lessonRow'
+import { openLessonCard } from '../lesson-card/store'
 
 /**
  * One row of the lessons table: a catalog lesson, or a lesson of the learner's plan (PlanState). `grows`: skill ids.
@@ -148,9 +148,9 @@ export function PlanPage({ id }: { id: string }): ReactNode {
         </SectionLabel>
         <LessonTable
           key={page.id}
+          planId={page.id}
           lessons={page.lessons}
           narrow={narrow}
-          tool={page.tool}
           onStart={(i) => {
             if (mine) startLesson(mine, i)
             else if (plan) startPlan(plan, i)
@@ -190,12 +190,12 @@ function RemoveButton({ id }: { id: string }): ReactNode {
 }
 
 /**
- * The plan's lessons. Every row opens in place (Michael, Nov 25: "these aren't clickable"): what it passes on, the
- * skills it grows (each one opens on Skills), its size, and Start lesson. A plan lesson starts with plan: {id, index}
- * (a plan not added yet is added first: store.ts startPlan). A lesson that can't start says why in one calm line.
+ * The plan's lessons. Every row opens the lesson card (Michael, Nov 28: features/lesson-card): what it passes on, the
+ * skills it grows, its steps and size, and Start lesson. The card starts it with this row's own onStart (plan: {id,
+ * index}; a plan not added yet is added first: store.ts startPlan). A narrow table drops Passes when and Grows; the
+ * card shows them.
  */
-function LessonTable({ lessons, narrow, tool, onStart }: { lessons: Row[]; narrow: boolean; tool?: string; onStart: (i: number) => void }): ReactNode {
-  const [open, setOpen] = useState<number | null>(null)
+function LessonTable({ planId, lessons, narrow, onStart }: { planId: string; lessons: Row[]; narrow: boolean; onStart: (i: number) => void }): ReactNode {
   const template = narrow ? '28px minmax(0,1fr) 56px' : '28px minmax(0,1.15fr) minmax(0,2.3fr) minmax(0,0.95fr) 44px 56px'
   const cols = narrow
     ? [{ label: '' }, { label: 'Lesson' }, { label: 'Time', align: 'right' as const }]
@@ -204,28 +204,24 @@ function LessonTable({ lessons, narrow, tool, onStart }: { lessons: Row[]; narro
     <div role="table" aria-label="Lessons">
       <TableHead cols={cols} template={template} />
       {lessons.map((l, i) => {
-        const on = open === i
-        const pid = `plan-lesson-${i + 1}`
+        const at = `[data-plan-lesson="${i + 1}"]`
         return (
-          <div key={`${i}-${l.title}`} data-plan-lesson-open={on ? '' : undefined}>
-            <TableRow template={template} label={rowLabel(l.title, i + 1, on)} height={52} onClick={() => setOpen(on ? null : i)} expanded={on} controls={pid} data={{ 'data-plan-lesson': String(i + 1) }}>
-              <span style={{ ...meta, display: 'flex' }}>
-                {l.passed ? (
-                  <span aria-label="Passed" className="flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: radius2.round, background: color.green, color: color.onGreen }}>
-                    <Check size={11} strokeWidth={3} />
-                  </span>
-                ) : (
-                  i + 1
-                )}
-              </span>
-              <span style={{ fontWeight: 600, lineHeight: '20px' }}>{l.title}</span>
-              {!narrow && <span style={{ ...meta, fontSize: type2.md, lineHeight: '20px' }}>{l.passes ?? ''}</span>}
-              {!narrow && <Grows ids={l.grows} />}
-              {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{l.steps ?? ''}</span>}
-              <span style={{ ...meta, textAlign: 'right' }}>{l.minutes !== undefined ? `${l.minutes} min` : ''}</span>
-            </TableRow>
-            {on && <LessonPreview id={pid} lesson={l} narrow={narrow} tool={tool} onStart={() => onStart(i)} onClose={() => setOpen(null)} />}
-          </div>
+          <TableRow key={`${i}-${l.title}`} template={template} label={rowLabel(l.title, i + 1, false)} height={52} onClick={() => openLessonCard({ kind: 'plan', planId, index: i }, { start: () => onStart(i), fallback: at })} data={{ 'data-plan-lesson': String(i + 1), 'aria-haspopup': 'dialog' }}>
+            <span style={{ ...meta, display: 'flex' }}>
+              {l.passed ? (
+                <span aria-label="Passed" className="flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: radius2.round, background: color.green, color: color.onGreen }}>
+                  <Check size={11} strokeWidth={3} />
+                </span>
+              ) : (
+                i + 1
+              )}
+            </span>
+            <span style={{ fontWeight: 600, lineHeight: '20px' }}>{l.title}</span>
+            {!narrow && <span style={{ ...meta, fontSize: type2.md, lineHeight: '20px' }}>{l.passes ?? ''}</span>}
+            {!narrow && <Grows ids={l.grows} />}
+            {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{l.steps ?? ''}</span>}
+            <span style={{ ...meta, textAlign: 'right' }}>{l.minutes !== undefined ? `${l.minutes} min` : ''}</span>
+          </TableRow>
         )
       })}
     </div>
@@ -243,48 +239,6 @@ function Grows({ ids }: { ids: string[] }): ReactNode {
         </SkillChip>
       ))}
     </span>
-  )
-}
-
-/** An opened lesson row: the check it passes on, its skills, its size, and the one way to start it (or why not yet). */
-function LessonPreview({ id, lesson, narrow, tool, onStart, onClose }: { id: string; lesson: Row; narrow: boolean; tool?: string; onStart: () => void; onClose: () => void }): ReactNode {
-  const connected = useLesson((s) => s.connected)
-  const gate = lessonGate(lesson, { connected, name: copy.name })
-  const size = [lesson.steps ? `${lesson.steps} steps` : '', lesson.minutes !== undefined ? `${lesson.minutes} min` : '', tool ? `in ${tool.split(' · ')[0]}` : ''].filter(Boolean).join(' · ')
-  return (
-    <div
-      id={id}
-      role="region"
-      aria-label={lesson.title}
-      data-plan-lesson-preview
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-      className="flex flex-col"
-      style={{ gap: 12, padding: narrow ? '4px 0 16px 0' : '4px 0 18px 44px', borderBottom: hair }}
-    >
-      {/* The wide table already shows Passes when and Grows in the row; a narrow one hides them, so they show here. */}
-      {narrow && lesson.passes && (
-        <p className="m-0" style={{ fontSize: type2.md, lineHeight: '20px', color: color.text, maxWidth: 620 }}>
-          <span style={{ ...meta, marginRight: 8 }}>Passes when</span>
-          {lesson.passes}
-        </p>
-      )}
-      {narrow && lesson.grows.length > 0 && <Grows ids={lesson.grows} />}
-      <div className="flex flex-wrap items-center" style={{ gap: 14 }}>
-        <QuietButton label={gate.label} icon={Play} disabled={!gate.can} onClick={onStart} />
-        {gate.why ? (
-          <span role="status" style={meta}>
-            {gate.why}
-          </span>
-        ) : (
-          size && <span style={meta}>{size}</span>
-        )}
-      </div>
-    </div>
   )
 }
 

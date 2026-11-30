@@ -64,10 +64,9 @@ import {
   type MenuTarget
 } from './menuModel'
 import { canFilter, hover, navKey, openState, placeMenu, visibleItems, type NavState } from './menuNav'
+import { ARM_MS } from './menuOptions'
 import { primeCaps, useLibrary } from './store'
 
-/** How long an armed row waits for its second tap (the cards' TwoTap uses the same). */
-const ARM_MS = 10_000
 const W = 248
 const SUB_W = 220
 const ROW_H = 30

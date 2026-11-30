@@ -35,7 +35,8 @@ import { color, copy, fill, radius2, surface, type2 } from '../../core/theme'
 import { Empty, PageFrame, PageHeader, setCrumbs } from '../shell/ui'
 import { useShell } from '../shell/store'
 import { Skeleton, TOOL_NAME } from './parts'
-import { openDetail, setQuery, useLibrary } from './store'
+import { setQuery, useLibrary } from './store'
+import { openLessonCard } from '../lesson-card/store'
 import { LessonMenu } from './LessonMenu'
 import { layoutCols, type ColKey, type ColsLayout } from './tableCols'
 import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
@@ -351,7 +352,7 @@ function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactN
     }
   }
   return (
-    <TableRow template={layout.template} gap={GAP} onClick={() => openDetail(item.id)} label={`${item.title}. Open its preview.`} height={48} data={{ 'data-lesson': item.id, 'data-lesson-menu-card': '' }}>
+    <TableRow template={layout.template} gap={GAP} onClick={() => openLessonCard({ kind: 'library', id: item.id })} label={`${item.title}. Lesson details.`} height={48} data={{ 'data-lesson': item.id, 'data-lesson-menu-card': '', 'aria-haspopup': 'dialog' }}>
       <span className="flex min-w-0 items-center gap-[12px]">
         {page ? <SourceTile kind={page.kind} w={56} h={32} radius={radius2.keycap} glyph={15} /> : <Thumb art={artOf(item)} w={56} h={32} radius={radius2.keycap} />}
         <span className="flex min-w-0 items-center gap-[10px]">

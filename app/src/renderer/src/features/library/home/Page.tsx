@@ -21,10 +21,11 @@ import { setPage } from '../../shell/store'
 import { openBrowsePlans, openPlan } from '../../plans/store'
 import { showSkill as openSkill } from '../../skills/go'
 import { Pane } from '../layout'
-import { openDetail, setSection } from '../store'
+import { setSection } from '../store'
+import { planRefFromNextId } from '../../lesson-card/model'
+import { openLessonCard } from '../../lesson-card/store'
 import { Bar, Check, Chev, Hollow, RailRow, RowBtn, Sec, T, Tag, WeekChart, hair, muted, rowCss } from './bits'
 import { agoLabel, hoursMinutes, leftLabel, railParts, whenLabel, type FirstRow, type HomeModel } from './data'
-import { focusAsk } from './Top'
 
 /** Pane width where the rail sits beside the main column (a static class string so Tailwind sees it). */
 const TWO = '@min-[960px]/pane:grid-cols-[minmax(0,1fr)_316px] @min-[960px]/pane:gap-x-[40px]'
@@ -124,9 +125,9 @@ function UpNext({ m }: { m: HomeModel }): ReactNode {
       <LessonRows
         rows={m.next}
         onOpen={(id) => {
+          // The lesson card (features/lesson-card): a plan lesson ("<planId>:<index>") or a saved lesson.
           const r = m.next.find((n) => n.id === id)
-          if (r?.goal) focusAsk(r.goal)
-          else openDetail(id)
+          openLessonCard((r?.goal && planRefFromNextId(id)) || { kind: 'library', id })
         }}
       />
     </section>

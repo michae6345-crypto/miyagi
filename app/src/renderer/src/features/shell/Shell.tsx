@@ -61,6 +61,7 @@ import { goToPage } from '../apps/store'
 import { pageLabel, Sidebar, SIDEBAR_COMPACT_W, SIDEBAR_NARROW_W, SIDEBAR_W } from './Sidebar'
 import { COLUMN_W, LegacyPageHeader, PANEL, pageInset, TopBar, useCrumbs, V4_W, WIDE_W } from './ui'
 import { PAGES, setPage, useShell, type PageId } from './store'
+import { LessonCardHost } from '../lesson-card/Host'
 
 /** Below this window width the sidebar shows icons only; below SHORT_H it drops the status block. */
 const COMPACT_W = layout.sidebar.compactBelow
@@ -357,6 +358,7 @@ export function Shell(): ReactNode {
           </motion.main>
         )}
         <AnimatePresence>{covered && <FlowLayer key="flow" width={size.w} height={size.h} />}</AnimatePresence>
+        <LessonCardHost />
       </div>
     </LayoutGroup>
   )
