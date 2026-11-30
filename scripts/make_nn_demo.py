@@ -525,6 +525,56 @@ STEPS = [
     ),
 ]
 
+# Architecture map (Nov 29): the parts of the network diagram and where nn.py makes each, hand-written (no model call).
+# Sent on step.started as diagramParts / diagramFocus (server/orchestrator/code_locate.py step_fields); the app's map
+# circles a part on the diagram and draws bon's branch to its lines (the engine finds them with code.locate). element:
+# the network drawing's own parts ("layer:<k>", "weights:<k>" = the connections out of layer k, "weights" = all).
+# Code anchors are the lines' own text (never a line number); notes <= 12 words, labels <= 3.
+_ARCH = [
+    {"id": "input", "label": "Input x", "element": "layer:0", "note": "50 x values from -π to π, and their targets sin(x).",
+     "code": {"file": "nn.py", "match": "X = np.linspace", "until": "y = np.sin(X)"}},
+    {"id": "hidden1", "label": "Hidden layer 1", "element": "layer:1", "note": "Four tanh neurons: x times W1, plus b1.",
+     "code": {"file": "nn.py", "match": "h1 = np.tanh("}},
+    {"id": "weights", "label": "Weights", "element": "weights", "note": "Random starting weights, and a zero bias for each layer.",
+     "code": {"file": "nn.py", "match": "W1 = np.random.randn", "until": "b3 = np.zeros"}},
+    {"id": "hidden2", "label": "Hidden layer 2", "element": "layer:2", "note": "Four more tanh neurons, fed by h1 through W2.",
+     "code": {"file": "nn.py", "match": "h2 = np.tanh("}},
+    {"id": "output", "label": "Output y", "element": "layer:3", "note": "No tanh here: y is h2 times W3, plus b3.",
+     "code": {"file": "nn.py", "match": "return h1, h2, h2 @ W3"}},
+]
+_TOPIC = {
+    "nn2": [
+        {"id": "error", "label": "Output error", "element": "layer:3", "note": "How far each answer is from sin(x).",
+         "code": {"file": "nn.py", "match": "d_out = 2 * (out - y)"}},
+        {"id": "back-w3", "label": "Back through W3", "element": "weights:2", "note": "The error flows back through W3, times tanh's slope.",
+         "code": {"file": "nn.py", "match": "d_h2 = d_out @ W3.T"}},
+        {"id": "back-w2", "label": "Back through W2", "element": "weights:1", "note": "Then back through W2 to hidden layer 1.",
+         "code": {"file": "nn.py", "match": "d_h1 = d_h2 @ W2.T"}},
+        {"id": "grads", "label": "Gradients", "element": "weights", "note": "One gradient for every weight and bias.",
+         "code": {"file": "nn.py", "match": "return h2.T @ d_out"}},
+    ],
+    "nn3": [
+        {"id": "update", "label": "Weight update", "element": "weights", "note": "Every epoch moves each weight and bias a little downhill.",
+         "code": {"file": "nn.py", "match": "W3 -= lr * dW3", "until": "b1 -= lr * db1"}},
+        {"id": "loss", "label": "Loss", "element": "layer:3", "note": "How wrong the outputs are: the mean squared error.",
+         "code": {"file": "nn.py", "match": "loss = np.mean((out - y) ** 2)"}},
+    ],
+    "nn5": [
+        {"id": "learned", "label": "Learned weights", "element": "weights", "note": "Prints every weight and bias it learned.",
+         "code": {"file": "nn.py", "match": 'for name, w in (("W1", W1)', "lines": 2}},
+        {"id": "test-in", "label": "Test inputs", "element": "layer:0", "note": "Three test inputs: -π/2, 0 and π/2.",
+         "code": {"file": "nn.py", "match": "h1, h2, out = forward(np.array("}},
+        {"id": "test-out", "label": "Its answers", "element": "layer:3", "note": "Rounded answers: a trained network prints -1, 0, 1.",
+         "code": {"file": "nn.py", "match": "print((np.round(out, 1)"}},
+    ],
+}
+# The step's topic: the diagram opens with only these marked (the whole network on the build and run steps).
+_FOCUS = {"nn2": ["error", "back-w3", "back-w2", "grads"], "nn3": ["weights", "update"], "nn5": ["learned", "test-in", "test-out"]}
+for _s in STEPS:
+    _s["diagram_parts"] = [dict(p) for p in _ARCH] + [dict(p) for p in _TOPIC.get(_s["id"], [])]
+    if _s["id"] in _FOCUS:
+        _s["diagram_focus"] = list(_FOCUS[_s["id"]])
+
 LESSON = {
     "lesson": {
         "id": "lesson-nn-from-scratch",

@@ -71,6 +71,7 @@ from server.plans import service as plans_service
 
 from . import ambient as ambient_mod
 from . import selection_watch as selwatch_mod
+from . import code_locate as codeloc_mod
 from . import config, recorder, skill_hooks, stage
 from . import curated as curated_mod
 from . import lesson_menu
@@ -151,6 +152,8 @@ PLAN_INSTANT = frozenset(plans_service.COMMANDS)
 AMBIENT_INSTANT = frozenset(ambient_mod.COMMANDS)
 # explain what I highlight (Nov 28, opt-in): selection.watch / selection.explain, answered beside the queue
 SELECTION_INSTANT = frozenset(selwatch_mod.COMMANDS)
+# architecture map (Nov 29): code.locate, a read (the lesson file + Accessibility), answered beside the queue
+CODE_INSTANT = frozenset(codeloc_mod.COMMANDS)
 # ambient help (Nov 24, AMBIENT-HELP.md): project setup and how-do-I, answered beside the lesson queue (a scan, an install
 # or a help card never waits behind a build, and never holds the queue)
 ASSIST_INSTANT = frozenset(assist_mod.COMMANDS) if assist_mod is not None else frozenset()
@@ -727,6 +730,7 @@ class Engine:
         self.ambient = ambient_mod.AmbientErrors(self.hub, self.session)
         self.session.ambient_screen = self.ambient.wants_screen  # the reader runs for it outside a lesson
         self.selwatch = selwatch_mod.SelectionWatch(self.hub, self.session)  # explain what I highlight (Nov 28)
+        self.codeloc = codeloc_mod.CodeLocate(self.session)  # architecture map (Nov 29): code.locate
         self.assist: Any = None  # ambient help: setup.scan / setup.fix / help.ask / help.nav (server/ambient/assist.py)
         if assist_mod is not None:
             try:
@@ -979,6 +983,8 @@ class Engine:
             caps += list(selwatch_mod.COMMANDS)  # explain what I highlight (orchestrator/selection_watch.py)
         if getattr(self, "assist", None) is not None:  # ambient help: project setup + how-do-I (server/ambient/assist.py)
             caps += list(assist_mod.COMMANDS)
+        if getattr(self, "codeloc", None) is not None:
+            caps += list(codeloc_mod.COMMANDS)  # architecture map: where a diagram part's code is (orchestrator/code_locate.py)
         return caps
 
     def hello(self, restored: bool = False) -> dict:
@@ -1650,6 +1656,8 @@ class Engine:
             await self.ambient.handle(msg.type, p, ws, reply)
         elif msg.type in SELECTION_INSTANT:  # explain what I highlight: selection.watch, selection.explain
             await self.selwatch.handle(msg.type, p, ws, reply)
+        elif msg.type in CODE_INSTANT:  # architecture map: code.locate -> code.located to this app only
+            await self.codeloc.handle(msg.type, p, reply)
         elif msg.type in ASSIST_INSTANT:
             if self.assist is not None:
                 await self.assist.handle(msg.type, p, reply)
