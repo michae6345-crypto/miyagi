@@ -514,7 +514,9 @@ export function Firing({ data, parts }: { data: Record<string, unknown>; compact
             role="button"
             tabIndex={0}
             aria-label={name}
-            style={{ cursor: 'pointer' }}
+            // No outline (a browser's default ring is blue on an svg rect): focus lifts the element itself (setOver), the
+            // same visible change as the pointer on it.
+            style={{ cursor: 'pointer', outline: 'none' }}
             onClick={() => onPart(el)}
             onKeyDown={press(el, onPart)}
             onMouseEnter={() => setOver(el)}
