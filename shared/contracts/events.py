@@ -515,7 +515,7 @@ class ScreenAvoid(_Model):
 
 
 class ScreenRegion(_Model):
-    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Fn+Control.
+    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Control+Option (⌃⌥).
 
     Screen POINTS, TOP-LEFT origin, in Electron's global screen space (the spotlight.rect space: the primary display's
     frame starts at 0,0; another display has its own offset, maybe negative). displayId: Electron's Display.id, which on
@@ -2018,7 +2018,7 @@ class Action(_Model):
     # explain + text: text = the learner's selection (the drawer's "Explain more"): the engine answers with a card
     # {kind: "explain", title: "About `<start of the selection>`", body}. explain without text: the current step.
     text: str | None = None
-    # ask + region (Circle to ask, Nov 22): the learner held Fn+Control and circled part of the screen. text = the
+    # ask + region (Circle to ask, Nov 22): the learner held Control+Option (⌃⌥) and circled part of the screen. text = the
     # spoken words, or "What is this?" when nothing was said (also the engine's default for empty text). Works with
     # or without a lesson. The engine crops region, reads the text boxes inside it, answers with a card
     # {kind: "answer", askId, region}, then maybe annotate {marks: [{why: "answer", askId, ...}]}. The crop is used

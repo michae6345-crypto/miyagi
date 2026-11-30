@@ -38,7 +38,7 @@ export interface Prerequisite { id: string; title: string; why: string; status: 
 export interface OutlineStep { index: number; title: string; kind?: StepKind; what?: string; estMinutes?: number; skillIds?: string[] }   // skillIds: as StepSummary.skillIds
 export interface LessonOutline { count: number; steps: OutlineStep[]; estMinutes?: number }   // estMinutes: the whole lesson (the sum of the rows'), when every row has one
 export interface LearnFirstItem { title: string; minutes: number; kind: "notebook" | "interactive" | "video" | "read"; covers: string }   // a short mini-lesson for a prerequisite not passed yet; covers: Prerequisite.id; the app starts one with learn {query: title, mode: "lesson"} ("video" kind: mode "video")
-/** Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding the push-to-talk keys (Fn+Control).
+/** Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding the push-to-talk keys (Control+Option, ⌃⌥).
  *  Screen POINTS, TOP-LEFT origin, in Electron's global screen space (the spotlight.rect space: the primary display's frame
  *  starts at 0,0; another display has its own offset, maybe negative). displayId: Electron's Display.id, which on macOS is the
  *  CGDirectDisplayID the engine captures (server/screen/sck.py capture(display_id)). scale: that display's scaleFactor (pixels per point). */
@@ -718,7 +718,7 @@ export interface AppCommands {
   "build_lesson": { resultIds: string[] };
   /** explain: no text = explain the current step (Explain button / shortcut, unchanged). text = the learner's selection (the drawer's "Explain more" pop-up on selected lesson text):
    *  the engine answers with a card {kind: "explain", title: "About `<start of the selection>`", body}: the selection explained, the current step as context. VS Code's "Miyagi: Explain this" gives the same card (it reaches the engine over POST /vscode/event, not this socket).
-   *  ask + region (Circle to ask, Nov 22): the learner held Fn+Control and circled part of the screen. text = the spoken words, or
+   *  ask + region (Circle to ask, Nov 22): the learner held Control+Option (⌃⌥) and circled part of the screen. text = the spoken words, or
    *  "What is this?" when nothing was said (the engine uses that too when text is empty). source "circle". askId: the app's id for
    *  this ask; the answer card echoes it. Works with or without a lesson. The engine crops region, reads the text boxes inside it,
    *  and answers with a card {kind: "answer", askId, region}, then maybe annotate {marks: [{why: "answer", askId, ...}]}. The crop is
@@ -781,7 +781,7 @@ export interface AppCommands {
   /** Nov 22 (Skills page). set_goal: the learner picked a capstone (the engine answers a fresh `progress`). skills.ack: the unlock events up to `until` (an event's `at`) have played. */
   "set_goal": { capstoneId: string };
   "skills.ack": { until: string | number };
-  /** Nov 22 (push to talk speed): the learner is holding the push-to-talk keys (Fn+Control) past the minimum hold and
+  /** Nov 22 (push to talk speed): the learner is holding the push-to-talk keys (Control+Option, ⌃⌥) past the minimum hold and
    *  the mic is open, so an ask (spoken, or a circle) is likely within a few seconds. The engine gets ready for it: open
    *  or reuse its keep-alive links (app to engine to cloud to Anthropic) and warm the prompt cache for the fixed ask
    *  system prompt. No reply event, no card, never a learner-visible effect; safe to ignore or repeat. pttId: the hold's
