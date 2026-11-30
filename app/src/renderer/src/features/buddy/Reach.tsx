@@ -75,7 +75,7 @@ export function useHere(marks: Shown[], layout: Layout): Shown[] {
 }
 
 /** A mark, its stroke, and how long after the buddy lands its stroke starts (seconds). */
-type Drawn = { mark: Shown; r: Reach; delay: number }
+export type Drawn = { mark: Shown; r: Reach; delay: number }
 
 export function ReachLayer({ layout }: { layout: Layout }): ReactNode {
   const marks = usePointing((s) => s.marks)
@@ -164,7 +164,7 @@ export function ReachLayer({ layout }: { layout: Layout }): ReactNode {
  * have got, how hard it is pressed, and whether the pointer is on it. So it has a fine tip while it grows, and its
  * tail can run after its head. Four fills: the branch and the loop, each over its keyline.
  */
-function Stroke({ mark, r, delay, near, reduced }: Drawn & { near: boolean; reduced: boolean }): ReactNode {
+export function Stroke({ mark, r, delay, near, reduced }: Drawn & { near: boolean; reduced: boolean }): ReactNode {
   const [present, safeToRemove] = usePresence()
   const skin = useSkin()
   // These run 0 to 1 and are turned into shares of THIS render's stroke below, so a stroke whose start or target
