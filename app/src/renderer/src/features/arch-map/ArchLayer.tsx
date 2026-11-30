@@ -82,7 +82,11 @@ export function ArchLayer({ layout }: { layout: Layout }): ReactNode {
 
   return (
     <div ref={root} className="pointer-events-none absolute inset-0" data-arch-shown={part?.id}>
-      <AnimatePresence>{on && d && <Board key="arch-board" layout={layout} d={d} branch={branch} />}</AnimatePresence>
+      {/* The overlay root pins the island's dark set; the board is glass like the drawer's flyout, so it follows
+          Settings > Appearance (drawer/index.tsx does the same). display: contents keeps it placed against the layer. */}
+      <div data-theme="auto" className="contents">
+        <AnimatePresence>{on && d && <Board key="arch-board" layout={layout} d={d} branch={branch} />}</AnimatePresence>
+      </div>
       <svg data-part="arch-strokes" className="pointer-events-none absolute inset-0 h-full w-full" style={{ overflow: 'visible' }} aria-hidden>
         <Branch partId={part?.id} strokes={strokes} reduced={reduced} />
       </svg>

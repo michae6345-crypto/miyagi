@@ -135,7 +135,8 @@ export function Branch({ partId, strokes, reduced }: { partId?: string; strokes:
       )}
       {code && (
         <g key={code.id} data-arch-branch={partId}>
-          <Stroke mark={code.mark} r={code.r} delay={code.delay} near={false} reduced={reduced} />
+          {/* keep: the branch stays drawn while the stop is up (bon's own stroke lets go of it once it lands). */}
+          <Stroke mark={code.mark} r={code.r} delay={code.delay} near={false} reduced={reduced} keep />
         </g>
       )}
     </AnimatePresence>
