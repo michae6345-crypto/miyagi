@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from server.orchestrator import code_locate as cl
+from server.orchestrator.tests.test_launch_contract import quiet_env  # noqa: F401 - fixture
 
 ROOT = Path(__file__).resolve().parents[3]
 NN = """# A neural net from scratch
@@ -235,3 +236,34 @@ def test_the_nn_lesson_parts_validate_and_their_anchors_are_in_the_steps_code():
             if part.get("code"):
                 assert cl.span(file_lines, part["code"]) is not None, part
     assert with_parts >= 3
+
+
+def test_engine_lists_and_answers_code_locate_beside_the_queue(quiet_env, monkeypatch, tmp_path):
+    """main.py: code.locate is in engine.hello.capabilities, answered at once to the asking app only (no lesson build)."""
+    from server.orchestrator.tests.test_launch_contract import _engine
+    from shared.contracts.events import validate_engine_payload
+
+    _main, eng, _ws, calls = _engine(monkeypatch)
+    assert "code.locate" in set(eng.capabilities())
+    assert set(cl.COMMANDS) <= set(_main.CODE_INSTANT)
+    (tmp_path / "nn.py").write_text(NN)
+    eng.codeloc = cl.CodeLocate(SimpleNamespace(workdir=str(tmp_path), graph=object(), editor_open=False, workspace=None,
+                                                _unsaved_texts=lambda ps: [None for _ in ps]), locate=rows())
+
+    class WS:
+        def __init__(self):
+            self.sent = []
+
+        async def send_json(self, msg):
+            validate_engine_payload(msg["type"], msg["payload"])
+            self.sent.append(msg)
+
+    ws, other = WS(), WS()
+    eng.hub.join(ws)
+    eng.hub.join(other)
+    run(eng.dispatch({"type": "code.locate", "payload": {"reqId": "q1", "parts": [
+        {"id": "input", "code": {"file": "nn.py", "match": "X = np.linspace", "until": "y = np.sin(X)"}}]}}, ws=ws))
+    got = [m["payload"] for m in ws.sent if m["type"] == "code.located"]
+    assert got and got[0]["reqId"] == "q1" and got[0]["parts"][0]["rect"]["h"] == 40
+    assert not [m for m in other.sent if m["type"] == "code.located"]  # never broadcast
+    assert calls == []
