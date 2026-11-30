@@ -386,7 +386,7 @@ _lock = threading.Lock()
 _seq = 0
 # Companion 0.0.5's `visible` (every scroll, 80 ms debounce) goes to the subscribers and last_event only: in the
 # 200-event history a long scroll pushed out the command_end / dirty events that recent_events() readers still need.
-_NOT_KEPT = frozenset({"visible"})
+_NOT_KEPT = frozenset({"visible", "selection"})  # selection (Nov 28): the learner's selected text, never kept
 
 
 def record_event(ev: dict) -> dict:

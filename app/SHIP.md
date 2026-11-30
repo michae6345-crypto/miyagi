@@ -94,7 +94,26 @@ Also worth checking in the built app, since it has never run on our side:
 npm run ship:mac -- --publish
 ```
 
-This uploads `dist/Miyagi-Mac.dmg` to the **`mac`** release on `adrian-erlikhman/miyagi`. It needs `gh auth login` and write access there; otherwise send the dmg to Adrian, or set `MIYAGI_RELEASE_REPO`. miyagi.study's "Download for Mac" should link to `…/releases/download/mac/Miyagi-Mac.dmg`. Michael's `install.sh --app` still downloads `Miyagi-Mac.zip`, so add `--zip` (`npm run ship:mac -- --zip --publish`) to refresh that one too.
+This uploads `dist/Miyagi-Mac.dmg` to the **`mac`** release on `adrian-erlikhman/miyagi`. It needs `gh auth login` and write access there; otherwise send the dmg to Adrian, or set `MIYAGI_RELEASE_REPO`. miyagi.study's "Download for Mac" should link to `…/releases/download/mac/Miyagi-Mac.dmg`. Michael's `install.sh --app` still downloads `Miyagi-Mac.zip`, so add `--zip` (`npm run ship:mac -- --zip --publish`) to refresh that one too. It titles the release `miyagi <version>` with this build's version (next section), which is how the update card tells it is newer.
+
+## Versions
+
+Every build gets its own version, `<major>.<minor>.<N>`, from `scripts/build-version.sh` (`ship:mac` runs it first, before the build):
+- `major.minor` comes from `package.json` (`0.1.1` gives `0.1`). Bump it there (`0.2.0`) and every later build sorts above every `0.1.N`.
+- `N` is `git rev-list --count HEAD`, every commit in HEAD's history (3105 at main `a17b5d07`). main can't be force-pushed, so each new main holds the old one plus more commits, and N grows on every push, whichever side of a merge comes first. It is not the first-parent count: a pushed "merge origin/main into HEAD" retry puts the local side first, and `0d3d1f9e` (Nov 25) took that count from 422 to 420.
+- `MIYAGI_BUILD_NUMBER=<1 to 6 digits>` replaces N, for a CI run with its own counter.
+- It stops before the build on a shallow clone (`git fetch --unshallow`, or `fetch-depth: 0` in CI), outside a git checkout, or when N isn't above package.json's patch (the first stamped build must beat 0.1.1).
+
+`ship:mac` stamps it with `-c.extraMetadata.version` on both electron-builder calls: the app's Info.plist, About and `app.getVersion()` say it, and so does the release title (`miyagi 0.1.3105`). `package.json` on disk stays as it is. After the build it checks that Info.plist and the package.json inside app.asar say the same, or it stops.
+
+What this changes:
+- Each hourly ship of main publishes `miyagi 0.1.<N>` and installs that same version on Michael's Mac, so that Mac is offered nothing.
+- Apps still on 0.1.1 see "A new miyagi is ready." and its Download.
+- `install:local` runs `ship:mac`, so a local build of main HEAD gets main's number. A branch build counts the branch's own commits too, so it can be ahead of main for a while (30 commits past main says 0.1.3135 while main's next build is 0.1.3106). That copy is offered nothing until main passes it, which main does once it merges that commit: main then holds all of it, plus the merge.
+- Someone who said Not now to "Move to Applications" is asked once more after each new version (`main/features/location.ts`).
+- `npm run dev` and `npm run dist:mac` still say package.json's 0.1.1. The engine's own `engine/VERSION` is unchanged.
+- A tagged release (#249's `release.yml`) uses package.json's version as is, and also titles the `mac` release. A tag bumps major.minor in package.json (`0.2.0`, `0.3.0`), never only the patch, so the tag sorts above every hourly `0.1.N`. A patch tag (`v0.1.2`) would title `mac` "miyagi 0.1.2" after "miyagi 0.1.31xx", and nobody would be offered it.
+- The bump alone does not keep the title from going backwards. #249 merges the bump first and tags after, and the tag push only makes a draft: a second run by hand publishes to `mac` once the dmg is tested (`RELEASING.md`). Every hourly ship from the bump merge on already says `0.2.N` (N about 3100), which is above `0.2.0`. Say the bump merges at 10:05: the 11:00 hourly ship titles `mac` "miyagi 0.2.3110" and installs it on Michael's Mac, and the 11:30 public run sets it back to "miyagi 0.2.0". Michael's Mac and anyone who updated in that window are not offered the notarized build. No version choice fixes this, only timing or the publish target. Adrian and Michael pick one: pause the hourly ship from the moment the bump merges until the tag's public run has published (even then the next hourly ship replaces it on `mac`), or stop the hourly ship publishing to `mac` once tagged releases start.
 
 ## Signed release (Developer ID + notarization)
 
