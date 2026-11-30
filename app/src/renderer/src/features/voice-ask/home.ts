@@ -176,6 +176,7 @@ usePtt.subscribe((s, prev) => {
     set({ phase: 'thinking', levels: [...QUIET], words: stripCall(stripWake(now.text)) || get().words })
     return
   }
+  if (now.phase === 'idle' && was.id && was.id === skipped) skipped = undefined
   if (now.phase === 'idle' && was.id && was.id === get().holdId && (was.phase === 'listening' || was.phase === 'sending')) {
     if (now.lastCancel === 'empty' || (was.phase === 'sending' && !get().words)) return errorLine('empty')
     if (was.phase !== 'sending') return rest() // Esc, a key, the cap: nothing was asked
@@ -241,16 +242,27 @@ onMessage('bon.answer', (p: BonAnswer) => {
     return errorLine('empty')
   }
   if (p.error) {
-    set({ ...REST, levels: [...QUIET], answer: { ...a, pending: false, shown: true, error: p.error } })
+    settle(p.askId, { ...a, pending: false, shown: true, error: p.error })
     return
   }
-  set({ ...REST, levels: [...QUIET], answer: { ...a, pending: false, shown: true, error: undefined, title: p.title || a.title || 'bon', lines: (p.lines ?? []).slice(0, 4) } })
+  settle(p.askId, { ...a, pending: false, shown: true, error: undefined, title: p.title || a.title || 'bon', lines: (p.lines ?? []).slice(0, 4) })
 })
+
+/**
+ * An answer (or its error) is in: the row rests, unless a newer hold is in progress (listening, or thinking about another
+ * question): then only the answer changes, and that hold keeps its face.
+ */
+function settle(askId: string, answer: HomeAnswer): void {
+  const { phase, holdId } = get()
+  const another = phase === 'listening' || (phase === 'thinking' && !!holdId && `${HOME_ASK}${holdId}` !== askId)
+  if (another) set({ answer })
+  else set({ ...REST, levels: [...QUIET], answer })
+}
 
 function timeout(askId: string): void {
   const a = get().answer
   if (a?.askId !== askId || !a.pending) return
-  set({ ...REST, levels: [...QUIET], answer: { ...a, pending: false, shown: true, error: 'failed' } })
+  settle(askId, { ...a, pending: false, shown: true, error: 'failed' })
 }
 
 // The engine link dropped while bon was answering: say so now.
@@ -258,7 +270,7 @@ useLesson.subscribe((s, p) => {
   const a = get().answer
   if (p.connected && !s.connected && a?.pending) {
     clearTimeout(askTimer)
-    set({ ...REST, levels: [...QUIET], answer: { ...a, pending: false, shown: true, error: 'failed' } })
+    settle(a.askId, { ...a, pending: false, shown: true, error: 'failed' })
   }
 })
 
@@ -300,6 +312,7 @@ function stopTalk(): void {
 /** Tests and the stage: back to the start. */
 export function resetHome(): void {
   expected.clear()
+  skipped = undefined
   clearTimeout(waitTimer)
   clearTimeout(errTimer)
   clearTimeout(askTimer)

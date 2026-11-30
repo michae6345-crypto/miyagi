@@ -40,6 +40,7 @@ let optIn = false
 let focused = true
 const winListeners: Record<string, Array<() => void>> = {}
 const features: Record<string, Array<(p: unknown) => void>> = {}
+const signals: Record<string, Array<(p: unknown) => void>> = {}
 const fire = (t: string): void => (winListeners[t] ?? []).forEach((fn) => fn())
 const g = globalThis as unknown as Record<string, unknown>
 g.localStorage = storage
@@ -48,7 +49,10 @@ g.window = {
     platform: { os: 'mac', keys: { ptt: '⌃⌥' }, pillTop: 0 },
     onEvent: () => () => {},
     onStatus: () => () => {},
-    on: () => () => {},
+    on: (ch: string, cb: (p: unknown) => void) => {
+      ;(signals[ch] ??= []).push(cb)
+      return () => {}
+    },
     onFeature: (ch: string, cb: (p: unknown) => void) => {
       ;(features[ch] ??= []).push(cb)
       return () => {}
@@ -332,6 +336,39 @@ describe('cancels, releases and off', () => {
     for (const cb of features['ptt:quit:confirm'] ?? features['quit:confirm'] ?? []) cb({ ms: 2000 })
     assert.ok(invoked.some(([c]) => c === 'ptt:cancel'))
     P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
+  })
+
+  test('the launcher opening during a hold cancels it; the launcher push to talk itself opens after a hold does not', () => {
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    invoked.length = 0
+    for (const cb of signals['launcher:open'] ?? []) cb(undefined)
+    assert.ok(invoked.some(([c]) => c === 'ptt:cancel'))
+    P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
+    invoked.length = 0
+    for (const cb of signals['launcher:open'] ?? []) cb(undefined) // the prefill flow: the hold is already at rest
+    assert.ok(!invoked.some(([c]) => c === 'ptt:cancel'))
+  })
+
+  test('an earlier answer landing during a new hold never takes that hold\'s face away (Q1 answers while Q2 is asked)', () => {
+    unmount = H.mountHome()
+    const q1 = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id: q1 }))
+    P.receive(st({ phase: 'listening', id: q1, text: 'what is a tensor' }))
+    P.receive(st({ phase: 'sending', id: q1, text: 'what is a tensor', released: true }))
+    P.receive(st({ phase: 'idle' }))
+    msg('bon.answer', { askId: `bon-home-${q1}`, pending: true, question: 'what is a tensor' })
+    const q2 = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id: q2 }))
+    P.receive(st({ phase: 'listening', id: q2, text: 'and a scalar' }))
+    msg('bon.answer', { askId: `bon-home-${q1}`, question: 'what is a tensor', title: 'T', lines: ['a grid'] })
+    assert.equal(H.useHomeTalk.getState().phase, 'listening', 'Q2 keeps its face')
+    P.receive(st({ phase: 'sending', id: q2, text: 'and a scalar', released: true }))
+    assert.equal(H.useHomeTalk.getState().phase, 'thinking')
+    P.receive(st({ phase: 'idle' }))
+    msg('bon.answer', { askId: `bon-home-${q2}`, pending: true, question: 'and a scalar' })
+    msg('bon.answer', { askId: `bon-home-${q2}`, question: 'and a scalar', title: 'T2', lines: ['one number'] })
+    assert.deepEqual(H.useHomeTalk.getState().answer?.lines, ['one number'])
   })
 
   test('a hold the row did not take when its mic opened is never taken over later (Home comes to the front mid-hold)', () => {

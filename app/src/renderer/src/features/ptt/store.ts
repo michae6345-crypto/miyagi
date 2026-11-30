@@ -147,8 +147,8 @@ onUi('dismiss', () => {
 // not part of a ⌃⌥ press and must not throw away a question already asked. The quit key's first press (it only asks on
 // the island, 'quit:confirm') and the launcher opening count too.
 const cancelForShortcut = (): void => {
-  const phase = get().ptt.phase
-  if (!isRouter() || (phase !== 'arming' && phase !== 'listening')) return
+  const { phase, released } = get().ptt
+  if (!isRouter() || !(phase === 'listening' || (phase === 'arming' && !released))) return
   release()
   bridge.invoke('ptt:cancel').catch(() => undefined)
 }

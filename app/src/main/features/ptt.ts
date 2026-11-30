@@ -439,7 +439,7 @@ export default defineMainFeature({
       // Only a hold not yet released: overlay-hide also fires from the menu bar, a lesson ending or Home opening, and a
       // question already on its way (sending) is never thrown away.
       onOverlaysHidden(() => {
-        if (state.phase === 'arming' || state.phase === 'listening') cancelHold()
+        if (state.phase === 'listening' || (state.phase === 'arming' && !state.released)) cancelHold()
       })
       // ---- circle to ask: one region of the screen, captured by the helper while the keys are held ----
       // Never logs pixels or paths: only the size and the time.
