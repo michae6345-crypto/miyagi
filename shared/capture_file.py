@@ -1,6 +1,6 @@
 """Circle to ask, fast path: read the region the app already captured (action ask {capture: AskCapture}).
 
-The app's helper (app/native/listen/Capture.swift) captures the circled region while Fn+Control is still held and
+The app's helper (app/native/listen/Capture.swift) captures the circled region while Control+Option (⌃⌥) is still held and
 writes it as a 0600 JPEG, cap-<helper pid>-<uuid>.jpg, in the per-user temp folder miyagi-capture (0700). The ask carries
 capture {path, w, h, rect, displayId}. The engine calls take_capture(capture) instead of its own frame grab:
 

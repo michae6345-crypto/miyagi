@@ -12,14 +12,15 @@ export type CrashReports = 'ask' | 'always' | 'never'
  */
 export type ShortcutPrefs = Partial<Record<ShortcutKind, string>>
 
-/** Push to talk (Settings > General): the hold-to-ask chord. fn+control is the default; control+option is for keyboards without Fn. */
-export type PttChord = 'fn+control' | 'control+option'
+/** Push to talk (Settings > General): the hold-to-ask chord, Control+Option (⌃⌥; Michael, Nov 29: it replaced Fn+Control,
+ *  which clashed with the Globe key and dictation apps). A stored 'fn+control' from before reads as the default. */
+export type PttChord = 'control+option'
 export type PttPrefs = { enabled: boolean; chord: PttChord }
 /** Where the island lives (Settings > General). Notch is the default; it only takes effect on a Mac with a notch (common/notch.ts effectivePlace). */
 export type IslandPrefs = { place: IslandPlace }
 export const ISLAND_PLACES: readonly IslandPlace[] = ['notch', 'below']
 
-export const PTT_CHORDS: readonly PttChord[] = ['fn+control', 'control+option']
+export const PTT_CHORDS: readonly PttChord[] = ['control+option']
 
 export type Prefs = {
   /** The glass panels (shortcut bar, player, drawer) follow this. The island and cards stay black. */
@@ -69,7 +70,7 @@ export const DEFAULT_PREFS: Prefs = {
   usageCounts: false,
   shortcuts: {},
   shareTelemetry: false,
-  ptt: { enabled: true, chord: 'fn+control' },
+  ptt: { enabled: true, chord: 'control+option' },
   island: { place: 'notch' },
   pinnedApps: null,
   haveApps: []

@@ -37,6 +37,7 @@ import { APP_GROUPS, APPS, appCaption, clearCache, clearHistory, size, tryInvoke
 import { isElectron } from '../../../bridge'
 import { AmbientSettings } from '../../ambient/Settings'
 import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
+import { VoiceAskSettings } from '../../voice-ask/SettingsRow'
 import type { HealthItem } from '../../../../../../../shared/contracts/events'
 
 /** Two columns 56 apart (one under the other when the panel is narrower than two 330 px columns). */
@@ -176,6 +177,7 @@ export function General4(): ReactNode {
           </Group>
           <AmbientSettings />
           <ExplainSelectSettings />
+          <VoiceAskSettings />
           <UpdatesGroup versioned />
           <Group label="Reset">
             <SettingRowById id="reset-local" caption="Your lessons and skills stay." />

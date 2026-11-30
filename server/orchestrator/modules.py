@@ -656,6 +656,16 @@ class Modules:
                               step, selection, context)
         return self._public(out)
 
+    async def ask_bon(self, step: dict | None, question: str, selection: dict | None, context: dict,
+                      style: str = "plain") -> dict:
+        """Talk to bon (bon_ask.py): a short answer {title, body} to the learner's spoken or typed question, about the
+        highlighted code (selection) or the step's code."""
+        from server.coach.bon_ask import offline_answer
+
+        out = await self._run("coach", "ask_bon", lambda: offline_answer(step, question, selection),
+                              step, question, selection, context, style)
+        return self._public(out)
+
     async def circle_ask(self, step: dict | None, question: str, region: dict, *, obs: Any = None, image: Any = None,
                          context: dict | None = None, ask_id: str | None = None) -> dict:
         """Circle to ask (circle_ask.py): an answer card about the circled region, plus `marks` (Annotation dicts the

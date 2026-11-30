@@ -1,0 +1,88 @@
+{
+  "name": "voice-ask-home",
+  "on": {
+    "connect": "vah_connect",
+    "bon.ask": "vah_answer"
+  },
+  "segments": {
+    "vah_connect": [
+      {
+        "wait": 100,
+        "type": "status",
+        "payload": {
+          "state": "idle"
+        }
+      }
+    ],
+    "vah_answer": [
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-d1",
+          "pending": true,
+          "question": "What is a tensor?"
+        }
+      },
+      {
+        "wait": 1300,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-d1",
+          "question": "What is a tensor?",
+          "title": "What a tensor is",
+          "lines": [
+            "A tensor is a grid of numbers with any number of dimensions.",
+            "A single number, a list and a table are tensors too.",
+            "Neural networks pass tensors from layer to layer."
+          ]
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-w1",
+          "pending": true,
+          "question": "What is a tensor?"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-w1",
+          "question": "What is a tensor?",
+          "title": "What a tensor is",
+          "lines": [
+            "It is a box of numbers.",
+            "It can be a list, a table, or a stack of tables."
+          ]
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-w2",
+          "pending": true,
+          "question": "What is a tensor?"
+        }
+      },
+      {
+        "wait": 50,
+        "type": "bon.answer",
+        "payload": {
+          "askId": "bon-home-w2",
+          "question": "What is a tensor?",
+          "title": "What a tensor is",
+          "lines": [
+            "Each tensor has a shape, like 60000 by 28 by 28 for MNIST images.",
+            "Layers change the shape as data flows through.",
+            "Beginners often mix up the batch axis with the feature axis."
+          ]
+        }
+      }
+    ]
+  }
+}

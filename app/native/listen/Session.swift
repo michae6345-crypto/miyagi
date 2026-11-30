@@ -39,13 +39,39 @@ enum Chord: String {
 
 struct Config {
     var enabled = false
-    var chord: Chord = .fnControl
-    var minHoldMs = 250
+    /// Control+Option (⌃⌥) since Nov 29 (Fn+Control before). Any other key within minHoldMs cancels the hold, so the app's
+    /// own ⌃⌥ shortcuts (⌃⌥E, ⌃⌥Q, ⌃⌥M ...) work as before and never open the mic.
+    var chord: Chord = .controlOption
+    var minHoldMs = 200
     var maxHoldMs = 60_000
     var locale = "en-US"
     /// The release tail's warm cap (Tail.swift): the final goes the moment it comes; if it has not come by this cap
     /// (longer after a cold-start flush), the best text so far goes. Kept within Tail.floorMs...Tail.ceilingMs.
     var tailMs = Tail.maxMs
+    /// Talk to bon (Nov 28): send `level` lines (how loud the mic is, 0...1) while listening, for the voice bubble's
+    /// waveform. Off unless the app asks (it asks only while Talk to bon is on). Never the audio itself.
+    var levels = false
+    /// Circle to ask's capture warm-up on the chord going down (on unless the app says circle can't run).
+    var warmCapture = true
+}
+
+/// How loud a buffer is, for the voice bubble: RMS in dBFS mapped to 0...1 (-55 dB, a quiet room, is 0; -10 dB, close
+/// speech, is 1), two decimals. nil for a buffer with no float samples.
+enum LevelMeter {
+    static let floorDb: Float = -55
+    static let ceilDb: Float = -10
+    static let minGap: TimeInterval = 0.06   // at most ~16 lines a second (a 4096-frame tap buffer is ~85 ms anyway)
+
+    static func level(_ buf: AVAudioPCMBuffer) -> Double? {
+        guard let ch = buf.floatChannelData, buf.frameLength > 0 else { return nil }
+        let n = Int(buf.frameLength)
+        let p = ch[0]
+        var sum: Float = 0
+        for i in 0..<n { let x = p[i]; sum += x * x }
+        let db = 20 * log10(max(sqrt(sum / Float(n)), 1e-7))
+        let v = min(1, max(0, (db - floorDb) / (ceilDb - floorDb)))
+        return (Double(v) * 100).rounded() / 100
+    }
 }
 
 enum Ids {
@@ -224,7 +250,17 @@ final class Session {
         if wanted { startFinishing() }
     }
 
+    /// The audio thread's last `level` line (LevelMeter.minGap apart).
+    private var lastLevelAt: TimeInterval = 0
+
     private func onAudio(_ buf: AVAudioPCMBuffer) {
+        if config.levels, let v = LevelMeter.level(buf) {
+            let now = Date().timeIntervalSince1970
+            if now - lastLevelAt >= LevelMeter.minGap {
+                lastLevelAt = now
+                Out.emit("level", [("id", id), ("v", v)])
+            }
+        }
         bufLock.lock(); defer { bufLock.unlock() }
         if sttReady { stt?.feed(buf) }
         else if let copy = buf.copied() { pending.append(copy) }
@@ -329,11 +365,11 @@ final class Controller {
         }
     }
 
-    /// A key went down while the chord was held (Fn+Ctrl+arrow, Esc, ...).
+    /// A key went down while the chord was held (a ⌃⌥ shortcut such as ⌃⌥Q, Esc, ...): the hold is cancelled.
     func keyDown(keyCode: Int) {
         // Not a real key press: a modifier (shift/control/option/command/caps/fn, codes 54-63) or the Globe key (179).
-        // Some keyboards and macOS settings report Fn/Globe as a keyDown while the chord is held; aborting on that
-        // would make Fn+Control end the moment it starts.
+        // Some keyboards and macOS settings report a modifier or Globe as a keyDown while a chord is held; aborting on
+        // that would end the hold the moment it starts. (A changed modifier set ends the chord through flagsChanged.)
         if Controller.isModifierKey(keyCode) { return }
         guard let s = held else { return }
         held = nil; suppressed = true

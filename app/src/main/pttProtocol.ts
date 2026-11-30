@@ -39,8 +39,9 @@ const MAX_ID = 64
 /** A hold is capped at 60 s in the helper (the design); main and the island add margin before they give up. */
 export const MAX_HOLD_MS = 60_000
 export const HARD_CAP_MS = 65_000
-/** Debounce the helper applies before it opens the mic. */
-export const MIN_HOLD_MS = 250
+/** Debounce the helper applies before it opens the mic: ⌃⌥ is also the start of the app's own shortcuts (⌃⌥E, ⌃⌥Q,
+ *  ⌃⌥M ...), so a key within this long cancels the hold and the shortcut works as before (Michael, Nov 29: ~200 ms). */
+export const MIN_HOLD_MS = 200
 
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
@@ -102,15 +103,18 @@ export function lineBuffer(): { push(chunk: string): string[]; reset(): void } {
 
 // ---- commands (main -> helper) --------------------------------------------------------------------------------------
 
-export type PttConfig = { enabled: boolean; chord: PttChord; locale?: string }
+/** levels (talk to bon, Nov 28): the helper sends `level` lines while listening (parseLevelLine). */
+export type PttConfig = { enabled: boolean; chord: PttChord; locale?: string; levels?: boolean; warmCapture?: boolean }
 
 const line = (o: object): string => `${JSON.stringify(o)}\n`
 
 export const configCommand = (c: PttConfig): string =>
-  line({ cmd: 'config', enabled: c.enabled, chord: c.chord, minHoldMs: MIN_HOLD_MS, maxHoldMs: MAX_HOLD_MS, locale: c.locale ?? 'en-US' })
+  line({ cmd: 'config', enabled: c.enabled, chord: c.chord, minHoldMs: MIN_HOLD_MS, maxHoldMs: MAX_HOLD_MS, locale: c.locale ?? 'en-US', levels: !!c.levels, warmCapture: c.warmCapture !== false })
 export const contextCommand = (terms: readonly string[]): string => line({ cmd: 'context', terms: cleanTerms(terms) })
 export const permissionsCommand = (request: 'input' | 'mic' | 'assets'): string => line({ cmd: 'permissions', request })
 export const CANCEL_COMMAND = line({ cmd: 'cancel' })
+/** Talk to bon's button (the dashboard, Nov 29): a hold with no keys. down starts one, up ends it (same session rules). */
+export const holdCommand = (down: boolean): string => line({ cmd: 'hold', down })
 export const QUIT_COMMAND = line({ cmd: 'quit' })
 
 const MAX_TERMS = 80
@@ -317,3 +321,45 @@ export const isCaptureId = (v: unknown): v is string => isId(v) && /^cap-\d{1,12
 // Mapping crop pixels back to the screen is the engine's (it reads the model's [DRAW:x,y,r] line):
 // screen = (rect.x + px * rect.w / w, rect.y + py * rect.h / h), r_pt = r * rect.w / w, with (px, py) clamped to
 // [0, w] x [0, h] first. shared/capture_file.py crop_to_screen does exactly this.
+
+// ---- talk to bon (Nov 28): the opt-in, and the mic levels for bon's voice bubble ---------------------------------------
+
+/**
+ * Who may run the listener (the helper: key tap + mic on a hold). `built`: PTT_ENABLED (false for launch, R05/R06).
+ * `optIn`: Settings > "Talk to bon", the learner's own explicit opt-in (off by default, kept in voice-ask.json).
+ * `prefsEnabled`: Settings > Push to talk (prefs.ptt.enabled, only shown when the listener may run).
+ */
+export type ListenerGate = { built: boolean; optIn: boolean; prefsEnabled: boolean }
+
+/** The helper process runs at all: push to talk is built in, or the learner opted in to Talk to bon. */
+export const listenerRuns = (g: Pick<ListenerGate, 'built' | 'optIn'>): boolean => g.built || g.optIn
+/** The helper listens for the chord: Push to talk is on, or Talk to bon is (it needs the keys). */
+export const listenerEnabled = (g: ListenerGate): boolean => g.optIn || (g.built && g.prefsEnabled)
+
+/** voice-ask.json -> on. Anything but {"on": true} is off (a missing or broken file never turns the mic on). */
+export function parseOptIn(text: string | undefined): boolean {
+  if (!text) return false
+  try {
+    const o = JSON.parse(text) as unknown
+    return !!o && typeof o === 'object' && (o as { on?: unknown }).on === true
+  } catch {
+    return false
+  }
+}
+
+export type PttLevel = { id: string; v: number }
+
+/** One `level` line ({type:"level", id, v 0..1}) or undefined. Never a HelperEvent: it changes no state, only the bars. */
+export function parseLevelLine(line: string): PttLevel | undefined {
+  if (typeof line !== 'string' || line.length > 200 || !line.includes('"level"')) return undefined
+  let o: unknown
+  try {
+    o = JSON.parse(line)
+  } catch {
+    return undefined
+  }
+  if (!o || typeof o !== 'object') return undefined
+  const r = o as { type?: unknown; id?: unknown; v?: unknown }
+  if (r.type !== 'level' || !isId(r.id) || typeof r.v !== 'number' || !Number.isFinite(r.v)) return undefined
+  return { id: r.id, v: Math.min(1, Math.max(0, Math.round(r.v * 100) / 100)) }
+}

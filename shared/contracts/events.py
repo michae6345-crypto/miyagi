@@ -515,7 +515,7 @@ class ScreenAvoid(_Model):
 
 
 class ScreenRegion(_Model):
-    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Fn+Control.
+    """Circle to ask (Nov 22): the bounding box of the ink the learner drew while holding Control+Option (⌃⌥).
 
     Screen POINTS, TOP-LEFT origin, in Electron's global screen space (the spotlight.rect space: the primary display's
     frame starts at 0,0; another display has its own offset, maybe negative). displayId: Electron's Display.id, which on
@@ -1803,6 +1803,25 @@ class SelectionExplanation(_Model):
     style: SelectionStyle | None = None
     error: Literal["gone", "failed", "off"] | None = None
 
+
+# ---------- talk to bon (Nov 28, opt-in) ----------
+BON_ASK_MAX_CHARS = 500
+BON_ASKS_PER_HOUR = 30
+
+
+class BonAnswer(_Model):
+    """bon.answer: {askId, pending, question} at once, then {question, title, lines (1-4)} or error."""
+    askId: str
+    pending: bool | None = None
+    question: str | None = Field(default=None, max_length=BON_ASK_MAX_CHARS)
+    title: str | None = None
+    lines: list[str] | None = Field(default=None, max_length=4)
+    style: SelectionStyle | None = None
+    selId: str | None = None
+    stepId: str | None = None
+    stepTitle: str | None = None
+    error: Literal["empty", "cap", "failed"] | None = None
+
 class ErrorExplanation(_Model):
     """error.explanation: {id, pending: True} at once, then the explanation, or error (AmbientFail) + retryInS.
     title <= 8 words; why <= 40 words; fix <= 25 words. diff: unified diff for file (shown, never applied by itself).
@@ -1930,6 +1949,8 @@ ENGINE_EVENTS: dict[str, Any] = {
     # explain what I highlight (Nov 28)
     "selection.seen": TypeAdapter(SelectionSeen),
     "selection.explanation": SelectionExplanation,
+    # talk to bon (Nov 28)
+    "bon.answer": BonAnswer,
 }
 
 EngineEventType = Literal[
@@ -1944,6 +1965,7 @@ EngineEventType = Literal[
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
     "selection.seen", "selection.explanation",
+    "bon.answer",
 ]
 
 
@@ -1996,7 +2018,7 @@ class Action(_Model):
     # explain + text: text = the learner's selection (the drawer's "Explain more"): the engine answers with a card
     # {kind: "explain", title: "About `<start of the selection>`", body}. explain without text: the current step.
     text: str | None = None
-    # ask + region (Circle to ask, Nov 22): the learner held Fn+Control and circled part of the screen. text = the
+    # ask + region (Circle to ask, Nov 22): the learner held Control+Option (⌃⌥) and circled part of the screen. text = the
     # spoken words, or "What is this?" when nothing was said (also the engine's default for empty text). Works with
     # or without a lesson. The engine crops region, reads the text boxes inside it, answers with a card
     # {kind: "answer", askId, region}, then maybe annotate {marks: [{why: "answer", askId, ...}]}. The crop is used
@@ -2272,6 +2294,15 @@ class SelectionExplain(_Model):
     askId: str = Field(min_length=1, max_length=64)
     style: SelectionStyle | None = None
 
+
+class BonAsk(_Model):
+    """Talk to bon: the learner's question (spoken or typed), maybe about held selection selId. -> bon.answer"""
+    askId: str = Field(min_length=1, max_length=64)
+    question: str = Field(max_length=4 * BON_ASK_MAX_CHARS)  # the engine cuts it to BON_ASK_MAX_CHARS; empty -> error "empty"
+    selId: str | None = Field(default=None, max_length=40)
+    style: SelectionStyle | None = None
+    source: str | None = None  # "typed" | "voice" (AskSource); a plain str, as Action.source
+
 class ErrorDismiss(_Model):
     id: str = Field(min_length=1, max_length=80)
 
@@ -2356,6 +2387,8 @@ APP_COMMANDS: dict[str, type[_Model]] = {
     # explain what I highlight (Nov 28)
     "selection.watch": SelectionWatch,
     "selection.explain": SelectionExplain,
+    # talk to bon (Nov 28)
+    "bon.ask": BonAsk,
 }
 
 AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.state", "overlay.bounds", "config.keys", "end_lesson",
@@ -2366,7 +2399,7 @@ AppCommandType = Literal["learn", "learn_url", "build_lesson", "action", "video.
                          "activity.get", "bon.get", "bon.import", "plans.list", "plan.start", "plan.remove", "playlist.get", "plan.propose",
                          "link.get", "proof.get", "data.get",
                          "ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav",
-                         "selection.watch", "selection.explain"]
+                         "selection.watch", "selection.explain", "bon.ask"]
 
 # v2: the command types an engine may list in engine.hello.capabilities.
 V2_CAPABILITIES: tuple[str, ...] = ("health.get", "permission.open", "library.list", "library.get", "library.start", "progress.get", "panel.state",
@@ -2380,6 +2413,8 @@ UI_V4_CAPABILITIES: tuple[str, ...] = ("activity.get", "bon.get", "bon.import", 
 AMBIENT_CAPABILITIES: tuple[str, ...] = ("ambient.set", "error.explain", "error.dismiss", "setup.scan", "setup.fix", "help.ask", "help.nav")
 # explain what I highlight (Nov 28): the commands an engine lists in engine.hello.capabilities once it answers them.
 SELECTION_CAPABILITIES: tuple[str, ...] = ("selection.watch", "selection.explain")
+# talk to bon (Nov 28): listed in engine.hello.capabilities once the engine answers it.
+BON_ASK_CAPABILITIES: tuple[str, ...] = ("bon.ask",)
 CONTRACT_VERSION = "2026-11-20"
 
 

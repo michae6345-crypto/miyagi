@@ -77,7 +77,7 @@ mac:
     NSAppleEventsUsageDescription: miyagi opens your editor at the right file for each step.
     # Electron's own Info.plist carries generic "This app needs access to ..." strings for these. miyagi uses none of
     # them (voice output is off), but if macOS ever asks, the prompt names miyagi and says so plainly.
-    NSMicrophoneUsageDescription: miyagi listens only while you hold Fn+Control, to hear your question. Speech is turned into text on this Mac.
+    NSMicrophoneUsageDescription: miyagi listens only while you hold Control and Option, or press Talk to bon, to hear your question. Speech is turned into text on this Mac.
     NSSpeechRecognitionUsageDescription: miyagi turns your spoken question into text on this Mac.
     NSCameraUsageDescription: miyagi doesn't use the camera.
     NSBluetoothAlwaysUsageDescription: miyagi doesn't use Bluetooth.

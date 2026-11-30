@@ -40,6 +40,10 @@ import { setTrip, usePointing } from './pointing'
 import { bonsaiPoint, frame, useHere, useStandDown } from './Reach'
 import { canExplain, reply, useTalk, type ReplyKind } from './talk'
 import { along, beside, BODY, buddyWhy, catchUp, flight, gazeAt, gazeOf, markWords, NOTICE_PX, perch, perchPrefer, said, scaleAt, tiltAt, type Flight } from './trip'
+// Talk to bon (Michael's features/voice-ask, Nov 28, off by default): while it owns a hold, bon's bubble is its voice
+// pill. bubbleState.ts imports nothing but zustand, so this static import pulls no other feature in early.
+import { useVoiceBubble } from '../voice-ask/bubbleState'
+import { VoiceBubble } from '../voice-ask/Bubble'
 
 /** Landing: it squashes this much (wider, shorter) and springs back. The hop when the learner gets there: this high, this long. */
 const SQUASH = { wide: 0.08, short: 0.13 } as const
@@ -96,6 +100,7 @@ type Model =
   | { kind: 'words'; text: string; footer: 'tour' | 'reply' | 'none'; step: number; total: number; forKey?: string }
   | { kind: 'listening'; heard: string }
   | { kind: 'thinking' }
+  | { kind: 'voice' }
 
 const ghost: CSSProperties = { height: 26, padding: '0 11px', borderRadius: 13, background: fill.chip, border: `1px solid ${fill.chipBorder}`, color: fill.chipText, fontSize: text.xs, fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap' }
 
@@ -106,6 +111,7 @@ const ghost: CSSProperties = { height: 26, padding: '0 11px', borderRadius: 13, 
  */
 function Says({ model, letters, open, onReply, measure = false }: { model: Model; letters: number; open: boolean; onReply?: (kind: ReplyKind) => void; measure?: boolean }): ReactNode {
   const skin = useSkin()
+  if (model.kind === 'voice') return <VoiceBubble tint={skin.stroke} measure={measure} />
   if (model.kind === 'thinking') {
     return (
       <span className="bd-dots">
@@ -175,6 +181,7 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
   /** A spotlight box, not the engine's own mark: the spotlight's caption has the right of it, so the buddy takes the left. */
   const bridged = usePointing((s) => s.bridged)
   const talk = useTalk()
+  const voice = useVoiceBubble((s) => s.phase)
   const el = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion() ?? false
   const standDown = useStandDown()
@@ -188,6 +195,7 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
   const line = first ? (talk.sayFor === first.key && talk.say ? talk.say : (markWords(first) ?? (talk.sayFor ? undefined : talk.say))) : talk.sayFor ? undefined : talk.say
   const model = useMemo((): Model | undefined => {
     if (goal === 'home') return undefined
+    if (voice !== 'idle') return { kind: 'voice' }
     if (talk.activity === 'thinking') return { kind: 'thinking' }
     if (talk.activity === 'listening' && !key) return { kind: 'listening', heard: talk.heard }
     if (key !== undefined) {
@@ -195,7 +203,7 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
       return line || footer === 'tour' ? { kind: 'words', text: line ?? '', footer, step: Math.max(1, total - marks.length + 1), total, forKey: key } : undefined
     }
     return line ? { kind: 'words', text: line, footer: 'none', step: 1, total: 1 } : undefined
-  }, [goal, talk.activity, talk.heard, key, line, total, marks.length])
+  }, [goal, voice, talk.activity, talk.heard, key, line, total, marks.length])
   const modelKey = model ? (model.kind === 'words' ? `w:${model.forKey ?? ''}:${model.text}:${model.footer}:${model.step}/${model.total}` : model.kind) : ''
   const heardLen = model?.kind === 'listening' ? Math.min(model.heard.length, 45) : 0
 

@@ -12,7 +12,7 @@ import { createBonLink } from './engine'
 import { bonImported, LEVELS, localSteps, markBonImported, passStep, syncSteps } from './growth'
 import { words } from './name'
 import { askAgain, cheer, spotlit } from './pointing'
-import { engineThinking, say, setActivity, setEngine, summon } from './talk'
+import { engineThinking, say, setActivity, setEngine, summon, useTalk } from './talk'
 
 // Explain from the bubble is the step's Explain action; the mark's label goes with it.
 setEngine({
@@ -31,14 +31,41 @@ useLesson.subscribe((s, prev) => {
 // the moment they are let go. Loaded late: this feature loads early (features load A to Z) and a static import
 // would pull ptt's own import chain in out of order.
 if (typeof window !== 'undefined') {
-  void import('../ptt/store')
-    .then(({ usePtt }) => {
+  void Promise.all([import('../ptt/store'), import('../voice-ask/bubbleState')])
+    .then(([{ usePtt }, voice]) => {
+      /** Where this hold shows, decided once when the mic opens: a hold that is the dashboard's never brings bon over. */
+      let decided: { id?: string; home: boolean } = { home: false }
       usePtt.subscribe((s, prev) => {
         const now = s.ptt.phase
         if (now === prev.ptt.phase && s.ptt.text === prev.ptt.text) return
-        if (now === 'arming' || now === 'listening') setActivity('listening', s.ptt.text)
-        else if (now === 'sending') setActivity('thinking')
-        else if (prev.ptt.phase === 'arming' || prev.ptt.phase === 'listening') setActivity('idle')
+        // Not on the keys going down ('arming'): Control+Option also starts the app's own shortcuts (⌃⌥E ...), so the
+        // buddy comes only once the hold passed the minimum and the mic opened. Talk to bon with the dashboard in
+        // front: the dashboard's bon is the face (features/voice-ask), this one stays home.
+        if (now === 'arming') return
+        if (now === 'listening' && s.ptt.id !== decided.id) {
+          const inLesson = !!useLesson.getState().lesson && !!useLesson.getState().stepId
+          decided = { id: s.ptt.id, home: s.voiceAsk && voice.faceFor(inLesson, voice.homeInFront()) === 'home' }
+        }
+        if (now === 'listening' && decided.home) return
+        if (now === 'listening') setActivity('listening', s.ptt.text)
+        else if (now === 'sending' && useTalk.getState().activity === 'listening') setActivity('thinking') // only a hold it listened to
+        else if (prev.ptt.phase === 'listening') setActivity('idle')
+      })
+    })
+    .catch(() => undefined)
+}
+
+// Talk to bon (Michael's features/voice-ask, off by default): bon.answer sends no engine status, so the buddy's thinking
+// ends with the voice bubble's (the answer is in the right-side panel, or it couldn't be asked), and it lingers as usual.
+if (typeof window !== 'undefined') {
+  void import('../voice-ask/bubbleState')
+    .then(({ useVoiceBubble }) => {
+      useVoiceBubble.subscribe((s, prev) => {
+        if (s.phase === prev.phase) return
+        if (s.phase === 'thinking') setActivity('thinking')
+        // The words went another way that may still think (circle, an older engine's ask): that path drives bon.
+        else if (s.phase === 'idle' && s.handedOff) return
+        else if (prev.phase === 'thinking' || prev.phase === 'listening') setActivity('idle')
       })
     })
     .catch(() => undefined)

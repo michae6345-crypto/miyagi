@@ -3,7 +3,7 @@
 **Status:** fix round 2 done, stage only · **Port:** 5200 (ports.json `app-circle-ask`) · **Branch:** `michael/app-circle-ask` (from `origin/michael/v2-integration`, with the contract commit `contract: circle-to-ask region and buddy annotations (additive)` cherry-picked)
 
 ## Goal
-Circle to ask, like Clicky. Hold the push-to-talk keys (Fn+Control), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is inside the circle in a small card beside it. Esc while the keys are held cancels (push to talk's own Esc).
+Circle to ask, like Clicky. Hold the push-to-talk keys (Control+Option (⌃⌥)), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is inside the circle in a small card beside it. Esc while the keys are held cancels (push to talk's own Esc).
 
 ## Owns
 - `app/src/renderer/src/features/circle/` (new): `machine.ts` (pure state machine), `geometry.ts` (pure: ink to box, box to screen points, ink path, card place), `store.ts`, `Layer.tsx`, `web.ts` (stage only), `index.tsx`
@@ -12,7 +12,7 @@ Circle to ask, like Clicky. Hold the push-to-talk keys (Fn+Control), circle anyt
 Small edits in other renderer feature folders (no core):
 - `features/ptt/store.ts`: `claimFinals(fn)`. The circle takes a session's final words before push to talk routes them, so they are not asked twice.
 - `features/cards/store.ts`: skips an answer card the circle owns (`circleOwnsCard`), so the answer shows once, beside the circle.
-- `features/tips/tips.ts` (+ index doc line): the one-time tip `circle`, "Hold [ptt keycap] and circle anything to ask." The keycap is `Keycap k="ptt"` (or `ptt_alt` for the Control+Option chord), from `bridge.platform.keys`. It shows on the step pill, or on the idle pill once the launcher tip is seen, only while push to talk is on and its helper is ready. Done once a circle was asked about.
+- `features/tips/tips.ts` (+ index doc line): the one-time tip `circle`, "Hold [ptt keycap] and circle anything to ask." The keycap is `Keycap k="ptt"` (⌃⌥ since Nov 29), from `bridge.platform.keys`. It shows on the step pill, or on the idle pill once the launcher tip is seen, only while push to talk is on and its helper is ready. Done once a circle was asked about.
 - `features/shortcut-bar/front.ts`: `holdAwake(on)`. While held, "away" does not start and its count does not run; letting go starts a fresh count.
 
 ## How it works

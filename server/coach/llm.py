@@ -59,7 +59,7 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 # Override per purpose with COACH_MODEL_<PURPOSE>, e.g. COACH_MODEL_EXPLAIN=claude-sonnet-5-5. An Opus override
 # (COACH_MODEL_DIAGNOSE=claude-opus-5-5) also needs MIYAGI_ALLOW_OPUS=1 and no miyagi cloud, else it runs on Sonnet.
 # The table lives in server/models.py ("coach.<purpose>"); MODELS mirrors the Sonnet rows for readers of this module.
-MODELS = {"diagnose": SONNET, "explain_selection": SONNET}  # spend cap (Michael, $84/$100): never Opus by default
+MODELS = {"diagnose": SONNET, "explain_selection": SONNET, "bon_ask_selection": SONNET}  # spend cap (Michael, $84/$100): never Opus by default
 
 
 def guard(model: str) -> str:
