@@ -39,8 +39,10 @@ enum Chord: String {
 
 struct Config {
     var enabled = false
-    var chord: Chord = .fnControl
-    var minHoldMs = 250
+    /// Control+Option (⌃⌥) since Nov 29 (Fn+Control before). Any other key within minHoldMs cancels the hold, so the app's
+    /// own ⌃⌥ shortcuts (⌃⌥E, ⌃⌥Q, ⌃⌥M ...) work as before and never open the mic.
+    var chord: Chord = .controlOption
+    var minHoldMs = 200
     var maxHoldMs = 60_000
     var locale = "en-US"
     /// The release tail's warm cap (Tail.swift): the final goes the moment it comes; if it has not come by this cap
@@ -361,11 +363,11 @@ final class Controller {
         }
     }
 
-    /// A key went down while the chord was held (Fn+Ctrl+arrow, Esc, ...).
+    /// A key went down while the chord was held (a ⌃⌥ shortcut such as ⌃⌥Q, Esc, ...): the hold is cancelled.
     func keyDown(keyCode: Int) {
         // Not a real key press: a modifier (shift/control/option/command/caps/fn, codes 54-63) or the Globe key (179).
-        // Some keyboards and macOS settings report Fn/Globe as a keyDown while the chord is held; aborting on that
-        // would make Fn+Control end the moment it starts.
+        // Some keyboards and macOS settings report a modifier or Globe as a keyDown while a chord is held; aborting on
+        // that would end the hold the moment it starts. (A changed modifier set ends the chord through flagsChanged.)
         if Controller.isModifierKey(keyCode) { return }
         guard let s = held else { return }
         held = nil; suppressed = true

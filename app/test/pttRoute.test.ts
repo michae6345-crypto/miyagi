@@ -17,12 +17,15 @@ describe('routeFor', () => {
 })
 
 describe('the ptt pref', () => {
-  test('defaults: on, fn+control', () => {
-    assert.deepEqual(DEFAULT_PREFS.ptt, { enabled: true, chord: 'fn+control' })
+  test('defaults: on, control+option (⌃⌥ since Nov 29)', () => {
+    assert.deepEqual(DEFAULT_PREFS.ptt, { enabled: true, chord: 'control+option' })
+  })
+  test("a stored fn+control from before Nov 29 reads as ⌃⌥ (there is no Fn chord any more)", () => {
+    assert.deepEqual(sanitizePrefs({ ptt: { enabled: true, chord: 'fn+control' } }).ptt, { enabled: true, chord: 'control+option' })
   })
   test('sanitize keeps valid values and repairs invalid ones', () => {
     assert.deepEqual(sanitizePrefs({ ptt: { enabled: false, chord: 'control+option' } }).ptt, { enabled: false, chord: 'control+option' })
-    assert.deepEqual(sanitizePrefs({ ptt: { enabled: 'yes', chord: 'shift+x' } }).ptt, { enabled: true, chord: 'fn+control' })
+    assert.deepEqual(sanitizePrefs({ ptt: { enabled: 'yes', chord: 'shift+x' } }).ptt, { enabled: true, chord: 'control+option' })
     assert.equal(sanitizePrefs({ ptt: 'on' }).ptt, undefined)
     assert.equal(sanitizePrefs({}).ptt, undefined)
   })

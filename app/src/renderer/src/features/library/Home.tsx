@@ -41,6 +41,7 @@ import { Ring } from './motion'
 import { start, useLibrary } from './store'
 import { LessonMenu } from './LessonMenu'
 import type { MenuTarget } from './menuModel'
+import { DashboardBon } from '../voice-ask/Dashboard'
 
 /** Home's line while no engine answers: the start-up model's words ("miyagi is getting ready"), else offline. */
 function useDownLine(): string {
@@ -210,7 +211,13 @@ export function Home(): ReactNode {
   ) : (
     <ContAction hero={hero} fix={fix} />
   )
-  const ask = <Ask ideas={pickIdeas(data)} />
+  // Talk to bon (features/voice-ask, Nov 29): bon's row above the ask field, only while Settings > Talk to bon is on.
+  const ask = (
+    <>
+      <DashboardBon />
+      <Ask ideas={pickIdeas(data)} />
+    </>
+  )
   const notice = offline ? (
     <p role="status" data-home-offline className="m-0 flex items-center gap-[8px]" style={{ fontSize: 12.5, color: color.label, paddingBottom: 12 }}>
       <CloudOff aria-hidden size={14} strokeWidth={1.8} />

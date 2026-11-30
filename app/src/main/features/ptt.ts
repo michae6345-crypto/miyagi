@@ -1,5 +1,6 @@
 /**
- * Feature: ptt (main). Push to talk: hold Fn+Control (or Control+Option), speak, release; miyagi gets the words as an ask.
+ * Feature: ptt (main). Push to talk: hold Control+Option (⌃⌥), speak, release; miyagi gets the words as an ask. Any other
+ * key within the first ~200 ms (⌃⌥E, ⌃⌥Q, ⌃⌥M ...) cancels the hold, so the app's own ⌃⌥ shortcuts keep working.
  * The speech-to-text runs in a Swift helper, miyagi-listen, spawned here with piped stdio (not detached, so macOS
  * attributes the microphone and Input Monitoring to miyagi.app). Design and protocol: miyagi-v2/PUSH-TO-TALK.md;
  * the parser and the session rules are pure and tested (pttProtocol.ts, common/pttState.ts).
@@ -28,6 +29,7 @@
  *   bridge.invoke('ptt:voice-ask-get')  -> boolean
  *   bridge.invoke('ptt:voice-ask', on)  -> boolean; every window hears 'ptt:voice-ask' (boolean)
  *   bridge.invoke('ptt:levels', on)     the helper sends mic levels while listening (only while the opt-in is on)
+ *   bridge.invoke('ptt:talk', down)     the dashboard's Talk to bon button: a hold with no keys (only while the opt-in is on)
  *   bridge.onFeature('ptt:level', cb)   {id, v 0..1}: the hold in flight's loudness, ~12 a second, for bon's voice bubble
  *
  * macOS only. If the helper binary is missing (a dev checkout that never built it) the feature stays quiet: no state,
@@ -50,6 +52,7 @@ import { defineMainFeature } from '../context'
 import {
   backoffMs,
   CANCEL_COMMAND,
+  holdCommand,
   CAPTURE_TIMEOUT_MS,
   captureAdmit,
   captureCommand,
@@ -210,7 +213,7 @@ export default defineMainFeature({
        * (contract ask.warm, v2: only if it said so). On every such hold: it is one local WebSocket line, and the keep-alive
        * link it reopens (engine to cloud to Anthropic) closes a few seconds after its last use, so a warm-up from minutes
        * ago does nothing for this ask. The engine throttles only the paid prompt-cache write. Not on the raw key-down: a
-       * tap ('short') or Fn+Control+arrow (window tiling, 'keypress') never asks. Capture and TLS still get a head start.
+       * tap ('short') or a ⌃⌥ shortcut (⌃⌥E, ⌃⌥Q ..., 'keypress') never asks. Capture and TLS still get a head start.
        */
       const warm = (id: string): void => {
         // Only with push to talk built in (circle to ask and the typed ask read the warmed fast-ask prompt). A listener
@@ -382,6 +385,11 @@ export default defineMainFeature({
 
       // ---- the renderer's side ----
       ctx.handle('ptt:get', () => state)
+      ctx.handle('ptt:talk', (down) => {
+        if (!optIn || parked || !child) return false
+        send(holdCommand(down === true))
+        return true
+      })
       ctx.handle('ptt:levels', (on) => {
         const next = on === true
         if (next === levels) return levels

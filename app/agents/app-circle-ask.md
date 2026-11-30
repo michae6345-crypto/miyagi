@@ -3,7 +3,7 @@
 **Status:** fix round 2 done, stage only · **Port:** 5200 (ports.json `app-circle-ask`) · **Branch:** `michael/app-circle-ask` (from `origin/michael/v2-integration`, with the contract commit `contract: circle-to-ask region and buddy annotations (additive)` cherry-picked)
 
 ## Goal
-Circle to ask, like Clicky. Hold the push-to-talk keys (Fn+Control), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is inside the circle in a small card beside it. Esc while the keys are held cancels (push to talk's own Esc).
+Circle to ask, like Clicky. Hold the push-to-talk keys (Control+Option (⌃⌥)), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is inside the circle in a small card beside it. Esc while the keys are held cancels (push to talk's own Esc).
 
 ## Owns
 - `app/src/renderer/src/features/circle/` (new): `machine.ts` (pure state machine), `geometry.ts` (pure: ink to box, box to screen points, ink path, card place), `store.ts`, `Layer.tsx`, `web.ts` (stage only), `index.tsx`

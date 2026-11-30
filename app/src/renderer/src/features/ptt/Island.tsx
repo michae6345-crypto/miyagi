@@ -13,7 +13,6 @@ import { motion, useReducedMotion } from 'motion/react'
 import { useEffect, type ReactNode } from 'react'
 import { bridge } from '../../bridge'
 import { useInNotch } from '../../core/notchContext'
-import { usePrefs } from '../../core/prefs'
 import { Spinner } from '../../core/ui/atoms'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { Keycap } from '../../core/ui/Keycap'
@@ -79,7 +78,6 @@ const WORDS = {
 export function AllowCard(): ReactNode {
   const card = usePtt((s) => s.card) ?? 'mic'
   const perms = usePtt((s) => s.ptt.perms)
-  const chord = usePrefs((s) => s.ptt.chord)
   // Allowed from somewhere else (System Settings, the Settings row): the card has nothing left to ask.
   const done = card === 'mic' ? perms.mic === 'granted' && perms.input !== 'denied' : card === 'input' ? perms.input === 'granted' : perms.mic === 'granted'
   useEffect(() => {
@@ -98,7 +96,7 @@ export function AllowCard(): ReactNode {
         {w.title}
       </div>
       <div className="mt-[6px] flex items-center gap-[8px]" style={{ fontSize: type2.xs, color: color.label }}>
-        Hold <Keycap k={chord === 'control+option' ? 'ptt_alt' : 'ptt'} size="sm" /> to ask. Speech stays on this Mac.
+        Hold <Keycap k="ptt" size="sm" /> to ask. Speech stays on this Mac.
       </div>
       <div className="mt-[14px] flex items-center justify-end gap-[8px]">
         <QuietButton label="Not now" onClick={card === 'input' ? declineInputCard : closeCard} />

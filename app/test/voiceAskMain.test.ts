@@ -108,13 +108,19 @@ describe('main: the Talk to bon opt-in runs the listener (PTT_ENABLED false)', (
     // levels: asked for, then only the hold in flight's reach the windows
     await r.handlers.get('ptt:levels')!(true)
     assert.equal(configs(c).pop()!.levels, true)
-    say(c, { type: 'ready', stt: 'speechanalyzer', locale: 'en-US', chord: 'fn+control' })
+    say(c, { type: 'ready', stt: 'speechanalyzer', locale: 'en-US', chord: 'control+option' })
     say(c, { type: 'ptt', state: 'down', id: 'h1' })
     say(c, { type: 'listening', id: 'h1' })
     say(c, { type: 'level', id: 'h1', v: 0.6 })
     say(c, { type: 'level', id: 'old', v: 0.9 })
     assert.deepEqual(r.broadcasts.filter(([ch]) => ch === 'ptt:level'), [['ptt:level', { id: 'h1', v: 0.6 }]])
     assert.ok(!r.engineSent.some((m) => m.type === 'ask.warm'), 'no paid warm-up for an opt-in listener')
+
+    // the dashboard's Talk to bon button: a hold with no keys, through the helper's hold command
+    assert.equal(await r.handlers.get('ptt:talk')!(true), true)
+    assert.deepEqual(JSON.parse(c.lines[c.lines.length - 1]), { cmd: 'hold', down: true })
+    assert.equal(await r.handlers.get('ptt:talk')!(false), true)
+    assert.deepEqual(JSON.parse(c.lines[c.lines.length - 1]), { cmd: 'hold', down: false })
 
     // off: parked, no respawn after it exits
     assert.equal(await r.handlers.get('ptt:voice-ask')!(false), false)
@@ -128,6 +134,8 @@ describe('main: the Talk to bon opt-in runs the listener (PTT_ENABLED false)', (
     const state = (await r.handlers.get('ptt:get')!()) as { phase: string; available: boolean }
     assert.equal(state.phase, 'idle')
     assert.equal(state.available, false, 'windows wait for the next ready before asking for a permission')
+
+    assert.equal(await r.handlers.get('ptt:talk')!(true), false, 'no button holds while Talk to bon is off')
 
     // on again: the same listener resumes (no second set of handlers)
     await r.handlers.get('ptt:voice-ask')!(true)

@@ -3,7 +3,11 @@
 **Status:** built Nov 28, in review (PR #350, draft until review passes) · **Port:** 5265 (ports.json `app-bon-voice-ask`) · **Branch:** `michael/app-bon-voice-ask`, stacked on `michael/app-bon-explain` (#324, the right-side panel it reuses). Engine part: `claude/eng-voice-ask` (merged in here). **Merge:** after the Dec 1 interview, after #324.
 
 ## Goal
-Michael, Nov 28: let the learner talk to bon. Hold push to talk (Fn+Control), ask "bon, what does this part mean?". Beside bon a voice bubble shows while they speak: a pill with a waveform that moves with their voice and the words appearing as they talk. On release the bubble says Thinking, then bon answers in the right-side panel (text only; voice output stays off).
+Michael, Nov 28: let the learner talk to bon. Hold push to talk (Control+Option, ⌃⌥, since Nov 29; Fn+Control before), ask "bon, what does this part mean?". Beside bon a voice bubble shows while they speak: a pill with a waveform that moves with their voice and the words appearing as they talk. On release the bubble says Thinking, then bon answers in the right-side panel (text only; voice output stays off).
+
+Michael, Nov 29 (urgent, before the Monday noon freeze if he says so):
+- **The hotkey is Control+Option (⌃⌥).** Hold both; with no other key within ~200 ms the mic opens; release sends. Any other key while ⌃⌥ is held (⌃⌥Q quit, ⌃⌥M overlays, ⌃⌥E Explain ...) cancels the hold, so those shortcuts work as before and the mic never opens for them (the helper's tap is listen-only and never swallows a key). Every Fn+Control mention is ⌃⌥ now; a stored `fn+control` pref reads as ⌃⌥.
+- **Talk to bon on the dashboard.** Home had no bon spot (only Progress has a bon block); the row goes above Home's ask field (BON-COACH-SPEC D3's proposal). It shows only while Talk to bon is on: bon, "Ask bon about what you're learning." with "or hold ⌃⌥", and a Talk to bon button (press and hold, or click to start and click again to send). With no lesson and the home window in front, a hold (keys or button) shows the same live bubble in that row and the answer lands under it; in a lesson it stays beside bon and in the right-side panel.
 
 ## Owns
 - `app/src/renderer/src/features/voice-ask/` (new): the Settings toggle (off by default), the store (claims push to talk's words while on), the bubble, the answer panel (shares #324's panel), the stage driver.
@@ -13,6 +17,8 @@ Michael, Nov 28: let the learner talk to bon. Hold push to talk (Fn+Control), as
 Small edits outside the folder (Michael's features unless noted):
 - `features/ptt/store.ts`: ordered claimers for a session's words (order -1 notes a final arrived, 0 circle, 10 voice ask); the level seam; the opt-in state.
 - `features/ptt/index.tsx`: the feature always registers (no `enabled: PTT_ENABLED`); its listening pill needs `PTT_ENABLED` and Talk to bon off, its Allow card `PTT_ENABLED` or Talk to bon on. `features/ptt/SettingsRows.tsx`: rows show with Talk to bon; its toggle hides then. `features/ptt/web.ts`: the stage's talk scripts and opt-in stand-ins.
+- `voice-ask/home.ts` + `voice-ask/Dashboard.tsx` (new): the dashboard row. `library/Home.tsx` (Adrian's, flagged): mounts `DashboardBon` above the ask field (renders nothing while Talk to bon is off).
+- ⌃⌥: `common/prefs.ts` (core: the chord type, list and default), `main/platform.ts` (core: the `ptt` keycap is ⌃⌥), `main/pttProtocol.ts` (MIN_HOLD_MS 200, `holdCommand`), `native/listen` (default chord, 200 ms, the `hold` command), `electron-builder.yml` + `native/listen/Info.plist` (the mic string), `features/ptt` (no chord picker or Fn row; no mic card on the keys going down), `features/buddy/wire.ts` (bon comes only once the mic opens, and not when the dashboard is the face).
 - `main/stt.ts` (new): the speech-to-text seam. `test/fakes/electron.ts`: an `ipcMain` stub for the main gate test.
 - `main/features/ptt.ts` + `main/pttProtocol.ts` + `native/listen`: mic levels (`level` lines, only while voice ask asked for them), and the voice ask opt-in that starts the helper while `PTT_ENABLED` is false.
 - `features/explain-select/`: the right-side panel split into a shared view, so a spoken answer and a highlight answer use one panel slot.
@@ -31,8 +37,13 @@ Small edits outside the folder (Michael's features unless noted):
 - Esc (where the key arrives: the stage; in Electron the overlay never has the key, so the panel's X closes it and a pending answer simply lands): stops a pending answer (its late answer is dropped) or closes the panel; a field keeps its Esc. Not onUi('dismiss'): that is another card's ✕ in Electron.
 - Speech to text is pluggable (`main/stt.ts`): on-device only in this build. Cloud plan: `cloud/STT-RELAY.md` (PR #354, docs only).
 
+## The dashboard, how it decides
+- The home window's row writes `miyagi.voiceAsk.home` (a timestamp) every second while it is mounted, Talk to bon is on and the window has focus; the overlay, which routes words, reads it (`homeInFront`, fresh for 2.5 s). `faceFor(inLesson, homeInFront)`: no lesson and Home in front -> the row; else the overlay.
+- The overlay sends the held question as `bon.ask {askId: "bon-home-<hold id>"}` (both windows know the hold id), shows nothing itself, and its bon stays home. The row takes only that id and its own follow-ups (`bon-home-w...`).
+- The button calls main `ptt:talk` (only with Talk to bon on) -> the helper's `{"cmd":"hold","down":...}`: the same session rules as the keys.
+
 ## How to see it (stage, port 5265)
-- `?scenario=voice-ask&voice=1&ptt=talk` (listening), `ptt=talk-send` (thinking), `ptt=talk-happy` (answer + panel), `ptt=talk-empty`, `ptt=talk-nomic` (the island card), `ptt=talk-happy&va-answer=failed`. Shots: `app/agents/shots/app-bon-voice-ask-*.jpg` (headless, `~/miyagi/tools/playwright/voice-ask-shots.mjs`).
+- `?scenario=voice-ask&voice=1&ptt=talk` (listening), `ptt=talk-send` (thinking), `ptt=talk-happy` (answer + panel), `ptt=talk-empty`, `ptt=talk-nomic` (the island card), `ptt=talk-happy&va-answer=failed`. The dashboard: `?scenario=voice-ask-home&window=library&page=home&voice=1`, then press Talk to bon (`~/miyagi/tools/playwright/voice-ask-home-shots.mjs`). Shots: `app/agents/shots/app-bon-voice-ask-*.jpg` (headless, `~/miyagi/tools/playwright/voice-ask-shots.mjs`).
 
 ## Checks
 - App: typecheck; `test/voiceAsk.test.ts` (37) and `test/voiceAskMain.test.ts` (4: the main-process gate with Electron and spawn faked), plus the ptt, circle, explain-select, buddy, bon, settings and reconnect files.

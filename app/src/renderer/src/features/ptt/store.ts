@@ -117,11 +117,9 @@ export function receive(next: PttState): void {
   }
   set({ ptt: next })
 
-  // First use: the chord went down and the microphone was never asked about. A card, never a surprise prompt.
-  if (next.phase === 'arming' && prev.phase !== 'arming') {
-    if (next.perms.mic === 'undetermined') openCard('mic')
-    else if (next.perms.mic === 'denied') openCard('mic-denied')
-  }
+  // First use: the microphone was never asked about (or was refused). A card, never a surprise prompt. Not on the chord
+  // going down: ⌃⌥ is also the start of the app's shortcuts (⌃⌥E ...), so only a hold that passed the minimum and found
+  // the mic closed says so (the helper's mic_undetermined / mic_denied error, below).
   if (next.phase === 'error' && prev.phase !== 'error') {
     if (next.code === 'input_denied' || next.code === 'tap_failed') openCard('input')
     else if (next.code === 'mic_undetermined') openCard('mic')
@@ -266,7 +264,7 @@ const partialFns = new Set<PartialFn>()
 /**
  * The push-to-talk keys went down (the helper's ptt down, before the 250 ms debounce). Local work only: main asks the
  * engine to warm up (ask.warm, a paid cache write) later, once the hold passes the minimum and the mic opens
- * ('listening'), so taps and Fn+Control+arrow presses cost nothing. Circle to ask: prepare the capture for this hold
+ * ('listening'), so taps and ⌃⌥ shortcuts (⌃⌥E ...) cost nothing. Circle to ask: prepare the capture for this hold
  * here (prefetch SCShareableContent and our own windows to exclude), keyed by id. Returns an unsubscribe.
  */
 export function onPttDown(fn: DownFn): () => void {

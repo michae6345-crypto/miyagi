@@ -241,6 +241,8 @@ describe('on', () => {
     await turnOn()
     const id = `h${++holdN}`
     P.receive(st({ phase: 'arming', id }))
+    assert.equal(bubble().phase, 'idle', '⌃⌥ going down is also every ⌃⌥ shortcut: nothing shows until the mic opens')
+    P.receive(st({ phase: 'listening', id }))
     assert.equal(bubble().phase, 'listening')
     assert.equal(B.bubbleLine(bubble()).text, 'Listening')
     P.receive(st({ phase: 'listening', id, text: 'Bon, what does' }))
@@ -313,9 +315,10 @@ describe('on', () => {
     hold(['Bon.'], 'Bon.')
     assert.equal(bubble().error, 'empty')
     // the microphone is off: push to talk's island card (with Allow / Open settings) is the one surface; the bubble steps back
+    V.restBubble() // the "I didn't catch that" line above goes by itself; skip its wait
     const id2 = `h${++holdN}`
     P.receive(st({ phase: 'arming', id: id2 }))
-    assert.equal(bubble().phase, 'listening')
+    assert.equal(P.usePtt.getState().card, undefined, 'no card on the keys going down (⌃⌥ also starts the app shortcuts)')
     P.receive(st({ phase: 'error', code: 'mic_denied', perms: { mic: 'denied', input: 'granted' } }))
     assert.equal(bubble().phase, 'idle')
     assert.equal(P.usePtt.getState().card, 'mic-denied')
@@ -468,14 +471,21 @@ describe('permissions, timing, the waveform', () => {
     }
   })
 
-  test('a tap while bon is answering an earlier question: back to Thinking, then the answer as usual', async () => {
+  test('a ⌃⌥ shortcut or a tap while bon is answering an earlier question: Thinking stays, then the answer as usual', async () => {
     await turnOn()
     hold(['why'], 'why')
     const askId = String(asks()[0].payload.askId)
     const id = `h${++holdN}`
     P.receive(st({ phase: 'arming', id }))
+    assert.equal(bubble().phase, 'thinking', 'the keys going down change nothing')
+    P.receive(st({ phase: 'idle', lastCancel: 'keypress' }))
+    assert.equal(bubble().phase, 'thinking')
+    // a hold that opened the mic and was then cancelled: back to Thinking too
+    const id2 = `h${++holdN}`
+    P.receive(st({ phase: 'arming', id: id2 }))
+    P.receive(st({ phase: 'listening', id: id2 }))
     assert.equal(bubble().phase, 'listening')
-    P.receive(st({ phase: 'idle', lastCancel: 'short' }))
+    P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
     assert.equal(bubble().phase, 'thinking')
     msg('bon.answer', { askId, question: 'why', title: 'T', lines: ['a'] })
     assert.equal(bubble().phase, 'answered')
@@ -612,8 +622,8 @@ describe('main: the opt-in gate, levels, config', () => {
     assert.equal(proto.parseLine('{"type":"level","id":"a","v":0.4}'), undefined, 'the reducer never sees it')
   })
   test('the config line carries levels (off unless asked)', () => {
-    assert.equal(JSON.parse(proto.configCommand({ enabled: true, chord: 'fn+control' })).levels, false)
-    assert.equal(JSON.parse(proto.configCommand({ enabled: true, chord: 'fn+control', levels: true })).levels, true)
+    assert.equal(JSON.parse(proto.configCommand({ enabled: true, chord: 'control+option' })).levels, false)
+    assert.equal(JSON.parse(proto.configCommand({ enabled: true, chord: 'control+option', levels: true })).levels, true)
   })
 })
 

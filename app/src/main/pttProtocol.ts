@@ -39,8 +39,9 @@ const MAX_ID = 64
 /** A hold is capped at 60 s in the helper (the design); main and the island add margin before they give up. */
 export const MAX_HOLD_MS = 60_000
 export const HARD_CAP_MS = 65_000
-/** Debounce the helper applies before it opens the mic. */
-export const MIN_HOLD_MS = 250
+/** Debounce the helper applies before it opens the mic: ⌃⌥ is also the start of the app's own shortcuts (⌃⌥E, ⌃⌥Q,
+ *  ⌃⌥M ...), so a key within this long cancels the hold and the shortcut works as before (Michael, Nov 29: ~200 ms). */
+export const MIN_HOLD_MS = 200
 
 const isStr = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
@@ -112,6 +113,8 @@ export const configCommand = (c: PttConfig): string =>
 export const contextCommand = (terms: readonly string[]): string => line({ cmd: 'context', terms: cleanTerms(terms) })
 export const permissionsCommand = (request: 'input' | 'mic' | 'assets'): string => line({ cmd: 'permissions', request })
 export const CANCEL_COMMAND = line({ cmd: 'cancel' })
+/** Talk to bon's button (the dashboard, Nov 29): a hold with no keys. down starts one, up ends it (same session rules). */
+export const holdCommand = (down: boolean): string => line({ cmd: 'hold', down })
 export const QUIT_COMMAND = line({ cmd: 'quit' })
 
 const MAX_TERMS = 80

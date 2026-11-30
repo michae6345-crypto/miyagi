@@ -118,3 +118,49 @@ export function voiceRoute(text: string, f: RouteFacts): VoiceRoute {
   if (!f.canAsk) return 'pass'
   return 'bon'
 }
+
+// ---- the dashboard (Nov 29): Talk to bon on Home --------------------------------------------------------------------
+
+/**
+ * The home window says it is in front (focused, Home showing, Talk to bon on) by writing the time here every
+ * HOME_BEAT_MS (localStorage: every miyagi window shares it). The overlay, which routes a hold's words, reads it.
+ */
+export const HOME_KEY = 'miyagi.voiceAsk.home'
+export const HOME_BEAT_MS = 1000
+export const HOME_FRESH_MS = 2500
+
+export function homeInFront(now = Date.now()): boolean {
+  try {
+    const t = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(HOME_KEY) : 0)
+    return t > 0 && now - t < HOME_FRESH_MS && t <= now + 1000
+  } catch {
+    return false
+  }
+}
+
+/** Where a hold shows and is answered: in a lesson, beside bon and in the right-side panel (the overlay); with no lesson
+ *  and the dashboard in front, in the dashboard's bon area. */
+export type Face = 'overlay' | 'home'
+export const faceFor = (inLesson: boolean, homeFront: boolean): Face => (!inLesson && homeFront ? 'home' : 'overlay')
+
+/** A dashboard ask's id starts with this (the overlay sends a held question's, the home window its Simpler / More). */
+export const HOME_ASK = 'bon-home-'
+export const isHomeAsk = (askId: unknown): boolean => typeof askId === 'string' && askId.startsWith(HOME_ASK)
+
+/**
+ * The Talk to bon button: press and hold to talk (let go to send), or click to start and click again to send.
+ *   down  pointer down: starts a hold, or (while a clicked one listens) sends it
+ *   up    pointer up: a press shorter than CLICK_MS keeps listening (a click); a longer one sends
+ *   stop  Esc, the pointer leaving while held, the window losing focus: sends what was said
+ */
+export const CLICK_MS = 350
+export type TalkButton = { mode: 'idle' | 'pressing' | 'clicked'; at: number }
+export const TALK_IDLE: TalkButton = { mode: 'idle', at: 0 }
+export function talkButton(s: TalkButton, e: 'down' | 'up' | 'stop', now: number): { s: TalkButton; send?: 'down' | 'up' } {
+  if (e === 'down') return s.mode === 'clicked' ? { s: TALK_IDLE, send: 'up' } : s.mode === 'idle' ? { s: { mode: 'pressing', at: now }, send: 'down' } : { s }
+  if (e === 'up') {
+    if (s.mode !== 'pressing') return { s }
+    return now - s.at < CLICK_MS ? { s: { mode: 'clicked', at: s.at } } : { s: TALK_IDLE, send: 'up' }
+  }
+  return s.mode === 'idle' ? { s } : { s: TALK_IDLE, send: 'up' }
+}

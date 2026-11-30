@@ -1,6 +1,6 @@
 /**
  * Feature: circle (brief: app/agents/app-circle-ask.md). Circle to ask, the Clicky way: hold the push-to-talk keys
- * (Fn+Control), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is
+ * (Control+Option, ⌃⌥), circle anything on screen with the mouse, say a question or nothing, let go. miyagi explains what is
  * inside the circle in a small card beside it.
  *
  *   store.ts     follows push to talk, takes the overlay's mouse while the keys are held (and gives it back on every

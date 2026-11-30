@@ -79,7 +79,7 @@ def term(evs, sid):
 
 def fresh(**cfg):
     h = Helper()
-    h.send(cmd="config", enabled=True, chord="fn+control", minHoldMs=250, **cfg)
+    h.send(cmd="config", enabled=True, chord="control+option", minHoldMs=250, **cfg)
     assert h.wait(lambda e: any(x["type"] == "ready" for x in e)), "no ready event"
     assert h.wait(lambda e: any(x["type"] == "perm" for x in e)), "no perm event"
     return h
@@ -90,13 +90,13 @@ h = fresh()
 ready = next(e for e in h.since(0) if e["type"] == "ready")
 perm = next(e for e in h.since(0) if e["type"] == "perm")
 check("ready has stt/locale/chord", ready["stt"] in ("speechanalyzer", "sfspeech", "none") and ready["locale"] == "en-US"
-      and ready["chord"] == "fn+control", str(ready))
+      and ready["chord"] == "control+option", str(ready))
 check("perm has mic/input/assets", set(perm) >= {"mic", "input", "assets"}, str(perm))
 
 # --- repeated config must not make the helper repeat `ready` (the app answers ready with config: a loop otherwise) ------------
 m = h.mark()
 for _ in range(3):
-    h.send(cmd="config", enabled=True, chord="fn+control", minHoldMs=250, maxHoldMs=60000, locale="en-US")
+    h.send(cmd="config", enabled=True, chord="control+option", minHoldMs=250, maxHoldMs=60000, locale="en-US")
 time.sleep(1.0)
 check("same config again does not emit ready again", not any(e["type"] == "ready" for e in h.since(m)), str(h.since(m)))
 
@@ -207,14 +207,14 @@ for code, reason in ((0, "keypress"), (53, "esc")):
     check(f"after release a new hold works again ({reason})", ("ptt", "down") in types(h.since(m)), str(h.since(m)))
     h.sim("up"); time.sleep(0.2)
 
-# --- Fn / Globe / modifier keyDowns during the hold are not key presses (some keyboards report them) -----------
+# --- modifier / Globe keyDowns during the hold are not key presses (some keyboards report them) -----------------
 for code in (63, 179, 59, 62):
     m = h.mark()
     h.sim("down", fakeText="still talking"); time.sleep(0.45)
     h.sim("key", code=code); time.sleep(0.05)
     h.sim("up"); time.sleep(0.4)
     ev = h.since(m)
-    check(f"keyDown code {code} (Fn/Globe/modifier) does not abort the hold",
+    check(f"keyDown code {code} (modifier/Globe) does not abort the hold",
           not any(e["type"] == "cancelled" and e["reason"] in ("keypress", "esc") for e in ev) and any(e["type"] == "final" for e in ev), str(ev))
     time.sleep(0.1)
 
@@ -277,6 +277,21 @@ if ready["stt"] == "speechanalyzer":
     h.send(cmd="config", enabled=True, minHoldMs=250)
 else:
     print("SKIP file-fed real STT (no speechanalyzer on this Mac)")
+
+# --- talk to bon's button: {"cmd": "hold"} starts and ends a hold with no keys (same session rules) --------------
+h.send(cmd="config", enabled=True, minHoldMs=200); time.sleep(0.1)
+m = h.mark()
+h.send(cmd="hold", down=True); time.sleep(0.5); h.send(cmd="hold", down=False)
+ok = h.wait(lambda e: any(x["type"] in ("final", "cancelled") for x in e), mark=m, timeout=5)
+ev = h.since(m)
+check("hold down/up from the app -> ptt down, listening, ptt up, one end, one id",
+      ok and ("ptt", "down") in types(ev) and ("ptt", "up") in types(ev)
+      and any(e["type"] == "listening" for e in ev) and len({e["id"] for e in ev if e.get("id")}) == 1, str(ev))
+m = h.mark()
+h.send(cmd="config", enabled=False); time.sleep(0.1)
+h.send(cmd="hold", down=True); time.sleep(0.3); h.send(cmd="hold", down=False); time.sleep(0.2)
+check("hold is ignored while push to talk is disabled", not [e for e in h.since(m) if e["type"] == "ptt"], str(h.since(m)))
+h.send(cmd="config", enabled=True); time.sleep(0.1)
 
 # --- every session event carries an id; closing stdin exits ------------------------------------------------------
 sess_types = {"ptt", "listening", "partial", "final", "cancelled", "level"}

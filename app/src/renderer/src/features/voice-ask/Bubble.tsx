@@ -14,18 +14,24 @@
 import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { color } from '../../core/theme'
-import { barHeights, bubbleLine, LEVELS, QUIET, useVoiceBubble } from './bubbleState'
+import { barHeights, bubbleLine, LEVELS, QUIET, useVoiceBubble, type BubbleState } from './bubbleState'
 import './voice.css'
 
 /** The row's size: the bubble's text width in Companion (BUBBLE.maxText) and one line. */
 export const VOICE_W = 236
 const BAR_MAX = 16
 
+/** Beside bon in the overlay (features/buddy Companion.tsx): this window's hold (bubbleState.ts). */
 export function VoiceBubble({ tint, measure = false }: { tint: string; measure?: boolean }): ReactNode {
   const phase = useVoiceBubble((s) => s.phase)
   const words = useVoiceBubble((s) => s.words)
   const error = useVoiceBubble((s) => s.error)
   const levels = useVoiceBubble((s) => s.levels)
+  return <VoiceBubbleView tint={tint} measure={measure} phase={phase} words={words} error={error} levels={levels} />
+}
+
+/** The look alone, for any hold's state (the dashboard's bon row passes its own, Dashboard.tsx). */
+export function VoiceBubbleView({ tint, measure = false, phase, words, error, levels }: { tint: string; measure?: boolean } & Pick<BubbleState, 'phase' | 'words' | 'error' | 'levels'>): ReactNode {
   const line = bubbleLine({ phase, words, error })
   const heights = barHeights(measure || phase !== 'listening' ? QUIET : levels, 3, BAR_MAX)
   return (

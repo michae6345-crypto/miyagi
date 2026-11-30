@@ -1,5 +1,5 @@
 /**
- * Feature: ptt. Push to talk (hold Fn+Control, or Control+Option, to ask by voice). Main side: src/main/features/ptt.ts
+ * Feature: ptt. Push to talk (hold Control+Option, ⌃⌥, to ask by voice). Main side: src/main/features/ptt.ts
  * (the miyagi-listen helper). This folder: the island's listening pill, the first-use Allow card, the final-text routing
  * (store.ts, route.ts) and the browser stage's mock helper (web.ts). Off with PTT_ENABLED = false (common/flags.ts), unless
  * the learner opts in to Talk to bon (features/voice-ask).

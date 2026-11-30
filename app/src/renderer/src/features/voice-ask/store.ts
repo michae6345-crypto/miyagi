@@ -23,7 +23,7 @@ import { useExplainSelect } from '../explain-select/store'
 import { claimPanel, releasePanel, usePanelSlot } from '../explain-select/slot'
 import { claimFinals, onPttLevel, onPttPartial, setLevels, setVoiceAsk, usePtt } from '../ptt/store'
 import { stripWake } from '../ptt/wake'
-import { BUBBLE_REST, pushLevel, QUIET, stripCall, useVoiceBubble, voiceRoute, type BubbleError, type BubbleState } from './bubbleState'
+import { BUBBLE_REST, faceFor, homeInFront, HOME_ASK, pushLevel, QUIET, stripCall, useVoiceBubble, voiceRoute, type BubbleError, type BubbleState } from './bubbleState'
 
 export type Style = 'plain' | 'simpler' | 'more'
 export type VoiceAsk = {
@@ -67,6 +67,9 @@ let seq = 0
 const RUN = isElectron ? `${Date.now().toString(36)}-` : ''
 /** The last hold whose final words reached push to talk's router (any claimer, or none). */
 let finalSeen: string | undefined
+/** A hold whose face is the dashboard (no lesson, Home in front): this window shows nothing for it. */
+let homeHold: string | undefined
+const inLessonNow = (): boolean => !!useLesson.getState().lesson && !!useLesson.getState().stepId
 let askTimer: ReturnType<typeof setTimeout> | undefined
 let restTimer: ReturnType<typeof setTimeout> | undefined
 let graceTimer: ReturnType<typeof setTimeout> | undefined
@@ -116,8 +119,17 @@ usePtt.subscribe((s, prev) => {
   if (!s.voiceAsk) return
   const now = s.ptt
   const was = prev.ptt
-  if (now.phase === 'arming' || now.phase === 'listening') {
+  // Not on the keys going down ('arming'): Control+Option also starts the app's own shortcuts (⌃⌥E, ⌃⌥Q ...), and a key
+  // within the first ~200 ms cancels the hold, so nothing shows until the mic opens ('listening').
+  if (now.phase === 'arming') return
+  if (now.phase === 'listening') {
+    if (now.id && now.id === homeHold) return
     if (now.id !== bubble().holdId || bubble().phase !== 'listening') {
+      // The dashboard in front with no lesson: its bon is the face of this hold (home.ts), not the overlay's.
+      if (faceFor(inLessonNow(), homeInFront()) === 'home') {
+        homeHold = now.id
+        return
+      }
       clearTimeout(restTimer)
       clearTimeout(graceTimer)
       restTimer = graceTimer = undefined
@@ -126,12 +138,12 @@ usePtt.subscribe((s, prev) => {
       setBubble({ phase: 'listening', words: '', levels: [...QUIET], error: undefined, holdId: now.id, handedOff: undefined })
     }
     setBubble({ words: stripCall(stripWake(now.text)) })
-    if (now.phase === 'listening') startDecay()
+    startDecay()
     return
   }
   if (now.phase === 'sending') {
     stopDecay()
-    if (bubble().phase === 'listening') setBubble({ phase: 'thinking', levels: [...QUIET], words: stripCall(stripWake(now.text)) || bubble().words })
+    if (bubble().phase === 'listening' && bubble().holdId === now.id) setBubble({ phase: 'thinking', levels: [...QUIET], words: stripCall(stripWake(now.text)) || bubble().words })
     return
   }
   if (now.phase === 'error' && was.phase !== 'error') {
@@ -140,12 +152,13 @@ usePtt.subscribe((s, prev) => {
     if (bubble().phase === 'listening' || bubble().phase === 'thinking') restBubble()
     return
   }
-  if (now.phase === 'idle' && (was.phase === 'arming' || was.phase === 'listening' || was.phase === 'sending')) {
+  if (now.phase === 'idle' && (was.phase === 'listening' || was.phase === 'sending')) {
     const hold = was.id
+    if (hold && hold === homeHold) return // the dashboard's
     if (claimedHold && claimedHold === hold) return // its ask is on the way: Thinking stays
     if (now.lastCancel === 'empty' && (was.phase === 'listening' || was.phase === 'sending')) return briefly('error', 'empty')
     if (was.phase !== 'sending') {
-      // A tap, Esc, a key (Fn+Control+arrow), the cap. bon is still answering an earlier question: back to Thinking.
+      // Esc, a key, the cap while listening. bon is still answering an earlier question: back to Thinking.
       const a = get().ask
       if (a?.pending && !a.shown) return void setBubble({ phase: 'thinking', levels: [...QUIET], words: a.question })
       return restBubble()
@@ -198,6 +211,16 @@ claimFinals((f) => {
     return true
   }
   const l = useLesson.getState()
+  if (f.id === homeHold || faceFor(inLessonNow(), homeInFront()) === 'home') {
+    // The dashboard's: its bon shows the answer (home.ts, by the bon-home- id). Nothing is said here; with no words or
+    // no engine link the dashboard says so itself. An engine without bon.ask: push to talk's own route, as before.
+    if (!question || !l.connected) return true
+    if (!canSend('bon.ask')) return false
+    claimedHold = f.id
+    // The id is the hold's (both windows know it): the dashboard takes only the answer to the question it showed.
+    bridge.send(cmd('bon.ask', { askId: `${HOME_ASK}${f.id}`, question, style: 'plain', source: 'voice' }))
+    return true
+  }
   const selId = heldSelection()
   const where = voiceRoute(question, { on: true, inLesson: !!l.lesson && !!l.stepId, hasSelection: !!selId, connected: l.connected, canAsk: canSend('bon.ask') })
   if (where === 'pass') {

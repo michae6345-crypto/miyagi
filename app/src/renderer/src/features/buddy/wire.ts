@@ -12,7 +12,7 @@ import { createBonLink } from './engine'
 import { bonImported, LEVELS, localSteps, markBonImported, passStep, syncSteps } from './growth'
 import { words } from './name'
 import { askAgain, cheer, spotlit } from './pointing'
-import { engineThinking, say, setActivity, setEngine, summon } from './talk'
+import { engineThinking, say, setActivity, setEngine, summon, useTalk } from './talk'
 
 // Explain from the bubble is the step's Explain action; the mark's label goes with it.
 setEngine({
@@ -31,14 +31,19 @@ useLesson.subscribe((s, prev) => {
 // the moment they are let go. Loaded late: this feature loads early (features load A to Z) and a static import
 // would pull ptt's own import chain in out of order.
 if (typeof window !== 'undefined') {
-  void import('../ptt/store')
-    .then(({ usePtt }) => {
+  void Promise.all([import('../ptt/store'), import('../voice-ask/bubbleState')])
+    .then(([{ usePtt }, voice]) => {
       usePtt.subscribe((s, prev) => {
         const now = s.ptt.phase
         if (now === prev.ptt.phase && s.ptt.text === prev.ptt.text) return
-        if (now === 'arming' || now === 'listening') setActivity('listening', s.ptt.text)
-        else if (now === 'sending') setActivity('thinking')
-        else if (prev.ptt.phase === 'arming' || prev.ptt.phase === 'listening') setActivity('idle')
+        // Not on the keys going down ('arming'): Control+Option also starts the app's own shortcuts (⌃⌥E ...), so the
+        // buddy comes only once the hold passed the minimum and the mic opened. Talk to bon with the dashboard in
+        // front: the dashboard's bon is the face (features/voice-ask), this one stays home.
+        if (now === 'arming') return
+        if (now === 'listening' && s.voiceAsk && voice.faceFor(!!useLesson.getState().lesson && !!useLesson.getState().stepId, voice.homeInFront()) === 'home') return
+        if (now === 'listening') setActivity('listening', s.ptt.text)
+        else if (now === 'sending' && useTalk.getState().activity === 'listening') setActivity('thinking') // only a hold it listened to
+        else if (prev.ptt.phase === 'listening') setActivity('idle')
       })
     })
     .catch(() => undefined)

@@ -9,7 +9,8 @@
  *   ?ptt-perm=<p>   granted (default) | mic-undetermined | mic-denied | input-denied   (the Settings rows)
  *   ?ptt-hold=1     keep an error up (no 4 s auto-clear), so a shot can catch it
  *   ?ptt=<script>&ptt-at=<ms> start the script later (default 300)
- *   ?voice=1        Talk to bon is on (features/voice-ask; main's voice-ask.json stand-in, kept in localStorage)
+ *   ?voice=1        Talk to bon is on (features/voice-ask; main's voice-ask.json stand-in, kept in localStorage); ptt:talk
+ *                   (the dashboard's Talk to bon button) holds with the talk script and releases with its words
  *   talk scripts    talk (hold, words + mic levels) | talk-send (released: Thinking) | talk-happy (the words go to bon) |
  *                   talk-empty (nothing heard) | talk-call (only "bon") | talk-nomic (the microphone is off)
  *
@@ -35,11 +36,13 @@ const hold = (id: string, upto: number): Step[] => [
 
 // Talk to bon (features/voice-ask): a question to bon, with the mic levels the helper sends while it is on.
 const TALK = ['Bon,', 'Bon, what does', 'Bon, what does this part', 'Bon, what does this part mean?']
+/** The dashboard's question (no lesson running). */
+const TALK_HOME = ['Bon,', 'Bon, what is', 'Bon, what is a', 'Bon, what is a tensor?']
 const LEVEL_SHAPE = [0.22, 0.58, 0.84, 0.47, 0.92, 0.66, 0.31, 0.74, 0.88, 0.52, 0.2, 0.63]
-const talk = (id: string, upto: number): Step[] => {
+const talk = (id: string, upto: number, words: readonly string[] = TALK): Step[] => {
   const out: Step[] = [[0, { type: 'ptt', state: 'down', id }], [260, { type: 'listening', id }]]
   let li = 0
-  TALK.slice(0, upto).forEach((t, i) => {
+  words.slice(0, upto).forEach((t, i) => {
     for (let k = 0; k < 3; k++) out.push([60, { type: 'level', id, v: LEVEL_SHAPE[li++ % LEVEL_SHAPE.length] }])
     out.push([i === 0 ? 60 : 40, { type: 'partial', id, text: t }])
   })
@@ -51,6 +54,7 @@ const SCRIPTS: Record<string, Step[]> = {
   idle: [],
   // Holds at listening, still talking: the levels keep coming (about 25 s), so a shot catches the bars moving.
   talk: [...talk('v1', 4), ...Array.from({ length: 280 }, (_, i): Step => [90, { type: 'level', id: 'v1', v: LEVEL_SHAPE[i % LEVEL_SHAPE.length] }])],
+  'talk-home': [...talk('d1', 4, TALK_HOME), ...Array.from({ length: 280 }, (_, i): Step => [90, { type: 'level', id: 'd1', v: LEVEL_SHAPE[i % LEVEL_SHAPE.length] }])],
   'talk-send': [...talk('v2', 4), [200, { type: 'ptt', state: 'up', id: 'v2' }]],
   'talk-happy': [...talk('v3', 4), [200, { type: 'ptt', state: 'up', id: 'v3' }], [250, { type: 'final', id: 'v3', text: TALK[3] }]],
   'talk-empty': [[0, { type: 'ptt', state: 'down', id: 'v4' }], [260, { type: 'listening', id: 'v4' }], [60, { type: 'level', id: 'v4', v: 0.05 }], [600, { type: 'ptt', state: 'up', id: 'v4' }], [300, { type: 'final', id: 'v4', text: '  ' }]],
@@ -140,7 +144,7 @@ if (!isElectron && typeof location !== 'undefined') {
 
   const p = PERMS[permName] ?? PERMS.granted
   setTimeout(() => {
-    emit({ type: 'ready', stt: 'speechanalyzer', locale: 'en-US', chord: 'fn+control' })
+    emit({ type: 'ready', stt: 'speechanalyzer', locale: 'en-US', chord: 'control+option' })
     emit({ type: 'perm', mic: p.mic, input: p.input, assets: 'installed' })
     const name = params.get('ptt')
     if (name && SCRIPTS[name]) play(name, Number(params.get('ptt-at') ?? 300))
@@ -158,6 +162,20 @@ if (!isElectron && typeof location !== 'undefined') {
     }
     if (!voiceAsk) levels = false
     return voiceAsk
+  })
+  // Talk to bon's dashboard button: down holds (the talk script, still talking), up releases with the words.
+  registerWebHandler('ptt:talk', (down) => {
+    if (!voiceAsk) return false
+    if (down === true) {
+      play('talk-home')
+      return true
+    }
+    const id = state.id
+    if (!id) return false
+    for (const t of timers.splice(0)) clearTimeout(t)
+    emit({ type: 'ptt', state: 'up', id })
+    timers.push(setTimeout(() => emit({ type: 'final', id, text: TALK_HOME[TALK_HOME.length - 1] }), 250))
+    return true
   })
   registerWebHandler('ptt:levels', (on) => {
     levels = on === true

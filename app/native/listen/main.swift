@@ -158,6 +158,10 @@ func handle(_ obj: [String: Any]) {
             }
         default: Perms.refresh(force: true)
         }
+    case "hold":
+        // Talk to bon's button on the dashboard (Nov 29): a hold with no keys. down starts one (the same session rules:
+        // the minimum hold, the 60 s cap, the release tail), up ends it. Ignored while push to talk is disabled.
+        if let down = obj["down"] as? Bool { ctl.chordChanged(down: down) }
     case "cancel":
         ctl.cancelAll("esc")
     case "capture":
