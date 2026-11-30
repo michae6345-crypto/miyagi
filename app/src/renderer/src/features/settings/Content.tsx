@@ -16,6 +16,9 @@ import { useNav } from './nav'
 import { panelOf, type PanelId } from './panels'
 import { LICENSE_WORDS, useLicenses } from './licenses'
 import { About, LicensesBack } from './LicensesView'
+import { WN_COPY } from '../whatsnew/log'
+import { useWhatsNewPage } from '../whatsnew/pageOpen'
+import { WhatsNewBack } from '../whatsnew/Page'
 import { CodePreview } from './Preview'
 import { PanelRows } from './rows'
 import { SearchResults } from './Search'
@@ -53,9 +56,11 @@ function BigHeader({ panel }: { panel: PanelId }): ReactNode {
   const p = panelOf(panel)
   // Privacy is Your data's "See the list" here: its own title, a way back, and focus on the title it opened on.
   const sees = panel === 'privacy'
-  // About's "Open-source licenses" opens in place of its rows: its own title and "‹ About" (LicensesView.tsx).
-  const licenses = useLicenses((s) => s.open) && panel === 'about'
-  const sub = sees || licenses
+  // About's "What's new" (features/whatsnew) and "Open-source licenses" open in place of its rows: their own title and
+  // "‹ About" (LicensesView.tsx About).
+  const news = useWhatsNewPage((s) => s.open) && panel === 'about'
+  const licenses = useLicenses((s) => s.open) && panel === 'about' && !news
+  const sub = sees || licenses || news
   const lede = panel === 'apps' || panel === 'data' ? p.caption : sees ? 'Each source, and where it goes.' : undefined
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -65,8 +70,9 @@ function BigHeader({ panel }: { panel: PanelId }): ReactNode {
     <header className="flex flex-col">
       {sees && <BackToData />}
       {licenses && <LicensesBack />}
+      {news && <WhatsNewBack />}
       <h1 ref={h1} tabIndex={sub ? -1 : undefined} className="m-0 outline-none" style={{ fontSize: 32, lineHeight: 1.2, fontWeight: 700, letterSpacing: '-0.022em', color: color.text }}>
-        {sees ? SEES_TITLE : licenses ? LICENSE_WORDS.title : p.label}
+        {sees ? SEES_TITLE : news ? WN_COPY.pageTitle : licenses ? LICENSE_WORDS.title : p.label}
       </h1>
       {lede && (
         <p className="m-0" style={{ fontSize: 14.5, marginTop: 6, color: color.label }}>
