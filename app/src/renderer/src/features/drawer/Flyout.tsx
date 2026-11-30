@@ -31,6 +31,8 @@ import { lessonPanelRect } from './geometry'
 import { videoLayout } from '../../../../common/screenLayout'
 import type { Side } from './store'
 import { fade } from '../../core/ui/motion'
+import { ArchExpand, ArchExplain } from '../arch-map/FlyoutRow'
+import { useArchMap } from '../arch-map/store'
 
 /** About the width of a lesson's drawer (mockup 01), clamped to the room beside the drawer. */
 export const FLY_W = 420
@@ -55,6 +57,13 @@ const PILL_GAP = 10
  * tucked handle's rect.
  */
 export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Side; anchor: Rect; run: boolean }): ReactNode {
+  // arch-map's board (its own layer) stands in for the flyout while it's up; useDiagram.open stays true, so every close
+  // rule still applies. Back from the board, the flyout fades in where it was instead of sliding out again.
+  const board = useArchMap((s) => s.view === 'board')
+  const wasBoard = useRef(false)
+  useEffect(() => {
+    if (board) wasBoard.current = true
+  }, [board])
   const d = useDiagram((s) => s.diagram)
   const wa = layout.workArea
   // A video lesson's player is docked on the right (player/dock.ts) and is wider than the drawer: the flyout never
@@ -118,12 +127,12 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
     const ro = new ResizeObserver(check)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [w, maxH])
+  }, [w, maxH, board])
   // Out from behind the drawer (or the handle), and back in on close.
   const away = from * (w - OVERLAP)
   const joined = from === 1 ? 'paddingRight' : 'paddingLeft'
   const far = from === 1 ? 'paddingLeft' : 'paddingRight'
-  if (!d) return null
+  if (!d || board) return null
   return (
     <motion.div
       data-hit
@@ -146,7 +155,7 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
         [joined]: attached ? OVERLAP + PAD - 4 : PAD,
         scrollbarWidth: 'thin'
       }}
-      initial={{ x: away, opacity: 0 }}
+      initial={{ x: wasBoard.current ? 0 : away, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       exit={{ x: away, opacity: 0, transition: { ...springOut, opacity: fade.in } }}
       transition={{ ...spring, opacity: fade.in }}
@@ -163,6 +172,7 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
             </span>
           )}
           <span className="flex-1" />
+          <ArchExpand />
           <button
             type="button"
             data-part="diagram-flyout-close"
@@ -177,6 +187,7 @@ export function Flyout({ layout, side, anchor, run }: { layout: Layout; side: Si
           </button>
         </div>
         {isLiveNetwork(d) ? <NetBody d={d} /> : <IslandWell d={d} />}
+        <ArchExplain />
       </div>
     </motion.div>
   )
