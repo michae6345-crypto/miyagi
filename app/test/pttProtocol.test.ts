@@ -13,7 +13,9 @@ import {
   MAX_TEXT,
   parseLine,
   permissionsCommand,
-  tccResetArgs, holdCommand } from '../src/main/pttProtocol'
+  tccResetArgs,
+  holdCommand
+} from '../src/main/pttProtocol'
 
 const j = (o: object): string => JSON.stringify(o)
 
@@ -88,7 +90,7 @@ describe('lineBuffer', () => {
 describe('commands', () => {
   test('config carries the design defaults', () => {
     // ⌃⌥ with a 200 ms minimum: a key within it (⌃⌥E, ⌃⌥Q ...) is the app's shortcut and the mic never opens.
-    assert.deepEqual(JSON.parse(configCommand({ enabled: true, chord: 'control+option' })), { cmd: 'config', enabled: true, chord: 'control+option', minHoldMs: 200, maxHoldMs: 60000, locale: 'en-US', levels: false })
+    assert.deepEqual(JSON.parse(configCommand({ enabled: true, chord: 'control+option' })), { cmd: 'config', enabled: true, chord: 'control+option', minHoldMs: 200, maxHoldMs: 60000, locale: 'en-US', levels: false, warmCapture: true })
     assert.ok(configCommand({ enabled: true, chord: 'control+option' }).endsWith('\n'))
     assert.deepEqual(JSON.parse(holdCommand(true)), { cmd: 'hold', down: true })
     assert.deepEqual(JSON.parse(holdCommand(false)), { cmd: 'hold', down: false })

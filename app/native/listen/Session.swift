@@ -51,6 +51,8 @@ struct Config {
     /// Talk to bon (Nov 28): send `level` lines (how loud the mic is, 0...1) while listening, for the voice bubble's
     /// waveform. Off unless the app asks (it asks only while Talk to bon is on). Never the audio itself.
     var levels = false
+    /// Circle to ask's capture warm-up on the chord going down (on unless the app says circle can't run).
+    var warmCapture = true
 }
 
 /// How loud a buffer is, for the voice bubble: RMS in dBFS mapped to 0...1 (-55 dB, a quiet room, is 0; -10 dB, close

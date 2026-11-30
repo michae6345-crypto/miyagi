@@ -140,6 +140,16 @@ onUi('dismiss', () => {
     bridge.invoke('ptt:cancel').catch(() => undefined)
   }
 })
+// One of the app's own ⌃⌥ shortcuts fired (⌃⌥E, ⌃⌥H ...: main's global keys reach the overlay as 'shortcut'). The
+// helper's key tap may never see a registered hot key, so the hold is cancelled here: the shortcut does its job and the
+// mic never opens for it. Never claims the shortcut.
+onUi('shortcut', () => {
+  if (isRouter() && active(get().ptt)) {
+    release()
+    bridge.invoke('ptt:cancel').catch(() => undefined)
+  }
+  return false
+})
 // The engine link dropped: nothing can be asked now, so the island lets go.
 let wasConnected = useLesson.getState().connected
 useLesson.subscribe((s) => {

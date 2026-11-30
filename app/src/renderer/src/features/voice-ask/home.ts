@@ -2,8 +2,9 @@
  * Feature: voice-ask. Talk to bon on the dashboard (Michael, Nov 29): the home window's side.
  *
  *   in front  while the dashboard's bon row is mounted, Talk to bon is on and this window has focus, it writes the time
- *             to HOME_KEY every HOME_BEAT_MS (bubbleState.ts). The overlay, which routes a hold's words, reads it: with
- *             no lesson, the hold is this row's (in a lesson it stays the overlay's: bon's bubble and the right panel).
+ *             to HOME_KEY every HOME_BEAT_MS (bubbleState.ts); only this window touches the key. The overlay, which
+ *             routes a hold's words, reads it, and so does this row: with no lesson, the hold is this row's (in a lesson
+ *             it stays the overlay's: bon's bubble and the right panel). Decided once per hold, when the mic opens.
  *   the hold  the same live bubble as beside bon (Bubble.tsx), from push to talk's state, its partials and mic levels:
  *             listening -> thinking -> the answer here. Nothing heard: "I didn't catch that."
  *   answers   bon.answer whose askId starts with HOME_ASK: the overlay sends the held question's, this window its
@@ -23,6 +24,7 @@ import { onPttLevel, onPttPartial, usePtt } from '../ptt/store'
 import { stripWake } from '../ptt/wake'
 import {
   faceFor,
+  homeInFront,
   HOME_ASK,
   HOME_BEAT_MS,
   HOME_KEY,
@@ -85,12 +87,15 @@ const expected = new Set<string>()
 const inFront = (): boolean =>
   typeof document !== 'undefined' && (typeof document.hasFocus !== 'function' || document.hasFocus()) && document.visibilityState !== 'hidden'
 const inLessonNow = (): boolean => !!useLesson.getState().lesson && !!useLesson.getState().stepId
-/** This hold is the row's: Talk to bon on, no lesson, this window in front. */
-const mine = (): boolean => on() && mounted > 0 && faceFor(inLessonNow(), inFront()) === 'home'
+/** This hold is the row's: Talk to bon on, the row on screen, no lesson, and the same "Home in front" signal the overlay
+ *  routes by (homeInFront), so the two windows never disagree. Decided once, when the mic opens. */
+const mine = (): boolean => on() && mounted > 0 && faceFor(inLessonNow(), homeInFront()) === 'home'
 
+/** Only the window that shows the row ever writes or clears the key (another window's focus says nothing about it). */
 function writeBeat(): void {
+  if (mounted === 0) return
   try {
-    if (on() && mounted > 0 && inFront()) localStorage.setItem(HOME_KEY, String(Date.now()))
+    if (on() && inFront()) localStorage.setItem(HOME_KEY, String(Date.now()))
     else localStorage.removeItem(HOME_KEY)
   } catch {
     // private window: the overlay answers in its own panel
@@ -118,10 +123,14 @@ export function mountHome(): () => void {
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('focus', writeBeat)
-  window.addEventListener('blur', () => {
+  // A held or clicked button never keeps listening after the window goes to the back or closes: the hold is cancelled.
+  const away = (): void => {
+    if (mounted === 0) return
     writeBeat()
-    stopTalk() // a held or clicked button never keeps listening after the window goes to the back
-  })
+    stopTalk()
+  }
+  window.addEventListener('blur', away)
+  window.addEventListener('pagehide', away)
 }
 
 function rest(): void {
@@ -163,10 +172,7 @@ usePtt.subscribe((s, prev) => {
   }
   if (now.phase === 'idle' && was.id && was.id === get().holdId && (was.phase === 'listening' || was.phase === 'sending')) {
     if (now.lastCancel === 'empty' || (was.phase === 'sending' && !get().words)) return errorLine('empty')
-    if (was.phase !== 'sending') {
-      set({ button: TALK_IDLE })
-      return rest() // Esc, a key, the cap: nothing was asked
-    }
+    if (was.phase !== 'sending') return rest() // Esc, a key, the cap: nothing was asked
     if (!useLesson.getState().connected) return errorLine('offline')
     // The overlay is sending it (HOME_ASK + this hold's id): Thinking until its pending line comes, or rest.
     expected.add(`${HOME_ASK}${was.id}`)
@@ -174,13 +180,20 @@ usePtt.subscribe((s, prev) => {
     waitTimer = setTimeout(() => {
       if (get().phase === 'thinking' && !get().answer?.pending) rest()
     }, HOME_WAIT_MS)
-    set({ button: TALK_IDLE })
   }
-  if (now.phase === 'error' && was.phase !== 'error' && get().phase === 'listening') {
-    set({ button: TALK_IDLE })
-    rest() // the mic is off: push to talk's island card asks (one surface)
-  }
+  if (now.phase === 'error' && was.phase !== 'error' && get().phase === 'listening') rest() // the mic is off: the island card asks
 })
+
+// Whatever ended a hold (a release, the 60 s cap, Esc, the mic off before it opened, the helper restarting), the button
+// lets go too, and tells the helper (a button hold is only over for it when it hears "up": until then no new hold starts).
+usePtt.subscribe((s, prev) => {
+  const ended = (s.ptt.phase === 'idle' || s.ptt.phase === 'error') && prev.ptt.phase !== s.ptt.phase
+  if (ended && get().button.mode !== 'idle') releaseButton()
+})
+function releaseButton(): void {
+  set({ button: TALK_IDLE })
+  bridge.invoke('ptt:talk', false).catch(() => undefined)
+}
 
 onPttLevel((l) => {
   if (get().phase !== 'listening' || l.id !== get().holdId) return
@@ -264,7 +277,14 @@ export function talk(e: 'down' | 'up' | 'stop', now = Date.now()): void {
   if (!on()) return
   const r = talkButton(get().button, e, now)
   set({ button: r.s })
-  if (r.send) bridge.invoke('ptt:talk', r.send === 'down').catch(() => undefined)
+  if (r.send === 'cancel') {
+    // Esc, the pointer cancelled, the window going away: nothing is asked. Cancel the hold, then let the helper's button
+    // go (a cancel blocks new holds until it hears "up").
+    bridge
+      .invoke('ptt:cancel')
+      .catch(() => undefined)
+      .finally(() => void bridge.invoke('ptt:talk', false).catch(() => undefined))
+  } else if (r.send) bridge.invoke('ptt:talk', r.send === 'down').catch(() => undefined)
 }
 
 function stopTalk(): void {

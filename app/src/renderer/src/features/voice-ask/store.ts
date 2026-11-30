@@ -211,7 +211,8 @@ claimFinals((f) => {
     return true
   }
   const l = useLesson.getState()
-  if (f.id === homeHold || faceFor(inLessonNow(), homeInFront()) === 'home') {
+  // Decided once, when the mic opened (homeHold): a window switch during the release tail never moves it.
+  if (f.id === homeHold) {
     // The dashboard's: its bon shows the answer (home.ts, by the bon-home- id). Nothing is said here; with no words or
     // no engine link the dashboard says so itself. An engine without bon.ask: push to talk's own route, as before.
     if (!question || !l.connected) return true

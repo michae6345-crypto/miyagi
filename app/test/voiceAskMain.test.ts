@@ -21,6 +21,7 @@ const E = require('electron') as typeof import('./fakes/electron') & { ipcMain?:
 if (!E.ipcMain) Object.defineProperty(E, 'ipcMain', { value: { handle: () => undefined }, enumerable: true })
 const { PTT_ENABLED } = require('../src/common/flags') as typeof import('../src/common/flags')
 const F = require('../src/main/features/ptt') as typeof import('../src/main/features/ptt')
+const O = require('../src/main/overlayHide') as typeof import('../src/main/overlayHide')
 
 let userData = mkdtempSync(join(tmpdir(), 'voice-ask-main-'))
 Object.assign(E.app, {
@@ -115,6 +116,12 @@ describe('main: the Talk to bon opt-in runs the listener (PTT_ENABLED false)', (
     say(c, { type: 'level', id: 'old', v: 0.9 })
     assert.deepEqual(r.broadcasts.filter(([ch]) => ch === 'ptt:level'), [['ptt:level', { id: 'h1', v: 0.6 }]])
     assert.ok(!r.engineSent.some((m) => m.type === 'ask.warm'), 'no paid warm-up for an opt-in listener')
+    // ⌃⌥M (overlay-hide's global key) during a hold: the hold is cancelled in main (the tap may not see a hot key)
+    const n0 = c.lines.length
+    O.setOverlaysHidden(true)
+    assert.ok(c.lines.slice(n0).some((l) => JSON.parse(l).cmd === 'cancel'))
+    O.setOverlaysHidden(false)
+    assert.equal(configs(c).pop()!.warmCapture, false, 'no screen capture warm-up on ⌃⌥ while circle cannot run')
 
     // the dashboard's Talk to bon button: a hold with no keys, through the helper's hold command
     assert.equal(await r.handlers.get('ptt:talk')!(true), true)

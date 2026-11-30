@@ -33,6 +33,8 @@ useLesson.subscribe((s, prev) => {
 if (typeof window !== 'undefined') {
   void Promise.all([import('../ptt/store'), import('../voice-ask/bubbleState')])
     .then(([{ usePtt }, voice]) => {
+      /** Where this hold shows, decided once when the mic opens: a hold that is the dashboard's never brings bon over. */
+      let decided: { id?: string; home: boolean } = { home: false }
       usePtt.subscribe((s, prev) => {
         const now = s.ptt.phase
         if (now === prev.ptt.phase && s.ptt.text === prev.ptt.text) return
@@ -40,7 +42,11 @@ if (typeof window !== 'undefined') {
         // buddy comes only once the hold passed the minimum and the mic opened. Talk to bon with the dashboard in
         // front: the dashboard's bon is the face (features/voice-ask), this one stays home.
         if (now === 'arming') return
-        if (now === 'listening' && s.voiceAsk && voice.faceFor(!!useLesson.getState().lesson && !!useLesson.getState().stepId, voice.homeInFront()) === 'home') return
+        if (now === 'listening' && s.ptt.id !== decided.id) {
+          const inLesson = !!useLesson.getState().lesson && !!useLesson.getState().stepId
+          decided = { id: s.ptt.id, home: s.voiceAsk && voice.faceFor(inLesson, voice.homeInFront()) === 'home' }
+        }
+        if (now === 'listening' && decided.home) return
         if (now === 'listening') setActivity('listening', s.ptt.text)
         else if (now === 'sending' && useTalk.getState().activity === 'listening') setActivity('thinking') // only a hold it listened to
         else if (prev.ptt.phase === 'listening') setActivity('idle')

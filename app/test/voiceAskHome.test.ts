@@ -38,6 +38,8 @@ const data: Record<string, string> = {}
 const storage = { getItem: (k: string) => (k in data ? data[k] : null), setItem: (k: string, v: string) => void (data[k] = String(v)), removeItem: (k: string) => void delete data[k] }
 let optIn = false
 let focused = true
+const winListeners: Record<string, Array<() => void>> = {}
+const fire = (t: string): void => (winListeners[t] ?? []).forEach((fn) => fn())
 const g = globalThis as unknown as Record<string, unknown>
 g.localStorage = storage
 g.window = {
@@ -62,7 +64,7 @@ g.window = {
   devicePixelRatio: 2,
   innerWidth: 1440,
   innerHeight: 900,
-  addEventListener: () => {},
+  addEventListener: (t: string, fn: () => void) => void (winListeners[t] ??= []).push(fn),
   removeEventListener: () => {},
   matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })
 }
@@ -89,6 +91,9 @@ const lesson = require('../src/renderer/src/core/lesson') as typeof import('../s
 require('../src/renderer/src/features/buddy/wire')
 const { useTalk, sendHome } = require('../src/renderer/src/features/buddy/talk') as typeof import('../src/renderer/src/features/buddy/talk')
 const { PTT_REST } = require('../src/common/pttState') as typeof import('../src/common/pttState')
+const { createElement } = require('react') as typeof import('react')
+const { renderToStaticMarkup } = require('react-dom/server') as typeof import('react-dom/server')
+const { DashboardBon } = require('../src/renderer/src/features/voice-ask/Dashboard') as typeof import('../src/renderer/src/features/voice-ask/Dashboard')
 type PttState = import('../src/common/pttState').PttState
 
 const msg = (type: string, payload: unknown): void => bus.dispatch({ type, payload } as never)
@@ -148,7 +153,8 @@ describe('pure', () => {
     assert.equal(r.s.mode, 'clicked')
     r = B.talkButton(r.s, 'down', 5000)
     assert.equal(r.send, 'up', 'the second click sends')
-    assert.equal(B.talkButton({ mode: 'clicked', at: 1 }, 'stop', 9).send, 'up')
+    assert.equal(B.talkButton({ mode: 'clicked', at: 1 }, 'stop', 9).send, 'cancel', 'Esc / blur / pointer cancel: nothing is asked')
+    assert.equal(B.talkButton({ mode: 'pressing', at: 1 }, 'stop', 9).send, 'cancel')
     assert.equal(B.talkButton(B.TALK_IDLE, 'stop', 9).send, undefined)
     assert.equal(B.talkButton(B.TALK_IDLE, 'up', 9).send, undefined)
   })
@@ -288,3 +294,81 @@ describe('bon and the ⌃⌥ keys', () => {
     assert.equal(useTalk.getState().activity, 'listening')
   })
 })
+
+// ------------------------------------------------------------------------------------------------- review fixes (Nov 29)
+
+describe('cancels, releases and off', () => {
+  test("one of the app's ⌃⌥ shortcuts fires during a hold: the hold is cancelled (the key tap may never see a hot key)", () => {
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    invoked.length = 0
+    bus.emitUi('shortcut', 'explain')
+    assert.ok(invoked.some(([c]) => c === 'ptt:cancel'))
+    P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
+    invoked.length = 0
+    bus.emitUi('shortcut', 'explain')
+    assert.ok(!invoked.some(([c]) => c === 'ptt:cancel'), 'no hold, nothing to cancel')
+  })
+
+  test('Esc, a cancelled pointer or the window going away: the button cancels, then lets the helper go; nothing is asked', async () => {
+    unmount = H.mountHome()
+    H.talk('down', 1000)
+    H.talk('up', 1100) // clicked: listening
+    invoked.length = 0
+    H.talk('stop', 2000)
+    await flush()
+    await flush()
+    assert.deepEqual(invoked.map(([c, a]) => [c, a]), [['ptt:cancel', undefined], ['ptt:talk', false]])
+    assert.equal(H.useHomeTalk.getState().button.mode, 'idle')
+    H.talk('down', 3000)
+    invoked.length = 0
+    fire('blur')
+    await flush()
+    await flush()
+    assert.deepEqual(invoked.map(([c]) => c), ['ptt:cancel', 'ptt:talk'])
+    assert.equal(asks().length, 0)
+  })
+
+  test('a hold that ends any other way (the 60 s cap, the mic off) lets the button go and tells the helper', () => {
+    unmount = H.mountHome()
+    H.talk('down', 1000)
+    H.talk('up', 1100)
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    P.receive(st({ phase: 'listening', id }))
+    invoked.length = 0
+    P.receive(st({ phase: 'idle', lastCancel: 'timeout' }))
+    assert.equal(H.useHomeTalk.getState().button.mode, 'idle')
+    assert.deepEqual(invoked.filter(([c]) => c === 'ptt:talk'), [['ptt:talk', false]])
+    H.talk('down', 5000)
+    invoked.length = 0
+    P.receive(st({ phase: 'arming', id: `k${++holdN}` }))
+    P.receive(st({ phase: 'error', code: 'mic_denied', perms: { mic: 'denied', input: 'granted' } }))
+    assert.equal(H.useHomeTalk.getState().button.mode, 'idle', 'not stuck on Send')
+    assert.deepEqual(invoked.filter(([c]) => c === 'ptt:talk'), [['ptt:talk', false]])
+    P.closeCard()
+  })
+
+  test("a window without the row never touches the 'Home in front' key (the launcher's blur, the overlay's focus)", () => {
+    data[B.HOME_KEY] = String(Date.now()) // the home window's beat
+    fire('blur')
+    fire('focus')
+    fire('pagehide')
+    assert.ok(data[B.HOME_KEY], 'left alone')
+  })
+
+  test('off: the dashboard renders nothing and nothing beats', async () => {
+    V.setOn(false)
+    await flush()
+    assert.equal(renderToStaticMarkup(createElement(DashboardBon)), '')
+    delete data[B.HOME_KEY]
+    fire('focus')
+    assert.equal(data[B.HOME_KEY], undefined)
+    unmount = H.mountHome() // even a mounted row writes nothing while Talk to bon is off
+    fire('focus')
+    assert.equal(data[B.HOME_KEY], undefined)
+    V.setOn(true)
+    await flush()
+  })
+})
+

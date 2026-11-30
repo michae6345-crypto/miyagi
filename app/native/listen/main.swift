@@ -101,7 +101,9 @@ func syncTap() {
 }
 
 tap.onChord = { down in
-    if down { Capture.warm() }   // circle to ask: the window list now, and the first (slow) screenshot once per process
+    // circle to ask: the window list now, and the first (slow) screenshot once per process. Only when circle can run
+    // (config warmCapture): every ⌃⌥ shortcut starts with the chord going down.
+    if down && ctl.config.warmCapture { Capture.warm() }
     ctl.chordChanged(down: down)
 }
 tap.onKeyDown = { code in ctl.keyDown(keyCode: code) }
@@ -141,6 +143,7 @@ func handle(_ obj: [String: Any]) {
         if let v = (obj["tailMs"] as? Int) ?? (obj["finalWaitMs"] as? Int) { c.tailMs = Tail.clamp(v) }
         if let v = obj["locale"] as? String, !v.isEmpty { c.locale = v }
         if let v = obj["levels"] as? Bool { c.levels = v }   // talk to bon: mic levels for the voice bubble
+        if let v = obj["warmCapture"] as? Bool { c.warmCapture = v }
         ctl.apply(config: c)
     case "context":
         let terms = (obj["terms"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }

@@ -104,12 +104,12 @@ export function lineBuffer(): { push(chunk: string): string[]; reset(): void } {
 // ---- commands (main -> helper) --------------------------------------------------------------------------------------
 
 /** levels (talk to bon, Nov 28): the helper sends `level` lines while listening (parseLevelLine). */
-export type PttConfig = { enabled: boolean; chord: PttChord; locale?: string; levels?: boolean }
+export type PttConfig = { enabled: boolean; chord: PttChord; locale?: string; levels?: boolean; warmCapture?: boolean }
 
 const line = (o: object): string => `${JSON.stringify(o)}\n`
 
 export const configCommand = (c: PttConfig): string =>
-  line({ cmd: 'config', enabled: c.enabled, chord: c.chord, minHoldMs: MIN_HOLD_MS, maxHoldMs: MAX_HOLD_MS, locale: c.locale ?? 'en-US', levels: !!c.levels })
+  line({ cmd: 'config', enabled: c.enabled, chord: c.chord, minHoldMs: MIN_HOLD_MS, maxHoldMs: MAX_HOLD_MS, locale: c.locale ?? 'en-US', levels: !!c.levels, warmCapture: c.warmCapture !== false })
 export const contextCommand = (terms: readonly string[]): string => line({ cmd: 'context', terms: cleanTerms(terms) })
 export const permissionsCommand = (request: 'input' | 'mic' | 'assets'): string => line({ cmd: 'permissions', request })
 export const CANCEL_COMMAND = line({ cmd: 'cancel' })

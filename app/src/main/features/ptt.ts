@@ -80,6 +80,7 @@ import {
   QUIT_COMMAND,
   tccResetArgs
 } from '../pttProtocol'
+import { onOverlaysHidden } from '../overlayHide'
 import { openPttSettings } from '../safeOpen'
 import { CLOUD_STT_BUILD, pickStt } from '../stt'
 
@@ -253,7 +254,7 @@ export default defineMainFeature({
       }
 
       const sendConfig = (): void =>
-        send(configCommand({ enabled: listenerEnabled({ built: PTT_ENABLED, optIn, prefsEnabled: prefs.enabled }), chord: prefs.chord, levels: levels && optIn }))
+        send(configCommand({ enabled: listenerEnabled({ built: PTT_ENABLED, optIn, prefsEnabled: prefs.enabled }), chord: prefs.chord, levels: levels && optIn, warmCapture: PTT_ENABLED }))
 
       // ---- the helper process ----
       const start = (): void => {
@@ -424,12 +425,17 @@ export default defineMainFeature({
         }, PROMPT_GAP_MS)
       })
       ctx.handle('ptt:open-settings', (kind) => openPttSettings(kind))
-      ctx.handle('ptt:cancel', () => {
+      const cancelHold = (): boolean => {
         if (!active(state)) return false
         send(CANCEL_COMMAND)
         apply({ type: 'reset' })
         return true
-      })
+      }
+      ctx.handle('ptt:cancel', cancelHold)
+      // ⌃⌥ is also the start of the app's own global shortcuts. macOS hands a registered hot key to the app that owns it,
+      // and the helper's key tap may never see that key, so the press would not cancel the hold by itself: main and the
+      // overlay cancel it when such a shortcut fires (⌃⌥M here; the lesson keys in features/ptt/store.ts; ⌃⌥Q quits).
+      onOverlaysHidden(() => void cancelHold())
       // ---- circle to ask: one region of the screen, captured by the helper while the keys are held ----
       // Never logs pixels or paths: only the size and the time.
       let captureSeq = 0

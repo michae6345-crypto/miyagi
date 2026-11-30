@@ -51,6 +51,7 @@ Small edits outside the folder (Michael's features unless noted):
 - Helper: `native/listen/test-protocol.py` (levels off by default; on: this hold's id, 0..1).
 
 ## Core requests (done here, flagged for Adrian)
+0. ⌃⌥ (Nov 29): `common/prefs.ts` (the chord type, list and default; a stored fn+control reads as ⌃⌥), `common/flags.ts` (comment), `main/platform.ts` (the `ptt` keycap is ⌃⌥; `ptt_alt` is now the same and unused), `library/Home.tsx` (mounts the dashboard row).
 1. `common/wire.ts`: `bon.answer` in KNOWN, `bon.ask` in V2_COMMANDS (like #324's selection.*).
 2. `main/engine.ts`: `bon.answer` in NOT_REPLAYED (the learner's spoken question is not replayed to a reloaded window).
 3. `features/buddy/Companion.tsx`: a `voice` bubble model that renders `VoiceBubble` while voice ask owns a hold; `features/buddy/wire.ts`: bon's thinking ends with the voice bubble's (bon.answer sends no engine status).

@@ -151,16 +151,16 @@ export const isHomeAsk = (askId: unknown): boolean => typeof askId === 'string' 
  * The Talk to bon button: press and hold to talk (let go to send), or click to start and click again to send.
  *   down  pointer down: starts a hold, or (while a clicked one listens) sends it
  *   up    pointer up: a press shorter than CLICK_MS keeps listening (a click); a longer one sends
- *   stop  Esc, the pointer leaving while held, the window losing focus: sends what was said
+ *   stop  Esc, the pointer cancelled, the window losing focus or closing: cancels (nothing is asked)
  */
 export const CLICK_MS = 350
 export type TalkButton = { mode: 'idle' | 'pressing' | 'clicked'; at: number }
 export const TALK_IDLE: TalkButton = { mode: 'idle', at: 0 }
-export function talkButton(s: TalkButton, e: 'down' | 'up' | 'stop', now: number): { s: TalkButton; send?: 'down' | 'up' } {
+export function talkButton(s: TalkButton, e: 'down' | 'up' | 'stop', now: number): { s: TalkButton; send?: 'down' | 'up' | 'cancel' } {
   if (e === 'down') return s.mode === 'clicked' ? { s: TALK_IDLE, send: 'up' } : s.mode === 'idle' ? { s: { mode: 'pressing', at: now }, send: 'down' } : { s }
   if (e === 'up') {
     if (s.mode !== 'pressing') return { s }
     return now - s.at < CLICK_MS ? { s: { mode: 'clicked', at: s.at } } : { s: TALK_IDLE, send: 'up' }
   }
-  return s.mode === 'idle' ? { s } : { s: TALK_IDLE, send: 'up' }
+  return s.mode === 'idle' ? { s } : { s: TALK_IDLE, send: 'cancel' }
 }
