@@ -121,6 +121,14 @@ describe('main: the Talk to bon opt-in runs the listener (PTT_ENABLED false)', (
     O.setOverlaysHidden(true)
     assert.ok(c.lines.slice(n0).some((l) => JSON.parse(l).cmd === 'cancel'))
     O.setOverlaysHidden(false)
+    // a hold already released (sending): overlay-hide (menu bar, lesson end ...) never throws the question away
+    say(c, { type: 'ptt', state: 'down', id: 'h2' })
+    say(c, { type: 'listening', id: 'h2' })
+    say(c, { type: 'ptt', state: 'up', id: 'h2' })
+    const n1 = c.lines.length
+    O.setOverlaysHidden(true)
+    assert.ok(!c.lines.slice(n1).some((l) => JSON.parse(l).cmd === 'cancel'))
+    O.setOverlaysHidden(false)
     assert.equal(configs(c).pop()!.warmCapture, false, 'no screen capture warm-up on ⌃⌥ while circle cannot run')
 
     // the dashboard's Talk to bon button: a hold with no keys, through the helper's hold command

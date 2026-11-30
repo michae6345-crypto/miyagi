@@ -39,6 +39,7 @@ const storage = { getItem: (k: string) => (k in data ? data[k] : null), setItem:
 let optIn = false
 let focused = true
 const winListeners: Record<string, Array<() => void>> = {}
+const features: Record<string, Array<(p: unknown) => void>> = {}
 const fire = (t: string): void => (winListeners[t] ?? []).forEach((fn) => fn())
 const g = globalThis as unknown as Record<string, unknown>
 g.localStorage = storage
@@ -48,7 +49,10 @@ g.window = {
     onEvent: () => () => {},
     onStatus: () => () => {},
     on: () => () => {},
-    onFeature: () => () => {},
+    onFeature: (ch: string, cb: (p: unknown) => void) => {
+      ;(features[ch] ??= []).push(cb)
+      return () => {}
+    },
     emit: () => {},
     ready: () => {},
     send: (m: Sent) => void sent.push(m),
@@ -308,6 +312,41 @@ describe('cancels, releases and off', () => {
     invoked.length = 0
     bus.emitUi('shortcut', 'explain')
     assert.ok(!invoked.some(([c]) => c === 'ptt:cancel'), 'no hold, nothing to cancel')
+  })
+
+  test('released already (sending): a lesson control click or ⌃⌥M never throws the question away', () => {
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    P.receive(st({ phase: 'listening', id }))
+    P.receive(st({ phase: 'sending', id, text: 'why', released: true }))
+    invoked.length = 0
+    bus.emitUi('shortcut', 'hint')
+    assert.ok(!invoked.some(([c]) => c === 'ptt:cancel'))
+    P.receive(st({ phase: 'idle' }))
+  })
+
+  test("⌃⌥Q's first press (the island's quit confirm) cancels a hold too", () => {
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    invoked.length = 0
+    for (const cb of features['ptt:quit:confirm'] ?? features['quit:confirm'] ?? []) cb({ ms: 2000 })
+    assert.ok(invoked.some(([c]) => c === 'ptt:cancel'))
+    P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
+  })
+
+  test('a hold the row did not take when its mic opened is never taken over later (Home comes to the front mid-hold)', () => {
+    unmount = H.mountHome()
+    focused = false
+    delete data[B.HOME_KEY]
+    const id = `k${++holdN}`
+    P.receive(st({ phase: 'arming', id }))
+    P.receive(st({ phase: 'listening', id, text: 'why' }))
+    assert.equal(H.useHomeTalk.getState().phase, 'idle')
+    focused = true
+    data[B.HOME_KEY] = String(Date.now())
+    P.receive(st({ phase: 'listening', id, text: 'why does it' }))
+    assert.equal(H.useHomeTalk.getState().phase, 'idle', 'still the overlay\'s')
+    P.receive(st({ phase: 'idle', lastCancel: 'esc' }))
   })
 
   test('Esc, a cancelled pointer or the window going away: the button cancels, then lets the helper go; nothing is asked', async () => {

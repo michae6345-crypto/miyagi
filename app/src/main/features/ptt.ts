@@ -434,8 +434,13 @@ export default defineMainFeature({
       ctx.handle('ptt:cancel', cancelHold)
       // ⌃⌥ is also the start of the app's own global shortcuts. macOS hands a registered hot key to the app that owns it,
       // and the helper's key tap may never see that key, so the press would not cancel the hold by itself: main and the
-      // overlay cancel it when such a shortcut fires (⌃⌥M here; the lesson keys in features/ptt/store.ts; ⌃⌥Q quits).
-      onOverlaysHidden(() => void cancelHold())
+      // overlay cancel it when such a shortcut fires (⌃⌥M here; the lesson keys, ⌃⌥Q's first press and the launcher in
+      // features/ptt/store.ts).
+      // Only a hold not yet released: overlay-hide also fires from the menu bar, a lesson ending or Home opening, and a
+      // question already on its way (sending) is never thrown away.
+      onOverlaysHidden(() => {
+        if (state.phase === 'arming' || state.phase === 'listening') cancelHold()
+      })
       // ---- circle to ask: one region of the screen, captured by the helper while the keys are held ----
       // Never logs pixels or paths: only the size and the time.
       let captureSeq = 0

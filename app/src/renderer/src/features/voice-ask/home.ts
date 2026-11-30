@@ -79,6 +79,8 @@ let errTimer: ReturnType<typeof setTimeout> | undefined
 let askTimer: ReturnType<typeof setTimeout> | undefined
 let seq = 0
 const RUN = isElectron ? `w${Date.now().toString(36)}-` : 'w'
+/** A hold decided not to be this row's (when its mic opened): never taken over later in the hold. */
+let skipped: string | undefined
 /** The answers this row waits for: the held question's (HOME_ASK + the hold's id, the overlay sends it) and its own
  *  follow-ups. Any other bon-home- answer is not this row's. */
 const expected = new Set<string>()
@@ -157,7 +159,11 @@ usePtt.subscribe((s, prev) => {
   const was = prev.ptt
   if (now.phase === 'listening') {
     if (now.id !== get().holdId) {
-      if (!mine()) return
+      if (now.id === skipped) return
+      if (!mine()) {
+        skipped = now.id
+        return
+      }
       clearTimeout(waitTimer)
       clearTimeout(errTimer)
       set({ phase: 'listening', words: '', levels: [...QUIET], error: undefined, holdId: now.id })
@@ -280,10 +286,10 @@ export function talk(e: 'down' | 'up' | 'stop', now = Date.now()): void {
   if (r.send === 'cancel') {
     // Esc, the pointer cancelled, the window going away: nothing is asked. Cancel the hold, then let the helper's button
     // go (a cancel blocks new holds until it hears "up").
-    bridge
-      .invoke('ptt:cancel')
-      .catch(() => undefined)
-      .finally(() => void bridge.invoke('ptt:talk', false).catch(() => undefined))
+    // Back to back, not chained: main handles them in order (cancel reaches the helper first), and a closing window may
+    // never see the first reply.
+    bridge.invoke('ptt:cancel').catch(() => undefined)
+    bridge.invoke('ptt:talk', false).catch(() => undefined)
   } else if (r.send) bridge.invoke('ptt:talk', r.send === 'down').catch(() => undefined)
 }
 

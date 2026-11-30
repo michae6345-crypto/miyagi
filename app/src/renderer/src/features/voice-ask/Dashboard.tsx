@@ -35,6 +35,16 @@ export function DashboardBon(): ReactNode {
 
 function Row(): ReactNode {
   useEffect(() => mountHome(), [])
+  const listening = useHomeTalk((s) => s.button.mode !== 'idle')
+  // Esc anywhere in this window while the button listens: cancel (the button need not have focus).
+  useEffect(() => {
+    if (!listening || typeof window === 'undefined') return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !e.defaultPrevented) talk('stop')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [listening])
   const phase = useHomeTalk((s) => s.phase)
   const words = useHomeTalk((s) => s.words)
   const error = useHomeTalk((s) => s.error)
@@ -83,8 +93,7 @@ function Row(): ReactNode {
           onPointerUp={() => talk('up')}
           onPointerCancel={() => talk('stop')}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') talk('stop')
-            else if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+            if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
               e.preventDefault()
               talk('down')
             }

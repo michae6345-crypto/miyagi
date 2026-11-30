@@ -143,13 +143,21 @@ onUi('dismiss', () => {
 // One of the app's own ⌃⌥ shortcuts fired (⌃⌥E, ⌃⌥H ...: main's global keys reach the overlay as 'shortcut'). The
 // helper's key tap may never see a registered hot key, so the hold is cancelled here: the shortcut does its job and the
 // mic never opens for it. Never claims the shortcut.
+// Only a hold not yet released (arming / listening): a click on a lesson control during the release tail ('sending') is
+// not part of a ⌃⌥ press and must not throw away a question already asked. The quit key's first press (it only asks on
+// the island, 'quit:confirm') and the launcher opening count too.
+const cancelForShortcut = (): void => {
+  const phase = get().ptt.phase
+  if (!isRouter() || (phase !== 'arming' && phase !== 'listening')) return
+  release()
+  bridge.invoke('ptt:cancel').catch(() => undefined)
+}
 onUi('shortcut', () => {
-  if (isRouter() && active(get().ptt)) {
-    release()
-    bridge.invoke('ptt:cancel').catch(() => undefined)
-  }
+  cancelForShortcut()
   return false
 })
+bridge.onFeature('quit:confirm', cancelForShortcut)
+bridge.on('launcher:open', cancelForShortcut)
 // The engine link dropped: nothing can be asked now, so the island lets go.
 let wasConnected = useLesson.getState().connected
 useLesson.subscribe((s) => {
