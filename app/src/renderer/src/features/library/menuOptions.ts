@@ -203,6 +203,8 @@ export function menuItems(t: MenuTarget, caps: MenuCaps, armed?: MenuOption, ext
 }
 
 /** Rows that act only on a second tap: Restart and End. Remove too when no Undo can follow (no library.restore). */
+/** How long an armed row waits for its second tap (LessonMenu and the lesson card share it). */
+export const ARM_MS = 10_000
 export const TWO_TAP: ReadonlySet<MenuOption> = new Set<MenuOption>(['reset', 'end'])
 export const needsTwoTaps = (o: MenuOption, caps: Pick<MenuCaps, 'restore'>): boolean => TWO_TAP.has(o) || (o === 'remove' && !caps.restore)
 /** A second tap this soon after arming is the same double-click, not a second decision (as building/store's). */

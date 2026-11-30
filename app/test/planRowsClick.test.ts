@@ -1,8 +1,9 @@
 /**
  * Plan rows and skill chips are clickable (Michael, Nov 25: Library > Browse plans > Intro to Blender, "these aren't
  * clickable"). Offline, with a fake bridge:
- *   - a plan page's lesson rows are focusable buttons-in-a-row (tabindex, pointer, aria-expanded) and its skill chips are
- *     buttons, on a catalog plan the learner hasn't added as well as on their own;
+ *   - a plan page's lesson rows are focusable buttons-in-a-row (tabindex, pointer, aria-haspopup: they open the lesson
+ *     card, test/lessonCard.test.ts) and its skill chips are buttons, on a catalog plan the learner hasn't added as well
+ *     as on their own;
  *   - a row's Enter/Space opens it, but a key pressed on a chip inside it is the chip's;
  *   - a chip opens its skill on the Skills page (the peek when the graph has it, the search when it doesn't) and never
  *     fires the row under it;
@@ -85,14 +86,14 @@ const key = (k: string, self: boolean): { key: string; target: object; currentTa
 
 describe('the plan page draws clickable rows and chips', () => {
   beforeEach(reset)
-  test('a catalog plan the learner has not added: every lesson row is focusable, says it opens, and is not expanded', () => {
+  test('a catalog plan the learner has not added: every lesson row is focusable, says it opens, and opens a dialog', () => {
     const html = renderToStaticMarkup(h(PlanPage, { id: 'intro-blender' }))
-    const rows = html.match(/<div role="row" tabindex="0"[^>]*data-plan-lesson="\d+"/g) ?? []
+    const rows = html.match(/<div role="row" tabindex="0"[^>]*data-plan-lesson="\d+"[^>]*>/g) ?? []
     assert.equal(rows.length, blender.lessons.length)
     for (const r of rows) {
       assert.match(r, /cursor-pointer/)
       assert.match(r, /mg-v4-row/)
-      assert.match(r, /aria-expanded="false"/)
+      assert.match(r, /aria-haspopup="dialog"/)
       assert.match(r, /\. Open\./)
     }
   })
