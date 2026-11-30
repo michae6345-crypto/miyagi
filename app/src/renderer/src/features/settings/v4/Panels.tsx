@@ -36,6 +36,7 @@ import { DeleteAccount } from '../sections/Privacy'
 import { APP_GROUPS, APPS, appCaption, clearCache, clearHistory, size, tryInvoke, useYourData, type AppRow } from './data'
 import { isElectron } from '../../../bridge'
 import { AmbientSettings } from '../../ambient/Settings'
+import { ExplainSelectSettings } from '../../explain-select/SettingsRow'
 import type { HealthItem } from '../../../../../../../shared/contracts/events'
 
 /** Two columns 56 apart (one under the other when the panel is narrower than two 330 px columns). */
@@ -179,6 +180,7 @@ export function General4(): ReactNode {
             <Row label={`Set up ${copy.name}`} caption="Check permissions and VS Code again." right={<QuietButton label="Open setup" onClick={() => void openOnboarding()} />} />
           </Group>
           <AmbientSettings />
+          <ExplainSelectSettings />
           <Group label="Updates">
             <UpdatesRow />
           </Group>

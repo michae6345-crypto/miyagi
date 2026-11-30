@@ -272,6 +272,15 @@ export interface EngineEvents {
   "error.seen": SeenError | { id: string; clear: true };
   /** Answer to error.explain: { id, pending: true } at once, then the explanation (or error: why there is none). */
   "error.explanation": ErrorExplanation;
+  /** Explain what I highlight (Nov 28, opt-in): the learner selected text in VS Code (the companion reports it; the engine adds
+   *  where it is on screen when Accessibility can tell). Sent only to an app that turned it on with selection.watch {on: true},
+   *  in any lesson state and outside a lesson, never logged and never kept in /events history. At most one every 300 ms; a
+   *  selection under 2 characters or over SELECTION_MAX_CHARS is cut or ignored. { cleared: true }: the selection went.
+   *  Nothing leaves the Mac until the learner presses the chip (selection.explain). */
+  "selection.seen": SelectionSeen | { cleared: true; selId?: string };
+  /** Answer to selection.explain: { askId, selId, pending: true } at once, then { askId, selId, title, lines } (1-4 short lines),
+   *  or { askId, selId, error }. Never a `card`: the island and the lesson panel are left as they are (a passed step stays passed). */
+  "selection.explanation": SelectionExplanation;
   /** Answer to setup.scan, and sent again after each setup.fix finishes: what the open project needs on this Mac. Read from the
    *  project's own files on this Mac (requirements.txt, pyproject.toml, package.json, .nvmrc, Dockerfile ...), no model call. */
   "setup.report": SetupReport;
@@ -650,6 +659,19 @@ export interface AmbientTarget { x: number; y: number; w: number; h: number; dis
  *  seen again since. */
 export interface SeenError { id: string; app: string; kind: AmbientErrorKind; title: string; lines: string[]; file?: string; line?: number; col?: number;
                              exitCode?: number; lang?: string; rect?: AmbientTarget; at: string; again?: number }
+/** selection.seen (Nov 28). selId: the engine's id for this selection ("sel-" + counter). source: "vscode" (the companion).
+ *  title: "About `<first line…>`". text: the selection, secrets masked, at most SELECTION_MAX_CHARS. chars: text's length.
+ *  file / relPath / startLine / endLine: where it is. rect: the selection's lines on screen (screen points, the spotlight's
+ *  space), absent when Accessibility can't tell: the app then puts the chip at the right edge. */
+export interface SelectionSeen { selId: string; source: "vscode"; title: string; text: string; chars: number; file?: string; relPath?: string;
+                                 startLine?: number; endLine?: number; languageId?: string; rect?: { x: number; y: number; w: number; h: number } }
+/** selection.explanation (Nov 28). lines: 1-4 short lines (the explanation split at sentence ends). style: the one asked.
+ *  error: "gone" (the selection is no longer held), "failed" (Claude couldn't answer), "off" (selection.watch is off). */
+export interface SelectionExplanation { askId: string; selId: string; pending?: boolean; title?: string; lines?: string[];
+                                        style?: "plain" | "simpler" | "more"; error?: "gone" | "failed" | "off" }
+/** selection.seen.text is cut at this many characters (the companion's explain limit). */
+export const SELECTION_MAX_CHARS = 2000
+
 /** error.explanation. title <= 8 words; why: what went wrong in plain words (<= 40); fix: the likely fix (<= 25 words).
  *  diff: an optional unified diff for file (shown, never applied by itself). command: an optional terminal fix to copy
  *  ("pip install pandas"). install: when the fix is installing a tool, its row (Install -> setup.fix {tool}). target: where
@@ -805,6 +827,15 @@ export interface AppCommands {
   "help.ask": { text: string; reqId?: string; app?: string; source?: AskSource };
   /** The help card's Next / Back / close. next / back -> help.steps with current moved; close: the engine stops watching, no reply. */
   "help.nav": { reqId?: string; to: "next" | "back" | "close" };
+
+  // ---------- explain what I highlight (Nov 28, opt-in): send one only when engine.hello.capabilities lists its type ----------
+  /** Turn selection.seen on or off for this app (Settings > "Explain what I highlight"; the app sends it on every connect). The
+   *  engine starts with it off. Local only. */
+  "selection.watch": { on: boolean };
+  /** The learner pressed the chip (or Simpler / More in the panel). selId: the selection.seen it is about (the engine keeps the
+   *  last few). style: plain (default), simpler (shorter, plainer words), more (one level deeper). askId: the app's id, echoed.
+   *  One coach call (explain_selection: Sonnet; never Opus). -> selection.explanation. Works in every lesson state. */
+  "selection.explain": { selId: string; askId: string; style?: "plain" | "simpler" | "more" };
 }
 // Engine -> app answer to config.keys: which keys are present and valid (never echo the keys themselves)
 export interface KeyStatusEvent { "config.status": { anthropic: KeyState; gemini: KeyState; elevenlabs: KeyState; tigerUrl: KeyState;

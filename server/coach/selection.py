@@ -45,6 +45,15 @@ SCHEMA = {
 }
 
 BODY_WORDS = 60  # the prompt asks for 50; the clamp only catches a runaway answer
+# Explain what I highlight (Nov 28): the panel's Simpler / More ask again about the same selection (selection_watch.py).
+ASKS = {
+    "plain": "LEARNER ASKS: Explain the selected text.",
+    "simpler": ("LEARNER ASKS: Explain the selected text more simply. At most 30 words, everyday words, short sentences, "
+                "no jargon; one small everyday comparison only if it truly helps."),
+    "more": ("LEARNER ASKS: Go one level deeper on the selected text than a first explanation would. At most 70 words: "
+             "how it works underneath, and one thing beginners often get wrong about it."),
+}
+STYLE_WORDS = {"plain": BODY_WORDS, "simpler": 40, "more": 85}
 CODE_LINES = 80
 
 
@@ -88,7 +97,7 @@ def prompt(step: dict | None, sel: dict, context: dict | None = None, lesson: di
         parts.append(f"LEARNER CODE (the step's file, context only):\n{wrap('code', _numbered(ctx['code'], 1))}")
     if ctx.get("memory"):  # server/context: what this lesson already saw and did (absent when memory is off)
         parts.append(f"WHAT WE KNOW SO FAR (earlier in this lesson, context only):\n{wrap('memory', ctx['memory'])}")
-    parts.append("LEARNER ASKS: Explain the selected text.")
+    parts.append(ASKS.get(str(sel.get("style") or "plain"), ASKS["plain"]))
     return "\n\n".join(parts)
 
 
@@ -115,7 +124,7 @@ async def explain_selection(step: dict | None, selection: dict, context: dict | 
         idx = res.data.get("explanation_index", -1)
         if step is None or not (0 <= idx < len(step.get("explanations") or [])):
             idx = det_idx
-        body = clamp_words(res.data.get("body", ""), BODY_WORDS)
+        body = clamp_words(res.data.get("body", ""), STYLE_WORDS.get(str(selection.get("style") or "plain"), BODY_WORDS))
         meta = {"model": res.model, "latency_s": round(res.latency_s, 2), "usage": res.usage, "source": res.source}
     except llm.CoachLLMError as e:
         if not llm.demo_mode():
