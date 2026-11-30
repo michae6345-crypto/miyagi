@@ -162,7 +162,7 @@ Every coach answer about the screen carries `targets` (`[{boxId, label, text, re
 
 ## Circle to ask (circle.py, Nov 22)
 
-The learner holds Fn+Control and circles part of the screen. The app sends the existing ask command with the circle's bounding box: `action {kind: "ask", text, region: ScreenRegion, source: "circle", askId}`. `text` is the spoken words, or "What is this?" when nothing was said; the engine uses that default for an empty text too. It works with or without a lesson.
+The learner holds Control+Option (⌃⌥) and circles part of the screen. The app sends the existing ask command with the circle's bounding box: `action {kind: "ask", text, region: ScreenRegion, source: "circle", askId}`. `text` is the spoken words, or "What is this?" when nothing was said; the engine uses that default for an empty text too. It works with or without a lesson.
 
 ```python
 out = await coach.circle_ask(step, "What is this?", region, obs=obs, image=pil,
@@ -207,7 +207,7 @@ The app also has to add `'annotate'` to the KNOWN set in `app/src/common/wire.ts
 
 ## Fast circle to ask, streamed (fast_ask.py + orchestrator/circle_ask.py + orchestrator/fast_region.py, Nov 22)
 
-Goal: the first words of the answer show within about 1 s of releasing Fn+Control (miyagi-v2/CIRCLE-TO-ASK-SPEED.md). Nothing here is measured live yet. The streaming speed-up also needs the cloud proxy's streaming (`claude/eng-proxy-next`); a cloud that still buffers works the same, only slower (the words arrive together).
+Goal: the first words of the answer show within about 1 s of releasing Control+Option (⌃⌥) (miyagi-v2/CIRCLE-TO-ASK-SPEED.md). Nothing here is measured live yet. The streaming speed-up also needs the cloud proxy's streaming (`claude/eng-proxy-next`); a cloud that still buffers works the same, only slower (the words arrive together).
 
 - **The hold.** The app (v2-integration `features/ptt`) sends `ask.warm {pttId?}` on every hold past the minimum, but only when `engine.hello.capabilities` lists `"ask.warm"`; `Engine.capabilities()` lists it. main.py answers it beside the command queue (INSTANT) with `fast_ask.warm_soon(source, ptt_id=...)` (pttId and source go to the log only): the keep-alive client to the miyagi cloud or Anthropic opens (HTTP/2 when the `h2` package is installed, else HTTP/1.1 keep-alive), and at most once per 4 minutes per (route, model) one `max_tokens: 0` request, never streamed, writes the cached prefix (the fixed `SYSTEM_PROMPT`, about 800 tokens, over the 512 minimum, with `cache_control`; that model's thinking and effort). Both ask models are warmed: Haiku 5.5 (the default "What is this?" ask, about $0.0001) and Sonnet 5.5. In between, a free touch (`GET /healthz` on the cloud, `models.retrieve` direct) keeps the engine-to-cloud connection open. An ask restarts its own model's 4 minute window.
 - **The circle (keys still held).** The app's helper (miyagi-listen, `ptt:capture`) captures the circled region while the keys are held and the action ask carries it: `action {kind: "ask", region, source: "circle", askId, capture: AskCapture}`. main.py stamps `release_t` (`time.monotonic()`) on the action as it arrives, before the command queue, and passes `capture` and `release_t` through `LessonSession.action` / `_action` to `circle_ask.answer`.

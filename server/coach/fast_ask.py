@@ -1,6 +1,6 @@
 """Fast circle to ask (lane eng-fast-ask, Nov 22): the answer to a circled region streams, word by word.
 
-Target (miyagi-v2/CIRCLE-TO-ASK-SPEED.md): the first words show within about 1 s of releasing Fn+Control.
+Target (miyagi-v2/CIRCLE-TO-ASK-SPEED.md): the first words show within about 1 s of releasing Control+Option (⌃⌥).
 
 Entry points, all offline-safe (DEMO / ORCH_STUBS / no key: no call leaves the engine):
 
@@ -1098,7 +1098,7 @@ async def ask_stream(crop: Any, crop_rect_points: Any, crop_w: int | None, crop_
     in screen points (the ScreenRegion space). crop_w / crop_h: the JPEG's pixel size (the picture's own size wins).
     words: the learner's question (empty: "What is this?"). lesson_context: {lesson, step, memory, screen_text, app}
     (strings; screen_text is the OCR read inside the circle). emit(type, payload): session.emit. on_mark(mark):
-    instead of emitting annotate {marks: [mark], holdMs}. release_t: when Fn+Control was let go, on `clock`
+    instead of emitting annotate {marks: [mark], holdMs}. release_t: when Control+Option (⌃⌥) was let go, on `clock`
     (default: now). should_stop(): checked before the request and after each streamed chunk; True (the learner changed
     step) ends the stream at once: answer.done {complete: false, reason: "moved_on"} when words went out, error
     "moved_on", no retry (the caller sends its "moved on" card). deadline: when the whole ask must be over, on
