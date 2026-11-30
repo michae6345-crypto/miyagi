@@ -22,7 +22,7 @@ import { words as buddyWords } from '../../buddy/name'
 import { PushToTalk } from '../../ptt/SettingsRows'
 import { startTour } from '../../tips/tourStore'
 import { requestClose } from '../store'
-import { useUpdates } from '../../updates/store'
+import { UpdatesGroup } from '../../updates/Settings'
 import { setPagePanel } from '../nav'
 import { useHealth } from '../permissions'
 import { FACTS, POLICY_LINE, ROUTE, type Fact, type FactId } from '../privacy/facts'
@@ -131,11 +131,6 @@ function BuddyRow(): ReactNode {
   )
 }
 
-function UpdatesRow(): ReactNode {
-  const current = useUpdates((u) => u.view?.current)
-  return <SettingRowById id="updates" label={current ? `${copy.name} ${current}` : 'Updates'} caption="miyagi also checks on its own." />
-}
-
 export function General4(): ReactNode {
   const launchAtLogin = usePrefs((s) => s.launchAtLogin)
   // The launcher key would not register (another app owns it, main/shortcutKeys.ts): say so here.
@@ -181,9 +176,7 @@ export function General4(): ReactNode {
           </Group>
           <AmbientSettings />
           <ExplainSelectSettings />
-          <Group label="Updates">
-            <UpdatesRow />
-          </Group>
+          <UpdatesGroup versioned />
           <Group label="Reset">
             <SettingRowById id="reset-local" caption="Your lessons and skills stay." />
           </Group>
