@@ -253,7 +253,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"
@@ -400,7 +400,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"
@@ -595,7 +595,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"
@@ -625,7 +625,8 @@
    ],
    "diagram_focus": [
     "weights",
-    "update"
+    "update",
+    "loss"
    ]
   },
   {
@@ -738,7 +739,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"
@@ -856,7 +857,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"
@@ -1003,7 +1004,7 @@
      "id": "output",
      "label": "Output y",
      "element": "layer:3",
-     "note": "No tanh here: y is h2 times W3, plus b3.",
+     "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {
       "file": "nn.py",
       "match": "return h1, h2, h2 @ W3"

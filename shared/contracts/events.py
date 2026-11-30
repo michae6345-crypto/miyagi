@@ -2339,7 +2339,8 @@ class LocateAsk(_Model):
 
 class CodeLocate(_Model):
     """Architecture map (Nov 29): where are these parts' code lines on screen? reveal: scroll that part's lines into view in
-    the lesson's VS Code first (when off screen). -> code.located {reqId}. Read-only, no model call."""
+    the lesson's VS Code first, when they are off screen or only one end of the span is (the companion's reveal also puts
+    the caret on the anchor line); never when the editor can't be read. -> code.located {reqId}. No model call."""
     reqId: str = Field(min_length=1, max_length=64)
     parts: list[LocateAsk] = Field(max_length=CODE_LOCATE_MAX)
     reveal: str | None = Field(default=None, max_length=40)

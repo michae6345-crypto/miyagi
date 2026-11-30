@@ -539,7 +539,7 @@ _ARCH = [
      "code": {"file": "nn.py", "match": "W1 = np.random.randn", "until": "b3 = np.zeros"}},
     {"id": "hidden2", "label": "Hidden layer 2", "element": "layer:2", "note": "Four more tanh neurons, fed by h1 through W2.",
      "code": {"file": "nn.py", "match": "h2 = np.tanh("}},
-    {"id": "output", "label": "Output y", "element": "layer:3", "note": "No tanh here: y is h2 times W3, plus b3.",
+    {"id": "output", "label": "Output y", "element": "layer:3", "note": "No tanh here: the output is h2 times W3, plus b3.",
      "code": {"file": "nn.py", "match": "return h1, h2, h2 @ W3"}},
 ]
 _TOPIC = {
@@ -568,8 +568,9 @@ _TOPIC = {
          "code": {"file": "nn.py", "match": "print((np.round(out, 1)"}},
     ],
 }
-# The step's topic: the diagram opens with only these marked (the whole network on the build and run steps).
-_FOCUS = {"nn2": ["error", "back-w3", "back-w2", "grads"], "nn3": ["weights", "update"], "nn5": ["learned", "test-in", "test-out"]}
+# The step's topic, in the order shown: the diagram opens with only these marked (the whole network on the build and
+# run steps). A focus part not in nn.py yet is a stop with no branch ("You write this in this step.").
+_FOCUS = {"nn2": ["error", "back-w3", "back-w2", "grads"], "nn3": ["weights", "update", "loss"], "nn5": ["learned", "test-in", "test-out"]}
 for _s in STEPS:
     _s["diagram_parts"] = [dict(p) for p in _ARCH] + [dict(p) for p in _TOPIC.get(_s["id"], [])]
     if _s["id"] in _FOCUS:

@@ -15,8 +15,10 @@ here where those lines are on screen:
 - On screen: workspace.line_location for the span's first and last line (Accessibility, else E6's screen reader); both
   visible -> their union; one visible -> that line alone (never a box past the editor's edge); width cut to the text
   (box_fit's rule) so a ring hugs the code, not the whole editor row.
-- reveal: that part's lines scrolled away -> session.workspace.goto (the companion's reveal, preserveFocus; never a new
-  window), REVEAL_SETTLE_S, then every part is measured again (the scroll moved them all).
+- reveal: that part's lines scrolled away, or a span with only one end on screen -> session.workspace.goto (the
+  companion's reveal, preserveFocus; never a new window; it also puts VS Code's caret on the anchor line),
+  REVEAL_SETTLE_S, then every part is measured again (the scroll moved them all). Never when the editor can't be read
+  at all (unavailable, no_editor, file_not_active): a scroll can't help there.
 
 Why not just a rect from the app: only the engine reads Accessibility and the companion's buffers. Never a branch to
 nowhere: a part that can't be seen comes back with a reason and no rect, and the app draws no branch for it.
@@ -54,9 +56,12 @@ def step_fields(step: dict) -> dict:
             continue
         part = {k: p[k] for k in ("id", "label", "note", "element", "region", "code") if p.get(k) is not None}
         part.setdefault("note", "")
-        code = part.get("code")
-        if code is not None and not (isinstance(code, dict) and isinstance(code.get("file"), str) and isinstance(code.get("match"), str)):
-            part.pop("code")
+        if part.get("code") is not None and _invalid(_contract().CodeAnchor, part["code"]):
+            part.pop("code")  # the app echoes the anchor back in code.locate: only one the contract accepts
+        if part.get("region") is not None and _invalid(_contract().DiagramRegion, part["region"]):
+            part.pop("region")
+        if _invalid(_contract().DiagramPart, part):
+            continue  # an id / label / note the contract refuses (too long, wrong type): the part is left out
         parts.append(part)
     if not parts:
         return {}
@@ -68,6 +73,20 @@ def step_fields(step: dict) -> dict:
         if f:
             out["diagramFocus"] = f
     return out
+
+
+def _contract() -> Any:
+    from shared.contracts import events
+
+    return events
+
+
+def _invalid(model: Any, value: Any) -> bool:
+    try:
+        model.model_validate(value)
+        return False
+    except Exception:  # noqa: BLE001 - pydantic's ValidationError (and a wrong type)
+        return True
 
 
 def span(lines: list[str], code: dict) -> tuple[int, int] | None:
@@ -136,10 +155,12 @@ def measure(path: str, first: int, last: int, lines: list[str], locate: Locate) 
     a.setdefault("line", first)
     b.setdefault("line", last)
     ra, rb = a.get("rect"), b.get("rect")
+    partial = False
     if ra and rb:
         rect = _union(ra, rb)
     elif ra or rb:
         rect = dict(ra or rb)  # only one end on screen: that line alone, never a box past the editor's edge
+        partial = True
     else:
         reason = a.get("reason") or b.get("reason")
         direction = a.get("direction") or b.get("direction")
@@ -150,7 +171,10 @@ def measure(path: str, first: int, last: int, lines: list[str], locate: Locate) 
     rect = {k: round(float(rect[k]), 1) for k in ("x", "y", "w", "h")}
     texts = lines[first - 1: last] if ra and rb else [lines[(first if ra else last) - 1]]
     text_of = {first: lines[first - 1], last: lines[last - 1]}
-    return {"rect": fit_width(rect, [a, b], texts, text_of)}
+    out = {"rect": fit_width(rect, [a, b], texts, text_of)}
+    if partial:
+        out["_partial"] = True  # internal: the span runs off screen (a reveal can bring all of it in); never sent
+    return out
 
 
 class CodeLocate:
@@ -209,17 +233,28 @@ class CodeLocate:
         folder, live = self._lesson()
         if folder is None or not live:
             return [{"id": i, "reason": "no_lesson"} for i, _ in asks]
-        found: list[tuple[str, Path | None, tuple[int, int] | None, list[str]]] = []
-        for pid, code in asks:
-            path, lines = self._file(folder, str(code.get("file") or ""))
-            found.append((pid, path, span(lines, code) if path is not None else None, lines))
+        found = await asyncio.to_thread(self._spans, folder, asks)  # file reads + anchor search off the event loop
         out = await asyncio.to_thread(self._measure_all, found)
         hit = next((o for o in out if o["id"] == reveal), None) if reveal else None
-        if hit is not None and "rect" not in hit and hit.get("reason") in ("off_screen", "unavailable") and "line" in hit:
+        if hit is not None and "line" in hit and (hit.get("reason") == "off_screen" or hit.get("_partial")):
             if self._reveal(found, reveal):
                 await self._sleep(REVEAL_SETTLE_S)
                 out = await asyncio.to_thread(self._measure_all, found)
+        for o in out:
+            o.pop("_partial", None)
         return out
+
+    def _spans(self, folder: Path, asks: list[tuple[str, dict]]) -> list[tuple[str, Path | None, tuple[int, int] | None, list[str]]]:
+        """Each ask's file (read once per file name) and its span. Blocking: run in a thread."""
+        files: dict[str, tuple[Path | None, list[str]]] = {}
+        found = []
+        for pid, code in asks:
+            name = str(code.get("file") or "")
+            if name not in files:
+                files[name] = self._file(folder, name)
+            path, lines = files[name]
+            found.append((pid, path, span(lines, code) if path is not None else None, lines))
+        return found
 
     def _measure_all(self, found: list[tuple[str, Path | None, tuple[int, int] | None, list[str]]]) -> list[dict]:
         locate = self.locate_fn()

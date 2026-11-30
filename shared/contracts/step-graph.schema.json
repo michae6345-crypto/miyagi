@@ -60,7 +60,9 @@
             "items": {"type": "object", "properties": {"topic": {"type": "string"}, "t": {"type": "number"}, "sourceId": {"type": "string"}}}
           },
           "hints": {"type": "array", "items": {"type": "string"}, "description": "hint ladder, gentlest first"},
-          "common_mistakes": {"type": "array", "items": {"type": "string"}}
+          "common_mistakes": {"type": "array", "items": {"type": "string"}},
+          "diagram_parts": {"type": "array", "items": {"type": "object"}, "description": "Architecture map (Nov 29): the parts of this step's diagram and where the code makes each, hand-written per lesson; step.started diagramParts (events.ts DiagramPart: id, label <= 3 words, note <= 12 words, element 'layer:<k>' | 'weights:<k>' | 'weights' or region {x,y,w,h} 0..1, code {file, match: text then regex, never a line number, lines?, until?}). Parts the contract refuses are dropped (server/orchestrator/code_locate.py step_fields)."},
+          "diagram_focus": {"type": "array", "items": {"type": "string"}, "description": "Architecture map: the diagram_parts ids this step is about, in the order shown (step.started diagramFocus); the diagram opens with only these marked."}
         }
       }
     }

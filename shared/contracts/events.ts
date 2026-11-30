@@ -861,10 +861,11 @@ export interface AppCommands {
    *  last few). style: plain (default), simpler (shorter, plainer words), more (one level deeper). askId: the app's id, echoed.
    *  One coach call (explain_selection: Sonnet; never Opus). -> selection.explanation. Works in every lesson state. */
   "selection.explain": { selId: string; askId: string; style?: "plain" | "simpler" | "more" };
-  /** Architecture map (Nov 29): where are these parts' code lines on screen? Read-only (the file as VS Code holds it, unsaved
-   *  edits included; Accessibility / the screen reader for the rects), no model call. reveal: that part's lines are scrolled into
-   *  view in the lesson's VS Code window first (the companion's reveal; never a new window), when they are off screen.
-   *  -> code.located {reqId}. Only when engine.hello.capabilities lists it. */
+  /** Architecture map (Nov 29): where are these parts' code lines on screen? Reads the file as VS Code holds it (unsaved edits
+   *  included) and Accessibility / the screen reader for the rects; no model call, nothing written. reveal: when that part's
+   *  lines are off screen (or only one end of a span is), they are scrolled into view in the lesson's VS Code window first
+   *  (the companion's reveal: never a new window, focus stays; it also puts VS Code's caret on the anchor line); never when
+   *  the editor can't be read at all. -> code.located {reqId}. Only when engine.hello.capabilities lists it. */
   "code.locate": { reqId: string; parts: { id: string; code: CodeAnchor }[]; reveal?: string };
 }
 // Engine -> app answer to config.keys: which keys are present and valid (never echo the keys themselves)

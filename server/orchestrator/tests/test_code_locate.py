@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from server.orchestrator import code_locate as cl
 from server.orchestrator.tests.test_launch_contract import quiet_env  # noqa: F401 - fixture
+from server.orchestrator.tests.test_session import rig  # noqa: F401 - fixture
 
 ROOT = Path(__file__).resolve().parents[3]
 NN = """# A neural net from scratch
@@ -279,3 +280,84 @@ def test_code_locate_never_waits_behind_the_lesson_queue():
     src = inspect.getsource(main)
     beside = src[src.index("elif (raw.get(\"type\") in V2_INSTANT"):src.index("# a read never waits behind a build")]
     assert "CODE_INSTANT" in beside
+
+
+def test_reveal_brings_a_partly_visible_span_in_and_never_scrolls_for_an_unreadable_editor(tmp_path):
+    """Only one end of W1..b3 on screen: the engine reveals it (the app asks for exactly this case) and boxes all six
+    rows. An editor that can't be read at all (unavailable) is never scrolled: a scroll can't help there."""
+    jumps: list[int] = []
+    state = {"visible": (1, 11)}
+
+    def locate(path, line):
+        return rows(visible=state["visible"])(path, line)
+
+    def goto(path, line):
+        jumps.append(line)
+        state["visible"] = (1, 40)
+
+    async def nosleep(_):
+        return None
+
+    s = session(tmp_path, editor_open=True)
+    s.workspace = SimpleNamespace(goto=goto)
+    out = answer(cl.CodeLocate(s, locate=locate, sleep=nosleep),
+                 ask(("weights", {"file": "nn.py", "match": "W1 = np.random.randn", "until": "b3 = np.zeros"}), reveal="weights"))
+    w = out["parts"][0]
+    assert jumps == [9] and w["rect"]["h"] == 6 * 20 and "_partial" not in w
+    # without reveal a partial span answers its visible line, and the internal flag never leaves the engine
+    state["visible"] = (1, 11)
+    out = answer(cl.CodeLocate(s, locate=locate, sleep=nosleep),
+                 ask(("weights", {"file": "nn.py", "match": "W1 = np.random.randn", "until": "b3 = np.zeros"})))
+    assert out["parts"][0]["rect"]["h"] == 20 and "_partial" not in out["parts"][0]
+    jumps.clear()
+    blind = cl.CodeLocate(s, locate=lambda p, n: {"rect": None, "reason": "unavailable"}, sleep=nosleep)
+    out = answer(blind, ask(("input", {"file": "nn.py", "match": "X = np.linspace"}), reveal="input"))
+    assert jumps == [] and out["parts"][0]["reason"] == "unavailable"
+
+
+def test_step_fields_drops_what_the_contract_would_refuse():
+    """The app echoes each anchor back in code.locate: a part the contract refuses never reaches step.started."""
+    step = {"diagram_parts": [
+        {"id": "x" * 50, "label": "Too long an id", "note": ""},
+        {"id": "a", "label": "Anchor", "note": "n", "code": {"file": "nn.py", "match": "", "lines": 30}},
+        {"id": "r", "label": "Region", "note": "n", "region": {"x": "left"}},
+        {"id": "ok", "label": "Fine", "note": "n", "element": "layer:0", "code": {"file": "nn.py", "match": "X ="}},
+    ]}
+    parts = cl.step_fields(step)["diagramParts"]
+    assert [p["id"] for p in parts] == ["a", "r", "ok"]
+    assert "code" not in parts[0] and "region" not in parts[1] and parts[2]["code"]["match"] == "X ="
+
+
+def test_step_started_carries_the_nn_lessons_parts_and_focus(rig):  # noqa: F811
+    """session._step_started_payload puts the step's parts and focus on step.started (deleting that one line would
+    remove the whole map with every other test green)."""
+    graph = json.loads((ROOT / "demo/cache/lessons/text-nn-from-scratch.json").read_text())
+    nn3 = next(s for s in graph["steps"] if s["id"] == "nn3")
+    p = rig.s._step_started_payload(nn3)
+    assert [x["id"] for x in p["diagramParts"]] == ["input", "hidden1", "weights", "hidden2", "output", "update", "loss"]
+    assert p["diagramFocus"] == ["weights", "update", "loss"]
+    plain = rig.s._step_started_payload({"id": "s1", "title": "t", "instructions": "Type it."})
+    assert "diagramParts" not in plain and "diagramFocus" not in plain
+
+
+def test_the_stage_scenario_validates_against_the_contract():
+    """app/mock/scenarios/architecture-map.json (the browser stage's NN lesson with code.located answers): every message is
+    a valid engine event, every trigger names a segment, and its parts are the lesson's own (labels, notes, anchors)."""
+    from shared.contracts import events
+
+    s = json.loads((ROOT / "app/mock/scenarios/architecture-map.json").read_text())
+    for key, seg in s["on"].items():
+        assert seg in s["segments"], key
+    graph = json.loads((ROOT / "demo/cache/lessons/text-nn-from-scratch.json").read_text())
+    own = {st["id"]: cl.step_fields(st) for st in graph["steps"]}
+    for seg, items in s["segments"].items():
+        for it in items:
+            if "goto" in it:
+                assert it["goto"] in s["segments"], seg
+            if "type" not in it:
+                continue
+            events.engine_message(it["type"], it.get("payload"))
+            if it["type"] == "step.started" and it["payload"].get("diagramParts"):
+                p = it["payload"]
+                assert p["diagramParts"] == own[p["stepId"]]["diagramParts"], seg
+                assert p.get("diagramFocus") == own[p["stepId"]].get("diagramFocus"), seg

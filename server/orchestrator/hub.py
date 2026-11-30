@@ -50,6 +50,10 @@ def log_received(type_: str, p: Any) -> None:
     elif type_ == "overlay.bounds":
         log.debug("<- overlay.bounds %d rects", len(p.rects))
         return
+    elif type_ == "code.locate":  # architecture map: polled every 1.5 s while a part is shown; part ids only, never code
+        log.debug("<- code.locate %s parts=%d reveal=%s", getattr(p, "reqId", "?"), len(getattr(p, "parts", None) or []),
+                  getattr(p, "reveal", None) or "-")
+        return
     elif type_ in ("card.shown", "card.closed"):  # E14: what the learner really has on screen
         line = f"{type_} {p.kind or 'card'} {_clip(p.title)}" + (f" by={p.by}" if getattr(p, "by", None) else "")
     elif type_ == "permission.open":
