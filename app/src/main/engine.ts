@@ -68,7 +68,8 @@ export function secureEngineUrl(url: string): boolean {
  * setup.progress stays logged: a lesson's own setup card uses it too (the ambient store ignores tools it never started).
  */
 // selection.seen / selection.explanation (Nov 28): the learner's selected code, never kept in the replay log either.
-export const NOT_REPLAYED: ReadonlySet<string> = new Set(['error.seen', 'error.explanation', 'setup.report', 'help.steps', 'selection.seen', 'selection.explanation'])
+// code.located (Nov 29, architecture map): screen rects of one moment, stale on a reconnect.
+export const NOT_REPLAYED: ReadonlySet<string> = new Set(['error.seen', 'error.explanation', 'setup.report', 'help.steps', 'selection.seen', 'selection.explanation', 'code.located'])
 
 export class EngineLink {
   /** Every event since the last learn/build (but ambient help, NOT_REPLAYED), replayed to a window that reloads. */
