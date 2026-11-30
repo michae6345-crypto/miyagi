@@ -65,7 +65,11 @@ export function pointPart(partId: string, screenRect: Rect, stepId: string, n: n
   return key
 }
 
-/** Take away our marks (the stop ended, the board closed); anything the coach or the spotlight drew stays. */
+/**
+ * Take away our marks (the stop ended, the board closed): only arch: marks are faded. bon has one target at a time:
+ * pointPart's show() already drew our mark in place of whatever was up (a coach or spotlight mark from before the
+ * stop is gone, not waiting underneath), so nothing else comes back when ours fade.
+ */
 export function pointAway(): void {
   last = undefined
   const ours = (marks: readonly { key: string; id?: string }[]): string[] => marks.filter((m) => m.id?.startsWith(MARK_PREFIX)).map((m) => m.key)

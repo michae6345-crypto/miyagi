@@ -22,7 +22,7 @@ import type { Point, Rect } from '../../core/geometry'
 import { drawTime, reach, type Shown } from '../buddy/marks'
 import { usePointing } from '../buddy/pointing'
 import { Stroke, type Drawn } from '../buddy/Reach'
-import { branchFrom, elementRing } from './geometry'
+import { branchFrom, codeLoopRect, elementRing } from './geometry'
 import { MARK_PREFIX } from './types'
 
 /** How long bon gets to perch beside the part after it was sent, before the loop is drawn without it (ms). */
@@ -116,7 +116,8 @@ export function useStrokes(o: { layout: Layout; partId?: string; n: number; box?
     const { from, heading } = branchFrom(loop.r.ring, input, screen)
     const key = `arch-code:${partId}`
     const shown: Shown = { key, rect: code, why: 'point', born: 0 }
-    return { id: `${key}:${stop}:${g.n}`, mark: shown, r: reach(from, code, key, heading, screen), delay: g.delay }
+    // The loop goes round the lines a little shorter than their pitch (codeLoopRect), so it stays off the next lines.
+    return { id: `${key}:${stop}:${g.n}`, mark: shown, r: reach(from, codeLoopRect(code), key, heading, screen), delay: g.delay }
   }, [loop, code, partId, input, stop, reduced, screen])
 
   const noteDelay = branch && !reduced ? branch.delay + drawTime(branch.r.length) * NOTE_AT : 0

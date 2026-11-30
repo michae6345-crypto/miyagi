@@ -34,18 +34,12 @@
   ],
   "branches": [],
   "store": {
-   "connected": true,
+   "connected": false,
    "view": "small",
    "mode": "off",
    "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -68,14 +62,14 @@
   "stripText": "Input x50 x values from -π to π, and their targets sin(x).nn.py · lines 5–61 of 5BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -91,24 +85,12 @@
    "input"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -131,14 +113,14 @@
   "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–143 of 5BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:1",
@@ -154,30 +136,18 @@
    "weights"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
-   "i": 2,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  },
  {
   "file": "architecture-map-light-4-tour-output.png",
-  "note": "No tanh here: y is h2 times W3, plus b3.",
+  "note": "No tanh here: the output is h2 times W3, plus b3.",
   "present": [
    "arch-board",
    "arch-strip",
@@ -191,17 +161,17 @@
   ],
   "stop": "output",
   "why": "ok",
-  "stripText": "Output yNo tanh here: y is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
+  "stripText": "Output yNo tanh here: the output is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -217,24 +187,12 @@
    "output"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
-   "i": 4,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  },
@@ -255,14 +213,14 @@
   "stripText": "Hidden layer 1Four tanh neurons: x times W1, plus b1.nn.py · line 17",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -278,20 +236,12 @@
    "hidden1"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "one",
-   "stops": [
-    "hidden1"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -309,18 +259,12 @@
   "dims": [],
   "branches": [],
   "store": {
-   "connected": true,
+   "connected": false,
    "view": "small",
    "mode": "off",
    "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -330,6 +274,8 @@
   "present": [
    "arch-board",
    "arch-strip",
+   "arch-back",
+   "arch-next",
    "arch-smaller",
    "arch-close",
    "arch-strokes",
@@ -338,17 +284,17 @@
   ],
   "stop": "weights",
   "why": "ok",
-  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–14",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–141 of 3BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:1",
@@ -364,22 +310,60 @@
    "weights"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "focus",
-   "stops": [
-    "weights"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect",
-    "update": "not_in_file",
-    "loss": "not_in_file"
-   }
+   "located": {}
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-light-8-step3-not-yet.png",
+  "note": null,
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "lesson-panel"
+  ],
+  "stop": "update",
+  "why": "not_in_file",
+  "stripText": "Weight updateEvery epoch moves each weight and bias a little downhill.You write this in this step.W3 -= lr * dW3\nb3 -= lr * db3\nW2 -= lr * dW2\nb2 -= lr * db2\nW1",
+  "drawing": true,
+  "els": [
+   "weights@970,213,147x233",
+   "layer:0@698,302,70x55",
+   "weights:0@768,213,147x233",
+   "layer:1@915,213,55x233",
+   "weights:1@970,213,147x233",
+   "layer:2@1118,213,55x233",
+   "weights:2@1173,213,147x233",
+   "layer:3@1320,302,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [],
+  "store": {
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  },
@@ -418,18 +402,12 @@
   ],
   "branches": [],
   "store": {
-   "connected": true,
+   "connected": false,
    "view": "small",
    "mode": "off",
    "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -452,14 +430,14 @@
   "stripText": "Input x50 x values from -π to π, and their targets sin(x).nn.py · lines 5–61 of 5BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -475,24 +453,12 @@
    "input"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -515,14 +481,14 @@
   "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–143 of 5BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:1",
@@ -538,30 +504,18 @@
    "weights"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
-   "i": 2,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  },
  {
   "file": "architecture-map-dark-4-tour-output.png",
-  "note": "No tanh here: y is h2 times W3, plus b3.",
+  "note": "No tanh here: the output is h2 times W3, plus b3.",
   "present": [
    "arch-board",
    "arch-strip",
@@ -575,17 +529,17 @@
   ],
   "stop": "output",
   "why": "ok",
-  "stripText": "Output yNo tanh here: y is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
+  "stripText": "Output yNo tanh here: the output is h2 times W3, plus b3.nn.py · line 195 of 5BackDone",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -601,24 +555,12 @@
    "output"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "tour",
-   "stops": [
-    "input",
-    "hidden1",
-    "weights",
-    "hidden2",
-    "output"
-   ],
-   "i": 4,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  },
@@ -639,14 +581,14 @@
   "stripText": "Hidden layer 1Four tanh neurons: x times W1, plus b1.nn.py · line 17",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:0.3",
@@ -662,20 +604,12 @@
    "hidden1"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "one",
-   "stops": [
-    "hidden1"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -693,18 +627,12 @@
   "dims": [],
   "branches": [],
   "store": {
-   "connected": true,
+   "connected": false,
    "view": "small",
    "mode": "off",
    "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect"
-   }
+   "located": {}
   },
   "errors": []
  },
@@ -714,6 +642,8 @@
   "present": [
    "arch-board",
    "arch-strip",
+   "arch-back",
+   "arch-next",
    "arch-smaller",
    "arch-close",
    "arch-strokes",
@@ -722,17 +652,17 @@
   ],
   "stop": "weights",
   "why": "ok",
-  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–14",
+  "stripText": "WeightsRandom starting weights, and a zero bias for each layer.nn.py · lines 9–141 of 3BackNext",
   "drawing": true,
   "els": [
-   "weights@970,141,147x233",
-   "layer:0@698,230,70x55",
-   "weights:0@768,141,147x233",
-   "layer:1@915,141,55x233",
-   "weights:1@970,141,147x233",
-   "layer:2@1118,141,55x233",
-   "weights:2@1173,141,147x233",
-   "layer:3@1320,230,70x55"
+   "weights@970,194,147x233",
+   "layer:0@698,283,70x55",
+   "weights:0@768,194,147x233",
+   "layer:1@915,194,55x233",
+   "weights:1@970,194,147x233",
+   "layer:2@1118,194,55x233",
+   "weights:2@1173,194,147x233",
+   "layer:3@1320,283,70x55"
   ],
   "dims": [
    "weights:0:1",
@@ -748,22 +678,60 @@
    "weights"
   ],
   "store": {
-   "connected": true,
-   "view": "board",
-   "mode": "focus",
-   "stops": [
-    "weights"
-   ],
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
    "i": 0,
-   "located": {
-    "input": "rect",
-    "hidden1": "rect",
-    "weights": "rect",
-    "hidden2": "rect",
-    "output": "rect",
-    "update": "not_in_file",
-    "loss": "not_in_file"
-   }
+   "located": {}
+  },
+  "errors": []
+ },
+ {
+  "file": "architecture-map-dark-8-step3-not-yet.png",
+  "note": null,
+  "present": [
+   "arch-board",
+   "arch-strip",
+   "arch-back",
+   "arch-next",
+   "arch-smaller",
+   "arch-close",
+   "arch-strokes",
+   "lesson-panel"
+  ],
+  "stop": "update",
+  "why": "not_in_file",
+  "stripText": "Weight updateEvery epoch moves each weight and bias a little downhill.You write this in this step.W3 -= lr * dW3\nb3 -= lr * db3\nW2 -= lr * dW2\nb2 -= lr * db2\nW1",
+  "drawing": true,
+  "els": [
+   "weights@970,213,147x233",
+   "layer:0@698,302,70x55",
+   "weights:0@768,213,147x233",
+   "layer:1@915,213,55x233",
+   "weights:1@970,213,147x233",
+   "layer:2@1118,213,55x233",
+   "weights:2@1173,213,147x233",
+   "layer:3@1320,302,70x55"
+  ],
+  "dims": [
+   "weights:0:1",
+   "weights:1:1",
+   "weights:2:1",
+   "layer:0:0.3",
+   "layer:1:0.3",
+   "layer:2:0.3",
+   "layer:3:0.3",
+   "weights:1"
+  ],
+  "branches": [],
+  "store": {
+   "connected": false,
+   "view": "small",
+   "mode": "off",
+   "stops": [],
+   "i": 0,
+   "located": {}
   },
   "errors": []
  }

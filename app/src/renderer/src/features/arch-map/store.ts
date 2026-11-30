@@ -6,9 +6,9 @@
  * The step's parts / focus / code are read from core/lesson's `step` (the step.started payload): never copied here.
  *
  * Lane A additions (below the frozen part): locate / accept (code.locate out, code.located in: only reqIds sent from
- * here, "mock" = the oldest still waiting, the newest ask per part wins), newStep / resetArch, showFocus, markAutoShown,
- * firingParts (the pure body of useFiringParts) and flyoutRect. The bus, the diagram flyout and the timers are wired
- * in wire.ts; the global Esc in keys.ts.
+ * here, "mock" = the oldest still waiting, the newest ask per part wins), unsettle (a stop's part needs a fresh read),
+ * newStep / resetArch, showFocus, markAutoShown, firingParts (the pure body of useFiringParts) and flyoutRect. The bus,
+ * the diagram flyout and the timers are wired in wire.ts; the global Esc in keys.ts.
  */
 import { useMemo } from 'react'
 import { create } from 'zustand'
@@ -219,6 +219,20 @@ export function accept(answer: { reqId?: unknown; parts?: unknown } | undefined,
   }
   if (changed) set({ located, connected: isConnected(located) })
   return true
+}
+
+/**
+ * A stop starts on part `id` (wire.ts): its last read no longer counts as stable. That read may be a prefetch from
+ * while the stop before was up, and a scroll since would leave the branch on old lines. Its rect stays (what the next
+ * read must agree with), and answers to asks sent before `now` no longer apply to it, so only a fresh read that agrees
+ * lands the branch.
+ */
+export function unsettle(id: string, now: number = Date.now()): void {
+  const seen = askedAt.get(id)
+  if (seen === undefined || seen < now) askedAt.set(id, now)
+  const s = get()
+  const l = s.located[id]
+  if (l?.stable) set({ located: { ...s.located, [id]: { ...l, stable: false } } })
 }
 
 /** A new step: its parts are found afresh (nothing located, nothing waiting), and nothing is shown. */

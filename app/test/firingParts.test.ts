@@ -299,6 +299,53 @@ describe('Firing wide (the board)', () => {
     assert.match(partial, />hidden 2</)
   })
 
+  test("bon's loop round any element clears every label (the board at 0.8x to 1.2x, any perch, any wobble)", () => {
+    const { reach } = require('../src/renderer/src/features/buddy/marks') as typeof import('../src/renderer/src/features/buddy/marks')
+    for (const labels of [LABELS, { ...LABELS, 'weights:2': 'Back through W3 and more' }]) {
+      const html = render({ parts: { wide: true, labels } })
+      const ys = [...html.matchAll(/<text x="[0-9.]+" y="(-?[0-9.]+)" text-anchor="middle" font-size="12"/g)].map((m) => Number(m[1]))
+      // The lowest label's bottom (its baseline plus the descenders of a 12 px face).
+      const lowest = Math.max(...ys) + 3
+      for (const { el, tag } of rects(html)) {
+        const b = box(tag)
+        for (const s of [0.8, 1, 1.2]) {
+          const px = { x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s }
+          for (const [from, key] of [
+            [{ x: px.x + px.w + 40, y: px.y + px.h / 2 }, `id:arch:s:${el}:1`],
+            [{ x: px.x - 60, y: px.y - 80 }, `id:arch:s:${el}:2`],
+            [{ x: px.x + px.w / 2, y: px.y + px.h + 50 }, `id:arch:s:${el}:3`]
+          ] as const) {
+            const r = reach(from, px, key, { x: 0, y: 1 })
+            const loopTop = Math.min(...r.spine.filter((_, i) => r.at[i] >= r.split).map((p) => p.y)) / s
+            assert.ok(loopTop - lowest >= 2, `${el} at ${s}x: the loop reaches ${loopTop.toFixed(1)}, the labels end at ${lowest}`)
+          }
+        }
+      }
+    }
+  })
+
+  test('labels in one row never touch, even bold (a band label crowded by its columns rises)', () => {
+    const crowded = { ...LABELS, 'weights:0': 'Into hidden layer 1', 'weights:2': 'Out to the output' }
+    const html = render({ parts: { wide: true, labels: crowded, hot: 'weights:0' } })
+    const placed = [...html.matchAll(/<text x="([0-9.]+)" y="(-?[0-9.]+)" text-anchor="middle" font-size="12"[^>]*>([^<]+)</g)].map((m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+      w: m[3].length * 6.6 * 1.08
+    }))
+    assert.equal(placed.length, Object.keys(crowded).length)
+    for (const a of placed)
+      for (const b of placed) {
+        if (a === b || a.y !== b.y) continue
+        assert.ok(Math.abs(a.x - b.x) >= (a.w + b.w) / 2, `labels at ${a.x} and ${b.x} touch`)
+      }
+  })
+
+  test('with parts the black card pins the island inks (data-theme="dark"); without, no theme attribute', () => {
+    assert.match(render({ parts: { wide: true, labels: LABELS } }), /^<div data-part="nn-firing" data-theme="dark"/)
+    assert.match(render({ parts: {} }), /^<div data-part="nn-firing" data-theme="dark"/)
+    assert.doesNotMatch(render(), /data-theme/)
+  })
+
   test('hot label stronger, labels dim with their element', () => {
     const html = render({ parts: { wide: true, labels: LABELS, lit: ['layer:2'], hot: 'layer:2' } })
     assert.match(html, /font-weight="600" fill="var\(--c-text\)"[^>]*>Hidden layer 2</)
@@ -315,8 +362,8 @@ describe('the small flyout controls (arch-map/FlyoutRow)', () => {
   // Load order as the app's (the drawer feature first): diagrams/store reads the cards store at load.
   require('../src/renderer/src/features/drawer/store')
   const { useDiagram } = require('../src/renderer/src/features/diagrams/store') as typeof import('../src/renderer/src/features/diagrams/store')
-  const { useArchMap, initial } = require('../src/renderer/src/features/arch-map/store') as typeof import('../src/renderer/src/features/arch-map/store')
-  const { ArchExplain, ArchExpand, flyoutRect } = require('../src/renderer/src/features/arch-map/FlyoutRow') as typeof import('../src/renderer/src/features/arch-map/FlyoutRow')
+  const { useArchMap, initial, flyoutRect } = require('../src/renderer/src/features/arch-map/store') as typeof import('../src/renderer/src/features/arch-map/store')
+  const { ArchExplain, ArchExpand } = require('../src/renderer/src/features/arch-map/FlyoutRow') as typeof import('../src/renderer/src/features/arch-map/FlyoutRow')
 
   type Step = NonNullable<ReturnType<typeof useLesson.getState>['step']>
   type Shown = NonNullable<ReturnType<typeof useDiagram.getState>['diagram']>
@@ -362,8 +409,7 @@ describe('the small flyout controls (arch-map/FlyoutRow)', () => {
     assert.equal(expand(), '')
   })
 
-  test('flyoutRect: undefined when no flyout is on the page', () => {
+  test("flyoutRect (the store's, the one the controls use): undefined when no flyout is on the page", () => {
     assert.equal(flyoutRect(), undefined)
-    assert.equal(flyoutRect(null), undefined)
   })
 })

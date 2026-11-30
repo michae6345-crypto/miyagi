@@ -10,6 +10,8 @@ import {
   branchFrom,
   CLIP,
   clipCode,
+  CODE_LOOP,
+  codeLoopRect,
   codeRight,
   elementBox,
   elementRing,
@@ -117,6 +119,15 @@ describe('the code rect check', () => {
     assert.equal(clipCode(undefined, layout, board, editor, 1), undefined)
     assert.equal(clipCode({ x: 64, y: 300, w: 0, h: 18 }, layout, board, editor, 1), undefined)
   })
+  test("the code loop goes round the lines a little shorter than their pitch, never below the minimum", () => {
+    // One 18 pt line: 1.5 off its top and its bottom, same left and width.
+    assert.deepEqual(codeLoopRect(line), { x: 64, y: 352 + CODE_LOOP.trim, w: 221.4, h: 18 - 2 * CODE_LOOP.trim })
+    // Six lines (108): the same 3 pt in all.
+    assert.deepEqual(codeLoopRect({ x: 64, y: 208, w: 243, h: 108 }), { x: 64, y: 209.5, w: 243, h: 105 })
+    // A short rect is trimmed only down to the minimum, and one already under it is left alone (centered either way).
+    assert.deepEqual(codeLoopRect({ x: 0, y: 100, w: 50, h: 14 }), { x: 0, y: 101, w: 50, h: CODE_LOOP.minH })
+    assert.deepEqual(codeLoopRect({ x: 0, y: 100, w: 50, h: 10 }), { x: 0, y: 100, w: 50, h: 10 })
+  })
 })
 
 describe('the part on the drawing', () => {
@@ -185,19 +196,24 @@ describe('the note', () => {
     assert.equal(s.y, ring.y + ring.h / 2 - size.h / 2)
   })
 
-  test('below a long line, left-aligned with the loop (never over the gutter)', () => {
+  test('below a long line, left-aligned with the code, not the loop that swells over the gutter', () => {
+    const code = { x: 64, y: 136, w: 400, h: 36 }
     const ring = { x: 54, y: 127, w: 420, h: 54 }
-    const s = noteSpot(ring, size, 664, screen)
+    const s = noteSpot(ring, size, 664, screen, undefined, code)
     assert.equal(s.side, 'below')
-    assert.equal(s.x, ring.x)
+    assert.equal(s.x, code.x)
     assert.equal(s.y, ring.y + ring.h + NOTE.gap)
     assert.ok(s.x + s.w <= 664 - NOTE.boardGap)
+    // Without the code rect: the loop's left (the old default).
+    assert.equal(noteSpot(ring, size, 664, screen).x, ring.x)
   })
 
-  test('above when below would leave the screen', () => {
+  test('above when below would leave the screen, also from the code left', () => {
+    const code = { x: 64, y: 829, w: 400, h: 36 }
     const ring = { x: 54, y: 820, w: 420, h: 54 }
-    const s = noteSpot(ring, size, 664, screen)
+    const s = noteSpot(ring, size, 664, screen, undefined, code)
     assert.equal(s.side, 'above')
+    assert.equal(s.x, code.x)
     assert.equal(s.y, ring.y - NOTE.gap - size.h)
   })
 

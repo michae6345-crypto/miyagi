@@ -5,11 +5,13 @@
  *           strip's words, with the NN lesson's own parts (demo/cache/lessons/text-nn-from-scratch.json, nn1-nn3)
  *   store   code.locate goes out only with the capability; only our reqIds (and "mock") are accepted, the newest ask
  *           per part wins; the board, tour, Next/Back/Done, clicks; end() clears and fades only arch: marks
- *   wire    the flyout's probe and its retries, the step's first open on its focus, a stop's ask (reveal only when
- *           needed), its prefetch and poll, and everything ending on close, step change, pass, dismiss
- *   keys    the board holds main's global Escape while open; a press ends it and closes the diagram
+ *   wire    the flyout's probe, its retries (fast, then slow) and a check.updated probe, the step's first open on its
+ *           focus (in focus order, parts not written yet included), a stop's fresh read, its ask (reveal only when
+ *           needed), its prefetch and its poll schedule, and everything ending on close, step change, pass, dismiss
+ *   keys    the board holds main's global Escape while open; a press ends it and closes the diagram; the overlay
+ *           lets go once on load; main letting go on its own clears what the renderer thinks it holds
  *   main    main/features/arch-map.ts binds Escape only while asked, lets it go on a press, false, the 10 min cap,
- *           lesson.ended and will-quit; a taken key only logs
+ *           lesson.ended and will-quit (the cap and lesson.ended broadcast it); a taken key only logs
  *
  * Run from app/: node --import tsx --import ./test/setup.mjs --test test/archMap.test.ts
  */
@@ -99,6 +101,8 @@ const S = require('../src/renderer/src/features/arch-map/store') as typeof impor
 const B = require('../src/renderer/src/features/arch-map/bon') as typeof import('../src/renderer/src/features/arch-map/bon')
 const W = require('../src/renderer/src/features/arch-map/wire') as typeof import('../src/renderer/src/features/arch-map/wire')
 require('../src/renderer/src/features/arch-map/keys')
+/** What keys.ts asked main when the overlay loaded (before any test clears the log). */
+const startAsks = invokes.filter((x) => x.channel === 'arch-map:esc').map((x) => x.args)
 
 type Part = import('../src/renderer/src/features/arch-map/types').DiagramPart
 type Step = { id: string; code: string; diagram_parts?: Part[]; diagram_focus?: string[] }
@@ -164,19 +168,38 @@ describe('model', () => {
     assert.deepEqual(M.tourIds(odd), ['a', 'e'])
   })
 
-  test('focus: the step focus parts that exist, in data order', () => {
-    assert.deepEqual(M.focusIds(parts('nn3'), focus('nn3')), ['weights', 'update'])
-    assert.deepEqual(M.focusIds(parts('nn2'), ['grads', 'error', 'nope']), ['error', 'grads'])
+  test('focus: the step focus parts that exist, in focus order (the order to show them)', () => {
+    // nn3 "Write the training loop": the weights, then the update, then the loss.
+    assert.deepEqual(focus('nn3'), ['weights', 'update', 'loss'])
+    assert.deepEqual(M.focusIds(parts('nn3'), focus('nn3')), ['weights', 'update', 'loss'])
+    assert.deepEqual(M.focusIds(parts('nn2'), ['grads', 'error', 'nope']), ['grads', 'error'])
+    assert.deepEqual(M.focusIds(parts('nn3'), ['loss', 'weights', 'loss']), ['loss', 'weights'])
     assert.deepEqual(M.focusIds(parts('nn1'), focus('nn1')), [])
+  })
+
+  test("the step's focus view: focus order, parts not written yet included, only once one focus part is on screen", () => {
+    const f = ['weights', 'update', 'loss']
+    const on = { weights: { line: 9, endLine: 14, rect: R(64, 208, 243, 108) }, update: { reason: 'not_in_file' as const }, loss: { reason: 'not_in_file' as const } }
+    assert.deepEqual(M.focusStops(parts('nn3'), f, on), ['weights', 'update', 'loss'])
+    assert.deepEqual(M.focusStops(parts('nn3'), ['update', 'weights'], on), ['update', 'weights'])
+    // The weights one scroll away (connected, no rect) and the rest not written: nothing on screen, no focus view.
+    assert.deepEqual(M.focusStops(parts('nn3'), f, { ...on, weights: { line: 9, reason: 'off_screen' } }), [])
+    assert.deepEqual(M.focusStops(parts('nn3'), f, { update: on.update, loss: on.loss }), [])
+    // A part VS Code can't show (no_editor) or not answered yet is left out; one scroll away stays in.
+    assert.deepEqual(M.focusStops(parts('nn3'), f, { weights: on.weights, update: { reason: 'no_editor' } }), ['weights'])
+    assert.deepEqual(M.focusStops(parts('nn3'), f, { weights: on.weights, loss: { line: 30, reason: 'off_screen' } }), ['weights', 'loss'])
+    assert.deepEqual(M.focusStops(parts('nn3'), undefined, on), [])
   })
 
   test('a click: the focus part wins, else the first in data order; weights:k falls back to weights', () => {
     assert.equal(M.partForElement(parts('nn1'), 'layer:3'), 'output')
-    assert.equal(M.partForElement(parts('nn3'), 'layer:3', focus('nn3')), 'output') // output and loss, neither in focus
+    assert.equal(M.partForElement(parts('nn3'), 'layer:3', ['weights', 'update']), 'output') // output and loss, neither in focus
+    assert.equal(M.partForElement(parts('nn3'), 'layer:3', focus('nn3')), 'loss') // output, loss: loss is focus
     assert.equal(M.partForElement(parts('nn2'), 'layer:3', focus('nn2')), 'error') // output, error: error is focus
     assert.equal(M.partForElement(parts('nn2'), 'weights:2', focus('nn2')), 'back-w3') // its own band
     assert.equal(M.partForElement(parts('nn2'), 'weights:0', focus('nn2')), 'grads') // no band part: weights, grads (focus)
-    assert.equal(M.partForElement(parts('nn3'), 'weights:1', focus('nn3')), 'weights') // weights, update: both focus, first
+    assert.equal(M.partForElement(parts('nn3'), 'weights:1', focus('nn3')), 'weights') // weights, update: both focus, first in focus order
+    assert.equal(M.partForElement(parts('nn3'), 'weights:1', ['update', 'weights']), 'update') // focus order, not data order
     assert.equal(M.partForElement(parts('nn1'), 'weights:1'), 'weights')
     assert.equal(M.partForElement(parts('nn1'), 'layer:0'), 'input')
     assert.equal(M.partForElement(parts('nn1'), 'layer:9'), undefined)
@@ -185,7 +208,7 @@ describe('model', () => {
   test("lit: the parts' elements; weights lights every band", () => {
     const all = ['weights', 'weights:0', 'weights:1', 'weights:2']
     assert.deepEqual(M.litElements(parts('nn1'), ['weights']), all)
-    assert.deepEqual(M.litElements(parts('nn3'), M.focusIds(parts('nn3'), focus('nn3'))), all)
+    assert.deepEqual(M.litElements(parts('nn3'), M.focusIds(parts('nn3'), focus('nn3'))), [...all, 'layer:3'])
     assert.deepEqual(M.litElements(parts('nn1'), ['output', 'input']), ['layer:0', 'layer:3'])
     assert.deepEqual(M.litElements(parts('nn2'), ['back-w3']), ['weights:2'])
     assert.deepEqual(M.litElements(parts('nn1'), []), [])
@@ -260,6 +283,25 @@ describe('model', () => {
     // A plain substring, never a regex.
     assert.equal(M.stepSnippet('a = b ** 2', { file: 'f.py', match: 'b ** 2' }), 'a = b ** 2')
     assert.equal(M.stepSnippet('a = bb 2', { file: 'f.py', match: 'b* 2' }), undefined)
+  })
+
+  test('the stop poll: every 1.5 s for 20 s, then every 5 s, none from 2 min; a part not in the file only the first 20 s', () => {
+    assert.equal(M.pollDelay(0), T.POLL_MS)
+    assert.equal(M.pollDelay(T.POLL_FAST_FOR_MS - 1), T.POLL_MS)
+    assert.equal(M.pollDelay(T.POLL_FAST_FOR_MS), T.POLL_SLOW_MS)
+    assert.equal(M.pollDelay(T.POLL_STOP_MS - 1), T.POLL_SLOW_MS)
+    assert.equal(M.pollDelay(T.POLL_STOP_MS), undefined)
+    assert.equal(M.pollDelay(5000, 'not_in_file'), T.POLL_MS)
+    assert.equal(M.pollDelay(T.POLL_FAST_FOR_MS, 'not_in_file'), undefined)
+    assert.equal(M.pollDelay(T.POLL_FAST_FOR_MS, 'off_screen'), T.POLL_SLOW_MS)
+    assert.deepEqual([T.POLL_MS, T.POLL_FAST_FOR_MS, T.POLL_SLOW_MS, T.POLL_STOP_MS], [1500, 20_000, 5000, 120_000])
+  })
+
+  test('the probe: every 3 s for its first 5 asks, then every 10 s', () => {
+    assert.deepEqual([1, 2, 3, 4].map(M.probeDelay), [T.PROBE_MS, T.PROBE_MS, T.PROBE_MS, T.PROBE_MS])
+    assert.equal(M.probeDelay(T.PROBE_TRIES), T.PROBE_SLOW_MS)
+    assert.equal(M.probeDelay(100), T.PROBE_SLOW_MS)
+    assert.deepEqual([T.PROBE_MS, T.PROBE_TRIES, T.PROBE_SLOW_MS], [3000, 5, 10_000])
   })
 
   test('the probe asks the tour first, then focus, then the rest, at most 12', () => {
@@ -337,15 +379,16 @@ describe('store', () => {
   })
 
   test("Firing's props: the flyout dims to the focus; the board labels the slots and lights the shown part", () => {
+    const focusLit = ['weights', 'weights:0', 'weights:1', 'weights:2', 'layer:3'] // the weights, the update and the loss
     const small = S.firingParts('flyout', { parts: parts('nn3'), focus: focus('nn3'), connected: true, view: 'small' })!
-    assert.deepEqual(small.lit, ['weights', 'weights:0', 'weights:1', 'weights:2'])
+    assert.deepEqual(small.lit, focusLit)
     assert.equal(small.onPart, S.clickElement)
     assert.equal(small.wide, undefined)
     assert.equal(S.firingParts('flyout', { parts: parts('nn1'), connected: true, view: 'small' })!.lit, undefined) // no focus: all lit
     const board = S.firingParts('board', { parts: parts('nn3'), focus: focus('nn3'), connected: true, view: 'board' })!
     assert.equal(board.wide, true)
     assert.deepEqual(board.labels, { 'layer:0': 'Input x', 'layer:1': 'Hidden layer 1', weights: 'Weights', 'layer:2': 'Hidden layer 2', 'layer:3': 'Output y' })
-    assert.deepEqual(board.lit, ['weights', 'weights:0', 'weights:1', 'weights:2'])
+    assert.deepEqual(board.lit, focusLit)
     assert.equal(board.hot, undefined)
     const loss = S.firingParts('board', { parts: parts('nn3'), focus: focus('nn3'), connected: true, view: 'board', shown: 'loss' })!
     assert.deepEqual(loss.lit, ['layer:3'])
@@ -470,9 +513,55 @@ describe('wire', () => {
     assert.deepEqual(askedIds(lastLocate()), ['input', 'hidden1', 'weights', 'hidden2', 'output'])
     assert.equal(lastLocate().payload.reveal, undefined)
     ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'input', reason: 'no_editor' }] })
-    for (let k = 0; k < 10; k++) mock.timers.tick(T.PROBE_MS)
+    // Every 3 s for the first five asks ...
+    for (let k = 1; k < T.PROBE_TRIES; k++) mock.timers.tick(T.PROBE_MS)
     assert.equal(locates().length, T.PROBE_TRIES)
+    // ... then every 10 s, for as long as the flyout stays open and the step isn't connected (no cap).
+    mock.timers.tick(T.PROBE_SLOW_MS - 1)
+    assert.equal(locates().length, T.PROBE_TRIES)
+    mock.timers.tick(1)
+    assert.equal(locates().length, T.PROBE_TRIES + 1)
+    for (let k = 0; k < 30; k++) mock.timers.tick(T.PROBE_SLOW_MS)
+    assert.equal(locates().length, T.PROBE_TRIES + 31)
+    assert.equal(W.timers().probe, true)
+    closeFlyout()
     assert.equal(W.timers().probe, false)
+    for (let k = 0; k < 3; k++) mock.timers.tick(T.PROBE_SLOW_MS)
+    assert.equal(locates().length, T.PROBE_TRIES + 31)
+  })
+
+  test('a check.updated for the step on screen probes again (1 s after the last one) while not connected', () => {
+    startStep('nn1')
+    openFlyout()
+    ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'input', reason: 'not_in_file' }] })
+    const n0 = locates().length
+    const check = (stepId: string): void => ev('check.updated', { stepId, checkId: 'c1', label: 'Runs', status: 'pass' })
+    check('nn1')
+    mock.timers.tick(500)
+    check('nn1') // the code is still being typed: the quiet starts again
+    mock.timers.tick(T.PROBE_CHECK_MS - 1)
+    assert.equal(locates().length, n0)
+    mock.timers.tick(1)
+    assert.equal(locates().length, n0 + 1)
+    assert.deepEqual(askedIds(lastLocate()), ['input', 'hidden1', 'weights', 'hidden2', 'output'])
+    // Another step's check: nothing.
+    check('nn2')
+    mock.timers.tick(T.PROBE_CHECK_MS)
+    assert.equal(locates().length, n0 + 1)
+    // Connected now (the pasted code is on screen): a check no longer probes.
+    onScreen(lastLocate().payload.reqId as string)
+    assert.equal(S.useArchMap.getState().connected, true)
+    check('nn1')
+    assert.equal(W.timers().check, false)
+    mock.timers.tick(T.PROBE_CHECK_MS)
+    assert.equal(locates().length, n0 + 1)
+  })
+
+  test('a check.updated with the flyout closed probes nothing (opening it probes)', () => {
+    startStep('nn1')
+    ev('check.updated', { stepId: 'nn1', checkId: 'c1', label: 'Runs', status: 'pass' })
+    mock.timers.tick(T.PROBE_CHECK_MS)
+    assert.equal(locates().length, 0)
   })
 
   test('no probe without parts, without the capability, or on another kind', () => {
@@ -504,7 +593,9 @@ describe('wire', () => {
     let s = S.useArchMap.getState()
     assert.equal(s.view, 'board')
     assert.equal(s.mode, 'focus')
-    assert.deepEqual(s.stops, ['weights']) // update is not in nn.py yet
+    // In focus order; update and loss are not in nn.py yet: stops with no branch (the strip shows the step's lines).
+    assert.deepEqual(s.stops, ['weights', 'update', 'loss'])
+    assert.equal(s.located.update?.reason, 'not_in_file')
     assert.deepEqual(s.autoShown, ['nn3'])
     closeFlyout()
     s = S.useArchMap.getState()
@@ -555,6 +646,91 @@ describe('wire', () => {
     assert.equal(W.timers().poll, true)
     S.next() // Done: the stop ends, so does its poll
     assert.equal(W.timers().poll, false)
+  })
+
+  test("a stop's part needs a fresh read: the prefetch from the stop before can't land the branch on Next", () => {
+    startStep('nn1')
+    openFlyout()
+    onScreen(lastLocate().payload.reqId as string)
+    S.startTour() // input, and hidden1 prefetched
+    const first = lastLocate()
+    assert.deepEqual(askedIds(first), ['input', 'hidden1'])
+    mock.timers.tick(T.POLL_MS)
+    onScreen(first.payload.reqId as string, ['input', 'hidden1'])
+    assert.equal(S.useArchMap.getState().located.hidden1?.stable, true) // two agreeing reads, while input is shown
+    // An ask about hidden1 goes out, then the learner scrolls and presses Next before its answer.
+    const old = S.locate(['hidden1'])!
+    mock.timers.tick(200)
+    S.next()
+    let l = S.useArchMap.getState().located.hidden1!
+    assert.equal(l.stable, false, 'a new stop starts unsettled')
+    assert.deepEqual(l.rect, R(64, 352, 221), 'its rect stays, for the next read to agree with')
+    // The answer to the ask sent before the stop started (the old lines) no longer counts for it.
+    ev('code.located', { reqId: old, parts: [{ id: 'hidden1', line: 17, rect: R(64, 352, 221) }] })
+    assert.equal(S.useArchMap.getState().located.hidden1?.stable, false)
+    // The stop's own ask: the lines moved (the scroll), so still not stable; the next read agreeing with it is.
+    const own = lastLocate()
+    assert.deepEqual(askedIds(own), ['hidden1', 'weights'])
+    ev('code.located', { reqId: own.payload.reqId, parts: [{ id: 'hidden1', line: 17, rect: R(64, 172, 221) }] })
+    l = S.useArchMap.getState().located.hidden1!
+    assert.equal(l.stable, false)
+    assert.deepEqual(l.prev, R(64, 352, 221))
+    mock.timers.tick(T.POLL_MS)
+    ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'hidden1', line: 17, rect: R(64, 172, 221) }] })
+    assert.equal(S.useArchMap.getState().located.hidden1?.stable, true)
+    // Unmoved lines: one fresh read that agrees is enough (Back to input).
+    S.back()
+    assert.equal(S.useArchMap.getState().located.input?.stable, false)
+    ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'input', line: 5, endLine: 6, rect: R(64, 136, 365, 36) }] })
+    assert.equal(S.useArchMap.getState().located.input?.stable, true)
+  })
+
+  test('the stop poll: every 1.5 s for 20 s, then every 5 s, none after 2 min; not in the file: 20 s; a click starts it again', () => {
+    startStep('nn1')
+    openFlyout()
+    onScreen(lastLocate().payload.reqId as string, ['input', 'hidden1', 'hidden2', 'output']) // weights: not_in_file
+    S.showPart('hidden1')
+    const t0 = Date.now()
+    const asked: number[] = []
+    // The stop's own first ask (and the probe) went out at t0, unanswered: only the polls after it are counted.
+    const seen = new Set<unknown>(locates().map((m) => m.payload.reqId))
+    ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'hidden1', line: 17, rect: R(64, 352, 221) }] })
+    // Every ask is answered at once, so none is ever still waiting.
+    for (let t = 0; t < 130_000; t += 250) {
+      mock.timers.tick(250)
+      for (const m of locates()) {
+        if (seen.has(m.payload.reqId)) continue
+        seen.add(m.payload.reqId)
+        if (askedIds(m).join() === 'hidden1') asked.push(Date.now() - t0)
+        ev('code.located', { reqId: m.payload.reqId, parts: askedIds(m).map((id) => ({ id, line: 17, rect: R(64, 352, 221) })) })
+      }
+    }
+    const fast = asked.filter((t) => t < T.POLL_FAST_FOR_MS)
+    const slow = asked.filter((t) => t >= T.POLL_FAST_FOR_MS)
+    assert.deepEqual(fast, Array.from({ length: fast.length }, (_, k) => (k + 1) * T.POLL_MS))
+    assert.ok(slow.length >= 15 && slow.length <= 22, `about every 5 s up to 2 min: ${slow.length}`)
+    for (let k = 1; k < slow.length; k++) assert.equal(slow[k] - slow[k - 1], T.POLL_SLOW_MS)
+    assert.ok(slow[slow.length - 1] <= T.POLL_STOP_MS + T.POLL_SLOW_MS)
+    assert.equal(W.timers().poll, false, 'no more after 2 min')
+    // A click on the part: a new stop, polling again.
+    S.clickElement('layer:1')
+    assert.equal(W.timers().poll, true)
+    // A part not in the file: only its first 20 s.
+    sends.length = 0
+    S.showPart('weights')
+    ev('code.located', { reqId: lastLocate().payload.reqId, parts: [{ id: 'weights', reason: 'not_in_file' }] })
+    for (let t = 0; t < T.POLL_FAST_FOR_MS + 2 * T.POLL_MS; t += T.POLL_MS) {
+      mock.timers.tick(T.POLL_MS)
+      const m = lastLocate()
+      if (!seen.has(m.payload.reqId)) {
+        seen.add(m.payload.reqId)
+        ev('code.located', { reqId: m.payload.reqId, parts: [{ id: 'weights', reason: 'not_in_file' }] })
+      }
+    }
+    assert.equal(W.timers().poll, false)
+    const n = locates().length
+    for (let k = 0; k < 4; k++) mock.timers.tick(T.POLL_SLOW_MS)
+    assert.equal(locates().length, n)
   })
 
   test('two agreeing reads after the reveal make the shown part stable', () => {
@@ -620,6 +796,27 @@ describe('keys', () => {
     assert.equal(useDiagram.getState().open, false)
     assert.deepEqual(invokes.filter((x) => x.channel === 'arch-map:esc').map((x) => x.args), [[true], [false]])
   })
+
+  test('the overlay asks main to let go once when it loads (a reload while the board was open)', () => {
+    assert.deepEqual(startAsks, [[false]])
+  })
+
+  test('main let go on its own (cap, lesson end): the next change while the board is open asks again', () => {
+    startStep('nn1')
+    openFlyout()
+    onScreen(lastLocate().payload.reqId as string)
+    S.startTour()
+    const asks = (): unknown[][] => invokes.filter((x) => x.channel === 'arch-map:esc').map((x) => x.args)
+    assert.deepEqual(asks(), [[true]])
+    S.next() // still open: nothing new asked
+    assert.deepEqual(asks(), [[true]])
+    features.get('arch-map:esc-released')?.forEach((cb) => cb())
+    assert.equal(S.useArchMap.getState().view, 'board', 'the board stays')
+    S.next()
+    assert.deepEqual(asks(), [[true], [true]])
+    S.end()
+    assert.deepEqual(asks(), [[true], [true], [false]])
+  })
 })
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -667,22 +864,34 @@ describe('main: global Escape', () => {
     assert.equal(bound(), false)
   })
 
-  test('let go after 10 minutes, on lesson.ended and on will-quit', () => {
+  test('let go after 10 minutes, on lesson.ended and on will-quit; the first two tell the renderer', () => {
     electron.shortcuts.clear()
     const h = setup()
+    const released = (): number => h.broadcasts.filter(([c]) => c === 'arch-map:esc-released').length
     h.esc(true)
     mock.timers.tick(10 * 60 * 1000 - 1)
     assert.equal(bound(), true)
     mock.timers.tick(1)
     assert.equal(bound(), false)
+    assert.equal(released(), 1)
     h.esc(true)
     h.engine.forEach((fn) => fn({ type: 'step.started' }))
     assert.equal(bound(), true)
     h.engine.forEach((fn) => fn({ type: 'lesson.ended' }))
     assert.equal(bound(), false)
+    assert.equal(released(), 2)
+    // Nothing held: a lesson end says nothing.
+    h.engine.forEach((fn) => fn({ type: 'lesson.ended' }))
+    assert.equal(released(), 2)
     h.esc(true)
     h.app['will-quit'].forEach((fn) => fn())
     assert.equal(bound(), false)
+    // A press, or the renderer's own false, is not "on its own".
+    h.esc(true)
+    h.press()
+    h.esc(true)
+    h.esc(false)
+    assert.equal(released(), 2)
   })
 
   test('a taken Escape only logs', () => {

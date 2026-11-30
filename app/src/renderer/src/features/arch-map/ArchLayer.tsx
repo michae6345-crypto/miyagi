@@ -194,13 +194,14 @@ function Note({ text, strokes, boardLeft, layout, reduced }: { text: string; str
     if (w > 0 && h > 0 && (Math.abs(w - size.w) > 0.5 || Math.abs(h - size.h) > 0.5)) setSize({ w, h })
   })
   const r = strokes.code?.r
+  const code = strokes.code?.mark.rect
   const spot = useMemo(() => {
     if (!r) return undefined
     // The branch's own stretch of the spine (up to where it meets the code loop): what the note keeps off.
     const join = r.at.findIndex((t) => t >= r.split)
     const arm = r.spine.slice(0, join < 0 ? r.spine.length : join + 1)
-    return noteSpot(r.ring, size, boardLeft, { x: 0, y: 0, w: layout.width, h: layout.height }, arm)
-  }, [r, size, boardLeft, layout.width, layout.height])
+    return noteSpot(r.ring, size, boardLeft, { x: 0, y: 0, w: layout.width, h: layout.height }, arm, code)
+  }, [r, code, size, boardLeft, layout.width, layout.height])
   // Keep the last place while the branch comes off, so the note leaves from where it was.
   const last = useRef(spot)
   if (spot) last.current = spot

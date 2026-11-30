@@ -10,6 +10,7 @@
  *   flyoutFallback where the small flyout would sit when the board opens without one (the step's focus view)
  *   codeRight     the right edge of the code the probe found (what the board keeps clear of)
  *   clipCode      a code rect the branch may land on (on this display, in VS Code, clear of the board, a whole span)
+ *   codeLoopRect  what the code loop is drawn round: the lines' rect a little shorter, so it stays off the next lines
  *   elementRing   the loop's own box round a part of the drawing (buddy marks.ts ringBox)
  *   elementBox    the drawing's box for a part's element ('weights:k' falls back to 'weights')
  *   leftmost      nothing lit to the left of this element: the input column, whose branch leaves sideways
@@ -99,6 +100,19 @@ export function clipCode(code: Rect | undefined, layout: Pick<Layout, 'origin' |
   return local
 }
 
+/**
+ * trim  the code loop is drawn round the lines' rect less this much at its top and its bottom (px): a line's rect is
+ *       its whole 18 px pitch, and the loop's swell round the full pitch runs into the lines above and below
+ * minH  never trimmed below this height
+ */
+export const CODE_LOOP = { trim: 1.5, minH: 12 } as const
+
+/** The rect the code loop is drawn round (Branch: stroke 2's reach()): the lines' rect trimmed vertically (CODE_LOOP). */
+export function codeLoopRect(code: Rect): Rect {
+  const h = Math.max(Math.min(code.h, CODE_LOOP.minH), code.h - 2 * CODE_LOOP.trim)
+  return { x: code.x, y: code.y + (code.h - h) / 2, w: code.w, h }
+}
+
 // ---- the part on the drawing ------------------------------------------------------------------------------------
 
 /** The loop's own box round an element of the drawing (what buddy's reach() draws round it). `within`: the screen. */
@@ -172,14 +186,15 @@ export type NoteSpot = Point & { w: number; side: NoteSide }
 /**
  * Where the part's note goes (its top-left and width, window coordinates). `ring`: the loop round the code lines;
  * `size`: the note's size as measured (or guessed); `boardLeft`: the board's left edge; `bounds`: the display;
- * `branch`: the branch's centerline, which the note keeps off when it can.
+ * `branch`: the branch's centerline, which the note keeps off when it can; `code`: the code lines' own rect (default:
+ * the loop), whose left edge the note starts at below or above.
  *   right  of the loop when at least NOTE.right px are free before boardLeft - boardGap (short lines leave room),
  *          sliding down (then up) along the loop until it is off the branch;
- *   below  else, left-aligned with the loop, so it never sits over the gutter (the line numbers left of the code);
+ *   below  else, left-aligned with the code (not the loop, which swells left over the gutter: the line numbers);
  *   above  when below doesn't fit or crosses the branch.
  * Its width is min(maxW, the room before the board), never less than minW.
  */
-export function noteSpot(ring: Rect, size: { w: number; h: number }, boardLeft: number, bounds: Rect, branch?: readonly Point[]): NoteSpot {
+export function noteSpot(ring: Rect, size: { w: number; h: number }, boardLeft: number, bounds: Rect, branch?: readonly Point[], code: Rect = ring): NoteSpot {
   const limit = boardLeft - NOTE.boardGap
   const y0 = bounds.y + NOTE.edge
   const y1 = bounds.y + bounds.h - NOTE.edge
@@ -198,8 +213,8 @@ export function noteSpot(ring: Rect, size: { w: number; h: number }, boardLeft: 
     }
   }
 
-  // Under (or over) the loop, from its left edge: the gutter is left of the code, so never further left than that.
-  const x = Math.max(ring.x, bounds.x + NOTE.edge)
+  // Under (or over) the loop, from the code's left edge: the gutter is left of the code, so never further left than that.
+  const x = Math.max(code.x, bounds.x + NOTE.edge)
   const w = Math.max(NOTE.minW, Math.min(size.w, NOTE.maxW, limit - x))
   const below = ring.y + ring.h + NOTE.gap
   const above = ring.y - NOTE.gap - h

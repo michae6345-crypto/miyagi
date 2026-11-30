@@ -4,15 +4,27 @@
  * reads of a part's lines agree, and the strip's words. Unit-tested in test/archMap.test.ts.
  *
  *   tourIds(parts)                      the tour's stops: the first part per element slot, in data order
- *   focusIds(parts, focus)              the step's focus parts that exist, in data order
+ *   focusIds(parts, focus)              the step's focus parts that exist, in focus order (the order to show them)
+ *   focusStops(parts, focus, located)   the step's focus view: found or not written yet, if one of them is on screen
  *   partForElement(parts, el, focus)    the part a click on `el` shows (focus wins, then the first; weights:k -> weights)
  *   litElements(parts, ids)             the elements those parts light ('weights' lights every band)
  *   isConnected(located)                at least one part found in the file, on screen or one scroll away
  *   nextLocated(prev, answer, ...)      a part's new answer, and whether it agrees with the read before it (stable)
  *   reasonLine / lineRef / stepSnippet  the strip's words when there is no branch
+ *   pollDelay / probeDelay              when a stop's part, and the flyout's probe, are asked for again
  */
 import type { Rect } from '../../core/geometry'
-import { REVEAL_SETTLE_MS, STABLE_PX, type CodeAnchor, type DiagramPart, type Located, type LocatedPart, type LocateReason } from './types'
+import {
+  POLL_FAST_FOR_MS,
+  POLL_MS,
+  POLL_SLOW_MS,
+  POLL_STOP_MS,
+  PROBE_MS,
+  PROBE_SLOW_MS,
+  PROBE_TRIES,
+  REVEAL_SETTLE_MS,
+  STABLE_PX,
+  type CodeAnchor, type DiagramPart, type Located, type LocatedPart, type LocateReason } from './types'
 
 /** code.locate takes at most this many parts (shared/contracts CODE_LOCATE_MAX). */
 export const LOCATE_MAX = 12
@@ -44,25 +56,26 @@ export function tourIds(parts: readonly DiagramPart[]): string[] {
   return out
 }
 
-/** The step's focus parts that this step has, in data order (none: []). */
+/** The step's focus parts that this step has, in focus order: the data's order to show them (none: []). */
 export function focusIds(parts: readonly DiagramPart[], focus: readonly string[] | undefined): string[] {
   if (!focus?.length) return []
-  const want = new Set(focus)
-  return parts.filter((p) => want.has(p.id)).map((p) => p.id)
+  const have = new Set(parts.map((p) => p.id))
+  const out: string[] = []
+  for (const id of focus) if (have.has(id) && !out.includes(id)) out.push(id)
+  return out
 }
 
 /**
  * The part a click on `element` shows. Candidates: the parts drawn on that element; for a band ('weights:<k>') with
- * none, the parts on 'weights' (and for 'weights' with none, the parts on any band). Among them a focus part wins,
- * else the first in data order. Undefined: nothing of this step is drawn there.
+ * none, the parts on 'weights' (and for 'weights' with none, the parts on any band). Among them the first focus part
+ * (in focus order) wins, else the first in data order. Undefined: nothing of this step is drawn there.
  */
 export function partForElement(parts: readonly DiagramPart[], element: string, focus?: readonly string[]): string | undefined {
   let cands = parts.filter((p) => p.element === element)
   if (!cands.length && BAND.test(element)) cands = parts.filter((p) => p.element === WEIGHTS)
   if (!cands.length && element === WEIGHTS) cands = parts.filter((p) => !!p.element && BAND.test(p.element))
   if (!cands.length) return undefined
-  const f = new Set(focus ?? [])
-  return (cands.find((p) => f.has(p.id)) ?? cands[0]).id
+  return (focus ?? []).find((id) => cands.some((p) => p.id === id)) ?? cands[0].id
 }
 
 /**
@@ -113,6 +126,17 @@ export function needsReveal(l: Pick<Located, 'line' | 'endLine' | 'rect'> | unde
   if (!l?.rect) return true
   const rows = num(l.line) && num(l.endLine) && l.endLine >= l.line ? l.endLine - l.line + 1 : 1
   return l.rect.h / rows < MIN_ROW_PT
+}
+
+/**
+ * The step's focus view (design UX 7), in focus order: the focus parts found in the file (partConnected) and those
+ * not written yet (not_in_file: a stop with no branch, where the strip shows the step's own lines). [] unless at least
+ * one focus part is connected with its lines on screen (a rect): that decides whether the board opens on them.
+ */
+export function focusStops(parts: readonly DiagramPart[], focus: readonly string[] | undefined, located: Readonly<Record<string, Where | undefined>>): string[] {
+  const ids = focusIds(parts, focus)
+  if (!ids.some((id) => partConnected(located[id]) && !!located[id]?.rect)) return []
+  return ids.filter((id) => partConnected(located[id]) || located[id]?.reason === 'not_in_file')
 }
 
 /** The step is connected when at least one part is (see partConnected). Only no_editor, not_in_file ...: not. */
@@ -218,4 +242,19 @@ export function codeAsks(parts: readonly DiagramPart[], ids: readonly string[]):
 export function probeIds(parts: readonly DiagramPart[], focus?: readonly string[]): string[] {
   const order = [...tourIds(parts), ...focusIds(parts, focus), ...parts.map((p) => p.id)]
   return codeAsks(parts, order).map((a) => a.id)
+}
+
+/**
+ * The next ask for the part a stop shows, `elapsed` ms into the stop: POLL_MS for its first POLL_FAST_FOR_MS, then
+ * POLL_SLOW_MS until POLL_STOP_MS. Undefined: no more (past that, or a part not in the file past the first stretch).
+ */
+export function pollDelay(elapsed: number, reason?: LocateReason): number | undefined {
+  if (elapsed < POLL_FAST_FOR_MS) return POLL_MS
+  if (reason === 'not_in_file' || elapsed >= POLL_STOP_MS) return undefined
+  return POLL_SLOW_MS
+}
+
+/** The flyout's next probe after `tries` asks while not connected: PROBE_MS for PROBE_TRIES asks, then PROBE_SLOW_MS. */
+export function probeDelay(tries: number): number {
+  return tries < PROBE_TRIES ? PROBE_MS : PROBE_SLOW_MS
 }

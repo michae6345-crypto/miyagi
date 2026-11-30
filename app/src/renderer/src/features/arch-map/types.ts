@@ -73,10 +73,23 @@ export const DIM = 0.3
 export const STABLE_PX = 6
 /** The later of two agreeing reads must be asked at least this long after a reveal (OCR frames are <= 1 s old). */
 export const REVEAL_SETTLE_MS = 1100
-/** While a part is shown, its lines are asked for again this often (no reveal). */
+/**
+ * While a part is shown its lines are asked for again (no reveal, model.pollDelay): every POLL_MS for the stop's first
+ * POLL_FAST_FOR_MS, then every POLL_SLOW_MS, none after POLL_STOP_MS (a new stop, a click on a part, starts it again).
+ * A part not in the file yet is asked only in the first POLL_FAST_FOR_MS.
+ */
 export const POLL_MS = 1500
-/** The probe while the flyout is open and not connected yet: every PROBE_MS, at most PROBE_TRIES. */
+export const POLL_FAST_FOR_MS = 20_000
+export const POLL_SLOW_MS = 5000
+export const POLL_STOP_MS = 120_000
+/**
+ * The probe while the flyout is open on the live network and not connected yet (model.probeDelay): every PROBE_MS for
+ * PROBE_TRIES asks, then every PROBE_SLOW_MS for as long as that lasts. A check.updated for the step on screen also
+ * probes, PROBE_CHECK_MS after the last one (code pasted with the flyout open shows the controls).
+ */
 export const PROBE_MS = 3000
 export const PROBE_TRIES = 5
+export const PROBE_SLOW_MS = 10_000
+export const PROBE_CHECK_MS = 1000
 /** bon's mark ids start with this, so only ours are faded. */
 export const MARK_PREFIX = 'arch:'

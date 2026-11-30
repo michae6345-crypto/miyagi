@@ -18,12 +18,14 @@
  * ("layer:k", "weights:k" = the edges out of layer k, "weights" = all of them) gets a transparent rect carrying
  * data-arch-el, on top, for clicks and for arch-map to measure; elements outside `lit` draw at DIM; `hot` (and the one
  * under the pointer) a touch stronger; `wide` (the board) drops the 588 px cap and draws the data's labels over the
- * columns and the bands.
+ * columns and the bands, above the highest loop bon can draw round any element. The card pins data-theme="dark" (the
+ * island's inks on its black) only when `parts` is given.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { color, duration, ease as easing, font } from '../../core/theme'
 import { DIM, type FiringParts } from '../arch-map/types'
+import { RING, ringBox } from '../buddy/marks'
 
 /**
  * Mockup 11 (Michael, Sun 2:58 AM): the network sits on its own black card in both appearances (the island color), so
@@ -183,6 +185,16 @@ const LABEL_PX = 12
 const LABEL_ROW = 16
 const LABEL_CH = 6.6
 const LABEL_GAP = 8
+/** A label may turn 600 (hot): the collision check counts it this much wider. */
+const LABEL_BOLD = 1.08
+/**
+ * bon's loop round an element reaches past buddy marks.ts ringBox by at most this share of its half-height (marks.ts
+ * GROWN: the drift and the wobble, both outward). Row 0's labels sit LABEL_CLEAR above the highest loop, LABEL_DESC
+ * being the part of a 12 px label below its baseline.
+ */
+const RING_STRAY = (1 + RING.drift) * (1 + RING.wobble * 3.2) - 1
+const LABEL_CLEAR = 6
+const LABEL_DESC = 3
 /** The input / output names are 13 px italic: NAME_CH per character (as `nameW`). */
 const NAME_CH = 7.4
 const FADE = `opacity ${duration.base}s cubic-bezier(${easing.out.join(',')})`
@@ -201,11 +213,12 @@ type Label = { el: string; text: string; x: number; w: number; row: number }
 
 /**
  * Wide-mode labels: every layer's over its column (row 0), every band's over the middle of its band ('weights' on the
- * middle band unless a 'weights:k' names it), raised a row while it would touch a label already placed.
+ * middle band unless a 'weights:k' names it), raised a row while it would touch a label already placed in that row
+ * (widths counted as if bold, so a label turning hot never runs into its neighbour).
  */
 function placeLabels(labels: Record<string, string>, cols: number[], mid: number): Label[] {
   const out: Label[] = []
-  const width = (t: string): number => t.length * LABEL_CH
+  const width = (t: string): number => t.length * LABEL_CH * LABEL_BOLD
   cols.forEach((cx, k) => {
     const text = labels[`layer:${k}`]
     if (text) out.push({ el: `layer:${k}`, text, x: cx, w: width(text), row: 0 })
@@ -340,8 +353,15 @@ export function Firing({ data, parts }: { data: Record<string, unknown>; compact
     }
   }
   const placed = named ? placeLabels(named, cols, midBand) : []
-  /** Row 0's baseline: 10 px above the tallest column's rect, so a ring round the column clears its label. */
-  const rowBase = Math.min(...layers.map((_, l) => span(l)[0])) - 10
+  /**
+   * Row 0's baseline: LABEL_CLEAR above the highest point bon's loop round ANY element can reach (ringBox, plus its
+   * stray), so no loop runs through a label. Measured in the drawing's own units (the board shows it at about 1.2x).
+   */
+  const ringTop = (b: Box): number => {
+    const r = ringBox(b)
+    return r.y - (r.h / 2) * RING_STRAY
+  }
+  const rowBase = placed.length ? Math.min(...boxes.map(([, b]) => ringTop(b))) - LABEL_CLEAR - LABEL_DESC : 0
   const top = placed.length ? Math.min(0, Math.floor(rowBase - Math.max(...placed.map((p) => p.row)) * LABEL_ROW - LABEL_PX)) : 0
   const strong = (el: string): boolean => !!parts && (within(el, parts.hot) || within(el, over))
   /** A label is stronger only for its own element ('weights' shown doesn't bold a 'weights:k' label). */
@@ -540,8 +560,15 @@ export function Firing({ data, parts }: { data: Record<string, unknown>; compact
   const val = 'text-[19px] font-semibold leading-[24px] tracking-[-.01em]'
   const cell = 'mr-[14px] flex flex-col gap-[2px] border-r pr-[14px]'
   const small = 'ml-[4px] text-[13px] font-medium tracking-normal'
+  // With parts (the board, the connected flyout: both under data-theme="auto") the black card pins the island's inks,
+  // so the part labels and the hot ring stay light in the light appearance too. Without parts: the markup as before.
   return (
-    <div data-part="nn-firing" className="rounded-[16px] border px-[16px] py-[14px]" style={{ background: color.island, borderColor: ink.edge, color: ink.text }}>
+    <div
+      data-part="nn-firing"
+      data-theme={parts ? 'dark' : undefined}
+      className="rounded-[16px] border px-[16px] py-[14px]"
+      style={{ background: color.island, borderColor: ink.edge, color: ink.text }}
+    >
       {net}
       {(frame.epoch !== undefined || frame.loss !== undefined || yhat !== undefined) && (
         <div className="mt-[6px] flex flex-wrap items-stretch gap-y-[8px] border-t pt-[12px]" style={{ ...num, borderColor: ink.rule }}>
