@@ -2049,7 +2049,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
                     log.exception("bad %s: %s", _brief(raw), _redact(raw))
             elif (raw.get("type") in V2_INSTANT or raw.get("type") in SKILL_INSTANT
                   or raw.get("type") in PLAN_INSTANT or raw.get("type") in ASSIST_INSTANT
-                  or raw.get("type") in AMBIENT_INSTANT or raw.get("type") in SELECTION_INSTANT):  # a read never waits behind a build
+                  or raw.get("type") in AMBIENT_INSTANT or raw.get("type") in SELECTION_INSTANT
+                  or raw.get("type") in CODE_INSTANT):  # a read never waits behind a build
                 t = asyncio.create_task(answer(raw))
                 side.add(t)
                 t.add_done_callback(side.discard)

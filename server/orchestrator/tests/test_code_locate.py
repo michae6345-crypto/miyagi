@@ -267,3 +267,15 @@ def test_engine_lists_and_answers_code_locate_beside_the_queue(quiet_env, monkey
     assert got and got[0]["reqId"] == "q1" and got[0]["parts"][0]["rect"]["h"] == 40
     assert not [m for m in other.sent if m["type"] == "code.located"]  # never broadcast
     assert calls == []
+
+
+def test_code_locate_never_waits_behind_the_lesson_queue():
+    """The websocket loop answers code.locate as a side task (like selection.*), never queued behind a check or a build:
+    a tour stop asks while the engine may be busy checking the step."""
+    import inspect
+
+    from server.orchestrator import main
+
+    src = inspect.getsource(main)
+    beside = src[src.index("elif (raw.get(\"type\") in V2_INSTANT"):src.index("# a read never waits behind a build")]
+    assert "CODE_INSTANT" in beside
