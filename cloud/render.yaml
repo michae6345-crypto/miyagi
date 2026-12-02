@@ -35,6 +35,8 @@ services:
         value: "35"
       - key: LINK_MAX_INSTALLS_PER_USER
         value: "10"
+      - key: PRO_EMAILS            # comp accounts: verified sign-in with one of these emails = pro plan (no caps).
+        sync: false                # dashboard only: the addresses are personal data, never in this repo
       - key: ALLOWED_ANTHROPIC_MODELS
         value: claude-sonnet-5-5,claude-haiku-5-5
       # Gemini off (D1: Claude only at launch): every /v1/gemini call gets 403 gemini_disabled. To bring it back

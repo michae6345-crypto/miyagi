@@ -245,3 +245,41 @@ def test_link_answer_is_unchanged(make_cloud):
     _, h = install(client)
     r = client.post("/v1/link", headers=h, json={"access_token": access_token()})
     assert r.status_code == 200 and r.json() == {"ok": True, "user_id": USER}
+
+
+# ---------------------------------------------------------------- comp accounts (PRO_EMAILS)
+
+def test_pro_email_makes_the_install_pro_with_no_caps(make_cloud):
+    client, app_mod = make_cloud(PRO_EMAILS=f" someone@example.org , {EMAIL.upper()} ")
+    _tok, h = install(client)
+    r = session(client, h)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["plan"] == "pro"
+    assert body["caps"]["daily_usd"] is None and body["caps"]["tokens"] is None
+    th = next(iter(app_mod.store._q("SELECT token_hash FROM tokens")))["token_hash"]
+    assert app_mod._caps(th)["usd_cap"] == 0.0
+    assert app_mod._build_quota(th)["cap"] == 0
+
+
+def test_other_emails_stay_free(make_cloud):
+    client, _ = make_cloud(PRO_EMAILS="someone@example.org")
+    _tok, h = install(client)
+    body = session(client, h).json()
+    assert body["plan"] == "free" and body["caps"]["daily_usd"] == 3.0
+
+
+def test_unverified_email_is_not_made_pro(make_cloud):
+    client, app_mod = make_cloud(PRO_EMAILS=EMAIL)
+    _tok, h = install(client)
+    token = access_token(app_metadata={"provider": "email", "providers": ["email"]}, verified=False)
+    r = session(client, h, token)
+    assert r.json().get("plan", "free") == "free"  # linked as free, or refused: never pro
+    th = next(iter(app_mod.store._q("SELECT token_hash FROM tokens")))["token_hash"]
+    assert app_mod.store.get_token(th)["plan"] == "free"
+
+
+def test_pro_emails_unset_is_off(make_cloud):
+    client, _ = make_cloud()
+    _tok, h = install(client)
+    assert session(client, h).json()["plan"] == "free"
