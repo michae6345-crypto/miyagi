@@ -1,0 +1,348 @@
+<title>miyagi on iPad</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a founders' decision doc, calm and dense
+   IDEA miyagi's own product sheet: the three iPad shapes drawn as real screens in the app's dark glass
+   PICTURE three iPad frames (Workspace, Beside, Second screen) across the first screen, verdict under each
+   COLOUR brand paper #F6F6F3 + ink; island black; green only on a passed check; pastels only on the five help options
+   TYPE Bricolage Grotesque everywhere (the brand's app face)
+   LAYOUT title + answer across the top, three devices full width under it; phone: stacked, devices one per row */
+:root{color-scheme:light dark;--bg:light-dark(#F6F6F3,#151412);--ink:light-dark(#141414,#F4F4F5);--label:light-dark(rgba(20,20,20,.64),rgba(255,255,255,.62));--faint:light-dark(rgba(20,20,20,.42),rgba(255,255,255,.42));--hair:light-dark(rgba(20,20,20,.12),rgba(255,255,255,.12));--raised:light-dark(#FFFFFF,#1E1D1B);--green:#30D158;--sky:#C5E4F9;--pink:#F9C5D5;--lilac:#D9D2FF;--peach:#FBD5BE;--sea:#BFEBE6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Bricolage Grotesque",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(36px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 8px;font-weight:650}
+h3{font-size:19px;margin:0 0 6px;font-weight:650}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:clamp(17px,1.6vw,20px);color:var(--ink);max-width:62ch}
+.meta{color:var(--label);font-size:14px;margin-bottom:18px}
+a{color:inherit;text-underline-offset:2px}
+.sub{color:var(--label);max-width:70ch}
+hr{border:0;border-top:1px solid var(--hair);margin:0}
+/* hero devices */
+.devices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,32px);margin-top:28px;align-items:start}
+.dev h3{margin-top:14px}
+.verdict{display:inline-block;font-size:13px;font-weight:600;border:1px solid var(--ink);border-radius:99px;padding:2px 10px;margin-bottom:6px}
+.verdict.solid{background:var(--ink);color:var(--bg)}
+.dev p{font-size:15px;color:var(--label)}
+.ipad{container-type:inline-size;background:#0b0b0b;border-radius:clamp(14px,2vw,26px);padding:clamp(6px,.9vw,11px);aspect-ratio:4/3;box-shadow:0 0 0 1px var(--hair)}
+.scr{position:relative;height:100%;border-radius:4cqw;overflow:hidden;background:#3a3936;font-size:2.5cqw;color:#F4F4F5;line-height:1.3}
+.win{position:absolute;background:#151412;border-radius:2.4cqw;overflow:hidden;box-shadow:0 0 0 .3cqw rgba(255,255,255,.08)}
+.island{position:absolute;left:50%;transform:translateX(-50%);top:1.6cqw;background:#000;border-radius:99px;height:5.2cqw;display:flex;align-items:center;gap:1.4cqw;padding:0 2cqw 0 1.4cqw;white-space:nowrap;z-index:2;font-weight:600}
+.island svg{width:3.6cqw;height:3.6cqw}
+.dot{width:1.6cqw;height:1.6cqw;border-radius:50%;background:#8E8E93;flex:none}
+.pane{position:absolute;padding:2.4cqw}
+.ed{left:0;top:0;bottom:0;width:58%;background:#151412;padding-top:8cqw}
+.ln{height:1.25cqw;border-radius:1cqw;background:rgba(255,255,255,.16);margin:0 0 1.5cqw}
+.ln.k{background:rgba(255,255,255,.34)}
+.ln.n{margin-left:3cqw}
+.out{position:absolute;left:2.4cqw;right:2.4cqw;bottom:2.4cqw;background:#000;border-radius:1.6cqw;padding:1.8cqw;font-family:ui-monospace,Menlo,monospace;font-size:2.1cqw;color:rgba(255,255,255,.7)}
+.panel{right:0;top:0;bottom:0;width:42%;background:#1E1D1B;padding-top:8cqw;border-left:.3cqw solid rgba(255,255,255,.08)}
+.stepn{color:rgba(255,255,255,.6);font-size:2.1cqw}
+.stept{font-weight:650;font-size:3.1cqw;margin:.6cqw 0 1.4cqw}
+.chk{display:flex;align-items:center;gap:1.2cqw;font-size:2.2cqw;margin-bottom:1cqw;color:rgba(255,255,255,.85)}
+.tick{width:2.6cqw;height:2.6cqw;border-radius:50%;background:var(--green);display:grid;place-items:center;flex:none}
+.tick svg{width:1.7cqw;height:1.7cqw}
+.ring{width:2.6cqw;height:2.6cqw;border-radius:50%;border:.35cqw solid #8E8E93;flex:none}
+.prim{background:#fff;color:#141414;border-radius:1.8cqw;text-align:center;font-weight:650;padding:1.5cqw 0;margin:2cqw 0 1.6cqw}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:1cqw}
+.chip{border-radius:1.4cqw;color:#141414;text-align:center;padding:1cqw 0;font-size:2cqw;font-weight:600;white-space:nowrap}
+.sky{background:var(--sky)}.pink{background:var(--pink)}.lilac{background:var(--lilac)}.sea{background:var(--sea)}.peach{background:var(--peach)}
+.cell{background:#232220;border-radius:1.4cqw;padding:1.6cqw;margin-bottom:1.6cqw}
+.share{position:absolute;right:2.2cqw;bottom:2.2cqw;font-size:1.9cqw;color:rgba(255,255,255,.62);display:flex;gap:1cqw;align-items:center}
+.video{background:#000;border-radius:1.6cqw;aspect-ratio:16/6.4;display:grid;place-items:center;margin-bottom:1.6cqw}
+.video i{width:0;height:0;border-left:3cqw solid rgba(255,255,255,.7);border-top:1.8cqw solid transparent;border-bottom:1.8cqw solid transparent}
+.duo{display:grid;grid-template-columns:30% 1fr;gap:3cqw;align-items:end;height:100%}
+.mac{container-type:inline-size}
+.mac .lid{background:#0b0b0b;border-radius:8px 8px 0 0;padding:5px;aspect-ratio:16/10}
+.mac .lid div{height:100%;background:#151412;border-radius:1cqw;padding:6cqw 5cqw}
+.mac .lid .ln{height:4cqw;margin-bottom:5cqw;background:rgba(255,255,255,.3)}
+.mac .base{height:6px;background:#2a2a2a;border-radius:0 0 6px 6px;margin:0 -6%}
+.mac p{font-size:13px;color:var(--label);text-align:center;margin:8px 0 0}
+/* tables */
+.scroll{overflow-x:auto;margin-top:18px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--hair)}
+th{font-weight:600;color:var(--label);font-size:14px}
+td:first-child{font-weight:600}
+.tag{display:inline-block;font-size:13px;font-weight:600;border-radius:99px;padding:1px 9px;white-space:nowrap;margin-bottom:4px}
+.t-no{background:var(--ink);color:var(--bg)}
+.t-ch{border:1.5px solid var(--ink)}
+.t-ok{border:1px dashed var(--faint);color:var(--label)}
+/* shapes */
+.shape{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(20px,3vw,40px);padding-block:28px;border-top:1px solid var(--hair)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px}
+.facts h4{margin:0 0 4px;font-size:14px;color:var(--label);font-weight:600}
+.facts p,.facts li{font-size:15px}
+.facts ul{margin:0;padding-left:18px}
+.eff{font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+/* share bar */
+.bar{display:flex;height:56px;border-radius:10px;overflow:hidden;margin:20px 0 10px;border:1px solid var(--hair)}
+.bar div{display:flex;align-items:center;padding:0 12px;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
+.b1{background:var(--ink);color:var(--bg)}
+.b2{background:color-mix(in srgb,var(--ink) 45%,var(--bg));color:var(--bg)}
+.b3{background:color-mix(in srgb,var(--ink) 14%,var(--bg))}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--label)}
+.legend b{color:var(--ink)}
+/* engine split */
+.split{display:grid;grid-template-columns:minmax(0,1fr) 80px minmax(0,1fr);gap:0;margin-top:22px;align-items:stretch}
+.box{border:1.5px solid var(--ink);border-radius:20px;padding:18px 20px;background:var(--raised)}
+.box h3{font-size:17px}
+.box ul{margin:8px 0 0;padding-left:18px;font-size:15px}
+.wire{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:13px;color:var(--label);text-align:center}
+.wire span{display:block;width:100%;border-top:1.5px dashed var(--ink);margin:6px 0}
+.q{display:inline-block;font-size:12px;font-weight:600;border:1px solid var(--faint);border-radius:99px;padding:0 7px;color:var(--label)}
+/* phases */
+.phases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:22px;border-top:3px solid var(--ink)}
+.ph{padding:14px 18px 6px 0;position:relative}
+.ph::before{content:"";position:absolute;top:-9px;left:0;width:15px;height:15px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.ph.now::before{background:var(--ink)}
+.ph .when{font-size:14px;color:var(--label);margin:6px 0 2px}
+.ph ul{margin:6px 0 0;padding-left:18px;font-size:15px}
+ol.qs{padding-left:22px;columns:2;column-gap:40px;margin:16px 0 0}
+ol.qs li{break-inside:avoid;margin-bottom:12px}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+.src{font-size:14px;color:var(--label);columns:2;column-gap:32px}
+.src a{display:block;margin-bottom:4px;overflow-wrap:anywhere}
+@media(max-width:900px){.devices{grid-template-columns:minmax(0,1fr);max-width:560px}.shape{grid-template-columns:minmax(0,1fr)}.phases{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:24px}}
+@media(max-width:640px){.facts{grid-template-columns:minmax(0,1fr)}.split{grid-template-columns:minmax(0,1fr)}.wire{padding:10px 0}.wire span{width:0;height:24px;border-top:0;border-left:1.5px dashed var(--ink)}ol.qs,.src{columns:1}.phases{grid-template-columns:minmax(0,1fr)}.bar div{font-size:12px;padding:0 6px}table{font-size:14px}th,td{padding:8px 6px}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="tree" viewBox="0 0 100 100"><g fill="#c2694a"><rect x="18" y="73" width="64" height="6" rx="2"/><path d="M22 79H78L74 89H26Z"/></g><g fill="#a07a5c"><path d="M53.6 69.2L52.99 68.84L52.49 68.5L52.08 68.18L51.74 67.89L51.48 67.64L51.26 67.4L51.09 67.19L50.94 66.99L50.82 66.78L50.71 66.56L50.63 66.31L50.56 66.02L50.52 65.68L50.51 65.3L50.53 64.86L50.58 64.38L50.68 63.86L50.81 63.29L50.98 62.69L51.18 62.05L51.41 61.38L51.68 60.68L51.97 59.96L52.29 59.21L52.63 58.44L52.98 57.64L53.35 56.83L53.73 55.99L54.11 55.14L54.49 54.26L54.87 53.37L55.25 52.45L55.61 51.52L55.96 50.57L56.3 49.6L56.6 48.61L56.89 47.59L57.14 46.56L57.35 45.51L57.52 44.44L57.64 43.35L57.72 42.24L57.73 41.12L57.69 39.98L57.58 38.83L57.4 37.67L57.15 36.5L56.82 35.33L56.42 34.16L55.93 33L55.37 31.83L54.72 30.67L53.99 29.51L53.18 28.35L52.27 27.2L51.29 26.06L46.71 29.94L47.45 30.93L48.1 31.89L48.66 32.82L49.14 33.72L49.53 34.6L49.86 35.46L50.12 36.29L50.32 37.1L50.46 37.89L50.55 38.66L50.58 39.41L50.58 40.16L50.53 40.9L50.44 41.63L50.31 42.37L50.15 43.09L49.95 43.82L49.72 44.56L49.45 45.29L49.16 46.02L48.84 46.76L48.5 47.5L48.13 48.25L47.74 48.99L47.33 49.74L46.91 50.49L46.47 51.25L46.02 52.01L45.57 52.77L45.11 53.54L44.65 54.32L44.19 55.1L43.74 55.89L43.29 56.7L42.86 57.51L42.43 58.34L42.03 59.19L41.65 60.06L41.29 60.95L40.97 61.88L40.69 62.84L40.46 63.83L40.29 64.86L40.18 65.92L40.16 67.03L40.22 68.15L40.39 69.3L40.66 70.46L41.04 71.6L41.52 72.73L42.11 73.83L42.8 74.9L43.58 75.93L44.44 76.91L45.38 77.87L46.4 78.8Z"/><circle cx="49" cy="28" r="3"/></g><g fill="#30d158"><clipPath id="t0"><rect x="-10" y="-10" width="120" height="60"/></clipPath><g clip-path="url(#t0)"><circle cx="23" cy="46" r="7"/><circle cx="32" cy="42" r="9"/><circle cx="40" cy="46" r="6.5"/><rect x="23" y="43.5" width="17" height="6.5"/></g><clipPath id="t1"><rect x="-10" y="-10" width="120" height="50"/></clipPath><g clip-path="url(#t1)"><circle cx="61" cy="36" r="6.5"/><circle cx="70" cy="32" r="9"/><circle cx="78" cy="36" r="6.5"/><rect x="61" y="33.5" width="17" height="6.5"/></g><clipPath id="t2"><rect x="-10" y="-10" width="120" height="38"/></clipPath><g clip-path="url(#t2)"><circle cx="43" cy="24" r="6.5"/><circle cx="50" cy="20" r="8.5"/><circle cx="57" cy="24" r="6.5"/><rect x="43" y="21.5" width="14" height="6.5"/></g></g></symbol><symbol id="ck" viewBox="0 0 12 12"><path d="M2.5 6.3l2.3 2.3 4.7-5" fill="none" stroke="#141414" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></defs></svg>
+
+<header class="band"><div class="in">
+  <div class="meta">Planning doc · Dec 5, 2026 · exploratory, no app code changed · source: <code>docs/IPAD.md</code></div>
+  <h1>miyagi on iPad: own the workspace first, sit beside apps on iPadOS 27</h1>
+  <p class="lead">The Mac overlay can't exist on iPad: there's no drawing over other apps, no global keys and no local engine. What can ship is one web-view app that reuses about 70% of today's renderer and runs Python and our checks on the iPad itself. It works in three ways.</p>
+
+  <div class="devices">
+    <div class="dev">
+      <div class="ipad"><div class="scr">
+        <div class="island"><svg><use href="#tree"/></svg>Step 2 of 6<span class="dot"></span></div>
+        <div class="pane ed">
+          <div class="ln k" style="width:40%"></div><div class="ln n" style="width:62%"></div><div class="ln n" style="width:50%"></div><div class="ln" style="width:30%"></div><div class="ln k" style="width:46%"></div><div class="ln n" style="width:70%"></div>
+          <div class="out">x_train max 1.0<br>x_test max 1.0</div>
+        </div>
+        <div class="pane panel">
+          <div class="stepn">Step 2 of 6</div><div class="stept">Scale the pixels</div>
+          <div class="chk"><span class="tick"><svg><use href="#ck"/></svg></span>x_train scaled</div>
+          <div class="chk"><span class="ring"></span>x_test scaled</div>
+          <div class="prim">Check my work</div>
+          <div class="chips"><span class="chip sky">Explain</span><span class="chip pink">Hint</span><span class="chip lilac">Show me</span><span class="chip sea">Diagram</span><span class="chip peach">Watch</span></div>
+        </div>
+      </div></div>
+      <h3>A. Workspace</h3>
+      <span class="verdict solid">Ship first</span>
+      <p>miyagi's own editor, notebook and Python. Checks are exact, not read off the screen.</p>
+    </div>
+    <div class="dev">
+      <div class="ipad"><div class="scr">
+        <div class="win" style="left:2.4cqw;top:2.4cqw;bottom:2.4cqw;width:57%;padding:2.4cqw;padding-top:3cqw">
+          <div class="stepn" style="margin-bottom:1.6cqw">your notebook app</div>
+          <div class="cell"><div class="ln k" style="width:55%"></div><div class="ln" style="width:72%;margin:0"></div></div>
+          <div class="cell"><div class="ln" style="width:64%"></div><div class="ln k" style="width:38%;margin:0"></div></div>
+          <div class="cell"><div class="ln" style="width:48%;margin:0"></div></div>
+        </div>
+        <div class="win" style="right:2.4cqw;top:2.4cqw;bottom:2.4cqw;width:35%">
+          <div class="island" style="top:1.4cqw"><svg><use href="#tree"/></svg><span class="dot"></span></div>
+          <div class="pane" style="inset:0;padding-top:8.4cqw;background:#1E1D1B">
+            <div class="stepn">Step 4 of 7</div><div class="stept">Plot the loss</div>
+            <div class="chk"><span class="ring"></span>Loss curve on screen</div>
+            <div class="prim">Check my work</div>
+            <div class="chips" style="grid-template-columns:1fr 1fr"><span class="chip sky">Explain</span><span class="chip pink">Hint</span></div>
+            <div class="share"><span class="dot"></span>Sharing screen</div>
+          </div>
+        </div>
+      </div></div>
+      <h3>B. Beside</h3>
+      <span class="verdict">Prototype on iPadOS 27</span>
+      <p>A window next to Juno, Pyto or Swift Playgrounds. It reads the full screen through ScreenCaptureKit (new in 27).</p>
+    </div>
+    <div class="dev">
+      <div class="duo">
+        <div class="mac"><div class="lid"><div><div class="ln k" style="width:60%"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:45%"></div><div class="ln k" style="width:70%"></div></div></div><div class="base"></div><p>code on the Mac</p></div>
+        <div class="ipad"><div class="scr" style="background:#151412">
+          <div class="island"><svg><use href="#tree"/></svg>Step 5 of 9<span class="dot"></span></div>
+          <div class="pane" style="inset:0;padding-top:8.4cqw">
+            <div class="video"><i></i></div>
+            <div class="stept" style="margin-top:0">Add a β curriculum</div>
+            <div class="chk"><span class="tick"><svg><use href="#ck"/></svg></span>Loss below 0.05</div>
+            <div class="prim" style="margin-bottom:0">Check my work</div>
+          </div>
+        </div></div>
+      </div>
+      <h3>C. Second screen</h3>
+      <span class="verdict">Test Sidecar now</span>
+      <p>The Mac engine does everything and the iPad holds the panel and video. Sidecar costs almost nothing, and a LAN client can come later.</p>
+    </div>
+  </div>
+</div></header>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>What the Mac model loses on iPad</h2>
+  <p class="sub">Every line is checked against Apple's docs, the App Review Guidelines or a DTS answer. Links are at the bottom.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>On the Mac</th><th>On iPad</th><th>What it means for us</th></tr></thead>
+    <tbody>
+      <tr><td>Overlay over every app</td><td><span class="tag t-no">Not possible</span><br>No API draws over other apps. Picture in Picture is for video and calls; a timer app shown as PiP "video" was rejected after 2 years.</td><td>The pill, spotlight and buddy stroke stay inside miyagi's own window. No PiP tricks.</td></tr>
+      <tr><td>Global hotkeys</td><td><span class="tag t-no">Not possible</span><br><code>UIKeyCommand</code> only reaches the focused app, with a hardware keyboard.</td><td>⌃⌥E and the others work while miyagi has focus. Push to talk becomes a button.</td></tr>
+      <tr><td>Reading the screen</td><td><span class="tag t-ch">Changed in iPadOS 27</span><br>ScreenCaptureKit is on iPad and replaces ReplayKit's broadcast extension. The person picks "full display"; frames come into our app and a background mode keeps the stream alive. There is no frontmost-app info and no Accessibility API.</td><td>Screen checks are possible beside other apps, on 27 and later only. It needs a prototype.</td></tr>
+      <tr><td>Local Python engine, running your code</td><td><span class="tag t-no">Not as-is</span><br>No child processes and no JIT outside the web view. Python can be embedded (PEP 730) or run as WebAssembly (Pyodide).</td><td>Learner code runs inside miyagi only. 2.5.2 explicitly allows this for teaching apps if the code is visible and editable.</td></tr>
+      <tr><td>Docking beside the editor</td><td><span class="tag t-ch">Changed in iPadOS 26</span><br>Split View is gone; windows are free-form and tiled. Slide Over came back in 26.1 for one app.</td><td>"Beside" means a tiled window or Slide Over. A visible window keeps running.</td></tr>
+      <tr><td>A web-view app</td><td><span class="tag t-ok">Allowed, scrutinized</span><br>4.2: apps must be "beyond a repackaged website". Capacitor apps have been rejected.</td><td>Offline Python, checks, Pencil and screen capture are what make it an app.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>Where iPad learners actually work</h2>
+  <p class="sub">On-device Python is real but has a fixed set of packages: nobody can pip-install compiled packages. Blender for iPad is on hold. We found no iPad app that coaches beside another app.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Tool</th><th>Now (late 2026)</th><th>How miyagi could check</th></tr></thead>
+    <tbody>
+      <tr><td>Juno, Carnets</td><td>Jupyter on-device, Python 3.13, numpy · pandas · matplotlib (Juno adds SciPy, sklearn, OpenCV)</td><td>Screen (27+), or the .ipynb shared to miyagi</td></tr>
+      <tr><td>Pyto, a-Shell</td><td>Python 3.14 / 3.13; Pyto's full version bundles torch</td><td>Screen; shared files</td></tr>
+      <tr><td>Swift Playgrounds 4.7</td><td>Swift 6, builds and uploads apps; no plugin points</td><td>Screen; shared files</td></tr>
+      <tr><td>vscode.dev · Codespaces</td><td>Runs on iPad Safari per Microsoft; no terminal in vscode.dev. Codespaces on iPad not officially stated</td><td>A web build of our VS Code companion posting to miyagi-cloud</td></tr>
+      <tr><td>Procreate, Nomad, Shapr3D</td><td>No public API, URL scheme or intents found</td><td>Screen only; drawing is hard to grade</td></tr>
+      <tr><td>Excel for iPad</td><td>Office.js add-ins run</td><td>An add-in can read the workbook</td></tr>
+      <tr><td>Blender</td><td>iPad port on hold since Jan 2026; Android tablets first</td><td>Not for now</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>The three shapes in detail</h2>
+  <div class="shape">
+    <div><h3>A. Workspace</h3><div class="eff">8–12 wk</div><p class="sub">plus the cloud build service · iPadOS 26+</p></div>
+    <div class="facts">
+      <div><h4>The learner sees</h4><p>One window: an editor or notebook on the left, the Mac's lesson panel on the right, and video above it. The island at the top of the window grows the cards. With the Pencil they can circle to ask. Keycaps work with a keyboard.</p></div>
+      <div><h4>The engine checks</h4><p>Everything except the screen types, exactly: the file buffer, notebook cells, exit code, output and metrics. It's "precision mode" all the time, running <code>server/checks</code> unchanged in Pyodide.</p></div>
+      <div><h4>Lost vs the Mac</h4><ul><li>The learner's own tools (VS Code, Blender, a terminal)</li><li>pip beyond Pyodide's packages: no torch</li><li>Ambient error-catching in other apps</li></ul></div>
+      <div><h4>Work</h4><ul><li>Capacitor shell and iPad profile: 1–2 wk</li><li>Editor, notebook and Pyodide: 3–4 wk</li><li>Checks in Pyodide (regex timeout shim): 1 wk</li><li>Touch and layout pass: 2–3 wk</li></ul></div>
+    </div>
+  </div>
+  <div class="shape">
+    <div><h3>B. Beside</h3><div class="eff">+8–11 wk</div><p class="sub">on A's shell · iPadOS 27+ · prototype first (2–3 wk)</p></div>
+    <div class="facts">
+      <div><h4>The learner sees</h4><p>Their notebook or Playgrounds tiled with miyagi, or miyagi in Slide Over. The first <em>Check my work</em> opens the system "share full display" picker, once a session. "Where?" shows a cropped screenshot inside miyagi, circled.</p></div>
+      <div><h4>The engine checks</h4><p><code>screen_contains</code> and <code>screen_absent</code> use on-device Vision OCR; visual checks use the cloud. File checks need the file shared ("Send to miyagi"). The app is inferred from the text, since iOS gives no frontmost app.</p></div>
+      <div><h4>Lost vs the Mac</h4><ul><li>Spotlight and pointing into the other app</li><li>Run-output checks the other app doesn't show</li><li>Anyone below iPadOS 27</li></ul></div>
+      <div><h4>Prototype must answer</h4><ul><li>Does capture continue while the other app has focus?</li><li>Battery and heat with OCR only at check time</li><li>Will App Review accept the screen-capture background mode? <span class="q">unverified</span></li></ul></div>
+    </div>
+  </div>
+  <div class="shape">
+    <div><h3>C. Second screen</h3><div class="eff">~1 wk · 3–5 wk</div><p class="sub">Sidecar · thin LAN client</p></div>
+    <div class="facts">
+      <div><h4>The learner sees</h4><p>They code on the Mac; the lesson panel and video live on the iPad. With the thin client the iPad also becomes a remote for Check and Hint.</p></div>
+      <div><h4>The engine checks</h4><p>Everything, because it's the Mac engine.</p></div>
+      <div><h4>Lost</h4><p>Nothing, but it needs a Mac, so it adds value for current users rather than reaching new ones.</p></div>
+      <div><h4>Work</h4><ul><li>Sidecar: an option in <code>platform.ts</code> to put the drawer on another display</li><li>Thin client: pairing by QR code, LAN binding instead of localhost, a security review</li></ul></div>
+    </div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>One renderer, three platforms</h2>
+  <p class="sub">The Windows rule holds only if the iPad runs the same <code>features/</code> tree. A web-view shell (Capacitor) keeps it: iPad becomes a third profile next to <code>darwin</code> and <code>win32</code>, and the features that need the screen just don't register there.</p>
+  <div class="bar" role="img" aria-label="features: 54k portable, 12k mixed, 9k desktop-only lines">
+    <div class="b1" style="flex:54">54k portable</div><div class="b2" style="flex:12">12k mixed</div><div class="b3" style="flex:9">9k desktop</div>
+  </div>
+  <div class="legend"><span><b>Portable:</b> library, skills, progress, plans, cards, the drawer, diagrams, the player, onboarding, account</span><span><b>Mixed:</b> buddy, settings, pill, voice</span><span><b>Desktop-only:</b> spotlight, annotate, circle, loupe, push to talk, notch, ambient</span></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Option</th><th>Shared</th><th>"Change once, everywhere"</th><th>Cost</th></tr></thead>
+    <tbody>
+      <tr><td>Capacitor (WKWebView) + Swift plugins</td><td>~70% of features as-is; stores, contract and theme 100%</td><td>Yes: one tree, a third profile</td><td>Lowest. Recommended</td></tr>
+      <tr><td>Plain WKWebView shell</td><td>Same</td><td>Yes</td><td>Same, with more Swift glue</td></tr>
+      <tr><td>React Native / Expo</td><td>Stores and contract; little UI unless rewritten</td><td>No: two UI trees drift</td><td>High</td></tr>
+      <tr><td>Native SwiftUI</td><td>Contract types only</td><td>No: a third UI kept in step by hand</td><td>Highest</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 style="margin-top:36px">Where the engine runs</h3>
+  <p class="sub">The UI speaks only <code>events.ts</code>, so it doesn't care where the other end lives.</p>
+  <div class="split">
+    <div class="box"><h3>On the iPad</h3><ul><li>The shared renderer in WKWebView</li><li>Pyodide: the learner's code and <code>server/checks</code>, the same Python as on the Mac</li><li>Swift: ScreenCaptureKit and Vision OCR (B), Keychain, the Pencil, the share sheet</li><li>The orchestrator, if the spike says it ports <span class="q">decide</span></li></ul></div>
+    <div class="wire"><span></span>events.ts<span></span></div>
+    <div class="box"><h3>miyagi-cloud</h3><ul><li>Today: the AI key proxy (hints, explain, ask, diagrams)</li><li>New: a lesson build service, running <code>server/lesson</code> as jobs; the Mac's cache benefits too</li><li>New: accounts with synced progress</li><li>The orchestrator, if hosted <span class="q">decide</span></li></ul></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>Phased plan</h2>
+  <div class="phases">
+    <div class="ph now"><h3>0 · Now to Jan</h3><div class="when">no iPad app</div><ul><li>Test Sidecar with the Mac build</li><li>Ask App Review about 2.5.2 and the screen-capture mode</li><li>1-week spike: can the orchestrator run in Pyodide?</li></ul></div>
+    <div class="ph"><h3>1 · About Q1</h3><div class="when">foundation + Workspace</div><ul><li>iPad profile, Capacitor bridge, touch pass</li><li>Cloud build service, accounts and sync</li><li>Python and data lessons, TestFlight</li></ul></div>
+    <div class="ph"><h3>2 · After prototype</h3><div class="when">Beside, iPadOS 27</div><ul><li>Capture and OCR plugin, used only at check time</li><li>"Send to miyagi" for files</li><li>Juno, Pyto, Playgrounds lessons</li></ul></div>
+    <div class="ph"><h3>Later</h3><div class="when">if the data asks</div><ul><li>Thin LAN client</li><li>Companion for vscode.dev and Codespaces</li><li>Excel add-in; Blender if it returns</li></ul></div>
+  </div>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>Decisions for the founders</h2>
+  <ol class="qs">
+    <li><b>Who is the iPad learner?</b> iPad-only students (build A and B) or Mac users with an iPad (C is enough)? This sets the order.</li>
+    <li><b>Is "inside miyagi" on-brand?</b> A trades "the apps you already use" for exact checks; B keeps the promise only on 27.</li>
+    <li><b>Hosted builds cost per lesson.</b> Same "Help this month" meter as the Mac, or iPad limits?</li>
+    <li><b>Accounts first?</b> Synced progress needs the account backend that's still mock data.</li>
+    <li><b>Minimum iPadOS:</b> 26 for A, 27 for B. Is that acceptable?</li>
+    <li><b>Pro on iPad:</b> in-app purchase rules apply <span class="q">not re-checked</span>. What price and cut?</li>
+    <li><b>The island without a notch:</b> a black pill at the top of miyagi's window, where every surface is born. OK?</li>
+    <li><b>Orchestrator:</b> hosted or on-device? The Phase 0 spike decides.</li>
+    <li><b>Owner:</b> does an iPad owner join the integrator rotation, as Windows did?</li>
+  </ol>
+</div></section>
+
+<hr>
+<section class="band"><div class="in">
+  <h2>Sources and what's unverified</h2>
+  <p class="sub">Unverified, worth testing ourselves: whether App Review accepts screen-capture for a tutor; whether capture keeps running while another app has focus; JupyterLite in iPad Safari; Pyodide's real memory ceiling; Codespaces on iPad Safari.</p>
+  <details><summary>All sources</summary><div class="src" style="margin-top:12px">
+    <a href="https://developer.apple.com/app-store/review/guidelines/">App Review Guidelines (2.5.2, 2.5.4, 4.2, 4.7)</a>
+    <a href="https://developer.apple.com/documentation/screencapturekit">ScreenCaptureKit (iOS/iPadOS 27)</a>
+    <a href="https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-on-ios">Capturing screen content on iOS</a>
+    <a href="https://developer.apple.com/forums/thread/831465">Apple engineer: SCContentSharingPicker replaces the broadcast extension</a>
+    <a href="https://developer.apple.com/forums/thread/856067">No entitlement needed on iOS (DTS)</a>
+    <a href="https://developer.apple.com/documentation/screencapturekit/scrunningapplication">SCRunningApplication: Mac only</a>
+    <a href="https://developer.apple.com/forums/thread/818940">DTS: screen-reading utilities on iOS</a>
+    <a href="https://developer.apple.com/forums/thread/651367">ReplayKit extension memory reports</a>
+    <a href="https://developer.apple.com/forums/thread/747499">No child processes (DTS)</a>
+    <a href="https://developer.apple.com/forums/thread/759238">No JIT (DTS)</a>
+    <a href="https://developer.apple.com/documentation/uikit/uikeycommand">UIKeyCommand</a>
+    <a href="https://developer.apple.com/documentation/uikit/uitraitcollection/activeappearance">Scene activation and activeAppearance</a>
+    <a href="https://developer.apple.com/documentation/backgroundtasks/bgcontinuedprocessingtask">BGContinuedProcessingTask</a>
+    <a href="https://developer.apple.com/videos/play/wwdc2021/10290/">WWDC21: PiP for custom content</a>
+    <a href="https://mjtsai.com/blog/2020/09/30/pop-out-timer-rejected-from-the-app-store/">Pop Out Timer rejection</a>
+    <a href="https://www.apple.com/newsroom/2025/06/ipados-26-introduces-powerful-new-features-that-push-ipad-even-further/">iPadOS 26 windowing</a>
+    <a href="https://www.macrumors.com/2025/11/03/apple-releases-ipados-26-1/">iPadOS 26.1 Slide Over</a>
+    <a href="https://www.techradar.com/tablets/ipad/ipados-26-1-just-brought-back-a-popular-multitasking-feature-but-im-still-waiting-for-this-useful-mode-to-return">Split View still missing</a>
+    <a href="https://developer.apple.com/wwdc26/guides/ipados/">WWDC26 iPadOS guide</a>
+    <a href="https://peps.python.org/pep-0730/">PEP 730: CPython on iOS</a>
+    <a href="https://apps.apple.com/ca/app/pyodios/id6762922366">Pyodios (Pyodide on iPad)</a>
+    <a href="https://apps.apple.com/app/juno/id6739004233">Juno</a>
+    <a href="https://apps.apple.com/us/app/carnets-jupyter/id1450994949">Carnets</a>
+    <a href="https://apps.apple.com/us/app/pyto-ide/id1436650069">Pyto</a>
+    <a href="https://apps.apple.com/us/app/a-shell/id1473805438">a-Shell</a>
+    <a href="https://apps.apple.com/app/id908519492">Swift Playgrounds</a>
+    <a href="https://code.visualstudio.com/docs/setup/vscode-web">vscode.dev</a>
+    <a href="https://www.macrumors.com/2026/02/27/blender-ipad-pro-app-development-halted/">Blender iPad on hold</a>
+    <a href="https://learn.microsoft.com/en-us/office/dev/add-ins/excel/excel-add-ins-overview">Excel add-ins</a>
+    <a href="https://ionic.io/blog/capacitor-8-5-released">Capacitor 8.5</a>
+    <a href="https://developer.apple.com/forums/thread/812889">Capacitor app rejected under 4.2</a>
+    <a href="https://docs.expo.dev/guides/dom-components/">Expo DOM components</a>
+    <a href="https://support.apple.com/102597">Sidecar</a>
+  </div></details>
+</div></section>
