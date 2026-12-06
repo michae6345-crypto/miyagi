@@ -15,6 +15,6 @@ c1d16021894de859c5b4ce37c0e6f7d265d8b92a:app/agents/eng-drop-vendors.md:generic-
 c575da769de50ca8ff65da5e2b01b0e747a47924:scripts/tests/test_beta_funnel.sh:generic-api-key:21
 
 # Dec 6 integrations (checked 2026-12-06): server/workspace/tests/test_notion_state.py's TOKEN is a made-up Notion
-# secret the tests feed the fake API; finalcut.fcpxml's key="9999/gaussianBlur/amount" is Final Cut's effect parameter path
+# secret the tests feed the fake API; finalcut.fcpxml line 47 is a Final Cut effect parameter's path (its key attribute)
 95627215f11c9b91b01815c7ced428c0546e7e5b:server/workspace/tests/test_notion_state.py:generic-api-key:17
 8a229edf96eb2406c629642228c9cf4e13f1ffb0:server/checks/tests/fixtures/video/finalcut.fcpxml:generic-api-key:47
