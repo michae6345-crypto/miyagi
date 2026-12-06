@@ -177,6 +177,11 @@ export function deriveRows(i: RowInput): Row[] {
   return [...grants, ...(comp ? [comp] : []), engineRow(i)]
 }
 
+/** The rows for a learner whose quick-question answers need no VS Code: without the companion row unless it's on. */
+export function forAnswers(rows: Row[], vscode: boolean): Row[] {
+  return vscode ? rows : rows.filter((r) => r.id !== 'companion' || r.state === 'passed')
+}
+
 export type Summary = {
   ready: number
   total: number

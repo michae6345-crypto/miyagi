@@ -50,6 +50,7 @@ import { press, spring } from '../../core/ui/motion'
 import { liftCard, Page as MotionPage } from '../plans/Motion'
 import { SourceTile } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
+import { useRecommendation } from '../onboarding-quiz/store'
 import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, Tabs, useWidth, type Tab } from '../plans/ui'
 
 /** New lesson: the launcher takes a goal or a pasted YouTube link (it builds; the library never does). */
@@ -294,9 +295,12 @@ function ShortLessons({ cols }: { cols: number }): ReactNode {
 }
 
 function FirstRun({ cols }: { cols: number }): ReactNode {
+  // The quick questions' plans lead (features/onboarding-quiz), then the catalog's first-run eight.
+  const rec = useRecommendation()
+  const ids = [...(rec?.plans ?? []), ...FIRST_RUN].filter((id, n, list) => list.indexOf(id) === n).slice(0, FIRST_RUN.length)
   return (
     <>
-      <StartAPlan ids={FIRST_RUN} cols={cols} />
+      <StartAPlan ids={ids} cols={cols} />
       <ShortLessons cols={cols} />
       <section>
         <ShelfHead>Or make your own</ShelfHead>
@@ -358,6 +362,7 @@ function withPlans(items: LibraryItem[], mine: PlanState[]): Item[] {
 
 function LibraryList(): ReactNode {
   const s = useLibrary()
+  const rec = useRecommendation()
   const mine = usePlans((p) => p.mine)
   const connected = useLesson((st) => st.connected)
   const [tab, setTab] = useState<LibTab>('all')
@@ -379,7 +384,7 @@ function LibraryList(): ReactNode {
   const fresh = s.loaded && s.items.length === 0 && mine.length === 0
   // Four the learner hasn't added: the mock's order (data tools first once a plan is going), then the rest of Start here.
   const has = (id: string): boolean => mine.some((m) => m.id === id || m.catalogId === id)
-  const toStart = (mine.length ? NEXT_UP : START_HERE).concat(FIRST_RUN).filter((id, n, list) => list.indexOf(id) === n && !has(id)).slice(0, 4)
+  const toStart = (mine.length ? NEXT_UP : [...(rec?.plans ?? []), ...START_HERE]).concat(FIRST_RUN).filter((id, n, list) => list.indexOf(id) === n && !has(id)).slice(0, 4)
 
   // A tab with nothing in it is hidden (All always shows). Counted before the search, so tabs never jump while typing.
   const total: Record<LibTab, number> = { all: all.length, progress: all.filter(inProgress).length, finished: all.filter(finished).length, ready: 0, plans: mine.length }

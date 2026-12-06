@@ -23,8 +23,9 @@
  *
  * ?flow=1&step=<step> is the one-window first run (features/shell/flow): the HOME window opens (never the setup window)
  * and the flow layer covers it, starting at that step:
- *   consent the consent screen, then setup (onboarding:agree stands in for main; consent is needed from intro,
- *           login and consent, and given for every later step)
+ *   consent the consent screen, then the questions, then setup (onboarding:agree stands in for main; consent is
+ *           needed from intro, login and consent, and given for every later step)
+ *   quiz    the quick questions (features/onboarding-quiz; &quizStep=2 opens on question 2), then Screen Recording
  *   intro   the intro, then Sign in        login   Sign in (intro seen)       screen  Screen Recording (signed out
  *   access  Accessibility (Screen on)      vscode  VS Code (both grants on)   engine  Getting miyagi ready (access 2.5 s)
  *   ready   You're ready                   done    You're ready, then Start by itself (the hand-off to home)
@@ -54,10 +55,10 @@ export function stageWindowSize(): { w: number; h: number } {
   return stageVariant && GUIDED.includes(stageVariant) ? FIRST_RUN_SIZE : windowSize.onboarding
 }
 
-export type FlowStep = 'intro' | 'login' | 'consent' | 'screen' | 'access' | 'vscode' | 'engine' | 'ready' | 'done'
-const FLOW_STEPS: readonly FlowStep[] = ['intro', 'login', 'consent', 'screen', 'access', 'vscode', 'engine', 'ready', 'done']
+export type FlowStep = 'intro' | 'login' | 'consent' | 'quiz' | 'screen' | 'access' | 'vscode' | 'engine' | 'ready' | 'done'
+const FLOW_STEPS: readonly FlowStep[] = ['intro', 'login', 'consent', 'quiz', 'screen', 'access', 'vscode', 'engine', 'ready', 'done']
 /** Each flow step as the guided variant it starts from (grants and the mock segment). */
-const FLOW_VARIANT: Record<FlowStep, StageVariant> = { intro: 'full', login: 'full', consent: 'consent', screen: 'step1', access: 'step2', vscode: 'step3', engine: 'step4', ready: 'ready', done: 'ready' }
+const FLOW_VARIANT: Record<FlowStep, StageVariant> = { intro: 'full', login: 'full', consent: 'consent', quiz: 'step1', screen: 'step1', access: 'step2', vscode: 'step3', engine: 'step4', ready: 'ready', done: 'ready' }
 
 /** ?flow=1&step=…: the stage's one-window first run, or undefined. */
 export function stageFlowStep(): FlowStep | undefined {
