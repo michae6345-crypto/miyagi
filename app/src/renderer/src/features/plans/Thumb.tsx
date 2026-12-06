@@ -32,13 +32,16 @@ export type Art =
   | 'phone'
   | 'circuit'
   | 'containers'
+  | 'project'
 
-const ARTS: readonly Art[] = ['code', 'mug', 'lamp', 'plate', 'web', 'table', 'plot', 'network', 'terminal', 'game', 'database', 'git', 'design', 'phone', 'circuit', 'containers']
+const ARTS: readonly Art[] = ['code', 'mug', 'lamp', 'plate', 'web', 'table', 'plot', 'network', 'terminal', 'game', 'database', 'git', 'design', 'phone', 'circuit', 'containers', 'project']
 
 /** A plan's picture, from its tool, topic and track. */
 export function artFor(p: CatalogPlan | undefined): Art {
   if (!p) return 'code'
   const t = p.tool.id
+  // A coding language (Dec 6: the language shelf read as one photo repeated): the plan's project, big, with its file.
+  if (p.group === 'language' && HERO[p.track]) return 'project'
   if (p.id === 'intro-blender') return 'lamp'
   if (t === 'blender') return 'mug'
   if (t === 'unity' || t === 'godot' || p.topic === '3d') return 'game'
@@ -65,9 +68,9 @@ type Hue = 'sky' | 'pink' | 'lilac' | 'peach' | 'seafoam' | 'sand'
 const HUES: Record<Hue, string> = { sky: brand.pastel.sky, pink: brand.pastel.pink, lilac: brand.pastel.lilac, peach: brand.pastel.peachLight, seafoam: brand.pastel.seafoam, sand: brand.pastel.sand }
 const ORDER: readonly Hue[] = ['sky', 'peach', 'seafoam', 'lilac', 'sand', 'pink']
 /** Each kind's own pastel when there's no plan to pick one from. */
-const ART_HUE: Record<Art, Hue> = { code: 'sky', mug: 'peach', lamp: 'peach', plate: 'seafoam', web: 'lilac', table: 'sand', plot: 'pink', network: 'lilac', terminal: 'seafoam', game: 'sky', database: 'sand', git: 'pink', design: 'pink', phone: 'sky', circuit: 'seafoam', containers: 'sky' }
+const ART_HUE: Record<Art, Hue> = { code: 'sky', mug: 'peach', lamp: 'peach', plate: 'seafoam', web: 'lilac', table: 'sand', plot: 'pink', network: 'lilac', terminal: 'seafoam', game: 'sky', database: 'sand', git: 'pink', design: 'pink', phone: 'sky', circuit: 'seafoam', containers: 'sky', project: 'sky' }
 /** The first plans people see, each in its own color. */
-const PLAN_HUE: Record<string, Hue> = { 'intro-python': 'sky', 'intro-blender': 'peach', 'intro-cad': 'seafoam', 'intro-javascript': 'lilac', pandas: 'sand', plotting: 'pink', 'neural-networks': 'lilac', 'intro-terminal': 'seafoam' }
+const PLAN_HUE: Record<string, Hue> = { 'intro-c': 'sand', 'intro-csharp': 'lilac', 'intro-cpp': 'sky', 'intro-go': 'seafoam', 'intro-html-css': 'peach', 'intro-java': 'pink', 'intro-r': 'lilac', 'intro-rust': 'peach', 'intro-sql': 'seafoam', 'intro-swift': 'pink', 'intro-typescript': 'sky', 'intro-python': 'sky', 'intro-blender': 'peach', 'intro-cad': 'seafoam', 'intro-javascript': 'lilac', pandas: 'sand', plotting: 'pink', 'neural-networks': 'lilac', 'intro-terminal': 'seafoam' }
 
 const INK = brand.ink
 const WHITE = brand.surface
@@ -816,6 +819,333 @@ function Containers({ p }: { p: Pal }): ReactNode {
   )
 }
 
+// ---- coding languages: the project, big ----------------------------------------------------------------------------
+
+/** Each language's project and the file it lives in (the catalog's `project`), drawn big so no two look alike. */
+const HERO: Record<string, { file: string; Draw: (props: { p: Pal }) => ReactNode }> = {
+  c: { file: 'line.c', Draw: Train },
+  'c#': { file: 'Habits.cs', Draw: Habits },
+  'c++': { file: 'deck.cpp', Draw: Cards },
+  go: { file: 'shop.go', Draw: Printers },
+  web: { file: 'index.html', Draw: Portfolio },
+  java: { file: 'Vending.java', Draw: Vending },
+  javascript: { file: 'log.js', Draw: Workout },
+  python: { file: 'guess.py', Draw: Guess },
+  r: { file: 'air.R', Draw: Air },
+  rust: { file: 'garage.rs', Draw: Garage },
+  sql: { file: 'tickets.sql', Draw: Tickets },
+  swift: { file: 'Coin.swift', Draw: Coin },
+  typescript: { file: 'loans.ts', Draw: Books }
+}
+
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
+const SANS = '"Bricolage Grotesque", system-ui, sans-serif'
+
+function Project({ p, track }: { p: Pal; track: string }): ReactNode {
+  const h = HERO[track] ?? HERO.python
+  const chip = h.file.length * 7.4 + 34
+  return (
+    <g>
+      <Backdrop p={p} cx={250} cy={150} r={110} />
+      <circle cx={40} cy={160} r={46} fill={p.soft} />
+      <h.Draw p={p} />
+      {/* The file the project lives in. */}
+      <rect x={14} y={12} width={chip} height={24} rx={12} fill={INK} />
+      <circle cx={28} cy={24} r={4} fill={p.acc} />
+      <text x={38} y={28.5} fill={WHITE} fontFamily={MONO} fontSize={12.5} fontWeight={700}>
+        {h.file}
+      </text>
+    </g>
+  )
+}
+
+function Train({ p }: { p: Pal }): ReactNode {
+  const car = (x: number, body: string, win: string, i: number): ReactNode => (
+    <g key={i}>
+      <rect x={x} y={86} width={66} height={44} rx={10} fill={body} stroke={INK} strokeWidth={2.4} />
+      <rect x={x + 10} y={96} width={18} height={14} rx={3} fill={win} />
+      <rect x={x + 36} y={96} width={18} height={14} rx={3} fill={win} />
+      <circle cx={x + 16} cy={134} r={7} fill={INK} />
+      <circle cx={x + 50} cy={134} r={7} fill={INK} />
+    </g>
+  )
+  return (
+    <g>
+      <rect x={0} y={141} width={320} height={5} fill={p.deep} />
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
+        <rect key={i} x={i * 30 + 4} y={146} width={16} height={5} rx={1} fill={p.mid} />
+      ))}
+      {car(40, INK, p.acc, 0)}
+      {car(124, WHITE, p.acc2, 1)}
+      {car(208, WHITE, p.acc, 2)}
+      {/* The links: each car points at the next. */}
+      {[106, 190].map((x) => (
+        <g key={x}>
+          <line x1={x} y1={112} x2={x + 18} y2={112} stroke={INK} strokeWidth={3} />
+          <circle cx={x + 2} cy={112} r={4} fill={p.accDeep} />
+        </g>
+      ))}
+      <path d="M40 92 v-22 h18 v16" fill="none" stroke={INK} strokeWidth={2.4} />
+      <circle cx={52} cy={60} r={7} fill={WHITE} opacity={0.8} />
+    </g>
+  )
+}
+
+function Habits({ p }: { p: Pal }): ReactNode {
+  const done = new Set([0, 1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16])
+  return (
+    <g>
+      <Drop x={72} y={46} w={176} h={118} r={14} p={p} />
+      <rect x={72} y={46} width={176} height={118} rx={14} fill={WHITE} />
+      <path d="M72 60 a14 14 0 0 1 14 -14 h148 a14 14 0 0 1 14 14 v12 h-176 z" fill={p.deep} />
+      <Bar x={86} y={59} w={60} c={WHITE} t={5} />
+      {Array.from({ length: 18 }, (_, i) => {
+        const x = 86 + (i % 6) * 26
+        const y = 84 + Math.floor(i / 6) * 26
+        const on = done.has(i)
+        return (
+          <g key={i}>
+            <rect x={x} y={y} width={20} height={20} rx={6} fill={on ? INK : mix(WHITE, p.bg, 0.6)} />
+            {on && <path d={`M${x + 5} ${y + 10.5} l4 4 l7 -8`} fill="none" stroke={WHITE} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />}
+          </g>
+        )
+      })}
+      {/* The streak. */}
+      <path d="M262 98 c10 12 14 22 4 32 c-8 8 -22 4 -22 -8 c0 -8 6 -12 8 -20 c4 6 6 8 10 -4 z" fill={p.acc2} stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />
+    </g>
+  )
+}
+
+function Cards({ p }: { p: Pal }): ReactNode {
+  const suits = [
+    <path key="d" d="M0 -12 L9 0 L0 12 L-9 0 Z" fill={p.accDeep} />,
+    <path key="h" d="M0 10 C-14 0 -10 -12 0 -5 C10 -12 14 0 0 10 Z" fill={brand.pastel.pinkDeep} />,
+    <path key="s" d="M0 -12 C10 -2 14 8 4 8 L6 14 L-6 14 L-4 8 C-14 8 -10 -2 0 -12 Z" fill={INK} />,
+    <g key="c" fill={INK}><circle cx={0} cy={-6} r={5} /><circle cx={-6} cy={3} r={5} /><circle cx={6} cy={3} r={5} /><rect x={-2} y={2} width={4} height={10} /></g>
+  ]
+  return (
+    <g>
+      {[-27, -9, 9, 27].map((a, i) => (
+        <g key={a} transform={`translate(170 168) rotate(${a}) translate(-34 -122)`}>
+          <rect x={0} y={0} width={68} height={96} rx={8} fill={WHITE} stroke={INK} strokeWidth={2.4} />
+          <g transform="translate(34 48) scale(1.4)">{suits[i]}</g>
+          <g transform="translate(13 15) scale(0.55)">{suits[i]}</g>
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function Printers({ p }: { p: Pal }): ReactNode {
+  return (
+    <g>
+      {[60, 136, 212].map((x, i) => (
+        <g key={x}>
+          <rect x={x + 10} y={62 - i * 8} width={46} height={i === 1 ? 44 : 30} rx={2} fill={WHITE} stroke={p.line} strokeWidth={1.6} />
+          {[0, 1, 2].map((r) => (
+            <Bar key={r} x={x + 18} y={72 - i * 8 + r * 7} w={[26, 18, 22][r]} c={p.line} t={3} />
+          ))}
+          <rect x={x} y={90} width={66} height={42} rx={10} fill={INK} />
+          <rect x={x + 8} y={98} width={30} height={6} rx={3} fill={i === 1 ? p.acc2 : p.acc} />
+          <circle cx={x + 54} cy={101} r={4} fill={i === 1 ? p.acc2 : WHITE} />
+          <rect x={x + 12} y={124} width={42} height={18} rx={2} fill={WHITE} stroke={p.line} strokeWidth={1.6} />
+        </g>
+      ))}
+      <rect x={0} y={150} width={320} height={30} fill={p.mid} />
+    </g>
+  )
+}
+
+function Portfolio({ p }: { p: Pal }): ReactNode {
+  return (
+    <g>
+      <Drop x={50} y={44} w={220} h={126} p={p} />
+      <Win x={50} y={44} w={220} h={126} body={WHITE} bar={mix(WHITE, p.bg, 0.4)} dots={[p.acc, p.acc2, p.mid]} />
+      <circle cx={78} cy={78} r={12} fill={p.accDeep} />
+      <Bar x={98} y={74} w={80} c={INK} t={7} />
+      <Bar x={98} y={86} w={56} c={p.line} t={4} />
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <rect x={64 + i * 66} y={104} width={58} height={40} rx={6} fill={[p.acc, p.acc2, p.bg][i]} />
+          <Bar x={66 + i * 66} y={154} w={34} c={INK} t={4} />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function Vending({ p }: { p: Pal }): ReactNode {
+  const items = [p.acc, p.acc2, WHITE, p.acc2, WHITE, p.acc, WHITE, p.acc, p.acc2]
+  return (
+    <g>
+      <Drop x={104} y={30} w={104} h={142} r={12} p={p} />
+      <rect x={104} y={30} width={104} height={142} rx={12} fill={INK} />
+      <rect x={114} y={42} width={64} height={96} rx={6} fill={mix(INK, WHITE, 0.12)} />
+      {items.map((c, i) => (
+        <rect key={i} x={120 + (i % 3) * 19} y={50 + Math.floor(i / 3) * 28} width={14} height={20} rx={3} fill={c} />
+      ))}
+      <rect x={186} y={46} width={12} height={22} rx={3} fill={alpha(WHITE, 0.25)} />
+      {[0, 1, 2].map((r) => (
+        <circle key={r} cx={192} cy={84 + r * 12} r={3.5} fill={alpha(WHITE, 0.5)} />
+      ))}
+      <rect x={120} y={148} width={52} height={14} rx={4} fill={alpha(WHITE, 0.22)} />
+      {/* A coin going in. */}
+      <circle cx={244} cy={70} r={16} fill={p.acc2} stroke={INK} strokeWidth={2.4} />
+      <circle cx={244} cy={70} r={9} fill="none" stroke={INK} strokeWidth={1.8} />
+    </g>
+  )
+}
+
+function Workout({ p }: { p: Pal }): ReactNode {
+  return (
+    <g>
+      <Drop x={60} y={38} w={124} h={134} r={12} p={p} />
+      <rect x={60} y={38} width={124} height={134} rx={12} fill={WHITE} />
+      <rect x={98} y={30} width={48} height={16} rx={6} fill={INK} />
+      {[0, 1, 2, 3].map((r) => (
+        <g key={r}>
+          <rect x={74} y={62 + r * 26} width={16} height={16} rx={5} fill={r < 3 ? INK : mix(WHITE, p.bg, 0.6)} />
+          {r < 3 && <path d={`M78 ${70 + r * 26} l3 3 l6 -7`} fill="none" stroke={WHITE} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />}
+          <Bar x={100} y={70 + r * 26} w={[52, 40, 60, 34][r]} c={r < 3 ? INK : p.line} t={5} />
+        </g>
+      ))}
+      {/* The dumbbell. */}
+      <g transform="rotate(-18 240 110)">
+        <rect x={204} y={104} width={72} height={10} rx={5} fill={INK} />
+        <rect x={196} y={86} width={18} height={46} rx={6} fill={p.acc} stroke={INK} strokeWidth={2.4} />
+        <rect x={266} y={86} width={18} height={46} rx={6} fill={p.acc} stroke={INK} strokeWidth={2.4} />
+      </g>
+    </g>
+  )
+}
+
+function Guess({ p }: { p: Pal }): ReactNode {
+  const tile = (x: number, y: number, label: string, fill: string, ink: string, key: string): ReactNode => (
+    <g key={key}>
+      <rect x={x} y={y} width={56} height={64} rx={12} fill={fill} stroke={INK} strokeWidth={2.4} />
+      <text x={x + 28} y={y + 44} textAnchor="middle" fill={ink} fontFamily={SANS} fontSize={34} fontWeight={800}>
+        {label}
+      </text>
+    </g>
+  )
+  return (
+    <g>
+      {tile(58, 74, '17', WHITE, INK, 'a')}
+      {tile(132, 60, '?', INK, WHITE, 'b')}
+      {tile(206, 74, '82', WHITE, INK, 'c')}
+      {/* Higher, lower. */}
+      <path d="M86 160 l8 -10 l8 10" fill="none" stroke={p.accDeep} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M226 150 l8 10 l8 -10" fill="none" stroke={p.accDeep} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={160} cy={152} r={6} fill={p.acc2} stroke={INK} strokeWidth={2} />
+    </g>
+  )
+}
+
+function Air({ p }: { p: Pal }): ReactNode {
+  const pts2: Pt[] = [[60, 120], [90, 104], [120, 112], [150, 84], [180, 92], [210, 70], [240, 80], [270, 62]]
+  return (
+    <g>
+      <Drop x={44} y={44} w={240} h={120} r={12} p={p} />
+      <rect x={44} y={44} width={240} height={120} rx={12} fill={WHITE} />
+      <rect x={56} y={56} width={216} height={30} fill={mix(p.acc2, WHITE, 0.4)} />
+      <rect x={56} y={86} width={216} height={30} fill={mix(p.acc, WHITE, 0.4)} />
+      <rect x={56} y={116} width={216} height={36} fill={mix(p.bg, WHITE, 0.3)} />
+      <polyline points={pts(...pts2)} fill="none" stroke={INK} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+      {pts2.map(([x, y], i) => (i % 2 ? <circle key={i} cx={x} cy={y} r={4.5} fill={WHITE} stroke={INK} strokeWidth={2.2} /> : null))}
+      {/* A cloud. */}
+      <path d="M232 40 a12 12 0 0 1 22 -4 a10 10 0 0 1 16 10 a8 8 0 0 1 -2 16 h-36 a10 10 0 0 1 0 -22 z" fill={WHITE} stroke={INK} strokeWidth={2.2} />
+    </g>
+  )
+}
+
+function Garage({ p }: { p: Pal }): ReactNode {
+  const car = (x: number, y: number, c: string, k: string): ReactNode => (
+    <g key={k}>
+      <path d={`M${x} ${y + 16} v-8 l8 -9 h20 l9 9 h5 v8 z`} fill={c} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+      <circle cx={x + 10} cy={y + 17} r={4} fill={INK} />
+      <circle cx={x + 32} cy={y + 17} r={4} fill={INK} />
+    </g>
+  )
+  return (
+    <g>
+      <rect x={60} y={44} width={200} height={126} rx={6} fill={p.deep} />
+      {[0, 1, 2].map((f) => (
+        <g key={f}>
+          <rect x={68} y={52 + f * 40} width={184} height={32} rx={3} fill={mix(p.deep, INK, 0.35)} />
+          {[0, 1, 2, 3].map((s2) => (f + s2) % 3 !== 2 && car(74 + s2 * 44, 60 + f * 40, [p.acc, WHITE, p.acc2][(f + s2) % 3], `${f}-${s2}`))}
+        </g>
+      ))}
+      <rect x={232} y={18} width={36} height={36} rx={8} fill={WHITE} stroke={INK} strokeWidth={2.4} />
+      <text x={250} y={45} textAnchor="middle" fill={INK} fontFamily={SANS} fontSize={26} fontWeight={800}>
+        P
+      </text>
+    </g>
+  )
+}
+
+function Tickets({ p }: { p: Pal }): ReactNode {
+  const ticket = (x: number, y: number, rot: number, c: string, k: string): ReactNode => (
+    <g key={k} transform={`rotate(${rot} ${x + 70} ${y + 34})`}>
+      <path d={`M${x} ${y} h140 v22 a8 8 0 0 0 0 24 v22 h-140 v-22 a8 8 0 0 0 0 -24 z`} fill={c} stroke={INK} strokeWidth={2.4} />
+      <line x1={x + 104} y1={y + 6} x2={x + 104} y2={y + 62} stroke={INK} strokeWidth={1.6} strokeDasharray="4 4" />
+      <text x={x + 14} y={y + 30} fill={INK} fontFamily={SANS} fontSize={15} fontWeight={800}>
+        ADMIT ONE
+      </text>
+      <Bar x={x + 14} y={y + 46} w={60} c={INK} t={4} />
+      <text x={x + 122} y={y + 42} textAnchor="middle" fill={INK} fontFamily={SANS} fontSize={16} fontWeight={800}>
+        7
+      </text>
+    </g>
+  )
+  return (
+    <g>
+      {ticket(70, 46, -8, p.acc, 'a')}
+      {ticket(96, 86, 6, WHITE, 'b')}
+    </g>
+  )
+}
+
+function Coin({ p }: { p: Pal }): ReactNode {
+  return (
+    <g>
+      <rect x={114} y={40} width={92} height={140} rx={18} fill={INK} />
+      <rect x={120} y={46} width={80} height={130} rx={13} fill={WHITE} />
+      <path d="M150 140 C 130 110, 150 70, 190 70" fill="none" stroke={p.line} strokeWidth={2} strokeDasharray="4 6" />
+      <ellipse cx={194} cy={66} rx={26} ry={26} fill={p.acc2} stroke={INK} strokeWidth={2.6} />
+      <ellipse cx={194} cy={66} rx={16} ry={16} fill="none" stroke={INK} strokeWidth={1.8} />
+      <text x={194} y={73} textAnchor="middle" fill={INK} fontFamily={SANS} fontSize={18} fontWeight={800}>
+        H
+      </text>
+      <rect x={136} y={150} width={48} height={14} rx={7} fill={INK} />
+    </g>
+  )
+}
+
+function Books({ p }: { p: Pal }): ReactNode {
+  const book = (y: number, w: number, c: string, k: string): ReactNode => (
+    <g key={k}>
+      <rect x={160 - w / 2} y={y} width={w} height={22} rx={4} fill={c} stroke={INK} strokeWidth={2.2} />
+      <rect x={160 - w / 2 + 10} y={y + 8} width={w * 0.3} height={6} rx={3} fill={alpha(INK, 0.25)} />
+    </g>
+  )
+  return (
+    <g>
+      {book(140, 150, p.accDeep, 'a')}
+      {book(116, 136, WHITE, 'b')}
+      {book(92, 144, p.acc2, 'c')}
+      {book(68, 124, p.acc, 'd')}
+      {/* The due date. */}
+      <g transform="rotate(10 252 70)">
+        <rect x={226} y={44} width={54} height={52} rx={8} fill={WHITE} stroke={INK} strokeWidth={2.4} />
+        <rect x={226} y={44} width={54} height={14} rx={6} fill={INK} />
+        <text x={253} y={86} textAnchor="middle" fill={INK} fontFamily={SANS} fontSize={22} fontWeight={800}>
+          14
+        </text>
+      </g>
+    </g>
+  )
+}
+
 function Scene({ art, p, seed }: { art: Art; p: Pal; seed?: string }): ReactNode {
   switch (art) {
     case 'code':
@@ -850,6 +1180,8 @@ function Scene({ art, p, seed }: { art: Art; p: Pal; seed?: string }): ReactNode
       return <Circuit p={p} />
     case 'containers':
       return <Containers p={p} />
+    case 'project':
+      return <Project p={p} track={planById(seed)?.track ?? 'python'} />
   }
 }
 
