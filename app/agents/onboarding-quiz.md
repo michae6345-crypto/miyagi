@@ -49,8 +49,8 @@ a screen would otherwise snap in.
 2. Which apps do you use? (multi, real logos, four per row, 16) every app the catalog teaches: VS Code, Jupyter,
    Blender, FreeCAD, Fusion, Excel, Sheets, Figma, Unity, Godot, Xcode, Arduino, Terminal, Docker, RStudio, Onshape
 3. How new are you to this? Brand new, I've dabbled, I know the basics
-4. What's it for? School, Work, A project, For fun
-5. What should we add next? (multi, a vote) Photoshop, Illustrator, Premiere Pro, DaVinci, Canva, PowerPoint, Word,
+   + on the same screen, a row of chips: It's for School, Work, A project, For fun (Dec 6: four screens, five at most)
+4. What should we add next? (multi, a vote) Photoshop, Illustrator, Premiere Pro, DaVinci, Canva, PowerPoint, Word,
    Notion, Chrome, Unreal Engine, AutoCAD, SolidWorks (UPCOMING_APPS). Saved as `wish`; changes nothing on Home.
 
 Each screen: a progress bar, the title and one line, the tiles, Continue (white, the one primary), quiet Back and
@@ -83,7 +83,7 @@ resumes mid-setup never re-asks.
 Add `&clean&size=1000x760` for a bare window. Shots: `agents/shots/quiz-*.png`.
 
 ## Core requests
-0. Fusion's logo file is missing (the download source rate-limited us); drop `fusion.svg` into logos/.
+0. Terminal has no logo (Apple doesn't publish Terminal's icon): its tile shows a terminal glyph.
 1. **The "add next" votes are only on the learner's Mac.** To rank integrations by them, send counts (no identity)
    through the funnel/telemetry path, behind the existing consent.
 2. **The engine should know the answers** (so a lesson's explanations match the level, and `learn` can rank sources by
@@ -101,3 +101,8 @@ Add `&clean&size=1000x760` for a bare window. Shots: `agents/shots/quiz-*.png`.
 - Tiles use the brand pastels (options); picked = ink ring and ink check, never green.
 - Real app logos break BRAND.md's "no app logos" rule and apps/model's "names only"; the founder asked for them
   (Dec 6). Brand guidelines per maker still to check before launch (logos/SOURCES.md).
+
+- Skipped every question: Home starts them on Intro to Python (a beginner plan, never the neural net), nothing pinned
+  (model.ts recommendOrStart). A learner who was never asked keeps today's Home.
+- A daily scheduled check ("Keep miyagi quiz apps in sync", 03:23 UTC) adds apps that appear in catalog.json /
+  apps/model.ts to QUIZ_APPS and the mock on claude/quiz-apps-<date> branches.

@@ -19,7 +19,7 @@ import { create } from 'zustand'
 import { bridge, isElectron, registerWebHandler } from '../../bridge'
 import { setPrefs, usePrefs } from '../../core/prefs'
 import { PLANS } from '../plans/catalog'
-import { cleanAnswers, cleanSaved, mergePins, newer, NO_ANSWERS, recommend, type QuizAnswers, type Recommendation, type Saved } from './model'
+import { cleanAnswers, cleanSaved, mergePins, newer, NO_ANSWERS, recommend, recommendOrStart, type QuizAnswers, type Recommendation, type Saved } from './model'
 
 const KEY = 'miyagi.quiz'
 /** Settings' ask to see the questions again, as a timestamp (read by the home window, here or in another window). */
@@ -129,10 +129,11 @@ export function finishQuiz(): Promise<boolean> {
 
 export const quizSeen = (): boolean => useQuiz.getState().seen
 
-/** recommend() for the learner's answers; undefined when nothing was answered. */
+/** recommendOrStart() for the learner's answers: undefined only when the questions were never asked. */
 export function useRecommendation(): Recommendation | undefined {
   const answers = useQuiz((s) => s.answers)
-  return useMemo(() => recommend(answers, PLANS), [answers])
+  const seen = useQuiz((s) => s.seen)
+  return useMemo(() => recommendOrStart(answers, seen, PLANS), [answers, seen])
 }
 
 /** Setup keeps its VS Code step (nothing answered: yes). */

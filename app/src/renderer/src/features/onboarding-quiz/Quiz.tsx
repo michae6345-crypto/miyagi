@@ -186,6 +186,47 @@ function StackTile({ option, on, n, onTap, icon: I }: { option: QuizOption; on: 
   )
 }
 
+/**
+ * A second, smaller question on the same screen (Duolingo-style "and…"): its label, then a row of pastel chips, one
+ * answer, tapping the picked one clears it. Keeps the quiz to four screens (the founder: five at most).
+ */
+function AlsoRow({ also }: { also: NonNullable<(typeof QUESTIONS)[number]['also']> }): ReactNode {
+  const picked1 = useQuiz((s) => s.answers[also.id])
+  return (
+    <Rise style={{ marginTop: 12 }} data={{ 'data-quiz-also': also.id }}>
+      <div className="flex flex-col items-center" style={{ gap: 8 }}>
+        <span id={`quiz-also-${also.id}`} style={{ fontSize: 13, fontWeight: 600, color: color.label }}>
+          {also.label}
+        </span>
+        <div role="group" aria-labelledby={`quiz-also-${also.id}`} className="grid w-full gap-[8px]" style={{ gridTemplateColumns: `repeat(${also.options.length}, minmax(0, 1fr))` }}>
+          {also.options.map((o) => {
+            const on = picked1 === o.id
+            const I = iconFor(also.id, o.id)
+            return (
+              <motion.button
+                key={o.id}
+                type="button"
+                data-quiz-tile={o.id}
+                data-on={on || undefined}
+                aria-pressed={on}
+                className="flex cursor-pointer items-center justify-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+                style={{ gap: 6, height: 38, padding: '0 8px', borderRadius: radius2.round, border: 0, background: TILE[o.tone], color: INK, outlineColor: color.text, fontSize: 13.5, fontWeight: 650, boxShadow: on ? `inset 0 0 0 2.5px ${INK}` : 'inset 0 0 0 1px rgba(20,20,20,.06)', transition: 'box-shadow 140ms ease' }}
+                whileTap={{ scale: press.scale }}
+                transition={spring}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setAnswers(toggle(useQuiz.getState().answers, also.id, o.id))}
+              >
+                {on ? <Check aria-hidden size={14} strokeWidth={3} /> : <I aria-hidden size={14} strokeWidth={2} />}
+                <span className="truncate">{o.label}</span>
+              </motion.button>
+            )
+          })}
+        </div>
+      </div>
+    </Rise>
+  )
+}
+
 /** The thin bar over the question: how far through, ink on its track (never green: nothing passed here). */
 function Progress({ at, total }: { at: number; total: number }): ReactNode {
   return (
@@ -241,7 +282,8 @@ export function Quiz({ chrome = 'flow', again = false, onDone }: { chrome?: 'win
     setAt((i) => i + 1)
   }, [last, onDone])
   const skip = (): void => {
-    setAnswers(clearQuestion(useQuiz.getState().answers, q.id))
+    const cleared = clearQuestion(useQuiz.getState().answers, q.id)
+    setAnswers(q.also ? clearQuestion(cleared, q.also.id) : cleared)
     next()
   }
   const back = (): void => {
@@ -296,6 +338,7 @@ export function Quiz({ chrome = 'flow', again = false, onDone }: { chrome?: 'win
                   ))}
                 </div>
               </Rise>
+              {q.also && <AlsoRow also={q.also} />}
               <Actions
                 style={{ marginTop: 20 }}
                 end={

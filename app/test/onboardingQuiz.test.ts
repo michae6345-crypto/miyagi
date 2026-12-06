@@ -13,7 +13,8 @@ import quizMain, { cleanQuizFile } from '../src/main/features/onboarding-quiz'
 import { APPS } from '../src/renderer/src/features/apps/model'
 
 /** Apps whose logo file isn't in logos/ yet (their tile shows a neutral glyph). Keep this list short. */
-const NO_LOGO_YET = ['fusion', 'terminal', 'onshape', 'solidworks']
+const NO_LOGO_YET = ['terminal']
+const hasLogo = (dir: string, id: string): boolean => existsSync(join(dir, `${id}.svg`)) || existsSync(join(dir, `${id}.png`))
 import { PLANS, planById } from '../src/renderer/src/features/plans/catalog'
 import {
   APP_OPTIONS,
@@ -32,6 +33,7 @@ import {
   QUESTIONS,
   rankPlans,
   recommend,
+  recommendOrStart,
   summary,
   toggle,
   TOPICS,
@@ -46,8 +48,12 @@ const a = (x: Partial<QuizAnswers>): QuizAnswers => ({ ...NO_ANSWERS, ...x })
 const top = (x: Partial<QuizAnswers>): string | undefined => recommend(a(x), PLANS)?.plans[0]
 
 describe('the questions', () => {
-  test('a few screens, each with big tiles of a few words', () => {
+  test('four screens (five at most), each with big tiles of a few words', () => {
     assert.ok(QUESTIONS.length >= 2 && QUESTIONS.length <= 5)
+    assert.equal(QUESTIONS.length, 4)
+    // "What's it for?" rides on the level screen as a row of chips, so every answer is still asked.
+    const asked = QUESTIONS.flatMap((q) => [q.id, ...(q.also ? [q.also.id] : [])])
+    assert.deepEqual(asked.sort(), ['apps', 'level', 'topics', 'why', 'wish'])
     for (const q of QUESTIONS) {
       assert.ok(q.options.length >= 3 && q.options.length <= 16, q.id)
       for (const o of q.options) assert.ok(o.label.split(' ').length <= 4, o.label)
@@ -70,7 +76,7 @@ describe('the questions', () => {
     for (const a of QUIZ_APPS) {
       for (const t of a.tools) assert.ok(tools.has(t), `${a.id}: catalog has tool ${t}`)
       // Fusion's logo is still to come (the source was rate-limited): its tile falls back to a glyph.
-      if (!NO_LOGO_YET.includes(a.id)) assert.ok(existsSync(join(dir, `${a.id}.svg`)), `logos/${a.id}.svg`)
+      if (!NO_LOGO_YET.includes(a.id)) assert.ok(hasLogo(dir, a.id), `logos/${a.id}.svg`)
     }
   })
 
@@ -88,7 +94,7 @@ describe('the questions', () => {
     for (const u of UPCOMING_APPS) {
       assert.ok(!asked.has(u.id), `${u.id} is in both QUIZ_APPS and UPCOMING_APPS`)
       assert.ok(!teaches.has(u.id), `${u.label} has catalog plans now: move it from UPCOMING_APPS to QUIZ_APPS`)
-      if (!NO_LOGO_YET.includes(u.id)) assert.ok(existsSync(join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos', `${u.id}.svg`)), `logos/${u.id}.svg`)
+      if (!NO_LOGO_YET.includes(u.id)) assert.ok(hasLogo(join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos'), u.id), `logos/${u.id}.svg`)
     }
   })
 
@@ -214,6 +220,17 @@ describe('what the answers recommend', () => {
     assert.equal(new Set([rec.featured.id, ...rec.short.map((l) => l.id)]).size, rec.short.length + 1)
     assert.equal(rec.line, `First up: ${plan.title}.`)
     assert.ok(rec.line.split(' ').length <= 12)
+  })
+
+  test('skipped every question: a beginner start, nothing pinned; never asked: Home unchanged', () => {
+    const skipped = recommendOrStart(NO_ANSWERS, true, PLANS)
+    assert.ok(skipped)
+    assert.equal(skipped.plans[0], 'intro-python')
+    assert.ok(!/neural/i.test(skipped.featured.title))
+    assert.deepEqual(skipped.pins, [])
+    assert.equal(recommendOrStart(NO_ANSWERS, false, PLANS), undefined)
+    // Answers win over the fallback.
+    assert.equal(recommendOrStart(a({ topics: ['3d'] }), true, PLANS)?.plans[0], 'intro-blender')
   })
 
   test('only a level: a gentle general start', () => {
