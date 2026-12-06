@@ -181,7 +181,7 @@ export function FlowLayer({ width, height }: { width: number; height: number }):
             )}
             {phase === 'quiz' && (
               <View key="quiz" id="quiz">
-                <Quiz chrome="flow" onDone={endQuiz} />
+                <Quiz chrome="flow" again={again} onDone={endQuiz} />
               </View>
             )}
             {phase === 'setup' && (

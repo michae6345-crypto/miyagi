@@ -40,8 +40,13 @@ import { brand, color, fill, radius2, spring } from '../../core/theme'
 import { PrimaryButton } from '../../core/ui/buttons'
 import { fade, press, stagger as motionStagger } from '../../core/ui/motion'
 import { Actions, BackLink, FLOW_TOP, Rise, SetupPage, SetupTitle, TextAction } from '../onboarding/v4'
-import { clearQuestion, picked, QUESTIONS, toggle, type QuizOption, type TileTone } from './model'
-import { finishQuiz, setAnswers, useQuiz } from './store'
+import { LoadingStep, LOADING_MIN_MS } from '../onboarding/LoadingStep'
+import { PLANS } from '../plans/catalog'
+import { AppLogo } from './Logo'
+import { clearQuestion, loadingLines, picked, QUESTIONS, toggle, type QuizOption, type TileTone } from './model'
+import { finishQuiz, setAnswers, useQuiz, useRecommendation } from './store'
+import './quiz.css'
+
 
 const ICON: Record<string, LucideIcon> = {
   // what to learn
@@ -86,26 +91,35 @@ const TILE: Record<TileTone, string> = {
 /** The picked ring and the check: ink in both appearances (the tile is always a light pastel). */
 const INK = color.onPastel
 
-function Tile({ q, option, on, wide, n, onTap }: { q: string; option: QuizOption; on: boolean; wide: boolean; n: number; onTap: () => void }): ReactNode {
+/**
+ * One answer. Three shapes, all compact so a question fits the first-run window (944 × 640) without scrolling:
+ *   row    single-answer questions: one wide row per answer (Duolingo's level list)
+ *   tile   two per row: an icon chip and the words
+ *   app    three per row: the app's real logo on a white chip (Logo.tsx) and its name
+ */
+function Tile({ q, option, on, shape, n, onTap }: { q: string; option: QuizOption; on: boolean; shape: 'row' | 'tile' | 'app'; n: number; onTap: () => void }): ReactNode {
   const I = iconFor(q, option.id)
+  const app = shape === 'app'
+  const chip = app ? 30 : 32
   return (
     <motion.button
       type="button"
       data-quiz-tile={option.id}
       data-on={on || undefined}
       aria-pressed={on}
+      aria-label={option.label}
       aria-keyshortcuts={n <= 9 ? String(n) : undefined}
       className="relative flex cursor-pointer items-center text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
       style={{
-        gap: 12,
-        minHeight: wide ? 64 : 76,
-        padding: wide ? '12px 16px' : '14px 14px',
+        gap: app ? 8 : 10,
+        minHeight: app ? 52 : 54,
+        padding: app ? '8px 8px 8px 9px' : '9px 12px 9px 10px',
         borderRadius: radius2.chip,
         border: 0,
         background: TILE[option.tone],
         color: INK,
         outlineColor: color.text,
-        boxShadow: on ? `inset 0 0 0 3px ${INK}` : 'inset 0 0 0 1px rgba(20,20,20,.06)',
+        boxShadow: on ? `inset 0 0 0 2.5px ${INK}` : 'inset 0 0 0 1px rgba(20,20,20,.06)',
         transition: 'box-shadow 140ms ease'
       }}
       whileTap={{ scale: press.scale }}
@@ -113,14 +127,14 @@ function Tile({ q, option, on, wide, n, onTap }: { q: string; option: QuizOption
       onMouseDown={(e) => e.preventDefault()}
       onClick={onTap}
     >
-      <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 38, height: 38, borderRadius: radius2.row, background: 'rgba(20,20,20,.08)' }}>
-        <I size={20} strokeWidth={2} />
+      <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: chip, height: chip, borderRadius: radius2.control, background: app ? brand.surface : 'rgba(20,20,20,.08)' }}>
+        {app ? <AppLogo id={option.id} size={20} fallback={<I size={17} strokeWidth={2} />} /> : <I size={18} strokeWidth={2} />}
       </span>
-      <span className="min-w-0 flex-1" style={{ fontSize: 15.5, lineHeight: '20px', fontWeight: 650 }}>
+      <span className="min-w-0 flex-1" style={{ fontSize: app ? 13.5 : 15, lineHeight: app ? '17px' : '19px', fontWeight: 650 }}>
         {option.label}
       </span>
-      <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 22, height: 22, borderRadius: radius2.round, background: on ? INK : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px rgba(20,20,20,.22)` }}>
-        {on && <Check size={14} strokeWidth={3} style={{ color: TILE[option.tone] }} />}
+      <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 18, height: 18, borderRadius: radius2.round, background: on ? INK : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px rgba(20,20,20,.22)` }}>
+        {on && <Check size={12} strokeWidth={3} style={{ color: TILE[option.tone] }} />}
       </span>
     </motion.button>
   )
@@ -129,7 +143,7 @@ function Tile({ q, option, on, wide, n, onTap }: { q: string; option: QuizOption
 /** The thin bar over the question: how far through, ink on its track (never green: nothing passed here). */
 function Progress({ at, total }: { at: number; total: number }): ReactNode {
   return (
-    <Rise style={{ marginBottom: 26 }} data={{ 'data-quiz-progress': `${at + 1}/${total}` }}>
+    <Rise style={{ marginBottom: 18 }} data={{ 'data-quiz-progress': `${at + 1}/${total}` }}>
       <div role="progressbar" aria-label="Questions" aria-valuemin={1} aria-valuemax={total} aria-valuenow={at + 1} className="relative h-[6px] w-full overflow-hidden" style={{ borderRadius: radius2.round, background: fill.trackSoft }}>
         <motion.span className="absolute inset-y-0 left-0 block w-full" style={{ borderRadius: radius2.round, background: color.text, originX: 0 }} initial={false} animate={{ scaleX: (at + 1) / total }} transition={spring} />
       </div>
@@ -151,18 +165,30 @@ function stageStep(): number {
   return Number.isInteger(n) && n >= 1 && n <= QUESTIONS.length ? n - 1 : 0
 }
 
-export function Quiz({ chrome = 'flow', onDone }: { chrome?: 'window' | 'flow'; onDone: () => void }): ReactNode {
+/**
+ * After the last answer: a short "Setting up miyagi for you" (onboarding/LoadingStep.tsx), saying what the answers
+ * just did, while they're saved to disk. At least LOADING_MIN_MS, so setup never snaps in.
+ */
+function QuizLoading({ chrome, again, until, onDone }: { chrome: 'window' | 'flow'; again: boolean; until: Promise<unknown>; onDone: () => void }): ReactNode {
+  const rec = useRecommendation()
+  const [lines] = useState(() => loadingLines(rec, PLANS))
+  return <LoadingStep chrome={chrome} title={again ? 'Updating your picks' : 'Setting up miyagi for you'} lines={lines} minMs={again ? 1200 : LOADING_MIN_MS} until={until} onDone={onDone} />
+}
+
+/** `again`: opened from Settings (a shorter "Updating your picks" at the end). */
+export function Quiz({ chrome = 'flow', again = false, onDone }: { chrome?: 'window' | 'flow'; again?: boolean; onDone: () => void }): ReactNode {
   const answers = useQuiz((s) => s.answers)
   const [at, setAt] = useState(stageStep)
   const [dir, setDir] = useState(1)
+  /** The last answer is in: the short loading step, then onDone. */
+  const [saving, setSaving] = useState<Promise<unknown> | undefined>(undefined)
   const q = QUESTIONS[at]
   const chosen = picked(answers, q.id)
   const last = at === QUESTIONS.length - 1
 
   const next = useCallback(() => {
     if (last) {
-      finishQuiz()
-      onDone()
+      setSaving(finishQuiz())
       return
     }
     setDir(1)
@@ -205,7 +231,9 @@ export function Quiz({ chrome = 'flow', onDone }: { chrome?: 'window' | 'flow'; 
   }, [next, tap, q])
 
   // A single-answer question with three or four tiles reads best as one column of wide rows (Duolingo's level list).
-  const wide = !q.multi
+  const cols = q.cols ?? (q.multi ? 2 : 1)
+  const shape = q.id === 'apps' ? 'app' : cols === 1 ? 'row' : 'tile'
+  if (saving) return <QuizLoading chrome={chrome} again={again} until={saving} onDone={onDone} />
   return (
     <div data-onb-chrome={chrome} data-quiz={q.id} className="flex h-full w-full flex-col">
       {chrome === 'window' && <header data-drag className="mg-flow-head mg-lights-pad shrink-0" />}
@@ -215,14 +243,15 @@ export function Quiz({ chrome = 'flow', onDone }: { chrome?: 'window' | 'flow'; 
             <SetupPage view="quiz" top={chrome === 'flow' ? FLOW_TOP : undefined} labelledBy="quiz-title">
               <Progress at={at} total={QUESTIONS.length} />
               <SetupTitle id="quiz-title" title={q.title} lede={q.lede} />
-              <Rise style={{ marginTop: 24 }}>
-                <div role="group" aria-labelledby="quiz-title" className={wide ? 'grid grid-cols-1 gap-[10px]' : 'grid grid-cols-2 gap-[10px]'}>
+              <Rise style={{ marginTop: 18 }}>
+                <div role="group" aria-labelledby="quiz-title" className="grid gap-[8px]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
                   {q.options.map((o, i) => (
-                    <Tile key={o.id} q={q.id} option={o} n={i + 1} wide={wide} on={chosen.includes(o.id)} onTap={() => tap(o.id)} />
+                    <Tile key={o.id} q={q.id} option={o} n={i + 1} shape={shape} on={chosen.includes(o.id)} onTap={() => tap(o.id)} />
                   ))}
                 </div>
               </Rise>
               <Actions
+                style={{ marginTop: 20 }}
                 end={
                   <>
                     {at > 0 && (

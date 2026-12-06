@@ -5,13 +5,21 @@
  */
 import './fakes/windowTut'
 import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import quizMain, { cleanQuizFile } from '../src/main/features/onboarding-quiz'
 import { PLANS, planById } from '../src/renderer/src/features/plans/catalog'
 import {
   APP_OPTIONS,
   cleanAnswers,
   clearQuestion,
+  cleanSaved,
   isEmpty,
+  loadingLines,
+  newer,
+  QUIZ_APPS,
   LEVELS,
   mergePins,
   NO_ANSWERS,
@@ -36,7 +44,7 @@ describe('the questions', () => {
   test('two to four screens, each with big tiles of a few words', () => {
     assert.ok(QUESTIONS.length >= 2 && QUESTIONS.length <= 4)
     for (const q of QUESTIONS) {
-      assert.ok(q.options.length >= 3 && q.options.length <= 8, q.id)
+      assert.ok(q.options.length >= 3 && q.options.length <= 12, q.id)
       for (const o of q.options) assert.ok(o.label.split(' ').length <= 4, o.label)
       assert.equal(new Set(q.options.map((o) => o.id)).size, q.options.length, `${q.id}: ids are unique`)
     }
@@ -49,9 +57,27 @@ describe('the questions', () => {
     }
   })
 
-  test('every app answer names a tool the catalog has (names only, no logos)', () => {
+  test('every app in the registry has its logo file and catalog tools (adding one is an entry + a logo)', () => {
     const tools = new Set(PLANS.map((p) => p.tool.id))
-    for (const o of APP_OPTIONS) assert.ok(tools.has(o.id), o.id)
+    const dir = join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos')
+    assert.equal(APP_OPTIONS, QUIZ_APPS)
+    assert.equal(new Set(QUIZ_APPS.map((a) => a.id)).size, QUIZ_APPS.length)
+    for (const a of QUIZ_APPS) {
+      for (const t of a.tools) assert.ok(tools.has(t), `${a.id}: catalog has tool ${t}`)
+      // Fusion's logo is still to come (the source was rate-limited): its tile falls back to a glyph.
+      if (a.id !== 'fusion') assert.ok(existsSync(join(dir, `${a.id}.svg`)), `logos/${a.id}.svg`)
+    }
+  })
+
+  test('a logo file holds no script (they render as <img>, but keep them clean)', () => {
+    const dir = join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos')
+    for (const a of QUIZ_APPS) {
+      const f = join(dir, `${a.id}.svg`)
+      if (!existsSync(f)) continue
+      const svg = readFileSync(f, 'utf8')
+      assert.ok(/<svg[\s>]/.test(svg), a.id)
+      assert.ok(!/<script|javascript:|onload=/i.test(svg), a.id)
+    }
   })
 })
 
@@ -89,7 +115,7 @@ describe('answers', () => {
     assert.equal(summary(a({ topics: ['3d', 'cad'], level: 'new' })), '3D, CAD and 3D printing · Brand new')
     assert.equal(summary(a({ topics: ['code', 'data', 'ai', '3d'] })), 'Coding, Data and charts + 2 more')
     assert.equal(summary(a({ level: 'basics' })), 'I know the basics')
-    assert.ok(LEVELS.length === 3 && WHYS.length === 4 && TOPICS.length === 8)
+    assert.ok(LEVELS.length === 3 && WHYS.length === 4 && TOPICS.length === 8 && QUIZ_APPS.length >= 8)
   })
 })
 
@@ -156,6 +182,59 @@ describe('what the answers recommend', () => {
 
   test('only a level: a gentle general start', () => {
     assert.equal(top({ level: 'new' }), 'intro-python')
+  })
+})
+
+describe('saving', () => {
+  test('cleanSaved: untrusted copies keep known ids and a sane timestamp', () => {
+    assert.deepEqual(cleanSaved({ answers: { topics: ['3d', 'x'] }, seen: true, at: 5 }), { answers: { topics: ['3d'], apps: [] }, seen: true, at: 5 })
+    assert.deepEqual(cleanSaved({ at: -1, seen: 'yes' }), { answers: NO_ANSWERS, seen: false, at: 0 })
+    assert.deepEqual(cleanSaved(null), { answers: NO_ANSWERS, seen: false, at: 0 })
+  })
+
+  test('newer: the later copy wins, disk on a tie, never an empty disk copy', () => {
+    const local = { answers: a({ topics: ['code'] }), seen: true, at: 10 }
+    const disk = { answers: a({ topics: ['3d'] }), seen: true, at: 20 }
+    assert.equal(newer(local, disk), disk)
+    assert.equal(newer({ ...local, at: 30 }, disk).at, 30)
+    assert.equal(newer({ ...local, at: 20 }, disk), disk)
+    assert.equal(newer(local, { ...disk, at: 0 }), local)
+  })
+
+  test('main keeps userData/quiz.json: cleaned, never rolled back, broadcast to every window', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'quiz-'))
+    const handlers = new Map<string, (...a: unknown[]) => unknown>()
+    const sent: Array<[string, unknown]> = []
+    const ctx = { app: { getPath: () => dir }, handle: (c: string, fn: (...a: unknown[]) => unknown) => handlers.set(c, fn), broadcast: (c: string, p: unknown) => sent.push([c, p]) }
+    ;(quizMain as unknown as { setup: (c: unknown) => void }).setup(ctx)
+    const get = handlers.get('quiz:get')!
+    const set = handlers.get('quiz:set')!
+    assert.equal(await get(), null)
+    assert.equal(await set({ answers: { topics: ['3d', 'evil'], apps: ['blender'], level: 'new' }, seen: true, at: 100 }), true)
+    const onDisk = JSON.parse(readFileSync(join(dir, 'quiz.json'), 'utf8'))
+    assert.deepEqual(onDisk, { v: 1, answers: { topics: ['3d'], apps: ['blender'], level: 'new' }, seen: true, at: 100 })
+    assert.deepEqual(await get(), onDisk)
+    assert.equal(sent.length, 1)
+    assert.equal(sent[0][0], 'quiz:changed')
+    // An older copy (another window) doesn't roll it back.
+    assert.equal(await set({ answers: { topics: ['code'] }, seen: true, at: 50 }), true)
+    assert.deepEqual((await get() as { answers: QuizAnswers }).answers.topics, ['3d'])
+    // Junk is refused; a broken file reads as nothing.
+    assert.equal(await set('junk'), false)
+    writeFileSync(join(dir, 'quiz.json'), '{nope')
+    assert.equal(await get(), null)
+    assert.equal(cleanQuizFile({ answers: {}, at: 0 }), null)
+  })
+})
+
+describe('the loading step', () => {
+  test('says what the answers did, in a few short lines', () => {
+    const rec = recommend(a({ topics: ['3d', 'cad'], apps: ['blender'], level: 'new' }), PLANS)
+    const lines = loadingLines(rec, PLANS)
+    assert.deepEqual(lines, ['Starting you on Intro to Blender', 'Pinning Blender and FreeCAD', 'Skipping VS Code setup'])
+    for (const l of lines) assert.ok(l.split(' ').length <= 6, l)
+    assert.deepEqual(loadingLines(undefined, PLANS), ['Saving your answers'])
+    assert.ok(!loadingLines(recommend(a({ topics: ['code'] }), PLANS), PLANS).includes('Skipping VS Code setup'))
   })
 })
 

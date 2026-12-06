@@ -40,7 +40,7 @@ import { bridge, isElectron } from '../../../bridge'
 import { setSetupOpener } from '../../../core/surfaces'
 import { markDone, markIntroSeen, useOnboarding, type GuidedStepId } from '../../onboarding/store'
 import { stageFlowStep } from '../../onboarding/web'
-import { onQuizAsk, quizSeen } from '../../onboarding-quiz/store'
+import { onQuizAsk, quizLoaded, quizSeen } from '../../onboarding-quiz/store'
 import { requestAutoTour } from '../../tips/tourStore'
 import { ARRIVE_MS } from './motion'
 import { phaseAfter } from './phases'
@@ -120,6 +120,8 @@ export function initFlow(): void {
   }, GET_WAIT_MS)
   bridge
     .invoke<FlowGet>('onboarding:get')
+    // The quiz's saved answers (localStorage and userData/quiz.json) are reconciled first, so "asked already" is known.
+    .then((r) => quizLoaded.then(() => r))
     .then((r) => {
       clearTimeout(fallback)
       const gate = r?.gate === undefined ? undefined : cleanGate(r.gate)

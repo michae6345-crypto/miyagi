@@ -1,7 +1,11 @@
 /**
- * Feature: onboarding-quiz. The learner's answers, kept on this Mac (localStorage, like settings/local.ts: every miyagi
- * window shares the origin, so the `storage` event carries a change to the others). Nothing here leaves the Mac; the
- * engine doesn't know the answers yet (agents/onboarding-quiz.md, Core requests).
+ * Feature: onboarding-quiz. The learner's answers, saved in two places on this Mac, never sent anywhere:
+ *   1. localStorage `miyagi.quiz` (read synchronously on every window's first paint; every miyagi window shares the
+ *      origin, so the `storage` event carries a change to the others)
+ *   2. userData/quiz.json through main (src/main/features/onboarding-quiz.ts: quiz:get / quiz:set, broadcast as
+ *      quiz:changed), so the answers survive cleared web storage and main can hand them to the engine later.
+ * Each save carries `at`; on start the newer copy wins and the older one is brought up to date. The engine doesn't
+ * know the answers yet (agents/onboarding-quiz.md, Core requests).
  *
  *   useQuiz            { answers, seen }: seen = the questions were shown once (answered or skipped), so the first
  *                      run never asks twice
@@ -12,10 +16,10 @@
  */
 import { useMemo } from 'react'
 import { create } from 'zustand'
-import { isElectron } from '../../bridge'
+import { bridge, isElectron, registerWebHandler } from '../../bridge'
 import { setPrefs, usePrefs } from '../../core/prefs'
 import { PLANS } from '../plans/catalog'
-import { cleanAnswers, mergePins, NO_ANSWERS, recommend, type QuizAnswers, type Recommendation } from './model'
+import { cleanAnswers, cleanSaved, mergePins, newer, NO_ANSWERS, recommend, type QuizAnswers, type Recommendation, type Saved } from './model'
 
 const KEY = 'miyagi.quiz'
 /** Settings' ask to see the questions again, as a timestamp (read by the home window, here or in another window). */
@@ -23,22 +27,32 @@ const ASK_KEY = 'miyagi.quiz.ask'
 /** An ask older than this is stale (a window opened much later must not replay it). */
 const ASK_FRESH_MS = 15_000
 
-type Saved = { answers: QuizAnswers; seen: boolean }
-
 function read(): Saved {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { answers?: unknown; seen?: unknown } | null
-    return { answers: cleanAnswers(raw?.answers), seen: raw?.seen === true }
+    return cleanSaved(JSON.parse(localStorage.getItem(KEY) ?? 'null'))
   } catch {
-    return { answers: NO_ANSWERS, seen: false }
+    return { answers: NO_ANSWERS, seen: false, at: 0 }
   }
 }
-function write(s: Saved): void {
+function writeLocal(s: Saved): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ v: 1, answers: s.answers, seen: s.seen, at: Date.now() }))
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, answers: s.answers, seen: s.seen, at: s.at }))
   } catch {
-    /* no storage: the answers last for this window's life */
+    /* no storage: the disk copy still holds them */
   }
+}
+/** The disk copy (main). Resolves true once main wrote it; false when it couldn't (the local copy still holds). */
+function writeDisk(s: Saved): Promise<boolean> {
+  return bridge
+    .invoke<boolean>('quiz:set', { v: 1, answers: s.answers, seen: s.seen, at: s.at })
+    .then((ok) => ok === true)
+    .catch(() => false)
+}
+/** Save both copies; the promise is the disk write. */
+function save(s: Saved): Promise<boolean> {
+  useQuiz.setState(s)
+  writeLocal(s)
+  return writeDisk(s)
 }
 
 /** The stage's first-run fixtures play the quiz fresh (?flow=1&step=intro|login|consent|quiz), and ?quiz=… seeds answers. */
@@ -47,32 +61,70 @@ function stageStart(): Saved | undefined {
   const q = new URLSearchParams(location.search)
   const list = (k: string): string[] => (q.get(k) ?? '').split(',').filter(Boolean)
   if (q.has('quizTopics') || q.has('quizApps') || q.has('quizLevel')) {
-    return { answers: cleanAnswers({ topics: list('quizTopics'), apps: list('quizApps'), level: q.get('quizLevel'), why: q.get('quizWhy') }), seen: true }
+    return { answers: cleanAnswers({ topics: list('quizTopics'), apps: list('quizApps'), level: q.get('quizLevel'), why: q.get('quizWhy') }), seen: true, at: Date.now() }
   }
   const step = q.get('flow') === '1' ? (q.get('step') ?? 'intro') : undefined
-  if (step && ['intro', 'login', 'consent', 'quiz'].includes(step)) return { answers: NO_ANSWERS, seen: false }
+  if (step && ['intro', 'login', 'consent', 'quiz'].includes(step)) return { answers: NO_ANSWERS, seen: false, at: Date.now() }
   // A later step (screen, ready…): the questions were asked already in that fixture.
-  if (step) return { ...read(), seen: true }
+  if (step) return { ...read(), seen: true, at: Date.now() }
   return undefined
 }
 
-const initial = stageStart() ?? read()
+const staged = stageStart()
+const initial = staged ?? read()
 export const useQuiz = create<Saved>(() => initial)
 
-export function setAnswers(answers: QuizAnswers): void {
-  const s = { ...useQuiz.getState(), answers: cleanAnswers(answers) }
-  useQuiz.setState(s)
-  write(s)
+// The stage has no main: keep a memory stand-in for userData/quiz.json, so the same calls work in the browser.
+if (!isElectron) {
+  let disk: unknown = null
+  registerWebHandler('quiz:get', () => disk)
+  registerWebHandler('quiz:set', (v) => {
+    disk = v
+    return true
+  })
 }
 
-/** The questions were shown and left (finished or skipped): never asked again on a first run. Pins the apps. */
-export function finishQuiz(): void {
-  const s = { ...useQuiz.getState(), seen: true }
-  useQuiz.setState(s)
-  write(s)
+/**
+ * Resolves once both copies are reconciled (or after QUIZ_LOAD_WAIT_MS): the flow waits on it before it decides
+ * whether this run asks the questions, so a learner whose web storage was cleared isn't asked again.
+ */
+const QUIZ_LOAD_WAIT_MS = 500
+export const quizLoaded: Promise<void> = staged
+  ? Promise.resolve()
+  : new Promise<void>((done) => {
+      const t = setTimeout(done, QUIZ_LOAD_WAIT_MS)
+      bridge
+        .invoke<unknown>('quiz:get')
+        .then((raw) => {
+          const disk = cleanSaved(raw)
+          const local = useQuiz.getState()
+          const win = newer(local, disk)
+          if (win !== local) {
+            useQuiz.setState(win)
+            writeLocal(win)
+          } else if (local.at > disk.at) void writeDisk(local)
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          clearTimeout(t)
+          done()
+        })
+    })
+
+export function setAnswers(answers: QuizAnswers): void {
+  void save({ ...useQuiz.getState(), answers: cleanAnswers(answers), at: Date.now() })
+}
+
+/**
+ * The questions were shown and left (finished or skipped): never asked again on a first run. Pins the apps. Resolves
+ * when the disk copy is written (true) or couldn't be (false); the local copy is written at once either way.
+ */
+export function finishQuiz(): Promise<boolean> {
+  const s = { ...useQuiz.getState(), seen: true, at: Date.now() }
   const rec = recommend(s.answers, PLANS)
   const pins = rec ? mergePins(usePrefs.getState().pinnedApps, rec.pins) : undefined
   if (pins) setPrefs({ pinnedApps: pins })
+  return save(s)
 }
 
 export const quizSeen = (): boolean => useQuiz.getState().seen
@@ -122,9 +174,21 @@ export function askQuizAgain(): boolean {
   return false
 }
 
+// Another window saved (main broadcasts every disk write): take it when it's newer.
+bridge.onFeature('quiz:changed', (raw) => {
+  const next = cleanSaved(raw)
+  if (next.at > useQuiz.getState().at) {
+    useQuiz.setState(next)
+    writeLocal(next)
+  }
+})
+
 if (typeof window !== 'undefined')
   window.addEventListener('storage', (e) => {
-    if (e.key === KEY) useQuiz.setState(read())
+    if (e.key === KEY) {
+      const next = read()
+      if (next.at >= useQuiz.getState().at) useQuiz.setState(next)
+    }
     if (e.key === ASK_KEY && e.newValue && askers.size) {
       try {
         localStorage.removeItem(ASK_KEY)

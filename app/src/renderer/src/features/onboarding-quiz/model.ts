@@ -3,8 +3,7 @@
  * are you familiar with ... so then it can set up a better thing for you"), as plain data and pure functions, so the
  * screens, Home, the sidebar, setup and the tests read one model.
  *
- *   QUESTIONS          the four screens, in order: what to learn, which apps, how new, why. Every one can be skipped.
- *   cleanAnswers(raw)  answers read back from storage (untrusted): known ids only, deduped
+ *   (answers.ts)       QUESTIONS, QUIZ_APPS (the app tiles: add an integration there), cleanAnswers, toggle
  *   recommend(a)       what the answers change: the plans to start with (ranked), the "Start here" lesson, the short
  *                      lessons, the apps to pin, whether setup needs VS Code, the one line for You're ready.
  *                      undefined when nothing was answered: Home keeps its defaults.
@@ -14,131 +13,14 @@
  * Levels: a brand-new learner only gets the catalog's `start` plans (a `next` plan they picked by topic leads to the
  * start plan it needs, so AI for a beginner starts with Python, never a neural net). Dabbled allows one step past a
  * start plan (numpy, pandas, Blender animation); "I know the basics" allows any plan.
- * Names come from the catalog; no app logos, names only.
+ * The questions, the app registry and the answers' shape live in answers.ts (re-exported here).
  */
 import type { CatalogPlan } from '../../../../../../shared/contracts/events'
 import { APPS, appForTool } from '../apps/model'
 import { coverForTool, type CoverKind } from '../library/home/data'
+import { QUIZ_APPS, TOPICS, LEVELS, type QuizAnswers, type QuizOption, type TopicId, type LevelId } from './answers'
 
-// ---- the questions -------------------------------------------------------------------------------------------------
-
-export type TopicId = 'code' | 'data' | 'ai' | '3d' | 'cad' | 'sheets' | 'design' | 'games'
-export type AppId = 'vscode' | 'jupyter' | 'blender' | 'freecad' | 'fusion' | 'excel' | 'sheets' | 'figma'
-export type LevelId = 'new' | 'dabbled' | 'basics'
-export type WhyId = 'school' | 'work' | 'project' | 'fun'
-
-/** A tile's pastel (BRAND.md: pastels are for options; these answers are options). Ink text on every one. */
-export type TileTone = 'sky' | 'lilac' | 'pink' | 'seafoam' | 'peach' | 'sand'
-
-export type QuizOption<Id extends string = string> = { id: Id; label: string; tone: TileTone }
-export type QuestionId = 'topics' | 'apps' | 'level' | 'why'
-export type Question = { id: QuestionId; title: string; lede: string; multi: boolean; options: ReadonlyArray<QuizOption> }
-
-export const TOPICS: ReadonlyArray<QuizOption<TopicId>> = [
-  { id: 'code', label: 'Coding', tone: 'sky' },
-  { id: 'data', label: 'Data and charts', tone: 'seafoam' },
-  { id: 'ai', label: 'AI', tone: 'lilac' },
-  { id: '3d', label: '3D', tone: 'peach' },
-  { id: 'cad', label: 'CAD and 3D printing', tone: 'sand' },
-  { id: 'sheets', label: 'Spreadsheets', tone: 'seafoam' },
-  { id: 'design', label: 'Design', tone: 'pink' },
-  { id: 'games', label: 'Games', tone: 'sky' }
-]
-
-export const APP_OPTIONS: ReadonlyArray<QuizOption<AppId>> = [
-  { id: 'vscode', label: 'VS Code', tone: 'sky' },
-  { id: 'jupyter', label: 'Jupyter', tone: 'lilac' },
-  { id: 'blender', label: 'Blender', tone: 'peach' },
-  { id: 'freecad', label: 'FreeCAD', tone: 'sand' },
-  { id: 'fusion', label: 'Fusion', tone: 'pink' },
-  { id: 'excel', label: 'Excel', tone: 'seafoam' },
-  { id: 'sheets', label: 'Google Sheets', tone: 'seafoam' },
-  { id: 'figma', label: 'Figma', tone: 'lilac' }
-]
-
-export const LEVELS: ReadonlyArray<QuizOption<LevelId>> = [
-  { id: 'new', label: 'Brand new', tone: 'seafoam' },
-  { id: 'dabbled', label: 'I’ve dabbled', tone: 'sky' },
-  { id: 'basics', label: 'I know the basics', tone: 'lilac' }
-]
-
-export const WHYS: ReadonlyArray<QuizOption<WhyId>> = [
-  { id: 'school', label: 'School', tone: 'sky' },
-  { id: 'work', label: 'Work', tone: 'sand' },
-  { id: 'project', label: 'A project', tone: 'peach' },
-  { id: 'fun', label: 'For fun', tone: 'pink' }
-]
-
-export const QUESTIONS: readonly Question[] = [
-  { id: 'topics', title: 'What do you want to learn?', lede: 'Pick as many as you like.', multi: true, options: TOPICS },
-  { id: 'apps', title: 'Which apps do you use?', lede: 'Or want to. Pick any.', multi: true, options: APP_OPTIONS },
-  { id: 'level', title: 'How new are you to this?', lede: 'There’s no wrong answer.', multi: false, options: LEVELS },
-  { id: 'why', title: 'What’s it for?', lede: 'So miyagi knows what matters.', multi: false, options: WHYS }
-]
-
-// ---- the answers ---------------------------------------------------------------------------------------------------
-
-export type QuizAnswers = { topics: TopicId[]; apps: AppId[]; level?: LevelId; why?: WhyId }
-export const NO_ANSWERS: QuizAnswers = { topics: [], apps: [] }
-
-const ids = <T extends string>(list: ReadonlyArray<QuizOption<T>>): readonly T[] => list.map((o) => o.id)
-function cleanList<T extends string>(raw: unknown, allowed: readonly T[]): T[] {
-  if (!Array.isArray(raw)) return []
-  return allowed.filter((id) => raw.includes(id))
-}
-const cleanOne = <T extends string>(raw: unknown, allowed: readonly T[]): T | undefined => allowed.find((id) => id === raw)
-
-/** Answers from storage or the `storage` event (untrusted): known ids only, in the questions' order. */
-export function cleanAnswers(raw: unknown): QuizAnswers {
-  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
-  const out: QuizAnswers = { topics: cleanList(o.topics, ids(TOPICS)), apps: cleanList(o.apps, ids(APP_OPTIONS)) }
-  const level = cleanOne(o.level, ids(LEVELS))
-  const why = cleanOne(o.why, ids(WHYS))
-  if (level) out.level = level
-  if (why) out.why = why
-  return out
-}
-
-export const isEmpty = (a: QuizAnswers): boolean => !a.topics.length && !a.apps.length && !a.level && !a.why
-
-/** What one question's answer is now (its ids, a single answer as a list of one). */
-export function picked(a: QuizAnswers, q: QuestionId): string[] {
-  if (q === 'topics') return [...a.topics]
-  if (q === 'apps') return [...a.apps]
-  const v = a[q]
-  return v ? [v] : []
-}
-
-/** Tap a tile: a multi question toggles it, a single one picks it (tapping the picked one clears it). */
-export function toggle(a: QuizAnswers, q: QuestionId, id: string): QuizAnswers {
-  if (q === 'topics') {
-    const next = a.topics.includes(id as TopicId) ? a.topics.filter((x) => x !== id) : [...a.topics, id as TopicId]
-    return { ...a, topics: cleanList(next, ids(TOPICS)) }
-  }
-  if (q === 'apps') {
-    const next = a.apps.includes(id as AppId) ? a.apps.filter((x) => x !== id) : [...a.apps, id as AppId]
-    return { ...a, apps: cleanList(next, ids(APP_OPTIONS)) }
-  }
-  const out = { ...a }
-  if (q === 'level') {
-    const v = cleanOne(id, ids(LEVELS))
-    if (!v || a.level === v) delete out.level
-    else out.level = v
-  } else {
-    const v = cleanOne(id, ids(WHYS))
-    if (!v || a.why === v) delete out.why
-    else out.why = v
-  }
-  return out
-}
-
-/** Skip: this question unanswered. */
-export function clearQuestion(a: QuizAnswers, q: QuestionId): QuizAnswers {
-  if (q === 'topics' || q === 'apps') return { ...a, [q]: [] }
-  const out = { ...a }
-  delete out[q]
-  return out
-}
+export * from './answers'
 
 // ---- what the answers change ---------------------------------------------------------------------------------------
 
@@ -154,17 +36,8 @@ const TOPIC_MATCH: Record<TopicId, (p: CatalogPlan) => boolean> = {
   games: (p) => p.tool.id === 'godot' || p.tool.id === 'unity'
 }
 
-/** The catalog tool ids an app answer covers. */
-const APP_TOOLS: Record<AppId, readonly string[]> = {
-  vscode: ['vscode'],
-  jupyter: ['jupyter'],
-  blender: ['blender'],
-  freecad: ['freecad'],
-  fusion: ['fusion'],
-  excel: ['excel'],
-  sheets: ['sheets'],
-  figma: ['figma']
-}
+/** The catalog tool ids an app answer covers (answers.ts QUIZ_APPS). */
+const toolsOf = (id: string): readonly string[] => QUIZ_APPS.find((a) => a.id === id)?.tools ?? []
 
 /**
  * The friendliest first plan per area, ahead of catalog order on a tie (so Coding starts with Python, not C).
@@ -235,7 +108,7 @@ export function rankPlans(a: QuizAnswers, plans: readonly CatalogPlan[]): Catalo
   const byId = new Map(plans.map((p) => [p.id, p]))
   // Nothing said about level: treat it as brand new, the gentle default (never a neural net first).
   const reach = REACH[a.level ?? 'new']
-  const tools = new Set(a.apps.flatMap((id) => APP_TOOLS[id]))
+  const tools = new Set(a.apps.flatMap((id) => toolsOf(id)))
   const score = new Map<string, number>()
   const order = (id: string): number => {
     const f = FRIENDLY.indexOf(id)
@@ -264,7 +137,7 @@ export function rankPlans(a: QuizAnswers, plans: readonly CatalogPlan[]): Catalo
 /** Whether these answers need the VS Code companion (code, data, AI, or VS Code or Jupyter picked). */
 export function needsVsCode(a: QuizAnswers, plans?: readonly CatalogPlan[]): boolean {
   if (!a.topics.length && !a.apps.length) return true
-  if (a.apps.includes('vscode') || a.apps.includes('jupyter')) return true
+  if (a.apps.some((id) => QUIZ_APPS.find((x) => x.id === id)?.code)) return true
   if (a.topics.some((t) => t === 'code' || t === 'data' || t === 'ai')) return true
   if (!plans) return false
   // A plan the answers lead to works in VS Code (Jupyter and the terminal count as VS Code: apps/model).
@@ -276,7 +149,7 @@ export function needsVsCode(a: QuizAnswers, plans?: readonly CatalogPlan[]): boo
 /** The supported apps these answers mean, in the sidebar's order (Figma, Sheets: no app page yet, so not pinned). */
 export function pinsFor(a: QuizAnswers, ranked: readonly CatalogPlan[]): string[] {
   const want = new Set<string>()
-  for (const id of a.apps) for (const t of APP_TOOLS[id]) {
+  for (const id of a.apps) for (const t of toolsOf(id)) {
     const app = appForTool(t)
     if (app) want.add(app.id)
   }
@@ -321,4 +194,12 @@ export function summary(a: QuizAnswers): string {
   const what = names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} + ${names.length - 2} more`
   const parts = [what, label(LEVELS, a.level)].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'Not answered yet.'
+}
+
+/** The loading step's lines after the last answer: what the answers just did (one line when nothing was answered). */
+export function loadingLines(rec: Recommendation | undefined, plans: readonly CatalogPlan[]): string[] {
+  if (!rec) return ['Saving your answers']
+  const plan = plans.find((p) => p.id === rec.plans[0])
+  const names = rec.pins.map((id) => plans.find((p) => p.tool.id === id)?.tool.label ?? QUIZ_APPS.find((a) => a.id === id)?.label ?? id)
+  return [`Starting you on ${plan?.title ?? rec.featured.title}`, names.length ? `Pinning ${names.slice(0, 2).join(' and ')}` : '', rec.vscode ? '' : 'Skipping VS Code setup'].filter(Boolean)
 }
