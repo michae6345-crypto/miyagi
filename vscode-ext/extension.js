@@ -152,7 +152,7 @@ function cleanOutput(raw) {
   const s = String(raw || '')
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
-    .replace(/\x1b[@-Z\\-_]/g, '')
+    .replace(/\x1b[ -/]*[0-~]/g, '') // two-byte escapes (ESC = / ESC > keypad, ESC 7 / ESC 8, ESC c) and charsets (ESC ( B)
     .replace(/\r\n/g, '\n');
   return s.split('\n').map((l) => {
     const parts = l.split('\r').filter((p) => p.length);

@@ -402,6 +402,8 @@ test('cleanOutput strips ANSI/OSC and collapses carriage returns', () => {
   const { _internal } = loadExtension(vscode);
   assert.deepEqual(_internal.cleanOutput('\x1b]633;C\x07a\x1b[1mb\x1b[0m\r\nx\ry\n'), ['ab', 'y', '']);
   assert.deepEqual(_internal.tailLines('1\n2\n\n'), ['1', '2']);
+  // seen in real VS Code 1.149 output: keypad mode (tput smkx/rmkx, readline), charset (tput sgr0), save/restore, reset
+  assert.deepEqual(_internal.cleanOutput('a\x1b=b\x1b>c\x1b7d\x1b8e\x1bcf\x1b(Bg\x1b[m'), ['abcdefg']);
 });
 
 test('a terminal closed while its command runs ends that command (exit 129, terminalClosed); a late end is ignored', async (t) => {
