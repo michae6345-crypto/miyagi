@@ -93,7 +93,7 @@ describe('the questions', () => {
     const asked = new Set(QUIZ_APPS.map((a) => a.id))
     for (const u of UPCOMING_APPS) {
       assert.ok(!asked.has(u.id), `${u.id} is in both QUIZ_APPS and UPCOMING_APPS`)
-      assert.ok(!teaches.has(u.id), `${u.label} has catalog plans now: move it from UPCOMING_APPS to QUIZ_APPS`)
+      for (const t of [u.id, ...(u.tools ?? [])]) assert.ok(!teaches.has(t), `${u.label} has catalog plans now (${t}): move it from UPCOMING_APPS to QUIZ_APPS`)
       if (!NO_LOGO_YET.includes(u.id)) assert.ok(hasLogo(join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos'), u.id), `logos/${u.id}.svg`)
     }
   })
@@ -294,8 +294,9 @@ describe('the loading step', () => {
 describe('pins and setup', () => {
   test('pins the supported apps the answers mean, in sidebar order', () => {
     assert.deepEqual(recommend(a({ topics: ['3d', 'cad'], level: 'new' }), PLANS)?.pins, ['blender', 'freecad'])
-    // Jupyter lessons run in VS Code; Figma and Sheets have no app page yet.
-    assert.deepEqual(recommend(a({ apps: ['jupyter', 'figma'] }), PLANS)?.pins, ['vscode'])
+    // Jupyter lessons run in VS Code. Figma is pinned only once it is a sidebar app (apps/model.ts APPS).
+    const figma = APPS.some((x) => x.id === 'figma')
+    assert.deepEqual(recommend(a({ apps: ['jupyter', 'figma'] }), PLANS)?.pins, figma ? ['vscode', 'figma'] : ['vscode'])
   })
 
   test('mergePins: the answers’ apps on top of the learner’s own pins', () => {

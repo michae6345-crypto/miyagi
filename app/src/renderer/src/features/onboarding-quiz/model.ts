@@ -146,7 +146,7 @@ export function needsVsCode(a: QuizAnswers, plans?: readonly CatalogPlan[]): boo
     .some((p) => appForTool(p.tool.id)?.id === 'vscode')
 }
 
-/** The supported apps these answers mean, in the sidebar's order (Figma, Sheets: no app page yet, so not pinned). */
+/** The supported apps these answers mean, in the sidebar's order (only apps/model.ts APPS: an app with no page isn't pinned). */
 export function pinsFor(a: QuizAnswers, ranked: readonly CatalogPlan[]): string[] {
   const want = new Set<string>()
   for (const id of a.apps) for (const t of toolsOf(id)) {
