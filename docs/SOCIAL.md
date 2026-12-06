@@ -122,7 +122,7 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | Route | Body / query | Answer |
 |---|---|---|
 | `GET /me` | | `{id, name, initial, code, global, band}`; creates the profile on first call (name from the JWT's `user_metadata.full_name` as "First L.", code minted) |
-| `PATCH /me` | `{name?, global?, band?}` | the profile. `global: true` with band `13-17` → 403 `teen_global`. Name rules as in section 4 → 400 `bad_name`; more than once a day → 429 `name_wait` |
+| `PATCH /me` | `{name?, global?, band?, bon?: {skin, level}}` | the profile. `global: true` with band `13-17` → 403 `teen_global`. Name rules as in section 4 → 400 `bad_name`; more than once a day → 429 `name_wait` |
 | `POST /me/code` | | `{code}`: a new invite code |
 | `GET /friends` | | `{friends: [{id, name, initial, week, since}], incoming: [{id, name, initial, at}], outgoing: [{id, name, initial, at}]}` |
 | `POST /friends` | `{code}` | `{state: 'requested'\|'friends'}` ('friends' when they had already asked you). 404 `no_code`, 409 `self`, 429 `slow_down`. Blocked either way → the same 404 as a wrong code |
@@ -135,6 +135,7 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | `POST /chats/{id}` | `{text, client_id?}` | the message; repeat `client_id` → the same message (safe retry). 400 `bad_text`, 403 `not_friends`, 429 `slow_down` |
 | `GET /chats` | | `{chats: [{id, last: {text, at, from}, unread}]}` |
 | `POST /chats/{id}/read` | `{upto}` | `{ok}` |
+| `GET /export` | | everything social kept about you (section 9) |
 | `POST /reports` | `{id, reason: 'spam'\|'harassment'\|'other', note?, message_id?}` | `{ok}` (snapshot of the last 20 messages kept with it) |
 | `POST /activity` | `{days: [{day: 'YYYY-MM-DD', reps}]}` (at most 14 days back) | `{ok}`: per day, keeps the larger of stored and sent, capped at 60 |
 | `GET /leaderboard` | `?board=friends\|global&week=this\|last` | `{week: {start, end}, entries: [{rank, id, name, initial, reps, you}], you: {rank, reps, of, top_pct?}}`. Global: top 50 + you; a teen or non-joined account gets the list and `you: null` |
@@ -185,15 +186,45 @@ count passes the cloud judged itself (`/v1/lessons/.../judge` already goes throu
 - **settings lane**: Settings > Privacy > "Show me on the global leaderboard" and "Blocked people" (the pages carry
   the switch today).
 
-## 8. Open questions for the founder
+## 8. Decided (founder, Dec 6)
 
-1. **Teens and chat.** 13 to 17 can add friends by code and chat with them (report + block). OK, or friends and boards
-   only, no chat, for teens at launch?
-2. **Global at launch?** Ship Global on day one (opt-in), or friends-only boards first and Global once there are
-   enough learners that the top 50 isn't five people?
-3. **What counts.** Steps passed (recommended) or minutes practiced or both shown?
-4. **Week boundary.** UTC Monday (one board for everyone, recommended) or each learner's local Monday (friends in
-   other time zones see different weeks)?
-5. **Names.** "First name + last initial" by default (recommended), or let people pick any handle?
-6. **Messages kept** 90 days (recommended) or for good? Any moderation beyond report + admin review?
-7. **Sidebar.** Two rows (Friends, Leaderboards) as built, or one "Friends" page with the boards as a tab?
+The founder said yes to every recommendation:
+1. **Teens chat**, with friends only (friends only come from a code), with report and block.
+2. **Friends board at launch; Global** once there are enough learners (built, opt-in, off by default).
+3. **Steps passed** with your own work, capped at 60 a day.
+4. **Week = Monday 00:00 UTC** for everyone.
+5. **Names: first name + last initial**; teens first name only (enforced by the cloud, whatever they type).
+6. **Messages kept 90 days**; reports kept a year.
+7. **Two sidebar rows**: Friends and Leaderboards.
+
+Then (Dec 6, later): "choose an app that has a leaderboard and emulate it", "not each person's bon colors", "too many
+words". So:
+- **Leaderboards follow Duolingo's leagues** (mechanics and layout only, none of its art or names): six leagues, Seed,
+  Sprout, Leaf, Blossom, Grove, Bonsai, shown as a badge row; each week you're grouped with up to 30 learners in your
+  league; the top 7 with at least one step move up next Monday ("Promotion zone" line under the 7th); your row washed in
+  the league's color; "You moved up to Sprout" the week after; days left. **Unlike Duolingo, nobody moves down**
+  (calm). Leagues are the opt-in global board: off by default, never for 13-17. Friends is the second tab, same list.
+- **Every bon is the same color** (the default sand); each still shows its own growth level. Color on these pages comes
+  only from the league badges, the promotion line and your row. (The cloud still accepts a bon color; the app ignores it.)
+- **Few words**: no ledes, no explainers; "Sprout League", "Top 7 move up · 3 days", "23 steps".
+
+Cloud: `GET /leaderboard?board=league` → `{leagues, league: {tier, name, next}, promote, size, entries, you, last:
+{league, rank, moved_up}}`. Tables `social_league` (tier, how last week ended) and `social_cohort` (week, tier, group).
+You get a seat when you join or pass a step; last week settles lazily on your first touch of the new week. Tests in
+`cloud/tests/test_social.py` (groups of 30, top 7 up, no demotion, opt-in, teens out).
+
+## 9. Privacy checklist
+
+| Risk | What we do |
+|---|---|
+| Strangers finding people (teens above all) | No search, no directory, no contacts upload. Only someone you gave your 8-character code can ask. Codes rotate ("New code"). Wrong codes lock out after 10 an hour (31^8 codes). |
+| Identity leaking | Others see a display name, a bon and this week's steps. Never email, photo, Google id, Supabase id (a random public id instead), screen, code or lessons. Teens: first name only, server-enforced. |
+| Global exposure | Global board opt-in, off by default, never for 13-17 (cloud refuses), leave any time, admin can hide anyone. |
+| Unwanted contact | Messages only between mutual friends. Block removes the friendship both ways, hides the chat and stops requests; a blocked person's code entry looks exactly like a wrong code. Decline is silent. |
+| Harmful messages | Report (with a 20-message snapshot only of that chat) to an admin queue; also-block on by default. Links never clickable. Control and bidi characters stripped. 30 messages a minute. |
+| Tracking | No online status, no last seen, no read receipts sent to the other side, no typing indicator. |
+| Logs | Request logs never carry message text, names or tokens; public ids in paths are scrubbed (`redact_path`). |
+| Keeping data | Messages 90 days, reports a year, then deleted. Account delete removes every social row (`delete_account`). |
+| Seeing your data | `GET /v1/social/export`: profile, friends, both sides of your chats, blocks, activity, reports you filed. |
+| Under 13 | Never reaches sign-in (the age gate). |
+| Still to do for launch | Privacy policy section (what's above, and that chats aren't end-to-end encrypted); a "Download my data" row in Settings (settings lane); counsel's look at teen chat for the launch regions. |

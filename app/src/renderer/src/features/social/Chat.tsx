@@ -43,13 +43,18 @@ export function Chat({ id }: { id: string }): ReactNode {
     return () => removeEventListener('keydown', onKey)
   }, [menu, reporting])
   if (!friend) return null
-  const col = { maxWidth: COL, marginInline: 'auto', paddingInline: 'var(--v4-gutter, 40px)', width: '100%' } as const
+  const col = {
+    maxWidth: COL,
+    marginInline: 'auto',
+    paddingInline: 'var(--v4-gutter, 40px)',
+    width: '100%'
+  } as const
   return (
     <div data-social-chat={id} data-v4-frame className="mg-v4-frame flex h-full min-h-0 flex-col">
       <header className="shrink-0" style={{ ...col, paddingTop: 32 }}>
         <div className="flex items-center gap-[12px]" style={{ minHeight: 44 }}>
           <QuietButton label="Friends" icon={ChevronLeft} onClick={closeChat} />
-          <Avatar initial={friend.initial} size={32} />
+          <Avatar bon={friend.bon} size={44} mood={friend.week ? 'happy' : 'calm'} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate" style={{ ...v4type.h2, color: color.text }}>
               {friend.name}
@@ -63,12 +68,31 @@ export function Chat({ id }: { id: string }): ReactNode {
               aria-expanded={menu}
               onClick={() => setMenu((m) => !m)}
               className="mg-v4-link grid cursor-pointer place-items-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
-              style={{ width: 32, height: 32, borderRadius: 8, color: color.label, outlineColor: color.text, background: menu ? v4c.active : undefined }}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                color: color.label,
+                outlineColor: color.text,
+                background: menu ? v4c.active : undefined
+              }}
             >
               <Ellipsis size={18} strokeWidth={1.8} />
             </button>
             {menu && (
-              <div role="menu" data-social-chat-menu className="absolute right-0 z-10 flex flex-col" style={{ top: 38, width: 200, padding: 4, borderRadius: 10, background: v4c.card, boxShadow: v4c.e2 }}>
+              <div
+                role="menu"
+                data-social-chat-menu
+                className="absolute right-0 z-10 flex flex-col"
+                style={{
+                  top: 38,
+                  width: 200,
+                  padding: 4,
+                  borderRadius: 10,
+                  background: v4c.card,
+                  boxShadow: v4c.e2
+                }}
+              >
                 <MenuItem icon={<Flag size={14} strokeWidth={1.8} />} label="Report" onClick={() => (setMenu(false), setReporting({}))} />
                 <MenuItem icon={<UserX size={14} strokeWidth={1.8} />} label={`Block ${friend.name}`} onClick={() => (setMenu(false), void block(id))} />
                 <MenuItem icon={<UserMinus size={14} strokeWidth={1.8} />} label="Remove friend" onClick={() => (setMenu(false), void remove(id))} />
@@ -79,11 +103,19 @@ export function Chat({ id }: { id: string }): ReactNode {
         {reporting && <ReportPanel id={id} name={friend.name} messageId={reporting.messageId} onDone={() => setReporting(null)} />}
         <div style={{ height: 1, background: v4c.hair, marginTop: 14 }} />
       </header>
-      <div ref={scroller} data-social-messages className="min-h-0 flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: `${v4c.track} transparent` }}>
+      <div
+        ref={scroller}
+        data-social-messages
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={{
+          scrollbarWidth: 'thin',
+          scrollbarColor: `${v4c.track} transparent`
+        }}
+      >
         <div className="flex flex-col" style={{ ...col, paddingTop: 16, paddingBottom: 16, gap: 4 }}>
           {messages.length === 0 && (
             <p className="m-0 text-center" style={{ ...v4type.body, color: color.label, padding: '48px 0' }}>
-              Say hi to {friend.name}. Only the two of you see this.
+              Say hi to {friend.name}.
             </p>
           )}
           {messages.map((m, i) => (
@@ -103,7 +135,19 @@ export function Chat({ id }: { id: string }): ReactNode {
 
 function MenuItem({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }): ReactNode {
   return (
-    <button type="button" role="menuitem" onClick={onClick} className="mg-v4-row mg-v4-row-btn flex cursor-pointer items-center gap-[10px] text-left" style={{ ...v4type.body, height: 32, padding: '0 10px', borderRadius: 6, color: color.text }}>
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="mg-v4-row mg-v4-row-btn flex cursor-pointer items-center gap-[10px] text-left"
+      style={{
+        ...v4type.body,
+        height: 32,
+        padding: '0 10px',
+        borderRadius: 6,
+        color: color.text
+      }}
+    >
       <span aria-hidden style={{ color: color.label, display: 'flex' }}>
         {icon}
       </span>
@@ -122,11 +166,23 @@ function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: (
   return (
     <>
       {newDay && (
-        <div className="text-center" style={{ ...v4type.meta, fontSize: 12, color: color.faint, margin: '14px 0 6px' }}>
+        <div
+          className="text-center"
+          style={{
+            ...v4type.meta,
+            fontSize: 12,
+            color: color.faint,
+            margin: '14px 0 6px'
+          }}
+        >
           {msgTime(m.at, now).includes(':') ? 'Today' : msgTime(m.at, now)}
         </div>
       )}
-      <div data-social-message={m.from} className={`group flex items-end gap-[8px] ${mine ? 'flex-row-reverse' : ''}`} style={{ marginTop: gap && !newDay ? 10 : 0 }}>
+      <div
+        data-social-message={m.from}
+        className={`group flex items-end gap-[8px] ${mine ? 'flex-row-reverse' : ''}`}
+        style={{ marginTop: gap && !newDay ? 10 : 0 }}
+      >
         <div
           className="whitespace-pre-wrap break-words"
           style={{
@@ -136,13 +192,23 @@ function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: (
             borderRadius: 14,
             background: mine ? color.accent : v4c.fill2,
             color: mine ? color.onAccent : color.text,
+            borderBottomRightRadius: mine ? 4 : 14,
+            borderBottomLeftRadius: mine ? 14 : 4,
             opacity: m.pending ? 0.6 : 1,
             userSelect: 'text'
           }}
         >
           {m.text}
         </div>
-        <span className="flex shrink-0 items-center gap-[8px]" style={{ ...v4type.meta, fontSize: 11.5, color: color.faint, paddingBottom: 4 }}>
+        <span
+          className="flex shrink-0 items-center gap-[8px]"
+          style={{
+            ...v4type.meta,
+            fontSize: 11.5,
+            color: color.faint,
+            paddingBottom: 4
+          }}
+        >
           {m.failed ? (
             <button type="button" onClick={() => void retry(m)} className="inline-flex cursor-pointer items-center gap-[4px]" style={{ color: color.text }}>
               Not sent <RotateCcw aria-hidden size={12} strokeWidth={1.8} /> Retry
@@ -150,10 +216,19 @@ function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: (
           ) : m.pending ? (
             'Sending'
           ) : (
-            new Date(m.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            new Date(m.at * 1000).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            })
           )}
           {!mine && (
-            <button type="button" onClick={onReport} aria-label="Report this message" className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer" style={{ color: color.label }}>
+            <button
+              type="button"
+              onClick={onReport}
+              aria-label="Report this message"
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+              style={{ color: color.label }}
+            >
               Report
             </button>
           )}
@@ -164,7 +239,9 @@ function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: (
 }
 
 async function retry(m: Message): Promise<void> {
-  useSocial.setState((s) => ({ messages: s.messages.filter((x) => x.id !== m.id) }))
+  useSocial.setState((s) => ({
+    messages: s.messages.filter((x) => x.id !== m.id)
+  }))
   await send(m.text)
 }
 
@@ -187,8 +264,26 @@ function Composer({ name }: { name: string }): ReactNode {
     void send(t)
   }
   return (
-    <div className="shrink-0" style={{ maxWidth: COL, marginInline: 'auto', width: '100%', paddingInline: 'var(--v4-gutter, 40px)', paddingBottom: 20 }}>
-      <div className="flex items-end gap-[8px]" style={{ padding: 6, paddingLeft: 12, borderRadius: 14, background: v4c.card, boxShadow: v4c.e2 }}>
+    <div
+      className="shrink-0"
+      style={{
+        maxWidth: COL,
+        marginInline: 'auto',
+        width: '100%',
+        paddingInline: 'var(--v4-gutter, 40px)',
+        paddingBottom: 20
+      }}
+    >
+      <div
+        className="flex items-end gap-[8px]"
+        style={{
+          padding: 6,
+          paddingLeft: 12,
+          borderRadius: 14,
+          background: v4c.card,
+          boxShadow: v4c.e2
+        }}
+      >
         <textarea
           ref={ref}
           data-social-composer
@@ -204,10 +299,24 @@ function Composer({ name }: { name: string }): ReactNode {
             }
           }}
           className="min-w-0 flex-1 resize-none bg-transparent outline-none"
-          style={{ ...v4type.body, padding: '8px 0', color: color.text, maxHeight: 118 }}
+          style={{
+            ...v4type.body,
+            padding: '8px 0',
+            color: color.text,
+            maxHeight: 118
+          }}
         />
         {text.length > MAX_TEXT - 100 && (
-          <span style={{ ...v4type.meta, fontSize: 12, color: over ? color.text : color.faint, paddingBottom: 10 }}>{MAX_TEXT - text.length}</span>
+          <span
+            style={{
+              ...v4type.meta,
+              fontSize: 12,
+              color: over ? color.text : color.faint,
+              paddingBottom: 10
+            }}
+          >
+            {MAX_TEXT - text.length}
+          </span>
         )}
         <PrimaryButton label="Send" icon={ArrowUp} disabled={!text.trim() || over} onClick={go} />
       </div>
@@ -235,12 +344,18 @@ function ReportPanel({ id, name, messageId, onDone }: { id: string; name: string
   }
   if (sent === 'yes')
     return (
-      <div data-social-report="sent" style={{ marginTop: 12, padding: 16, borderRadius: 12, background: v4c.card, boxShadow: v4c.e2 }}>
+      <div
+        data-social-report="sent"
+        style={{
+          marginTop: 12,
+          padding: 16,
+          borderRadius: 12,
+          background: v4c.card,
+          boxShadow: v4c.e2
+        }}
+      >
         <p className="m-0" style={{ ...v4type.row, color: color.text }}>
-          Thanks. A person will look at it.
-        </p>
-        <p className="m-0" style={{ ...v4type.meta, color: color.label, marginTop: 4 }}>
-          {name} isn’t told who reported.
+          Thanks. We’ll look at it.
         </p>
         <div style={{ marginTop: 10 }}>
           <QuietButton label="Done" onClick={onDone} />
@@ -248,12 +363,18 @@ function ReportPanel({ id, name, messageId, onDone }: { id: string; name: string
       </div>
     )
   return (
-    <div data-social-report="form" style={{ marginTop: 12, padding: 16, borderRadius: 12, background: v4c.card, boxShadow: v4c.e2 }}>
+    <div
+      data-social-report="form"
+      style={{
+        marginTop: 12,
+        padding: 16,
+        borderRadius: 12,
+        background: v4c.card,
+        boxShadow: v4c.e2
+      }}
+    >
       <p className="m-0" style={{ ...v4type.row, color: color.text }}>
         {messageId ? 'Report this message' : `Report ${name}`}
-      </p>
-      <p className="m-0" style={{ ...v4type.meta, color: color.label, marginTop: 2 }}>
-        Your recent messages with them go with it, so it can be checked.
       </p>
       <div role="radiogroup" aria-label="Reason" className="flex flex-wrap gap-[6px]" style={{ marginTop: 12 }}>
         {REASONS.map((r) => (
@@ -264,7 +385,15 @@ function ReportPanel({ id, name, messageId, onDone }: { id: string; name: string
             aria-checked={reason === r.value}
             onClick={() => setReason(r.value)}
             className="cursor-pointer"
-            style={{ ...v4type.meta, height: 30, padding: '0 12px', borderRadius: 8, color: color.text, background: reason === r.value ? v4c.active : 'transparent', boxShadow: `inset 0 0 0 1px ${reason === r.value ? color.text : v4c.hair2}` }}
+            style={{
+              ...v4type.meta,
+              height: 30,
+              padding: '0 12px',
+              borderRadius: 8,
+              color: color.text,
+              background: reason === r.value ? v4c.active : 'transparent',
+              boxShadow: `inset 0 0 0 1px ${reason === r.value ? color.text : v4c.hair2}`
+            }}
           >
             {r.label}
           </button>
@@ -278,7 +407,16 @@ function ReportPanel({ id, name, messageId, onDone }: { id: string; name: string
         onChange={(e) => setNote(e.target.value)}
         rows={2}
         className="w-full resize-none outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid"
-        style={{ ...v4type.body, marginTop: 10, padding: '8px 10px', borderRadius: 8, background: 'transparent', color: color.text, boxShadow: `inset 0 0 0 1px ${v4c.hair2}`, outlineColor: color.text }}
+        style={{
+          ...v4type.body,
+          marginTop: 10,
+          padding: '8px 10px',
+          borderRadius: 8,
+          background: 'transparent',
+          color: color.text,
+          boxShadow: `inset 0 0 0 1px ${v4c.hair2}`,
+          outlineColor: color.text
+        }}
       />
       <div className="flex items-center gap-[10px]" style={{ marginTop: 6 }}>
         <Toggle on={alsoBlock} onChange={setAlsoBlock} label={`Also block ${name}`} />
@@ -292,4 +430,3 @@ function ReportPanel({ id, name, messageId, onDone }: { id: string; name: string
     </div>
   )
 }
-

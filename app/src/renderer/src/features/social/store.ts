@@ -24,6 +24,7 @@ import {
   errorLine,
   type Board,
   type BoardKind,
+  type Bon,
   type ChatSummary,
   type Friends,
   type Me,
@@ -54,7 +55,17 @@ type State = {
 
 const EMPTY: Friends = { friends: [], incoming: [], outgoing: [] }
 
-export const useSocial = create<State>(() => ({ avail: 'loading', me: null, friends: EMPTY, chats: [], open: null, messages: [], note: null, boards: {}, busy: null }))
+export const useSocial = create<State>(() => ({
+  avail: 'loading',
+  me: null,
+  friends: EMPTY,
+  chats: [],
+  open: null,
+  messages: [],
+  note: null,
+  boards: {},
+  busy: null
+}))
 
 type Answer = { ok: true; data: unknown } | { ok: false; error: string }
 
@@ -80,7 +91,10 @@ export async function loadSocial(): Promise<void> {
   if (!me.ok) return
   useSocial.setState({ me: cleanMe(me.data), avail: 'ready' })
   const [f, c] = await Promise.all([call('friends'), call('chats')])
-  useSocial.setState({ ...(f.ok ? { friends: cleanFriends(f.data) } : {}), ...(c.ok ? { chats: cleanChats(c.data) } : {}) })
+  useSocial.setState({
+    ...(f.ok ? { friends: cleanFriends(f.data) } : {}),
+    ...(c.ok ? { chats: cleanChats(c.data) } : {})
+  })
 }
 
 export const say = (text: string, ok?: boolean): void => useSocial.setState({ note: { text, ok } })
@@ -123,14 +137,22 @@ export async function block(id: string): Promise<void> {
 }
 
 export async function report(id: string, reason: ReportReason, note: string, messageId?: number): Promise<boolean> {
-  const r = await call('report', { id, reason, note: note.trim().slice(0, 500), message_id: messageId })
+  const r = await call('report', {
+    id,
+    reason,
+    note: note.trim().slice(0, 500),
+    message_id: messageId
+  })
   return r.ok
 }
 
 export async function newCode(): Promise<void> {
   const r = await call('code')
   const code = (r.ok && typeof (r.data as { code?: unknown }).code === 'string' && (r.data as { code: string }).code) || ''
-  if (code) useSocial.setState((s) => ({ me: s.me ? { ...s.me, code: code.toUpperCase().slice(0, 16) } : s.me }))
+  if (code)
+    useSocial.setState((s) => ({
+      me: s.me ? { ...s.me, code: code.toUpperCase().slice(0, 16) } : s.me
+    }))
   say(code ? 'New code ready. Old links stop working.' : 'That didn’t go through. Try again.', !!code)
 }
 
@@ -138,7 +160,7 @@ export async function setGlobal(on: boolean): Promise<void> {
   const r = await call('patch', { global: on })
   if (!r.ok) return say(errorLine(r.error))
   useSocial.setState({ me: cleanMe(r.data) })
-  await loadBoard('global', 'this')
+  await loadBoard('league', 'this')
 }
 
 // ---- chat ------------------------------------------------------------------------------------------------------------
@@ -163,10 +185,15 @@ export function closeChat(): void {
 }
 
 function markRead(id: string): void {
-  const last = useSocial.getState().messages.filter((m) => m.id > 0).pop()
+  const last = useSocial
+    .getState()
+    .messages.filter((m) => m.id > 0)
+    .pop()
   if (!last) return
   void call('read', { id, upto: last.id })
-  useSocial.setState((s) => ({ chats: s.chats.map((c) => (c.id === id ? { ...c, unread: 0 } : c)) }))
+  useSocial.setState((s) => ({
+    chats: s.chats.map((c) => (c.id === id ? { ...c, unread: 0 } : c))
+  }))
 }
 
 async function pollChat(id: string): Promise<void> {
@@ -176,7 +203,9 @@ async function pollChat(id: string): Promise<void> {
   if (!r.ok || useSocial.getState().open !== id) return
   const fresh = cleanMessages(r.data).filter((m) => !known.some((k) => k.id === m.id))
   if (!fresh.length) return
-  useSocial.setState((s) => ({ messages: [...s.messages.filter((m) => !(m.pending && fresh.some((f) => f.from === 'me' && f.text === m.text))), ...fresh] }))
+  useSocial.setState((s) => ({
+    messages: [...s.messages.filter((m) => !(m.pending && fresh.some((f) => f.from === 'me' && f.text === m.text))), ...fresh]
+  }))
   markRead(id)
 }
 
@@ -184,9 +213,19 @@ export async function send(raw: string): Promise<boolean> {
   const id = useSocial.getState().open
   const text = draftText(raw)
   if (!id || !text) return false
-  const temp: Message = { id: tempId--, from: 'me', text, at: Date.now() / 1000, pending: true }
+  const temp: Message = {
+    id: tempId--,
+    from: 'me',
+    text,
+    at: Date.now() / 1000,
+    pending: true
+  }
   useSocial.setState((s) => ({ messages: [...s.messages, temp] }))
-  const r = await call('send', { id, text, client_id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` })
+  const r = await call('send', {
+    id,
+    text,
+    client_id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+  })
   const m = r.ok ? cleanMessage(r.data) : null
   useSocial.setState((s) => ({
     messages: s.messages.map((x) => (x.id === temp.id ? (m ?? { ...x, pending: false, failed: true }) : x)),
@@ -206,7 +245,9 @@ function upsertChat(chats: ChatSummary[], id: string, last: Message): ChatSummar
 export async function loadBoard(kind: BoardKind, week: WeekKind): Promise<void> {
   const key = `${kind}:${week}` as const
   const r = await call('board', { board: kind, week })
-  useSocial.setState((s) => ({ boards: { ...s.boards, [key]: r.ok ? cleanBoard(r.data, kind) : null } }))
+  useSocial.setState((s) => ({
+    boards: { ...s.boards, [key]: r.ok ? cleanBoard(r.data, kind) : null }
+  }))
 }
 
 // ---- the list's own refresh while the Friends page is on show --------------------------------------------------------
@@ -215,4 +256,16 @@ let listTimer: ReturnType<typeof setInterval> | undefined
 export function watchList(on: boolean): void {
   clearInterval(listTimer)
   listTimer = on ? setInterval(() => void loadSocial(), POLL_LIST_MS) : undefined
+}
+
+// ---- your bon, as friends see it ---------------------------------------------------------------------------------------
+
+/** Send your bon's color and level when they differ from what the cloud has (you picked a new color, or it grew). */
+export async function syncBon(bon: Bon): Promise<void> {
+  const me = useSocial.getState().me
+  if (!me || (me.bon.skin === bon.skin && me.bon.level === bon.level)) return
+  useSocial.setState({ me: { ...me, bon } })
+  const r = await call('patch', { bon })
+  const fresh = r.ok ? cleanMe(r.data) : null
+  if (fresh) useSocial.setState({ me: fresh })
 }

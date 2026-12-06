@@ -1,183 +1,289 @@
 /**
- * Feature: social. The Leaderboards page (docs/SOCIAL.md section 3): steps passed this week, Friends and Global.
+ * Feature: social. Leaderboards, after Duolingo's leagues (founder, Dec 6: "choose an app that has a leaderboard and
+ * emulate that app's leaderboard"; then "too many words"). Its mechanics and layout, none of its art or names:
  *
- * Calm on purpose (the dashboard's "no leaderboards" rule became "leaderboards, but kind"): everyone starts at zero on
- * Monday; ties share a rank; a friend with nothing yet reads "Not yet this week", never greyed out or hidden; no arrows,
- * no medals, no crown, no green (green means passed). Global outside the top 50 says "top N%", never "#3,412".
- *
- *   Friends    you and your friends, this week or last week
- *   Global     opt-in (a switch in the rail with exactly what others will see); never for a 13-17 learner
- *   rail       your week (steps, place), when it starts over, how it counts
+ *   League    the league ladder as a badge row (done, yours ringed, locked ahead), the league's name, "Top 7 move up",
+ *             days left; your group of up to 30 ranked by steps this week; the promotion line under the 7th; your row
+ *             washed in the league's color; a "You moved up" line the week after. Nobody moves down (unlike Duolingo).
+ *   Friends   the same list for you and your friends.
+ * Every bon wears one shared color; the league is the color. Opt-in, never for 13-17 (the cloud enforces both).
  */
-import { UserPlus } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { color, v4type } from '../../core/theme'
-import { QuietButton } from '../../core/ui/buttons'
-import { Segmented, Toggle } from '../../core/ui/controls'
-import { MiyagiMark } from '../../core/ui/Mark'
+import { ArrowUp } from 'lucide-react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { color, v4c, v4type } from '../../core/theme'
+import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
+import { Segmented } from '../../core/ui/controls'
 import { setPage } from '../shell/store'
-import { Empty, PageFrame, PageHeader, Section, Stats, Table, Tag, TwoCol } from '../shell/ui'
-import { friendsLine, globalLine, ordinal, resetsIn, weekLabel, type Board, type BoardKind, type Entry, type WeekKind } from './model'
-import { Avatar, Gate, Note } from './parts'
+import { PageFrame } from '../shell/ui'
+import { daysLeft, type Board, type Entry } from './model'
+import { Avatar, Gate, LeagueBadge, leagueColor, Note, useMyBon } from './parts'
 import { loadBoard, loadSocial, setGlobal, useSocial } from './store'
+
+type Tab = 'league' | 'friends'
+const COL = 620
 
 export function LeaderboardsPage({ active = true }: { active?: boolean }): ReactNode {
   const avail = useSocial((s) => s.avail)
-  const [kind, setKind] = useState<BoardKind>('friends')
-  const [week, setWeek] = useState<WeekKind>('this')
-  const w: WeekKind = kind === 'global' ? 'this' : week
-  const board = useSocial((s) => s.boards[`${kind}:${w}`])
+  const [tab, setTab] = useState<Tab>('league')
+  const board = useSocial((s) => s.boards[`${tab}:this`])
+  useMyBon()
   useEffect(() => {
-    if (!active) return
-    void loadSocial()
+    if (active) void loadSocial()
   }, [active])
   useEffect(() => {
-    if (active) void loadBoard(kind, w)
-  }, [active, kind, w])
+    if (active) void loadBoard(tab, 'this')
+  }, [active, tab])
 
-  if (avail === 'signin' || avail === 'off')
-    return (
-      <PageFrame data={{ 'data-social-boards': avail }}>
-        <PageHeader title="Leaderboards" />
-        <Gate avail={avail} what="boards" />
-      </PageFrame>
-    )
   return (
-    <PageFrame data={{ 'data-social-boards': kind }}>
-      <PageHeader title="Leaderboards" lede="Steps passed with your own work. Everyone starts at zero on Monday." />
-      <div className="flex flex-wrap items-center gap-[10px]" style={{ marginTop: 22 }}>
-        <Segmented<BoardKind>
-          label="Board"
-          options={[
-            { value: 'friends', label: 'Friends' },
-            { value: 'global', label: 'Global' }
-          ]}
-          value={kind}
-          onChange={setKind}
-        />
-        {kind === 'friends' && (
-          <Segmented<WeekKind>
-            label="Week"
+    <PageFrame data={{ 'data-social-boards': avail === 'ready' ? tab : avail }}>
+      <div className="flex w-full flex-col" style={{ maxWidth: COL, marginInline: 'auto' }}>
+        <div className="flex justify-center">
+          <Segmented<Tab>
+            label="Board"
             options={[
-              { value: 'this', label: 'This week' },
-              { value: 'last', label: 'Last week' }
+              { value: 'league', label: 'League' },
+              { value: 'friends', label: 'Friends' }
             ]}
-            value={week}
-            onChange={setWeek}
+            value={tab}
+            onChange={setTab}
           />
-        )}
-        {board?.week && (
-          <span className="ml-auto" style={{ ...v4type.meta, color: color.label }}>
-            {weekLabel(board.week)}
-          </span>
+        </div>
+        {avail === 'signin' || avail === 'off' ? (
+          <Gate avail={avail} what="boards" />
+        ) : tab === 'league' ? (
+          <LeagueView board={board} />
+        ) : (
+          <FriendsView board={board} />
         )}
       </div>
-      <TwoCol main={<Main kind={kind} board={board} week={w} />} rail={<Rail kind={kind} board={board} week={w} />} />
     </PageFrame>
   )
 }
 
-function Main({ kind, board, week }: { kind: BoardKind; board: Board | null | undefined; week: WeekKind }): ReactNode {
-  if (board === undefined) return <p style={{ ...v4type.body, color: color.label, marginTop: 26 }}>Loading the board…</p>
-  if (board === null) return <Note text="The board didn’t load. It tries again when you come back." />
-  const onlyYou = kind === 'friends' && board.entries.length <= 1
-  if (onlyYou)
-    return (
-      <Empty
-        mark={<MiyagiMark size={28} />}
-        title="A board for you and your friends"
-        line="Add a friend and you’ll see each other’s week here."
-        action={<QuietButton label="Add a friend" icon={UserPlus} onClick={() => setPage('friends')} />}
-      />
-    )
-  if (!board.entries.length) return <Note text="No one has passed a step yet this week. Yours could be the first." />
+// ---- league ---------------------------------------------------------------------------------------------------------------
+
+function LeagueView({ board }: { board: Board | null | undefined }): ReactNode {
+  const me = useSocial((s) => s.me)
+  if (board === undefined) return null
+  if (board === null) return <Note text="Didn’t load. Try again soon." />
+  const names = board.leagues ?? []
+  const lg = board.league
+  const tier = lg?.tier ?? -1
   return (
-    <Section first title={kind === 'friends' ? (week === 'last' ? 'Last week' : 'This week') : 'Top 50 this week'}>
-      <Table<Entry>
-        label={kind === 'friends' ? 'Friends leaderboard' : 'Global leaderboard'}
-        fixed
-        rowKey={(e) => e.id}
-        rows={board.entries}
-        current={(e) => e.you}
-        columns={[
-          { key: 'rank', label: '', width: 44, cell: (e) => <span style={{ ...v4type.meta, color: e.rank ? color.text : color.faint, fontWeight: 550 }}>{e.rank ?? ''}</span> },
-          {
-            key: 'name',
-            label: 'Name',
-            cell: (e) => (
-              <span className="flex min-w-0 items-center gap-[10px]" data-social-entry={e.you ? 'you' : e.id}>
-                <Avatar initial={e.initial} size={24} you={e.you} />
-                <span className="truncate" style={{ ...v4type.row, color: color.text }}>
-                  {e.name}
-                </span>
-                {e.you && <Tag tone="out">You</Tag>}
-              </span>
-            )
-          },
-          {
-            key: 'steps',
-            label: 'Steps',
-            width: 150,
-            align: 'right',
-            cell: (e) => <span style={{ ...v4type.meta, color: e.reps ? color.text : color.label }}>{e.reps ? e.reps : week === 'last' ? 'Rested' : 'Not yet this week'}</span>
-          }
-        ]}
-      />
-    </Section>
+    <>
+      <div data-social-ladder className="flex items-end justify-center" style={{ gap: 14, marginTop: 30 }}>
+        {names.map((n, i) => (
+          <span key={n} title={`${n} League`}>
+            <LeagueBadge tier={i} size={i === tier ? 56 : 40} state={tier < 0 ? 'done' : i === tier ? 'on' : i < tier ? 'done' : 'locked'} />
+          </span>
+        ))}
+      </div>
+      {lg ? (
+        <>
+          <h1
+            className="m-0 text-center"
+            style={{
+              fontSize: 30,
+              lineHeight: '36px',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              color: color.text,
+              marginTop: 18
+            }}
+          >
+            {lg.name} League
+          </h1>
+          <p
+            className="m-0 text-center"
+            style={{
+              ...v4type.body,
+              fontWeight: 550,
+              color: color.label,
+              marginTop: 4
+            }}
+          >
+            {lg.next ? `Top ${board.promote} move up` : 'The top league'} · {daysLeft(Date.now())}
+          </p>
+          {board.last?.movedUp && (
+            <p
+              data-social-moved-up
+              className="m-0 self-center"
+              style={{
+                ...v4type.row,
+                marginTop: 14,
+                padding: '6px 14px',
+                borderRadius: 20,
+                background: leagueColor(tier),
+                color: color.onPastel
+              }}
+            >
+              You moved up to {lg.name}
+            </p>
+          )}
+          <List entries={board.entries} line={lg.next ? (board.promote ?? 7) : 0} tint={leagueColor(tier)} />
+        </>
+      ) : me?.band === '13-17' ? (
+        <p className="m-0 text-center" style={{ ...v4type.body, color: color.label, marginTop: 24 }}>
+          Leagues are for 18 and over.
+        </p>
+      ) : (
+        <div className="flex flex-col items-center" style={{ marginTop: 24, gap: 10 }}>
+          <h1
+            className="m-0 text-center"
+            style={{
+              fontSize: 30,
+              lineHeight: '36px',
+              fontWeight: 700,
+              letterSpacing: '-0.02em',
+              color: color.text
+            }}
+          >
+            Join the leagues
+          </h1>
+          <p className="m-0 text-center" style={{ ...v4type.body, color: color.label }}>
+            Compete with 30 learners each week. They see your name, bon and steps.
+          </p>
+          <PrimaryButton label="Join" onClick={() => void setGlobal(true)} />
+        </div>
+      )}
+      {lg && (
+        <div className="flex justify-center" style={{ marginTop: 18 }}>
+          <button type="button" onClick={() => void setGlobal(false)} className="mg-v4-link cursor-pointer" style={{ ...v4type.meta, color: color.faint }}>
+            Leave leagues
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 
-function Rail({ kind, board, week }: { kind: BoardKind; board: Board | null | undefined; week: WeekKind }): ReactNode {
-  const me = useSocial((s) => s.me)
-  const note = useSocial((s) => s.note)
-  const teen = me?.band === '13-17'
-  const you = board?.you
+// ---- friends ----------------------------------------------------------------------------------------------------------------
+
+function FriendsView({ board }: { board: Board | null | undefined }): ReactNode {
+  if (board === undefined) return null
+  if (board === null) return <Note text="Didn’t load. Try again soon." />
+  if (board.entries.length <= 1)
+    return (
+      <div className="flex flex-col items-center" style={{ marginTop: 40, gap: 12 }}>
+        <p className="m-0" style={{ ...v4type.body, color: color.label }}>
+          No friends yet.
+        </p>
+        <QuietButton label="Add a friend" onClick={() => setPage('friends')} />
+      </div>
+    )
   return (
     <>
-      {you && (
-        <Section first title={week === 'last' ? 'Your last week' : 'Your week'}>
-          <Stats
-            size="sm"
-            items={[
-              { value: you.reps, label: you.reps === 1 ? 'step passed' : 'steps passed' },
-              ...(you.rank && (kind === 'friends' ? (board?.entries.length ?? 0) > 1 : you.rank <= 50) ? [{ value: ordinal(you.rank), label: kind === 'friends' ? `of ${board?.entries.length ?? 0} on your board` : `of ${you.of} this week` }] : [])
-            ]}
-          />
-          <p className="m-0" style={{ ...v4type.body, color: color.label, marginTop: 12 }}>
-            {kind === 'friends' ? friendsLine(board) : globalLine(board)}
-          </p>
-        </Section>
-      )}
-      {kind === 'global' && (
-        <Section first={!you} title="The global board">
-          {teen ? (
-            <p className="m-0" style={{ ...v4type.body, color: color.label }}>
-              The global board is for learners 18 and over. Your friends board is always yours.
-            </p>
-          ) : (
-            <>
-              <div className="flex items-center gap-[10px]">
-                <span className="flex-1" style={{ ...v4type.row, color: color.text }}>
-                  Show me on it
-                </span>
-                <Toggle label="Show me on the global board" on={!!me?.global} onChange={(v) => void setGlobal(v)} />
-              </div>
-              <p className="m-0" style={{ ...v4type.meta, color: color.label, marginTop: 4 }}>
-                {me?.global ? `Others see ${me.name} and your steps this week. Leave any time.` : `Off. If you join, others see ${me?.name ?? 'your name'} and your steps this week. Nothing else.`}
-              </p>
-              {note && <Note text={note.text} ok={note.ok} />}
-            </>
-          )}
-        </Section>
-      )}
-      <Section first={!you && kind !== 'global'} title="How it counts">
-        <p className="m-0" style={{ ...v4type.body, color: color.label }}>
-          A step counts once when your own work passes it. Hints never take anything away. Up to 60 a day.
-        </p>
-        <p className="m-0" style={{ ...v4type.meta, color: color.faint, marginTop: 10 }}>
-          {resetsIn(Date.now())}
-        </p>
-      </Section>
+      <h1
+        className="m-0 text-center"
+        style={{
+          fontSize: 30,
+          lineHeight: '36px',
+          fontWeight: 700,
+          letterSpacing: '-0.02em',
+          color: color.text,
+          marginTop: 30
+        }}
+      >
+        Friends
+      </h1>
+      <p
+        className="m-0 text-center"
+        style={{
+          ...v4type.body,
+          fontWeight: 550,
+          color: color.label,
+          marginTop: 4
+        }}
+      >
+        This week · {daysLeft(Date.now())}
+      </p>
+      <List entries={board.entries} line={0} tint={v4c.active} />
     </>
+  )
+}
+
+// ---- the list (both tabs) ---------------------------------------------------------------------------------------------------
+
+/** Rank, bon, name, steps. Top three get a filled rank disc; your row is washed in `tint`; `line` draws the promotion line. */
+function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: string }): ReactNode {
+  const mine = useMyBon()
+  return (
+    <ol data-social-list className="m-0 flex list-none flex-col p-0" style={{ marginTop: 22 }}>
+      {entries.map((e, i) => (
+        <Fragment key={e.id}>
+          <li
+            data-social-entry={e.you ? 'you' : e.id}
+            className="flex items-center"
+            style={{
+              gap: 14,
+              minHeight: 60,
+              padding: '0 14px',
+              borderRadius: 14,
+              background: e.you ? `color-mix(in srgb, ${tint} 55%, transparent)` : undefined
+            }}
+          >
+            <Rank rank={e.rank} />
+            <Avatar bon={e.you ? mine : e.bon} size={42} mood={e.reps ? 'happy' : 'calm'} />
+            <span
+              className="min-w-0 flex-1 truncate"
+              style={{
+                fontSize: 16,
+                lineHeight: '22px',
+                fontWeight: e.you ? 700 : 600,
+                color: color.text
+              }}
+            >
+              {e.name}
+            </span>
+            <span
+              className="shrink-0"
+              style={{
+                fontSize: 15,
+                fontWeight: 650,
+                fontVariantNumeric: 'tabular-nums',
+                color: e.reps ? color.text : color.faint
+              }}
+            >
+              {e.reps} {e.reps === 1 ? 'step' : 'steps'}
+            </span>
+          </li>
+          {line > 0 && i === line - 1 && entries.length > line && <PromotionLine tint={tint} />}
+        </Fragment>
+      ))}
+    </ol>
+  )
+}
+
+function Rank({ rank }: { rank: number | null }): ReactNode {
+  const top = rank !== null && rank <= 3
+  return (
+    <span
+      className="inline-grid shrink-0 place-items-center"
+      style={{
+        width: 28,
+        height: 28,
+        borderRadius: '50%',
+        fontSize: 15,
+        fontWeight: 700,
+        fontVariantNumeric: 'tabular-nums',
+        background: top ? color.text : undefined,
+        color: top ? v4c.page : rank ? color.text : color.faint
+      }}
+    >
+      {rank ?? '–'}
+    </span>
+  )
+}
+
+function PromotionLine({ tint }: { tint: string }): ReactNode {
+  return (
+    <li aria-label="Promotion zone" className="flex items-center" style={{ gap: 10, margin: '6px 0' }}>
+      <span className="h-[3px] flex-1 rounded-full" style={{ background: tint }} />
+      <span className="flex items-center gap-[4px]" style={{ ...v4type.meta, fontWeight: 700, color: color.text }}>
+        <ArrowUp aria-hidden size={14} strokeWidth={2.4} />
+        Promotion zone
+      </span>
+      <span className="h-[3px] flex-1 rounded-full" style={{ background: tint }} />
+    </li>
   )
 }

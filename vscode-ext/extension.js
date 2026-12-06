@@ -152,7 +152,7 @@ function cleanOutput(raw) {
   const s = String(raw || '')
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
-    .replace(/\x1b[@-Z\\-_]/g, '')
+    .replace(/\x1b[ -/]*[0-~]/g, '') // two-byte escapes (ESC = / ESC > keypad, ESC 7 / ESC 8, ESC c) and charsets (ESC ( B)
     .replace(/\r\n/g, '\n');
   return s.split('\n').map((l) => {
     const parts = l.split('\r').filter((p) => p.length);
@@ -200,6 +200,7 @@ function publicCommand(rec) {
     outputTail: tailLines(rec.out),
     startedAt: rec.startedAt,
     endedAt: rec.endedAt,
+    ...(rec.terminalClosed ? { terminalClosed: true } : {}),
   };
 }
 
@@ -899,7 +900,7 @@ async function drain(execution, rec) {
 
 function onCommandStart(e) {
   const rec = { id: ++S.seq, commandLine: cmdLine(e.execution), exitCode: null, running: true,
-    terminal: e.terminal ? e.terminal.name : null,
+    terminal: e.terminal ? e.terminal.name : null, term: e.terminal || null,
     cwd: e.execution && e.execution.cwd ? e.execution.cwd.fsPath : null,
     out: '', startedAt: Date.now(), endedAt: null };
   S.running.set(e.execution, rec);
@@ -909,16 +910,38 @@ function onCommandStart(e) {
 }
 
 function onCommandEnd(e) {
+  if (e.execution && closedRuns.has(e.execution)) return; // already ended when its terminal closed
   let rec = S.running.get(e.execution);
   S.running.delete(e.execution);
   if (!rec) {
     rec = { id: ++S.seq, commandLine: cmdLine(e.execution), terminal: e.terminal ? e.terminal.name : null,
       cwd: e.execution && e.execution.cwd ? e.execution.cwd.fsPath : null, out: '', startedAt: null };
   }
-  rec.exitCode = e.exitCode === undefined ? null : e.exitCode;
+  S.lastCommand = rec;
+  return finishCommand(rec, e.exitCode === undefined ? null : e.exitCode);
+}
+
+// A terminal closed (its trash can, `exit`, the shell killed) while a command ran in it: VS Code never fires the
+// command's end, so /state said running: true for good and Run it for me waited for an end that never came. End it
+// here, as the shell would report a job its terminal hung up on: exit 129 (128 + SIGHUP), terminalClosed: true.
+const SIGHUP_EXIT = 129;
+const closedRuns = new WeakSet(); // executions ended here: a late end event from VS Code is ignored
+
+function onTerminalClosed(t) {
+  postEvent('terminal', { closed: t.name });
+  for (const [execution, rec] of [...S.running]) {
+    if (rec.term !== t) continue;
+    S.running.delete(execution);
+    if (execution && typeof execution === 'object') closedRuns.add(execution);
+    rec.terminalClosed = true;
+    finishCommand(rec, SIGHUP_EXIT);
+  }
+}
+
+function finishCommand(rec, exitCode) {
+  rec.exitCode = exitCode;
   rec.running = false;
   rec.endedAt = Date.now();
-  S.lastCommand = rec;
   // the output stream can still be flushing its last chunk when the end event fires
   const flushed = Promise.race([rec.drained || Promise.resolve(), new Promise((r) => setTimeout(r, 150))]);
   return flushed.then(() => postEvent('command_end', { command: publicCommand(rec) }));
@@ -1094,7 +1117,7 @@ async function activate(context) {
   subs.push(ws.onDidSaveTextDocument(onSave));
   subs.push(ws.onDidChangeTextDocument(onDocChange));
   if (typeof w.onDidOpenTerminal === 'function') subs.push(w.onDidOpenTerminal((t) => postEvent('terminal', { opened: t.name })));
-  if (typeof w.onDidCloseTerminal === 'function') subs.push(w.onDidCloseTerminal((t) => postEvent('terminal', { closed: t.name })));
+  if (typeof w.onDidCloseTerminal === 'function') subs.push(w.onDidCloseTerminal(onTerminalClosed));
   if (hasShellApi()) { // VS Code 1.93+: exit codes and output of every command, the learner's included
     subs.push(w.onDidStartTerminalShellExecution(onCommandStart));
     subs.push(w.onDidEndTerminalShellExecution(onCommandEnd));

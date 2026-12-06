@@ -7,7 +7,21 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { cleanBoard, cleanFriends, cleanMe, cleanMessages, draftText, friendsLine, globalLine, ordinal, readCode, resetsIn, showCode, type Board } from '../src/renderer/src/features/social/model'
+import {
+  cleanBoard,
+  cleanBon,
+  cleanFriends,
+  cleanMe,
+  cleanMessages,
+  draftText,
+  friendsLine,
+  globalLine,
+  ordinal,
+  readCode,
+  resetsIn,
+  showCode,
+  type Board
+} from '../src/renderer/src/features/social/model'
 
 const DIR = join(__dirname, '../src/renderer/src/features/social')
 
@@ -32,17 +46,85 @@ describe('social: cleaning what crosses IPC', () => {
     assert.deepEqual(f.incoming, [])
   })
   it('a teen record never reads as on the global board', () => {
-    assert.equal(cleanMe({ id: 'u_sam0000000', name: 'Sam', code: 'k7qm4zxp', global: true, band: '13-17' })?.global, false)
-    assert.equal(cleanMe({ id: 'u_sam0000000', name: 'Sam', code: 'k7qm4zxp', global: true, band: '18+' })?.code, 'K7QM4ZXP')
+    assert.equal(
+      cleanMe({
+        id: 'u_sam0000000',
+        name: 'Sam',
+        code: 'k7qm4zxp',
+        global: true,
+        band: '13-17'
+      })?.global,
+      false
+    )
+    assert.equal(
+      cleanMe({
+        id: 'u_sam0000000',
+        name: 'Sam',
+        code: 'k7qm4zxp',
+        global: true,
+        band: '18+'
+      })?.code,
+      'K7QM4ZXP'
+    )
   })
   it('messages are text, bounded, with a sender of me or them', () => {
-    const m = cleanMessages({ messages: [{ id: 1, from: 'me', text: 'hi', at: 1 }, { id: 2, from: 'admin', text: 'x'.repeat(5000), at: 2 }, { id: 0, text: 'no id' }] })
-    assert.deepEqual(m.map((x) => [x.from, x.text.length]), [['me', 2], ['them', 1000]])
+    const m = cleanMessages({
+      messages: [
+        { id: 1, from: 'me', text: 'hi', at: 1 },
+        { id: 2, from: 'admin', text: 'x'.repeat(5000), at: 2 },
+        { id: 0, text: 'no id' }
+      ]
+    })
+    assert.deepEqual(
+      m.map((x) => [x.from, x.text.length]),
+      [
+        ['me', 2],
+        ['them', 1000]
+      ]
+    )
   })
   it('a board keeps ranks positive or null', () => {
-    const b = cleanBoard({ week: { start: '2026-11-30', end: '2026-12-06' }, entries: [{ id: 'u_ana0000000', name: 'Ana', rank: 0, reps: 0 }], you: { rank: 2, reps: 8, of: 3 } }, 'friends')
+    const b = cleanBoard(
+      {
+        week: { start: '2026-11-30', end: '2026-12-06' },
+        entries: [{ id: 'u_ana0000000', name: 'Ana', rank: 0, reps: 0 }],
+        you: { rank: 2, reps: 8, of: 3 }
+      },
+      'friends'
+    )
     assert.equal(b?.entries[0].rank, null)
     assert.deepEqual(b?.you, { rank: 2, reps: 8, of: 3 })
+  })
+})
+
+describe('social: each person as their bon', () => {
+  it('only the colors the app offers, levels 1 to 8, else the bon a new learner starts with', () => {
+    assert.deepEqual(cleanBon({ skin: 'lilac', level: 6 }), {
+      skin: 'lilac',
+      level: 6
+    })
+    assert.deepEqual(cleanBon({ skin: 'cream-sage', level: 3 }), {
+      skin: 'sand',
+      level: 3
+    }) // stage-only skins aren't offered
+    assert.deepEqual(cleanBon({ skin: 'url(evil)', level: 99 }), {
+      skin: 'sand',
+      level: 8
+    })
+    assert.deepEqual(cleanBon(undefined), { skin: 'sand', level: 1 })
+  })
+  it('every person that crosses IPC carries one', () => {
+    const f = cleanFriends({
+      friends: [
+        {
+          id: 'u_maya000000',
+          name: 'Maya O.',
+          week: 3,
+          bon: { skin: 'sky', level: 4 }
+        }
+      ]
+    })
+    assert.deepEqual(f.friends[0].bon, { skin: 'sky', level: 4 })
   })
 })
 
@@ -62,7 +144,19 @@ describe('social: codes', () => {
 })
 
 describe('social: calm copy', () => {
-  const board = (you: Board['you'], n = 4): Board => ({ board: 'friends', week: { start: '', end: '' }, entries: Array.from({ length: n }, (_, i) => ({ id: `u_a${i}00000000`, name: 'A', initial: 'A', rank: i + 1, reps: 1, you: i === 0 })), you })
+  const board = (you: Board['you'], n = 4): Board => ({
+    board: 'friends',
+    week: { start: '', end: '' },
+    entries: Array.from({ length: n }, (_, i) => ({
+      id: `u_a${i}00000000`,
+      name: 'A',
+      initial: 'A',
+      rank: i + 1,
+      reps: 1,
+      you: i === 0
+    })),
+    you
+  })
   it('says where you are, never that you fell behind', () => {
     assert.equal(friendsLine(board({ rank: 2, reps: 8, of: 3 })), 'You passed 8 steps this week. 2nd of 4 on your board.')
     assert.equal(friendsLine(board({ rank: null, reps: 0, of: 3 })), 'Pass a step and you’re on the board.')

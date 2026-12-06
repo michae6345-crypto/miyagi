@@ -23,7 +23,7 @@ import time
 
 from server.untrusted import DATA_RULE, SCAFFOLDERS, strip_injection, wrap, wrap_stable
 
-from . import builder, claude, coverage, cost, gemini, runnames
+from . import app_lesson, builder, claude, coverage, cost, gemini, runnames
 from .schema import schema_errors
 from .workdir import scan
 
@@ -358,8 +358,10 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         sp = steps_plan[i - 1]
         research = (page.research_block() if page is not None else
                     f"Research notes (current docs):\n{wrap_stable('research', notes)}\n" if notes else "")
+        # Dec 6: an app lesson (Blender, Excel) gets the app's check guide here too, found from its title or its goal
+        app_guide = app_lesson.scene_guide(plan.get("title", "")) or app_lesson.scene_guide(goal)
         head = STEP_HEAD.format(goal=goal, lesson=plan.get("title", ""), outline=outline, workdir=wrap_stable("workdir", summary),
-                                research=research, stack_guide=gemini.STACK_GUIDE)
+                                research=research, stack_guide=gemini.STACK_GUIDE + app_guide)
         body = STEP_BODY.format(index=i, title=sp["title"], instructions=sp["instructions"], file=sp.get("file") or "(terminal)",
                                 earlier=earlier or "(none yet)")
         if page is not None:

@@ -160,7 +160,7 @@ class Guard:
                     await error(413, "request_too_large", f"Request body over {limit // (1024 * 1024)} MB.")(scope, receive, send_logged)
         finally:
             extra = "".join(f" {k}={state[k]}" for k in ("model", "tokens_in", "tokens_out", "tok") if state.get(k) is not None)
-            log.info("%s %s %s %dms%s", scope["method"], path, status[0] or 500, (time.monotonic() - start) * 1000, extra)
+            log.info("%s %s %s %dms%s", scope["method"], social.redact_path(path), status[0] or 500, (time.monotonic() - start) * 1000, extra)
 
 
 app = FastAPI(title="miyagi-cloud", version=VERSION, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

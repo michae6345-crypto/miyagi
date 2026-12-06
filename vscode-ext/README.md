@@ -152,7 +152,7 @@ The extension makes a best-effort `POST <miyagi.engineUrl>/vscode/event` (defaul
 | `visible` | `file, lineCount, visibleRanges` | The active editor scrolled or its line count changed (80 ms debounce, only when one of them really changed). 0.0.5: the engine's type box follows its row at once (`server/orchestrator/box_follow.py`); an older extension: the engine reads `/state` instead |
 | `terminal` | `opened` or `closed` (a name) | A terminal was opened or closed |
 | `command_start` | `command` | A command started (needs shell integration) |
-| `command_end` | `command` (with `exitCode` and `outputTail`) | A command ended (needs shell integration) |
+| `command_end` | `command` (with `exitCode` and `outputTail`) | A command ended (needs shell integration). Its terminal closed while it ran (trash can, the shell killed): VS Code reports no end, so the extension sends one with `exitCode: 129` (128 + SIGHUP) and `terminalClosed: true`; the engine counts it as stopped, like ^C |
 | `action_done` | `action, id, result` | A slow action (see above) finished |
 | `explain_selection` | `file, relPath, languageId, text, truncated, fromCursorLine, startLine, endLine, around` | **Miyagi: Explain this**. `text`: the selection (else the cursor's line), at most 2000 characters (`truncated` says it was longer); lines are 1-based; `around`: `{startLine, text}`, up to 12 lines above and below (3000 characters). The engine answers with an Explain card (`server/orchestrator/selection.py`) |
 

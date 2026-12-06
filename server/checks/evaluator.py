@@ -2253,9 +2253,10 @@ def _on_run_output(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
 
 
 def _stopped(ctx: RunContext) -> bool:
-    """The step's last run was stopped by Ctrl+C: exit 130, or its output ends with ^C / KeyboardInterrupt
-    (server.orchestrator.terminal_run.interrupted's rule, kept here so the checks import nothing of the engine)."""
-    if ctx.exit_code == 130:
+    """The step's last run was stopped by Ctrl+C: exit 130 (129: its terminal was closed), or its output ends with ^C /
+    KeyboardInterrupt (server.orchestrator.terminal_run.interrupted's rule, kept here so the checks import nothing of
+    the engine)."""
+    if ctx.exit_code in (130, 129):
         return True
     if ctx.exit_code == 0:
         return False
@@ -2492,6 +2493,9 @@ _OUTPUT_LABEL = re.compile(r"\b(printed|prints|shown|shows|displayed|logged|rend
                            r"|\boutput\s+(shown|printed|appears|visible|displayed)\b", re.I)
 # a pattern that looks like code: an escaped ( ) or =, an attribute dot (mnist\.load_data), a CamelCase name
 _CODE_PATTERN = re.compile(r"\\[()]|=|\\\.[A-Za-z_]|[a-z][A-Z]")
+# Dec 6 (a real Jupyter run): a printed tuple of numbers is output, not code ("Image shape: \(1, 5\)", df.shape's
+# "\(133, 13\)", "\(\d+, \d+\)"): such groups are set aside before _CODE_PATTERN looks
+_NUMBER_TUPLE = re.compile(r"(?<![A-Za-z0-9_\]])\\\((?=(?:[\s,.+*?-]|\\s)*(?:\d|\\d))(?:[\d\s,.+*?-]|\\[ds])+\\\)")
 # a JSX / HTML tag in a pattern (<Header, <\/footer), on a step whose file is markup or a component
 _MARKUP_TAG = re.compile(r"<\\?/?\s*[A-Za-z]")
 _MARKUP = (".jsx", ".tsx", ".html", ".htm", ".vue", ".svelte", ".astro")
@@ -3736,7 +3740,7 @@ def is_output_check(check: dict) -> bool:
         return False
     if isinstance(check.get("output"), bool):
         return check["output"]
-    if _CODE_PATTERN.search(str(check.get("pattern") or "")):
+    if _CODE_PATTERN.search(_NUMBER_TUPLE.sub("", str(check.get("pattern") or ""))):
         return False  # a pattern for code (model\.predict\(): a code check, whatever its label says
     if _MARKUP_TAG.search(str(check.get("pattern") or "")) and str(check.get("file") or "").lower().endswith(_MARKUP):
         return False  # "Header component rendered" = <Header in App.jsx: a component is rendered by the code that uses it

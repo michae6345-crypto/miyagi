@@ -340,3 +340,106 @@ def test_delete_account(env):
     assert c.get("/v1/social/friends", headers=H("maya")).json()["friends"] == []
     for t in ("social_messages", "social_edges"):
         assert store.q(f"SELECT COUNT(*) AS n FROM {t}")[0]["n"] == 0
+
+
+# ---- bon and teen names ---------------------------------------------------------------------------------------------
+
+def test_bon_travels_with_the_person(env):
+    c, _, _ = env
+    maya = befriend(c, "sam", "maya")
+    assert c.get("/v1/social/me", headers=H("maya")).json()["bon"] == {"skin": "sand", "level": 1}
+    r = c.patch("/v1/social/me", json={"bon": {"skin": "lilac", "level": 5}}, headers=H("maya"))
+    assert r.json()["bon"] == {"skin": "lilac", "level": 5}
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["bon"] == {"skin": "lilac", "level": 5}
+    post_days(c, "maya", [("2026-12-01", 3)])
+    board = c.get("/v1/social/leaderboard", headers=H("sam")).json()
+    assert next(e for e in board["entries"] if e["id"] == maya)["bon"]["skin"] == "lilac"
+    assert c.patch("/v1/social/me", json={"bon": {"skin": "neon", "level": 2}}, headers=H("maya")).status_code == 400
+    assert c.patch("/v1/social/me", json={"bon": {"skin": "sky", "level": 9}}, headers=H("maya")).status_code == 422
+
+
+def test_teen_shows_first_name_only(env):
+    c, _, _ = env
+    befriend(c, "sam", "kid")
+    c.patch("/v1/social/me", json={"band": "13-17"}, headers=H("kid"))
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["name"] == "Jo"
+    c.patch("/v1/social/me", json={"name": "Jo Teenager"}, headers=H("kid"))
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["name"] == "Jo"
+    assert c.get("/v1/social/me", headers=H("kid")).json()["name"] == "Jo"
+
+
+# ---- privacy -------------------------------------------------------------------------------------------------------------
+
+def test_export_has_your_data_and_nobody_elses_secrets(env):
+    c, _, _ = env
+    maya = befriend(c, "sam", "maya")
+    c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
+    post_days(c, "sam", [("2026-12-01", 4)])
+    out = c.get("/v1/social/export", headers=H("sam")).json()
+    assert out["profile"]["name"] == "Sam R." and out["friends"][0]["id"] == maya
+    assert out["chats"][maya][0]["text"] == "hi" and out["activity"] == [{"day": "2026-12-01", "reps": 4}]
+    assert "sub-" not in str(out)  # no account id, ours or theirs
+    assert out["kept"] == {"messages_days": 90, "reports_days": 365}
+
+
+def test_logs_never_carry_who_talks_to_whom():
+    assert social.redact_path("/v1/social/chats/u_abcdefgh23/read") == "/v1/social/chats/u_*/read"
+    assert social.redact_path("/v1/social/friends") == "/v1/social/friends"
+
+
+def test_reports_expire_after_a_year(env):
+    c, clock, store = env
+    befriend(c, "eve", "sam")
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    c.post("/v1/social/reports", json={"id": eve, "reason": "spam"}, headers=H("sam"))
+    clock.t += social.KEEP_REPORTS_S + 7200
+    c.get("/v1/social/chats", headers=H("sam"))
+    assert store.q("SELECT COUNT(*) AS n FROM social_reports")[0]["n"] == 0
+
+
+# ---- leagues ---------------------------------------------------------------------------------------------------------------
+
+def join(c, who, n=0):
+    c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H(who))
+    if n:
+        post_days(c, who, [("2026-12-01", n)])
+
+
+def test_league_groups_of_thirty(env):
+    c, _, _ = env
+    for i in range(35):
+        join(c, f"p{i:02d}", 35 - i)
+    b = c.get("/v1/social/leaderboard?board=league", headers=H("p00")).json()
+    assert b["league"] == {"tier": 0, "name": "Seed", "next": "Sprout"} and b["promote"] == 7
+    assert len(b["entries"]) == 30 and b["you"] == {"rank": 1, "reps": 35, "of": 30}
+    late = c.get("/v1/social/leaderboard?board=league", headers=H("p34")).json()  # the 31st to join opens a new group
+    assert late["you"] == {"rank": 5, "reps": 1, "of": 5}
+
+
+def test_top_seven_move_up_and_nobody_moves_down(env):
+    c, clock, _ = env
+    for i in range(10):
+        join(c, f"q{i}", 10 - i if i < 9 else 0)  # q0 has most; q9 has none
+    clock.t += 7 * 86400  # next Monday's week
+    up = c.get("/v1/social/leaderboard?board=league", headers=H("q0")).json()
+    assert up["league"]["name"] == "Sprout" and up["last"] == {"league": "Seed", "rank": 1, "moved_up": True}
+    stay = c.get("/v1/social/leaderboard?board=league", headers=H("q8")).json()
+    assert stay["league"]["name"] == "Seed" and stay["last"]["moved_up"] is False
+    none = c.get("/v1/social/leaderboard?board=league", headers=H("q9")).json()
+    assert none["league"]["name"] == "Seed" and none["last"]["rank"] is None
+    clock.t += 7 * 86400  # a quiet week in Sprout: q0 stays in Sprout, never back to Seed
+    assert c.get("/v1/social/leaderboard?board=league", headers=H("q0")).json()["league"]["name"] == "Sprout"
+
+
+def test_league_is_opt_in_and_never_for_teens(env):
+    c, _, _ = env
+    out = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+    assert out["entries"] == [] and out["league"] is None and out["leagues"][0] == "Seed"
+    join(c, "maya", 3)
+    join(c, "kid", 9)
+    c.get("/v1/social/leaderboard?board=league", headers=H("kid"))
+    c.patch("/v1/social/me", json={"band": "13-17"}, headers=H("kid"))
+    b = c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()
+    assert [e["name"] for e in b["entries"]] == ["Maya O."]
+    c.patch("/v1/social/me", json={"global": False}, headers=H("maya"))
+    assert c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"] == []

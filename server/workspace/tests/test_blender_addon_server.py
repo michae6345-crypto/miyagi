@@ -887,7 +887,10 @@ def _blender_ext_cli() -> Path | None:
     exe = _blender()
     if exe is None:
         return None
-    hits = sorted(Path(exe).resolve().parents[1].glob("Resources/*/scripts/addons_core/bl_pkg/cli/blender_ext.py"))
+    # macOS: Blender.app/Contents/Resources/<ver>/scripts/...; Linux and Windows: <dir>/<ver>/scripts/... next to the exe
+    rel = "*/scripts/addons_core/bl_pkg/cli/blender_ext.py"
+    exe = Path(exe).resolve()
+    hits = sorted([*exe.parents[1].glob("Resources/" + rel), *exe.parent.glob(rel)])
     return hits[-1] if hits else None
 
 
