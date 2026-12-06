@@ -44,7 +44,7 @@ import { artForState, PlanPage, planTrail } from '../plans/PlanPage'
 import { PlansPage } from '../plans/PlansPage'
 import { AppPage, appTrail } from '../apps/AppPage'
 import { loadPlans, openDialog, showLibrary, showPlan, showPlans, usePlans, type MyPlan } from '../plans/store'
-import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { artFor, lessonKey, lessonKeyFor, Thumb, type Art } from '../plans/Thumb'
 import { motion } from 'motion/react'
 import { press, spring } from '../../core/ui/motion'
 import { liftCard, Page as MotionPage } from '../plans/Motion'
@@ -121,6 +121,16 @@ function Passed(): ReactNode {
 
 // ---- lesson cards ---------------------------------------------------------------------------------------------------
 
+/** A saved lesson's snapshot key: the catalog lesson it is (by its plan lesson, else its title), or null for none. */
+function lessonOf(i: Item): string | null {
+  const cat = i.plan?.catalogId
+  if (cat && i.lesson) {
+    const at = i.plan!.lessons.indexOf(i.lesson)
+    if (at >= 0) return lessonKey(cat, at)
+  }
+  return lessonKeyFor(i.title, planOf(i)?.id) ?? null
+}
+
 /** The card's one status line: "Step 3 of 7" with a bar, "Ready · 15 min", or a green Passed. */
 function CardStatus({ item }: { item: Item }): ReactNode {
   if (finished(item)) return <Passed />
@@ -157,7 +167,7 @@ function LessonCard({ item }: { item: Item }): ReactNode {
         style={{ background: 'none', border: 0, padding: 0, color: color.text, outlineColor: color.text }}
       >
         <span className="relative block w-full">
-          <Thumb art={artOf(item)} seed={seed} w="100%" radius={radius2.card} />
+          <Thumb art={artOf(item)} seed={seed} lesson={lessonOf(item)} w="100%" radius={radius2.card} />
           {page && (
             <span className="absolute" style={{ left: 8, bottom: 8 }}>
               <SourceTile kind={page.kind} w={28} h={28} radius={radius2.control} glyph={15} />
@@ -280,7 +290,7 @@ function ShortLessons({ cols }: { cols: number }): ReactNode {
           return (
             <motion.button key={plan.id} type="button" data-short={plan.id} aria-label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} {...liftCard} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
               <span className="block w-full">
-                <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
+                <Thumb art={artFor(plan)} seed={plan.id} lesson={lessonKey(plan.id, n)} w="100%" radius={radius2.card} />
               </span>
               <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
                 {l.title}

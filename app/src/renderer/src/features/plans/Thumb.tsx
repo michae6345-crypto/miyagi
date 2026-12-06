@@ -12,7 +12,7 @@
  */
 import type { ReactNode } from 'react'
 import { alpha, brand, radius2 } from '../../core/theme'
-import { planById, type CatalogPlan } from './catalog'
+import { planById, PLANS, type CatalogPlan } from './catalog'
 import './motion.css'
 
 export type Art =
@@ -869,6 +869,32 @@ const SHOTS: Record<string, string> = (() => {
   }
 })()
 
+/**
+ * Real snapshots of single lessons (the founder, Dec 6: a lesson's picture should be that lesson, not its plan's):
+ * plans/lessons/<plan-id>--<n>.webp, n counted from 1, each showing the app in the state the lesson passes on.
+ */
+const LESSON_SHOTS: Record<string, string> = (() => {
+  try {
+    const found = import.meta.glob<string>('./lessons/*.webp', { eager: true, query: '?url', import: 'default' })
+    return Object.fromEntries(Object.entries(found).map(([path, url]) => [path.replace(/^.*\/(.+)\.webp$/, '$1'), url]))
+  } catch {
+    return {}
+  }
+})()
+
+/** A catalog lesson's key for its snapshot: "<plan-id>--<n>" (index counted from 0 here, from 1 in the name). */
+export const lessonKey = (planId: string, index: number): string => `${planId}--${index + 1}`
+
+/** The key of the catalog lesson with this title, in `planId`'s plan if given, else in any plan. */
+export function lessonKeyFor(title: string | undefined, planId?: string): string | undefined {
+  if (!title) return undefined
+  for (const p of planId ? [planById(planId)] : PLANS) {
+    const i = p ? p.lessons.findIndex((l) => l.title === title) : -1
+    if (p && i >= 0) return lessonKey(p.id, i)
+  }
+  return undefined
+}
+
 /** For a picture with no plan of its own (a saved lesson, a cover): the screenshot of the plan its kind stands for. */
 // Only kinds that mean one app: a spreadsheet picture could be Excel, Sheets or pandas, so 'table' borrows nothing.
 const ART_SHOT: Partial<Record<Art, string>> = { mug: 'blender-materials', lamp: 'intro-blender', plate: 'intro-cad', plot: 'plotting', network: 'neural-networks', game: 'intro-godot' }
@@ -885,9 +911,10 @@ export function shotFor(seed: string | undefined, art: Art): string | undefined 
  * The picture. `w` sets the width; height follows a 16:9 card (or `h`). `seed` (a plan's id) picks its pastel, so
  * neighbouring plans differ; without one, the kind's own pastel.
  */
-export function Thumb({ art, w, h, radius, seed }: { art: Art; w: number | string; h?: number; radius?: number; seed?: string }): ReactNode {
+export function Thumb({ art, w, h, radius, seed, lesson }: { art: Art; w: number | string; h?: number; radius?: number; seed?: string; lesson?: string | null }): ReactNode {
   const p = pal(hueOf(seed, art))
-  const shot = shotFor(seed, art)
+  // A lesson's picture is that lesson's own snapshot, or its drawing: never its plan's or another lesson's screenshot.
+  const shot = lesson !== undefined ? (lesson ? LESSON_SHOTS[lesson] : undefined) : shotFor(seed, art)
   return (
     <span aria-hidden data-thumb={art} data-shot={shot ? '' : undefined} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: p.bg }}>
       {shot ? (

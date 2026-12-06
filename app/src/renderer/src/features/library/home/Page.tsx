@@ -25,7 +25,7 @@ import { setSection } from '../store'
 import { planRefFromNextId } from '../../lesson-card/model'
 import { openLessonCard } from '../../lesson-card/store'
 import { Bar, Cover, Hollow, RailRow, Sec, T, WeekChart, hair, muted, rowCss } from './bits'
-import { artForId, Thumb } from '../../plans/Thumb'
+import { artForId, lessonKey, lessonKeyFor, Thumb } from '../../plans/Thumb'
 import { motion } from 'motion/react'
 import { liftCard, Shelf } from '../../plans/Motion'
 import { hoursMinutes, leftLabel, railParts, type CoverKind, type FirstRow, type HomeModel } from './data'
@@ -93,6 +93,20 @@ function Plans({ m }: { m: HomeModel }): ReactNode {
   )
 }
 
+/** A row's catalog lesson: "<plan>:<index>" (Up next), "<plan>#<index>" (the quiz's short lessons), else by title. */
+function rowRef(id: string): { planId: string; index: number } | undefined {
+  const r = planRefFromNextId(id)
+  if (r?.kind === 'plan') return { planId: r.planId, index: r.index }
+  const m = /^(.+)#(\d+)$/.exec(id)
+  return m ? { planId: m[1], index: Number(m[2]) } : undefined
+}
+const planOfRow = (id: string): string | undefined => rowRef(id)?.planId
+/** The row's own snapshot key, or null: a lesson card never shows its plan's screenshot. */
+function rowLessonKey(id: string, title: string): string | null {
+  const r = rowRef(id)
+  return r ? lessonKey(r.planId, r.index) : (lessonKeyFor(title) ?? null)
+}
+
 /** Lesson cards: the picture, the title (two lines at most) and how long. */
 function LessonCards({ rows, onOpen }: { rows: Array<{ id: string; title: string; meta: string; cover: CoverKind }>; onOpen: (id: string) => void }): ReactNode {
   return (
@@ -100,7 +114,7 @@ function LessonCards({ rows, onOpen }: { rows: Array<{ id: string; title: string
       {rows.map((r) => (
         <motion.button key={r.id} type="button" {...liftCard} aria-label={`${r.title}. ${r.meta}.`} onClick={() => onOpen(r.id)} data-lesson={r.id} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
           <span className="block w-full">
-            <Cover kind={r.cover} seed={planRefFromNextId(r.id)?.kind === 'plan' ? (planRefFromNextId(r.id) as { planId: string }).planId : undefined} width="100%" radius={12} />
+            <Cover kind={r.cover} seed={planOfRow(r.id)} lesson={rowLessonKey(r.id, r.title)} width="100%" radius={12} />
           </span>
           <b className="line-clamp-2" title={r.title} style={{ marginTop: 10, fontWeight: 600, color: color.text, lineHeight: 1.3 }}>
             {r.title}

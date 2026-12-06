@@ -22,7 +22,7 @@ import { start as startSaved, useLibrary } from '../library/store'
 import { openLessonCard } from '../lesson-card/store'
 import { PLANS, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { openDialog, showPlan, showPlans, startNext, startPlan, usePlans } from '../plans/store'
-import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { artFor, lessonKeyFor, Thumb, type Art } from '../plans/Thumb'
 import { artOfItem } from '../launcher/art'
 import { CardGrid, meta, MoreLink, PlanCard, TableRow, useWidth } from '../plans/ui'
 import { LessonPath } from '../plans/Path'
@@ -113,7 +113,7 @@ function Resume({ item, app, seed }: { item: LibraryItem; app: string; seed?: st
   return (
     <section data-app-resume={item.id} aria-label={`Continue ${item.title}`} className="flex flex-wrap items-center" style={{ gap: '16px 22px', padding: 16, borderRadius: radius2.group, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}` }}>
       <span className="shrink-0" style={{ width: 'min(200px, 100%)' }}>
-        <Thumb art={lessonArt(item)} seed={seed} w="100%" radius={radius2.card} />
+        <Thumb art={lessonArt(item)} seed={seed} lesson={lessonKeyFor(item.title) ?? null} w="100%" radius={radius2.card} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 200, gap: 8 }}>
         <span style={{ ...meta, fontWeight: 600 }}>Pick up where you left off in {app}</span>

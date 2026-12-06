@@ -18,7 +18,7 @@ import { MiyagiMark } from '../../core/ui/Mark'
 import { Bar, ProgressRing, Tag } from '../shell/ui'
 import { TOOL_NAME } from '../library/parts'
 import { artForState } from '../plans/PlanPage'
-import { Thumb as ArtThumb } from '../plans/Thumb'
+import { lessonKeyFor, Thumb as ArtThumb } from '../plans/Thumb'
 import { Thumb } from '../../core/ui/atoms'
 import { clock, color, fill, spring, tone, v4, v4c, v4type } from '../../core/theme'
 import { artOfItem } from './art'
@@ -371,7 +371,7 @@ export function LibraryContinueRow({
   const p = item.progress
   return (
     <RowShell slot={slot} h={COVER_H} onHover={onHover} onPick={onPick} data={{ 'data-continue': item.id }}>
-      <ArtThumb art={artOfItem(item)} w={ART_W} h={ART_H} radius={v4.radius.row} />
+      <ArtThumb art={artOfItem(item)} lesson={lessonKeyFor(item.title) ?? null} w={ART_W} h={ART_H} radius={v4.radius.row} />
       <Text title={item.title} meta={p ? `Step ${p.stepIndex + 1}${p.stepTitle ? ` · ${p.stepTitle}` : ''}` : `${item.steps} steps`} />
       {p && p.total > 0 && <Progress value={p.stepIndex / p.total} count={`${p.stepIndex} of ${p.total}`} />}
       <EnterCue active={active} label="Continue" />
@@ -450,7 +450,7 @@ export function ReadyRow({
       onFocus={onHover}
       onClick={onPick}
     >
-      <ArtThumb art={artOfItem(item)} w={ART_W} h={ART_H} radius={v4.radius.row} />
+      <ArtThumb art={artOfItem(item)} lesson={lessonKeyFor(item.title) ?? null} w={ART_W} h={ART_H} radius={v4.radius.row} />
       <span className="min-w-0 flex-1 truncate" style={{ ...v4type.row, color: color.text }}>
         {item.title}
       </span>
