@@ -5,6 +5,7 @@
  *   - No dead ends: every skill in every mock learner has a button that starts a real lesson.
  *   - A locked skill's button starts what it needs first; a mastered one's is Practice.
  *   - Practice lists due reviews first, then skills untouched for STALE_DAYS.
+ *   - Each topic lists every skill its catalog plan teaches, the learner's own skills standing for theirs.
  * Run: node --import tsx --import ./test/setup.mjs --test test/skillsV5.test.ts
  */
 import assert from 'node:assert/strict'
@@ -14,7 +15,7 @@ import { describe, it } from 'node:test'
 import type { LibraryItem } from '../../shared/contracts/events'
 import type { DashNext } from '../src/renderer/src/features/dashboard/types'
 import { buildSkillGraph, type SkillGraph } from '../src/renderer/src/features/skills/model'
-import { actionFor, actionLabel, counts, groupsOf, keepGoing, lessonsFor, planForTrack, practiceList, STALE_DAYS } from '../src/renderer/src/features/skills/v5/model'
+import { actionFor, actionLabel, counts, groupsOf, keepGoing, lessonsFor, planForTrack, practiceList, sameSkill, STALE_DAYS, withCatalog } from '../src/renderer/src/features/skills/v5/model'
 import { planById } from '../src/renderer/src/features/plans/catalog'
 
 type Seg = { type: string; payload: Record<string, unknown> }
@@ -139,5 +140,56 @@ describe('Practice: skills going stale', () => {
       g.nodes.filter((n) => n.state === 'mastered' && (n.review || g.keepFresh.includes(n.id))).map((n) => n.id)
     )
     assert.equal(counts(g, NOW).practice, p.length)
+  })
+})
+
+describe('Every skill a topic needs (withCatalog)', () => {
+  it('fills each topic with its plan\'s skills, never twice under another name, never as progress', () => {
+    const g0 = hd()
+    const g = withCatalog(g0)
+    const numpy = groupsOf(g).find((x) => x.id === 'numpy')!
+    assert.deepEqual(
+      numpy.skills.map((n) => n.label),
+      ['Arrays', 'Shape and dtype', 'Indexing and slicing', 'Math along an axis', 'Broadcasting', 'Boolean masks', 'Random numbers', 'Vectorising loops', 'Dot and matrices']
+    )
+    // Mastered and working-on counts are the engine's alone.
+    assert.deepEqual(counts(g, NOW), counts(g0, NOW))
+    for (const n of g.nodes.filter((x) => x.id.startsWith('cat:'))) {
+      assert.ok(n.state === 'ready' || n.state === 'locked', `${n.label} is ${n.state}`)
+      assert.equal(n.needs.length > 0, n.state === 'locked')
+    }
+    // "Variables and types" stands for the plan's "Variables": Python basics has no second Variables.
+    const py = groupsOf(g).find((x) => x.label === 'Python basics')!
+    assert.equal(py.skills.filter((n) => /^variables/i.test(n.label)).length, 1)
+    assert.equal(py.total, planById('intro-python')!.skills.length)
+  })
+  it('an added skill opens on its plan lesson, and waits on what the plan says it needs', () => {
+    const g = withCatalog(hd())
+    const shape = g.byId['cat:np.shape']
+    assert.equal(shape.state, 'ready') // needs Arrays, mastered
+    const a = actionFor(shape, g, HD_ITEMS, HD_NEXT)
+    assert.equal(a.kind, 'start')
+    assert.deepEqual(a.lesson.place, { kind: 'plan', planId: 'numpy', index: planById('numpy')!.lessons.findIndex((l) => l.grows.includes('np.shape')) })
+    const axis = g.byId['cat:np.axis']
+    assert.equal(axis.state, 'locked')
+    assert.deepEqual(axis.needs, ['cat:np.shape'])
+    assert.equal(actionLabel(actionFor(axis, g, HD_ITEMS, HD_NEXT)), 'Start Shape and dtype first')
+  })
+  it('names match loosely, but not across different ideas', () => {
+    assert.ok(sameSkill('Indexing, slicing', 'Indexing and slicing'))
+    assert.ok(sameSkill('Reading a CSV', 'Reading CSVs'))
+    assert.ok(sameSkill('Group by', 'groupby'))
+    assert.ok(sameSkill('Variables', 'Variables and types'))
+    assert.ok(!sameSkill('Gradient descent', 'Gradients by hand'))
+    assert.ok(!sameSkill('Loops', 'Vectorising loops'))
+  })
+  it('every added skill in every mock learner still leads to a lesson', () => {
+    for (const [name, seg] of [['home-dashboard', 'hd_progress'], ['skills', 'skills_progress'], ['ui-v4', 'uiv4_progress']] as const) {
+      const g = withCatalog(buildSkillGraph(progressOf(name, seg), NOW)!)
+      for (const n of g.nodes) {
+        const a = actionFor(n, g, [], [])
+        if (a.lesson.place.kind === 'plan') assert.ok(planById(a.lesson.place.planId)?.lessons[a.lesson.place.index], `${name}: ${n.label}`)
+      }
+    }
   })
 })

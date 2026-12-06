@@ -315,3 +315,118 @@ export function stateWord(n: SkillGraphNode): string {
   if (n.state === 'ready') return 'Ready to start'
   return 'Locked'
 }
+
+// ---- Every skill a topic needs ----------------------------------------------------------------------------------------
+
+/** A label's words, stemmed loosely: "Indexing, slicing" ~ "Indexing and slicing", "Reading a CSV" ~ "Reading CSVs". */
+const LOOSE_DROP = new Set(['and', 'a', 'an', 'the', 'of', 'with', 'to', 'by', 'in', 'as'])
+const looseWords = (label: string): string[] =>
+  norm(label)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !LOOSE_DROP.has(w))
+    .map((w) => w.replace(/(ing|ies|es|s|e)$/, ''))
+export const looseKey = (label: string): string => looseWords(label).join('')
+
+/**
+ * The same skill under two names: the same words, or one name's words all inside the other's ("Variables" and
+ * "Variables and types", "Group by" and "Group and summarize"), or the same letters run together ("groupby").
+ */
+export function sameSkill(a: string, b: string): boolean {
+  const x = looseWords(a)
+  const y = looseWords(b)
+  if (!x.length || !y.length) return false
+  if (x.join('') === y.join('') || norm(a).replace(/[^a-z0-9]/g, '') === norm(b).replace(/[^a-z0-9]/g, '')) return true
+  const [small, big] = x.length <= y.length ? [x, y] : [y, x]
+  return small[0] === big[0] && small.every((w) => big.includes(w))
+}
+
+/**
+ * The graph with each topic filled out to every skill its catalog plan teaches (the founder, Dec 6: "make sure all of
+ * the skills breaking up ... for a topic you need to know is included"). The engine only sends skills the learner has
+ * met; the plan names the whole topic. A plan skill the graph already has (by name, loosely) is that node; the rest
+ * are added as skills not started: ready when what they need (by the plan) is mastered, else locked on the first
+ * thing they need. Nothing added is ever shown as progress, and each one's lesson is the plan's own.
+ */
+export function withCatalog(g: SkillGraph): SkillGraph {
+  const learner = g.nodes.filter((n) => n.kind === 'skill')
+  const taken = new Set<string>()
+  // The learner's node for a plan skill: the same name first, then a looser match; each node stands for one plan skill.
+  const match = (label: string, claim: boolean): SkillGraphNode | undefined => {
+    const n = learner.find((x) => !taken.has(x.id) && looseKey(x.label) === looseKey(label)) ?? learner.find((x) => !taken.has(x.id) && sameSkill(x.label, label))
+    if (n && claim) taken.add(n.id)
+    return n
+  }
+  const byLabel = (label: string): SkillGraphNode | undefined => learner.find((x) => looseKey(x.label) === looseKey(label)) ?? learner.find((x) => sameSkill(x.label, label))
+  const added: SkillGraphNode[] = []
+  const tracks = g.tracks.map((t) => {
+    const own = t.nodeIds.map((id) => g.byId[id]).filter((n): n is SkillGraphNode => !!n)
+    const plan = planForTrack(t.label, own.filter((n) => n.kind === 'skill').map((n) => n.label))
+    if (!plan) return t
+    // Catalog id -> the node that stands for it (the learner's own, or one added here).
+    const idFor = new Map<string, string>()
+    const forCat = (catId: string): SkillGraphNode | undefined => {
+      const id = idFor.get(catId)
+      if (id) return g.byId[id] ?? added.find((a) => a.id === id)
+      // A need from another plan ("Lists" for numpy's Arrays): the learner's node with that name, if any.
+      for (const p of PLANS) {
+        const s = p.skills.find((k) => k.id === catId)
+        if (s) return byLabel(s.label)
+      }
+      return undefined
+    }
+    const mine: Array<{ index: number; node: SkillGraphNode }> = []
+    plan.skills.forEach((s, index) => {
+      const have = match(s.label, true)
+      if (have) {
+        idFor.set(s.id, have.id)
+        return
+      }
+      const id = `cat:${s.id}`
+      idFor.set(s.id, id)
+      const node: SkillGraphNode = {
+        id,
+        label: s.label,
+        track: t.id,
+        kind: 'skill',
+        state: 'ready',
+        review: false,
+        lessons: [],
+        proofIds: [],
+        requires: [],
+        needs: [],
+        depth: 0,
+        onGoalPath: false,
+        isGoal: false,
+        isNext: false
+      }
+      added.push(node)
+      mine.push({ index, node })
+    })
+    // What each added skill needs, now every plan skill has a node.
+    for (const { index, node } of mine) {
+      const reqs = plan.skills[index].needs.map(forCat).filter((n): n is SkillGraphNode => !!n)
+      node.requires = reqs.map((n) => n.id)
+      node.depth = 1 + Math.max(0, ...reqs.map((n) => n.depth))
+    }
+    // States in plan order, so an added skill that needs another added one sees its state.
+    for (const { node } of mine) {
+      node.needs = node.requires.filter((id) => (g.byId[id] ?? added.find((a) => a.id === id))?.state !== 'mastered')
+      node.state = node.needs.length ? 'locked' : 'ready'
+    }
+    // Order: the learner's skills as the engine sent them, each added skill just before the first one that comes later
+    // in the plan, the rest at the end, the projects last.
+    const planIndex = (n: SkillGraphNode): number => plan.skills.findIndex((s) => idFor.get(s.id) === n.id)
+    const ids: string[] = []
+    const left = [...mine]
+    for (const n of own.filter((x) => x.kind === 'skill')) {
+      const at = planIndex(n)
+      if (at >= 0) while (left.length && left[0].index < at) ids.push(left.shift()!.node.id)
+      ids.push(n.id)
+    }
+    ids.push(...left.map((x) => x.node.id), ...own.filter((x) => x.kind !== 'skill').map((x) => x.id))
+    return { ...t, nodeIds: ids, total: t.total + mine.length }
+  })
+  if (!added.length) return g
+  const nodes = [...g.nodes, ...added]
+  return { ...g, nodes, tracks, byId: Object.fromEntries(nodes.map((n) => [n.id, n])) }
+}

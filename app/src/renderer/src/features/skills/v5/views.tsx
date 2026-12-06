@@ -1,8 +1,8 @@
 /**
  * Feature: skills. The Skills page, v5 (the founder, Dec 6). Three levels, each with one thing to press:
  *
- *   home    Keep going (the skill you were last working on, its lesson, Continue) · three counts · Practice (skills
- *           going stale) · Your skills: one big tile per topic with its picture and a ring
+ *   home    Keep going (the skill you were last working on, its lesson, Continue) · Your skills: one big tile per
+ *           topic, its picture and a bar split into its skills · Getting rusty (mastered skills going stale)
  *   topic   its picture, ring and name, Continue <next skill>, then its skills as a path of round stops
  *   skill   a big badge, its state, the one button (Continue / Start / Practice / Start <what it needs> first), what
  *           it needs, then the lessons that grow it as a small path (a stop opens that lesson's card)
@@ -61,16 +61,21 @@ export function SkillsHome({ ctx, onGroup, onSkill, wanted }: { ctx: Ctx; onGrou
   const groups = groupsOf(g)
   const keep = keepGoing(g, items, next)
   const c = counts(g, now)
-  const practice = practiceList(g, now, 6)
+  const total = groups.reduce((n, x) => n + x.total, 0)
+  const practice = practiceList(g, now, 8)
   return (
-    <Page className="flex flex-col" style={{ gap: 28 }} data-skills-v5="home">
+    <Page className="flex flex-col" style={{ gap: 32 }} data-skills-v5="home">
       {wanted && <NotYet label={wanted} />}
       {keep && <KeepGoingCard ctx={ctx} skill={keep.skill} group={keep.group} a={keep.action} first={keep.first} onOpen={() => onSkill(keep.skill.id)} />}
-      <Counts mastered={c.mastered} working={c.working} practice={c.practice} />
-      <section aria-labelledby="skills-groups" className="flex flex-col" style={{ gap: 12 }}>
-        <h2 id="skills-groups" style={h2}>
-          Your skills
-        </h2>
+      <section aria-labelledby="skills-groups" className="flex flex-col" style={{ gap: 14 }}>
+        <div className="flex flex-wrap items-baseline justify-between" style={{ gap: 8 }}>
+          <h2 id="skills-groups" style={h2}>
+            Your skills
+          </h2>
+          <span data-skills-count="mastered" style={{ fontSize: type2.sm, color: color.label, fontVariantNumeric: 'tabular-nums' }}>
+            <b style={{ color: color.greenText, fontWeight: 650 }}>{c.mastered}</b> of {total} mastered
+          </span>
+        </div>
         <Shelf className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
           {groups.map((x) => (
             <GroupTile key={x.id} group={x} onOpen={() => onGroup(x.id)} />
@@ -80,13 +85,13 @@ export function SkillsHome({ ctx, onGroup, onSkill, wanted }: { ctx: Ctx; onGrou
       {practice.length > 0 && (
         <section aria-labelledby="skills-practice" className="flex flex-col" style={{ gap: 12 }} data-skills-practice>
           <h2 id="skills-practice" style={h2}>
-            Practice to keep them fresh
+            Getting rusty
           </h2>
-          <Shelf className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 12 }}>
+          <div className="flex flex-wrap" style={{ gap: 8 }}>
             {practice.map((p) => (
-              <PracticeCard key={p.skill.id} n={p.skill} days={p.days} ctx={ctx} onOpen={() => onSkill(p.skill.id)} />
+              <RustyChip key={p.skill.id} n={p.skill} days={p.days} onOpen={() => onSkill(p.skill.id)} />
             ))}
-          </Shelf>
+          </div>
         </section>
       )}
     </Page>
@@ -130,48 +135,24 @@ function KeepGoingCard({ skill, group, a, first, onOpen }: { ctx: Ctx; skill: Sk
   )
 }
 
-/** Mastered · Working on · To practice, as three big numbers. Green only on mastered. */
-function Counts({ mastered, working, practice }: { mastered: number; working: number; practice: number }): ReactNode {
-  const box = { background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}`, borderRadius: 14, padding: '12px 16px', gap: 12 } as const
-  const item = (n: number, word: string, icon: ReactNode, key: string): ReactNode => (
-    <div key={key} className="flex flex-1 items-center" style={{ ...box, minWidth: 150 }} data-skills-count={key}>
-      {icon}
-      <span className="flex flex-col">
-        <span style={{ fontSize: 24, lineHeight: '28px', fontWeight: 700, color: color.text, fontVariantNumeric: 'tabular-nums' }}>{n}</span>
-        <span style={{ fontSize: type2.sm, lineHeight: '18px', color: color.label }}>{word}</span>
-      </span>
-    </div>
-  )
-  const disc = (bg: string, fg: string, I: typeof Check): ReactNode => (
-    <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: 36, height: 36, borderRadius: 999, background: bg, color: fg }}>
-      <I size={18} strokeWidth={2.8} fill={I === Play ? 'currentColor' : 'none'} style={I === Play ? { marginLeft: 2 } : undefined} />
-    </span>
-  )
+/** A mastered skill going stale: its name and how long ago, one tap to its page (where Practice is the button). */
+function RustyChip({ n, days, onOpen }: { n: SkillGraphNode; days?: number; onOpen: () => void }): ReactNode {
   return (
-    <div className="flex flex-wrap" style={{ gap: 12 }} aria-label="Your skills in numbers">
-      {item(mastered, 'mastered', disc(color.green, color.onGreen, Check), 'mastered')}
-      {item(working, 'working on', disc(color.accent, color.onAccent, Play), 'working')}
-      {item(practice, 'to practice', disc(tone.peach.bg, tone.peach.fg, RotateCcw), 'practice')}
-    </div>
-  )
-}
-
-function PracticeCard({ n, days, ctx, onOpen }: { n: SkillGraphNode; days?: number; ctx: Ctx; onOpen: () => void }): ReactNode {
-  const a = actionFor(n, ctx.g, ctx.items, ctx.next)
-  const busy = useBusy(a)
-  return (
-    <div data-skills-practice-card={n.id} className="flex items-center" style={{ gap: 12, padding: 12, borderRadius: 14, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}` }}>
-      <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: 40, height: 40, borderRadius: 12, background: tone.peach.bg, color: tone.peach.fg }}>
-        <RotateCcw size={18} strokeWidth={2.4} />
+    <motion.button
+      type="button"
+      data-skills-practice-card={n.id}
+      onClick={onOpen}
+      aria-label={`Practice ${n.label}${days !== undefined ? `, last practiced ${days} days ago` : ''}`}
+      className="flex cursor-pointer items-center"
+      style={{ gap: 8, height: 40, padding: '0 14px 0 6px', borderRadius: 999, border: 0, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}`, color: color.text }}
+      {...liftCard}
+    >
+      <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: 28, height: 28, borderRadius: 999, background: tone.peach.bg, color: tone.peach.fg }}>
+        <RotateCcw size={14} strokeWidth={2.6} />
       </span>
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
-        <span style={{ fontSize: type2.body, lineHeight: '20px', fontWeight: 600, overflowWrap: 'anywhere' }}>
-          {n.label}
-        </span>
-        {days !== undefined && <span style={{ fontSize: type2.sm, color: color.label, whiteSpace: 'nowrap' }}>{days === 1 ? 'Yesterday' : `${days} days ago`}</span>}
-      </button>
-      <QuietButton label="Practice" busy={busy} onClick={() => runAction(a)} title={`Practice ${n.label}: ${a.lesson.title}`} />
-    </div>
+      <span style={{ fontSize: type2.md, fontWeight: 600 }}>{n.label}</span>
+      {days !== undefined && <span style={{ fontSize: type2.sm, color: color.faint, fontVariantNumeric: 'tabular-nums' }}>{days}d</span>}
+    </motion.button>
   )
 }
 
@@ -260,8 +241,8 @@ export function SkillPage({ ctx, n, back, onBack, onSkill }: { ctx: Ctx; n: Skil
       {n.needs.length > 0 && (
         <Chips title="Needs first" ids={n.needs} g={g} onSkill={onSkill} />
       )}
-      <section aria-labelledby="skill-lessons" className="flex flex-col" style={{ gap: 8 }}>
-        <h3 id="skill-lessons" style={h2}>
+      <section aria-labelledby="skill-lessons" className="flex flex-col" style={{ gap: 56, marginTop: 8 }}>
+        <h3 id="skill-lessons" style={{ ...h2, textAlign: 'center' }}>
           {lessons.length === 1 ? 'The lesson that grows it' : 'Lessons that grow it'}
         </h3>
         <LessonPath

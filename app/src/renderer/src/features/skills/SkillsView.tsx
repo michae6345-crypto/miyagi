@@ -10,7 +10,7 @@
  * skill's button starts a lesson in one click (v5/model.ts actionFor), a locked one the skill it needs first. The old
  * Path | Map | List views (flat/, ListView.tsx) are retired.
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { color, type2 } from '../../core/theme'
 import { QuietButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
@@ -42,7 +42,7 @@ import { useDash } from '../dashboard/store'
 import { refresh, useLibrary } from '../library/store'
 import { emptyLines } from './copy'
 import { findSkill } from './go'
-import { groupsOf } from './v5/model'
+import { groupsOf, withCatalog } from './v5/model'
 import { GroupPage, SkillPage, SkillsHome, StartCards, type Ctx } from './v5/views'
 
 /**
@@ -82,7 +82,9 @@ const NO_NEXT: never[] = []
  * v5 (the founder, Dec 6): home → a topic → a skill, each with one thing to press (v5/views.tsx). A skill picked from
  * elsewhere (go.ts showSkill) opens its page; Back and Esc go up one level.
  */
-export function SkillsView({ g, now }: { g: SkillGraph | undefined; now: number }): ReactNode {
+export function SkillsView({ g: raw, now }: { g: SkillGraph | undefined; now: number }): ReactNode {
+  // Each topic with every skill its plan teaches, not only the ones met so far (v5/model withCatalog).
+  const g = useMemo(() => (raw ? withCatalog(raw) : raw), [raw])
   const query = useSkills((s) => s.query)
   const selected = useSkills((s) => s.selected)
   const group = useSkills((s) => s.group)

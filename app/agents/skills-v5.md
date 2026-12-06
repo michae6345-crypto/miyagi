@@ -1,6 +1,6 @@
 # skills-v5
 
-**Status:** built on `claude/skills-v5` (Dec 6). typecheck and `npm test` pass (2357 pass, 0 fail). · **Branch:** `claude/skills-v5` (the main session merges it)
+**Status:** built on `claude/skills-v5` (Dec 6, two passes). typecheck and `npm test` pass (2361 pass, 0 fail). CI: `contract` fixed (proof.ts kept); `server` lint fixed by excluding the saved-kernel notebook fixture from ruff (`.github/workflows/ci.yml`). · **Branch:** `claude/skills-v5` (the main session merges it)
 
 ## Goal
 The founder, Dec 6: "the skills section is super hard to navigate... see how we can make it make sense, and actually have people continue from their skills and lessons." A first-timer should not feel intimidated: more color, less text, big targets, one clear thing to press. The page answers three questions at a glance: what am I good at, what am I working on, what do I do next.
@@ -18,10 +18,11 @@ The founder, Dec 6: "the skills section is super hard to navigate... see how we 
 ## What it is now
 | Level | What you see | The one thing to press |
 |---|---|---|
-| Skills home | **Keep going** card (picture, skill, its lesson and step, a thick progress bar) · three big counts (mastered · working on · to practice) · **Your skills**: one picture tile per topic with a ring that fills green · **Practice to keep them fresh** | Continue (starts the lesson on its step) |
+| Skills home | **Keep going** card (picture, skill, its lesson and step, a thick progress bar) · **Your skills** ("10 of 46 mastered"): one picture tile per topic, its count and a bar split into one segment per skill (green mastered, ink working on) · **Getting rusty**: chips for mastered skills going stale, each opening its page | Continue (starts the lesson on its step) |
 | A topic | picture, name, ring, then its skills as a Duolingo-style path of round stops (green check mastered, white play for the one to do now, tagged "Continue", lock for locked), project flag at the end | Continue <next skill> |
 | A skill | a big badge, its state, what it needs and what it opens (chips), its lessons as a small path with the next one tagged | Continue / Start / Practice / Start <what it needs> first |
 
+- **Every skill a topic needs (Dec 6, second pass):** the engine only sends skills the learner has met, so each topic is filled out with every skill its catalog plan teaches (`withCatalog`). A plan skill the learner already has, under the same or a close name ("Variables" / "Variables and types", "Indexing, slicing" / "Indexing and slicing"), is their node; the rest are added as not started, ready when what the plan says they need is mastered, else locked on it, each opening on the plan's own lesson. Mastered and working-on counts stay the engine's. Known near-duplicate left: pandas "Merge and join" (engine) and "Merging tables" (plan).
 - **Keep going** is the skill you were last working on (practicing, most recently practiced), and its lesson is the saved one with its step, so it matches Home's Continue card.
 - **No dead ends:** every skill's button starts a real lesson in one click (`v5/model.ts` `actionFor`): its saved lesson (library.start, with `continue` when it has a step), else the engine's own suggestion that unlocks it (`progress.next`), else the catalog lesson that grows a skill of the same name (plan.start + that lesson), else one built for it ("Teach me <skill>"). A locked skill starts the skill it needs first. A mastered one says Practice. Tested for every skill of every mock learner.
 - A lesson stop on a skill's path opens that lesson's card (features/lesson-card), like the plan page.
@@ -42,7 +43,7 @@ The founder, Dec 6: "the skills section is super hard to navigate... see how we 
 2. **The Map:** retired with the rest. Is a whole-graph view worth keeping for power users (behind a small "See all skills" link)?
 3. **Practice:** "going stale" = review due, on Keep fresh, or not practiced for 21 days. Is 21 the right number? And should Practice start the original lesson (today) or a short review (needs the engine's `review.start`)?
 4. **Topics = the engine's tracks.** Grouping by app (VS Code, Jupyter, Blender) instead would match the sidebar's Apps; the graph has no app per skill yet.
-5. Counts row: keep the three numbers, or is the ring on each tile enough?
+5. The three count boxes were cut as noise (second pass); the total is one line beside "Your skills". Bring them back?
 
 ## Core requests
 - None needed. Nice to have: `review.start` in the engine (a real Practice), and per-skill `tool` on `SkillInfo` so topics can group by app.

@@ -8,7 +8,7 @@
  */
 import { Check, ChevronLeft, Flag, Lock, Play } from 'lucide-react'
 import { motion, type MotionProps } from 'motion/react'
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { color, fill, surface, type2 } from '../../../core/theme'
 import { enter, staggerDelay } from '../../../core/ui/motion'
 import { liftCard } from '../../plans/Motion'
@@ -60,30 +60,57 @@ export function GroupThumb({ group, w, h, radius }: { group: SkillGroup; w: numb
 /** One topic: a big picture, its ring, its name, what's next. The whole tile is the button. */
 export function GroupTile({ group, onOpen }: { group: SkillGroup; onOpen: () => void }): ReactNode {
   const all = group.total > 0 && group.mastered >= group.total
-  const line = all ? 'All mastered' : group.next ? `Next: ${group.next.label}` : `${group.mastered} of ${group.total} mastered`
+  const line = all ? 'All mastered' : group.next ? `Next: ${group.next.label}` : ''
   return (
     <motion.button
       type="button"
       data-skills-group={group.id}
       onClick={onOpen}
-      aria-label={`${group.label}: ${group.mastered} of ${group.total} mastered. ${line}`}
+      aria-label={`${group.label}: ${group.mastered} of ${group.total} skills mastered. ${line}`}
       className="mg-lift group flex w-full cursor-pointer flex-col overflow-hidden text-left"
       style={{ padding: 0, border: 0, borderRadius: 16, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}`, color: color.text }}
       {...liftCard}
     >
       <GroupThumb group={group} w="100%" radius={0} />
-      <span className="flex items-center" style={{ gap: 14, padding: '14px 16px 16px' }}>
-        <Ring done={group.mastered} total={group.total} size={52} stroke={6} />
-        <span className="flex min-w-0 flex-col" style={{ gap: 2 }}>
-          <span style={{ fontSize: type2.lg, lineHeight: '22px', fontWeight: 650, letterSpacing: '-0.01em', textWrap: 'balance' }}>
-            {group.label}
+      <span className="flex flex-col" style={{ gap: 10, padding: '14px 16px 16px' }}>
+        <span className="flex items-baseline justify-between" style={{ gap: 8 }}>
+          <span style={{ fontSize: type2.lg, lineHeight: '22px', fontWeight: 650, letterSpacing: '-0.01em', textWrap: 'balance' }}>{group.label}</span>
+          <span className="shrink-0" style={{ fontSize: type2.sm, fontWeight: 650, color: all ? color.greenText : color.label, fontVariantNumeric: 'tabular-nums' }}>
+            {group.mastered}/{group.total}
           </span>
+        </span>
+        <SkillBar skills={group.skills} />
+        {line && (
           <span className="truncate" style={{ fontSize: type2.sm, lineHeight: '18px', color: all ? color.greenText : color.label, fontWeight: all ? 600 : 400 }}>
             {line}
           </span>
-        </span>
+        )}
       </span>
     </motion.button>
+  )
+}
+
+/**
+ * A topic broken into its skills: one segment each, in order. Green mastered, ink the one being worked on, a quiet
+ * track for the rest. The segments fill in one after another when the tile appears.
+ */
+export function SkillBar({ skills, height = 8 }: { skills: SkillGraphNode[]; height?: number }): ReactNode {
+  return (
+    <span aria-hidden className="flex w-full" style={{ gap: skills.length > 14 ? 2 : 3 }} data-skills-bar={skills.length}>
+      {skills.map((n, i) => {
+        const bg = n.state === 'mastered' ? color.green : n.state === 'practicing' ? color.text : fill.track
+        return (
+          <motion.span
+            key={n.id}
+            className="block flex-1"
+            style={{ height, borderRadius: height / 2, background: bg, transformOrigin: '0 50%' }}
+            initial={n.state === 'locked' || n.state === 'ready' ? false : { scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={enter(0.12 + Math.min(i, 12) * 0.03)}
+          />
+        )
+      })}
+    </span>
   )
 }
 
@@ -114,8 +141,16 @@ const ROW = 124
 export function SkillPath({ skills, current, tag, project, onOpen, label }: { skills: SkillGraphNode[]; current?: string; tag: string; project?: SkillGraphNode; onOpen: (id: string) => void; label: string }): ReactNode {
   const rows = skills.length + (project ? 1 : 0)
   const x = (i: number): number => SWAY[i % SWAY.length]
+  // A long topic: bring the stop to press into view when the page opens (it can sit below the fold).
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = ref.current?.querySelector('[data-skills-stop="current"]')
+    if (!el || typeof el.getBoundingClientRect !== 'function') return
+    const r = el.getBoundingClientRect()
+    if (r.bottom > innerHeight - 40) (el as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [current])
   return (
-    <nav aria-label={label} className="relative mx-auto" style={{ width: '100%', maxWidth: 560, height: rows * ROW + 24 }}>
+    <nav ref={ref} aria-label={label} className="relative mx-auto" style={{ width: '100%', maxWidth: 560, height: rows * ROW + 24 }}>
       <StopStyle />
       <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible" style={{ pointerEvents: 'none' }}>
         {Array.from({ length: Math.max(0, rows - 1) }, (_, i) => (
