@@ -75,6 +75,8 @@ services:
         value: "1"
       - key: RATE_LIMIT_PER_IP_PER_HOUR
         value: "100"
+      - key: SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR  # /v1/social polling (docs/SOCIAL.md); social.py limits writes per account
+        value: "6000"
       - key: RATE_LIMIT_PER_TOKEN_PER_HOUR  # above a lesson's busiest hour (scene looks alone up to 720)
         value: "2400"
       - key: ADMIN_RATE_LIMIT_PER_IP_PER_HOUR

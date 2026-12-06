@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.datastructures import Headers
 
 import geo  # noqa: E402  (country of a client IP for the region block, offline)
+import store as store_mod  # noqa: E402  (default_db_path for social.py)
 from store import MIN_RETAIN_DAYS, PLANS, PREFIX_LEN, Store, lesson_hash, open_store, this_month, today
 
 VERSION = "0.2.0"
@@ -183,6 +184,9 @@ if os.environ.get("FORWARDED_ALLOW_IPS", "").strip() not in ("", "127.0.0.1", "1
 # Rate limits (Michael's ask): per process and per instance, in memory. See class RateLimit.
 RATE_LIMIT_ENABLED = _env_bool("RATE_LIMIT_ENABLED", True)
 RATE_LIMIT_PER_IP_PER_HOUR = _env_int("RATE_LIMIT_PER_IP_PER_HOUR", 100)
+# /v1/social polls (an open chat every few seconds, the list every 20 s) and limits each account's writes itself
+# (social.py), so it has its own, wider per-IP bucket. Schools share one IP.
+SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR = _env_int("SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR", 6000)
 # Per install token: above a normal lesson's busiest hour (scene looks alone are up to 720 an hour, plus the judge,
 # screen picks, coach cards and events). An abuse brake only: the dollar caps bound spend.
 RATE_LIMIT_PER_TOKEN_PER_HOUR = _env_int("RATE_LIMIT_PER_TOKEN_PER_HOUR", 2400)
@@ -835,7 +839,7 @@ class Guard:
         finally:
             extra = "".join(f" {k}={state[k]}" for k in ("model", "role", "tokens_in", "tokens_out", "held", "tok", "linked", "rl")
                             if state.get(k) is not None)
-            log.info("%s %s %s %dms%s", scope["method"], path, status[0] or 500, (time.monotonic() - start) * 1000, extra)
+            log.info("%s %s %s %dms%s", scope["method"], social.redact_path(path), status[0] or 500, (time.monotonic() - start) * 1000, extra)
 
 
 class RateLimit:
@@ -893,6 +897,9 @@ class RateLimit:
             if h := _known_token(scope):
                 wait = limiter.hit("tok:" + h, RATE_LIMIT_PER_TOKEN_PER_HOUR)
                 return ("token_hourly", wait) if wait else None
+        if path.startswith("/v1/social/"):
+            wait = limiter.hit("social:" + bucket, SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR)
+            return ("ip_hourly", wait) if wait else None
         wait = limiter.hit("ip:" + bucket, RATE_LIMIT_PER_IP_PER_HOUR)
         return ("ip_hourly", wait) if wait else None
 
@@ -2349,6 +2356,26 @@ from starlette.concurrency import run_in_threadpool  # noqa: E402
 
 verifier = supabase_auth.SupabaseVerifier.from_env()  # SUPABASE_URL, SUPABASE_ALLOW_HS256, SUPABASE_JWT_SECRET; tests swap it
 
+# --------------------------------------------------------------------------- social (docs/SOCIAL.md, social.py)
+# Friends, friend chat and weekly leagues under /v1/social. Auth is the learner's Supabase access token, checked by the
+# same `verifier` as /v1/link (looked up at call time, so tests that swap it swap this too). Own tables, same database.
+import social  # noqa: E402
+
+
+class _SocialVerifier:
+    def verify(self, token: str) -> dict:
+        try:
+            return verifier.verify(token)
+        except supabase_auth.AuthUnavailable as e:
+            raise social.Unavailable() from e
+        except supabase_auth.BadAccessToken as e:
+            raise social.BadToken() from e
+
+
+social_router, social_store = social.make_router(store_mod.default_db_path(), _SocialVerifier(),
+                                                 lambda r: admin_ok(r, r.headers.get("x-admin-token")))
+app.include_router(social_router, prefix="/v1/social")
+
 
 LINK_MAX_BODY = 16 * 1024  # {"access_token": "<JWT>"}: a Supabase JWT is 1-2 KB
 
@@ -2538,6 +2565,8 @@ async def account_delete(request: Request):
     if user_id and id_hash and trusted:
         await run_in_threadpool(_carry_ban_on_delete, user_id, id_hash)
     n = await run_in_threadpool(store.delete_account, h if live else None, user_id, id_hash if trusted else None)
+    if user_id:
+        await run_in_threadpool(social_store.delete_account, user_id)  # friends, chats, leagues, activity (social.py)
     log.info("account delete: %d install(s), signed %s, install token %s", n["installs"], "in" if user_id else "out",
              "live" if live else "gone")
     account = await finish_account_delete(user_id) if user_id else "none"

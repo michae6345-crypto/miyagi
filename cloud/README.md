@@ -177,7 +177,8 @@ how much of it still overlaps: O(1) per key):
 
 | Limit | Env | Default | Counts |
 |---|---|---|---|
-| Per client IP | `RATE_LIMIT_PER_IP_PER_HOUR` | 100 | Every `/v1/*` and `/admin*` request. `/healthz` is never limited. |
+| Per client IP | `RATE_LIMIT_PER_IP_PER_HOUR` | 100 | Every `/v1/*` and `/admin*` request but `/v1/social/*`. `/healthz` is never limited. |
+| Social per IP | `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR` | 6000 | `/v1/social/*` (chat polling); social.py also limits each account's writes. |
 | Per install token | `RATE_LIMIT_PER_TOKEN_PER_HOUR` | 2400 | Above a normal lesson's busiest hour (scene looks alone are up to 720 an hour, plus the judge, screen picks, coach cards and events); 600 stopped real lessons. `/v1/anthropic/*`, `/v1/gemini/*`, `/v1/lessons/*`, `/v1/events`, counted per token instead of per IP, but only when the presented token (Bearer, `x-api-key` or `x-goog-api-key`) is a known, enabled one. A missing or unknown token counts against the IP, so guessing tokens is IP-limited, and a school behind one IP is not limited to 100 calls. |
 | Admin per IP | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | 20 | Every `/admin*` request (on top of the IP limit). |
 | Admin lockout | `ADMIN_LOCKOUT_FAILURES` | 5 | Wrong admin tokens (header or form) from one IP within an hour. Then every `/admin*` request from that IP gets 429 `admin_lockout`, the right token included, until the oldest of those failures is an hour old. Each failure logs a WARNING with the network's keyed hash (`n1:...`), never the IP or what was presented. Holds even with `RATE_LIMIT_ENABLED=0`. |
@@ -956,6 +957,7 @@ Open `/admin` in a browser, paste the admin token into the form, and it shows th
 | `JSON_MAX_OBJECTS` | `50000` | JSON objects a request body may hold (counted while parsing). |
 | `RATE_LIMIT_ENABLED` | `1` | The in-memory rate limiter (`RateLimit`). |
 | `RATE_LIMIT_PER_IP_PER_HOUR` | `100` | Every `/v1/*` and `/admin*` request per client IP. |
+| `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR` | `6000` | `/v1/social/*` requests per client IP (friends, chat, leagues: docs/SOCIAL.md). |
 | `RATE_LIMIT_PER_TOKEN_PER_HOUR` | `2400` | AI, lesson and event calls per known install token (above a lesson's busiest hour). |
 | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | `20` | `/admin*` requests per client IP. |
 | `ADMIN_LOCKOUT_FAILURES` | `5` | Wrong admin tokens per IP per hour before the lockout. |
@@ -1102,3 +1104,13 @@ role only). It is a file only: nothing applies it.
 With `ALLOWED_GEMINI_MODELS=gemini-3.8-flash` only that model passes; a model that is not allowed gets a 404 and
 the engine skips to its next fallback, so the video watch needs at least one of its chain allowlisted (R03 step 4:
 `gemini-4-hydrogen`, with 3.8-flash and 3.6-flash as fallbacks; 3.5 and 3.7 flash are retired).
+
+
+## Social: friends, chat and leagues (`/v1/social`)
+
+`social.py` (mounted in `app.py`): invite codes, friend requests, one-to-one chat (90 days), blocks, reports (a year),
+steps per day, and weekly leagues (groups of 30, top 7 move up, nobody moves down). Auth: the signed-in learner's
+Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Its own tables in the same
+SQLite file; `/v1/account/delete` removes a user's social rows. Admin: `GET /v1/social/admin/reports`,
+`POST /v1/social/admin/hide/{id}` (X-Admin-Token). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
+`tests/test_social.py`.
