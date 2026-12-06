@@ -9,6 +9,8 @@
  *   consent  what miyagi sends, that it is AI, the "I agree" checkbox (features/onboarding Consent, R05 and R06),
  *            while main says this build's policy version isn't agreed to yet. Always before setup: no macOS prompt
  *            and no capture before it
+ *   quiz     a few quick questions (features/onboarding-quiz: what to learn, which apps, how new, why), once per
+ *            Mac, after consent and before setup, so the answers can trim setup (no VS Code step for Blender only)
  *   setup    guided setup (features/onboarding Guided): Screen Recording, Accessibility, VS Code, Getting miyagi ready
  *   ready    You're ready (or Review setup when something the learner can fix is left)
  *   leaving  the hand-off: the flow fades, the sidebar slides in, the bonsai lands in the sidebar, Home rises
@@ -38,11 +40,12 @@ import { bridge, isElectron } from '../../../bridge'
 import { setSetupOpener } from '../../../core/surfaces'
 import { markDone, markIntroSeen, useOnboarding, type GuidedStepId } from '../../onboarding/store'
 import { stageFlowStep } from '../../onboarding/web'
+import { onQuizAsk, quizSeen } from '../../onboarding-quiz/store'
 import { requestAutoTour } from '../../tips/tourStore'
 import { ARRIVE_MS } from './motion'
 import { phaseAfter } from './phases'
 
-export type FlowPhase = 'pending' | 'intro' | 'login' | 'consent' | 'setup' | 'ready' | 'leaving' | 'off'
+export type FlowPhase = 'pending' | 'intro' | 'login' | 'consent' | 'quiz' | 'setup' | 'ready' | 'leaving' | 'off'
 
 type State = {
   phase: FlowPhase
@@ -92,7 +95,10 @@ const asStep = (s: unknown): GuidedStepId | undefined => STEPS.find((x) => x ===
 const GET_WAIT_MS = 1500
 
 /** The flow layer is up (pending shows only the window's plain paper: neither home nor the flow, for a few ms). */
-export const flowCovers = (p: FlowPhase): boolean => p === 'intro' || p === 'login' || p === 'consent' || p === 'setup' || p === 'ready'
+export const flowCovers = (p: FlowPhase): boolean => p === 'intro' || p === 'login' || p === 'consent' || p === 'quiz' || p === 'setup' || p === 'ready'
+
+/** The quick questions are still to be asked on this Mac (asked once: answered or skipped). */
+const quizWanted = (): boolean => !quizSeen()
 
 /** The consent screen is still needed: the gate's consent part when main sends a gate, else onboarding:get's consent. */
 const consentNeeded = (gate: GateView | undefined, r: FlowGet | undefined): boolean => (gate ? !gate.consent : r?.consent === false)
@@ -106,6 +112,7 @@ export function initFlow(): void {
   if (started) return
   started = true
   setSetupOpener(requestSetup)
+  onQuizAsk(reopenQuiz)
   const fallback = setTimeout(() => {
     if (get().phase !== 'pending') return
     guessed = true
@@ -130,7 +137,7 @@ export function initFlow(): void {
       guessed = false
       const login = gate ? firstNeeded(gate) === 'login' : r?.login === true
       const consent = consentNeeded(gate, r)
-      set({ login, consent, resume: asStep(r?.step), again: false, phase: !r?.introSeen ? 'intro' : phaseAfter('intro', { login, consent }) })
+      set({ login, consent, resume: asStep(r?.step), again: false, phase: !r?.introSeen ? 'intro' : phaseAfter('intro', { login, consent, quiz: quizWanted() && !r?.step }) })
     })
     .catch(() => {
       clearTimeout(fallback)
@@ -140,7 +147,7 @@ export function initFlow(): void {
 
 export function endIntro(): void {
   markIntroSeen()
-  set({ phase: phaseAfter('intro', get()) })
+  set({ phase: phaseAfter('intro', { ...get(), quiz: quizWanted() }) })
 }
 
 /**
@@ -151,7 +158,7 @@ export function endIntro(): void {
 export function endLogin(): void {
   if (get().consent) return set({ phase: 'consent', login: false })
   if (get().gate?.setup) return handHome()
-  set({ phase: 'setup', login: false })
+  set({ phase: phaseAfter('login', { login: false, consent: false, quiz: quizWanted() }), login: false })
 }
 
 /**
@@ -161,7 +168,45 @@ export function endLogin(): void {
 export function endConsent(): void {
   set({ consent: false })
   if (get().gate?.setup) return handHome()
+  set({ phase: phaseAfter('consent', { login: false, consent: false, quiz: quizWanted() }) })
+}
+
+/**
+ * The questions' last Continue or Skip (the quiz saved its answers): on to setup, which now reads them. Asked again
+ * from Settings (reopenQuiz): back to home.
+ */
+export function endQuiz(): void {
+  if (get().again) return handHome()
+  if (get().gate?.setup) return handHome()
   set({ phase: 'setup' })
+}
+
+let quizWantedLater = false
+useFlow.subscribe((s) => {
+  if (!quizWantedLater) return
+  if (flowCovers(s.phase)) quizWantedLater = false // a first run came up instead: it asks if it needs to
+  else if (s.phase === 'off') {
+    quizWantedLater = false
+    reopenQuiz()
+  }
+})
+
+/**
+ * Settings' "Change" on the questions (onboarding-quiz askQuizAgain): the questions over home, in this window, then back
+ * to home. Nothing about setup changes; "Back to home" and Esc leave at any question.
+ */
+export function reopenQuiz(): void {
+  const p = get().phase
+  // The window is still deciding or handing over (opened by Settings in another window): once home is there.
+  if (p === 'pending' || p === 'leaving') {
+    quizWantedLater = true
+    return
+  }
+  if (p !== 'off') return
+  clearTimeout(arriveTimer)
+  guessed = false
+  putOff = false
+  set({ phase: 'quiz', login: false, again: true })
 }
 
 /** Back to home with nothing marked (no done, no later): the gate opens on main's side by itself. */
@@ -253,7 +298,7 @@ bridge.onFeature('onboarding:gate', (raw) => {
   const consent = !gate.consent
   guessed = false
   writeOff(false)
-  set({ login, consent, resume: undefined, again: false, phase: login ? 'login' : phaseAfter('login', { login, consent }) })
+  set({ login, consent, resume: undefined, again: false, phase: login ? 'login' : phaseAfter('login', { login, consent, quiz: quizWanted() }) })
 })
 
 // Home is on screen with the first run over (handed over, put off, or no flow needed at all): the first-lesson

@@ -7,7 +7,9 @@
  * Before it, once: Pick your buddy's color (BuddyStep.tsx).
  */
 import { useState, type ReactNode } from 'react'
+import { color } from '../../core/theme'
 import { PrimaryButton } from '../../core/ui/buttons'
+import { useRecommendation } from '../onboarding-quiz/store'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { isSkinChosen } from '../buddy/skin'
 import { declineTour, startTour } from '../tips/tourStore'
@@ -48,6 +50,7 @@ export function Ready(props: ReadyProps): ReactNode {
 }
 
 function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? 'flow' : 'window' }: ReadyProps): ReactNode {
+  const rec = useRecommendation()
   const home = onStart ?? startLearning
   const tour = (): void => {
     startTour()
@@ -70,7 +73,20 @@ function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? '
           <Rise data={{ 'data-onb-stage': true }} className="flex justify-center" style={{ marginBottom: 18 }}>
             <MiyagiMark size={56} />
           </Rise>
-          <SetupTitle title="You’re ready" lede={`miyagi is set up on ${thisDevice()}.`} />
+          {/* The quick questions' answers, in one line at most (onboarding-quiz): what Home will start them on. */}
+          <SetupTitle
+            title="You’re ready"
+            lede={
+              <>
+                {`miyagi is set up on ${thisDevice()}.`}
+                {rec && !again && (
+                  <span data-onb-ready-line style={{ display: 'block', color: color.text, marginTop: 4 }}>
+                    {rec.line}
+                  </span>
+                )}
+              </>
+            }
+          />
           <Actions
             style={{ marginTop: 32 }}
             end={

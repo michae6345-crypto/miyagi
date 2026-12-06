@@ -29,6 +29,8 @@ import { useCapability } from '../../core/lesson'
 import { color, fill, radius2, spring, status as tone, v4c } from '../../core/theme'
 import { PrimaryButton } from '../../core/ui/buttons'
 import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
+import { useNeedsVsCode } from '../onboarding-quiz/store'
+import { osNow } from './device'
 import { Dots } from './Dots'
 import { MARK_ID } from './Intro'
 import type { Row } from './rows'
@@ -194,7 +196,9 @@ export function Guided({
   resumeAt?: StepId
 }): ReactNode {
   const canAsk = useCapability('health.get')
-  const steps = useMemo(() => guidedRows(rows, canAsk), [rows, canAsk])
+  // The quick questions' answers can leave out VS Code (a Blender-only learner): no step for it then.
+  const vscode = useNeedsVsCode()
+  const steps = useMemo(() => guidedRows(rows, canAsk, osNow(), vscode), [rows, canAsk, vscode])
   const skippedSteps = useOnboarding((s) => s.skippedSteps)
   const permsKnown = useOnboarding((s) => !!s.perms)
   /** Steps the learner moved past with Continue while miyagi couldn't tell (Not sure yet): done for the walk. */

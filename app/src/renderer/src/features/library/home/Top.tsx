@@ -37,7 +37,7 @@ const IDEA_TONES: Tone[] = ['sky', 'lilac', 'pink']
  * prerequisite mastered, not started), named with their track ("Broadcasting in numpy"). Topped up with general ideas,
  * always three.
  */
-export function pickIdeas(data: DashData | undefined): Array<{ text: string; tone: Tone }> {
+export function pickIdeas(data: DashData | undefined, ideas: readonly string[] = IDEAS): Array<{ text: string; tone: Tone }> {
   const mine: string[] = []
   for (const g of groupTracks(data)) {
     const st = nodeStates(g.track)
@@ -49,7 +49,8 @@ export function pickIdeas(data: DashData | undefined): Array<{ text: string; ton
       if (!mine.includes(text)) mine.push(text)
     }
   }
-  const [lead, ...rest] = IDEAS
+  // `ideas`: the quick questions' lessons when the learner answered them (Home), else the catalog's.
+  const [lead, ...rest] = ideas.length ? ideas : IDEAS
   return [lead, ...mine.slice(0, 2), ...rest]
     .filter((t, i, all) => all.indexOf(t) === i)
     .slice(0, 3)
