@@ -83,8 +83,8 @@ Tests: `server/checks/tests/test_sheets.py`, new cases in `server/lesson/tests/t
 ## Built this round: quick integrations (Dec 6, branch `claude/quick-integrations`)
 
 The small-effort rows of "Next apps": #1, #3, #4 and #5. Each is wired into how steps are checked, tested, and listed
-in the app's honest depth line (`features/apps/model.ts`), Settings › Apps and the privacy list ("Your apps",
-`features/settings/privacy/facts.ts`, same line in `web/privacy.md`).
+in the app's honest depth line (`features/apps/model.ts`), Settings › Apps and the privacy list ("Your apps", and
+"Terminal" for the shell hook, `features/settings/privacy/facts.ts`, same lines in `web/privacy.md`).
 
 | App | Before | After | What it reads now |
 |---|---|---|---|

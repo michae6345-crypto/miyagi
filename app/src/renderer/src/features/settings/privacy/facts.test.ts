@@ -31,6 +31,17 @@ test('each row says "On this Mac" or where it goes', () => {
   }
 })
 
+test('Terminal says what its consent says: lesson-folder commands may go to Anthropic (features/apps/TerminalChecks)', () => {
+  const t = FACTS.find((f) => f.id === 'terminal')
+  assert.ok(t)
+  assert.equal(t.leaves, true)
+  assert.equal(t.where, 'To Anthropic')
+  assert.match(t.line, /lesson-folder commands may go to Anthropic for checking/)
+  const consent = readFileSync(join(here, '../../apps/TerminalChecks.tsx'), 'utf8')
+  assert.match(consent, /Commands in your lesson folder may go to Anthropic for checking\./)
+  for (const f of FACTS) if (f.id !== 'terminal') assert.ok(!/terminal/i.test(f.line), `Terminal has its own row, not ${f.id}`)
+})
+
 test('copy: 12 words at most, lowercase miyagi, no em dash, no other editor named', () => {
   for (const s of lines) {
     assert.ok(words(s) <= 12, `too long: ${s}`)

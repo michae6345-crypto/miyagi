@@ -48,7 +48,8 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your screen | During a lesson, screenshots and screen text. Text from password apps dropped. | Anthropic |
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
-| Your apps | Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Your apps | Notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Terminal | If you allow it, lesson-folder commands may go to Anthropic for checking. | Anthropic, only if you turn it on |
 | Connected apps | Only if you connect them: your sheet, Notion pages, Onshape documents. | Google, Notion or Onshape, only if you connect them |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
 | Lesson videos | The video’s text and what you want to learn, to Anthropic. | Anthropic |

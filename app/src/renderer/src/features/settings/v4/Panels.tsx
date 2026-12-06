@@ -278,7 +278,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
       left={
         <>
           <Group label="During a lesson">
-            {(['screen', 'code', 'editor', 'apps'] as const).map((id) => {
+            {(['screen', 'code', 'editor', 'apps', 'terminal'] as const).map((id) => {
               const f = fact(id)
               return f ? <Row key={id} label={f.label} caption={f.line} right={<Plain>{f.where}</Plain>} /> : null
             })}
@@ -327,7 +327,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
 
 /** The heading the list opens on: Content's BigHeader moves focus here, and Your data's "See the list" lands on it. */
 export const SEES_TITLE = `Everything ${copy.name} sees`
-const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'connected', 'searches', 'videos']
+const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'terminal', 'connected', 'searches', 'videos']
 
 /** "‹ Your data": the way back from the list ("See the list" opens it from Your data). */
 export function BackToData(): ReactNode {
