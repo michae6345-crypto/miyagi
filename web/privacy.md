@@ -267,9 +267,9 @@ nothing is deleted, here or there, and you can try again. Then it deletes everyt
 keys, your sign-in, the note of your account link, the install token, setup, your age step answer and quiz answers,
 your settings, reminders, the local error log and saved crash reports, the app's logs, the app's YouTube cookies and
 storage, cached searches, lessons and captions, the engine's log and your saved progress, the apps you connected
-(`~/.miyagi/connections.json`), and exact Terminal checks: miyagi's line in your `~/.zshrc` (nothing else in that file
-changes) and `~/.miyagi/shell` with its log and the copies of your `.zshrc`. It signs you out and starts miyagi again
-from the first screen. Your lesson folders in `~/miyagi/lessons` are your own work: they are deleted only if you tick "Also
+(`~/.miyagi/connections.json`), miyagi's own Chrome profile with its cookies and history (`~/.miyagi/chrome-profile`),
+and exact Terminal checks: miyagi's line in your `~/.zshrc` (nothing else in that file changes) and `~/.miyagi/shell`
+with its log and the copies of your `.zshrc`. It signs you out and starts miyagi again from the first screen. Your lesson folders in `~/miyagi/lessons` are your own work: they are deleted only if you tick "Also
 delete my lesson folders in ~/miyagi". It does not remove the app itself or the VS Code extensions.
 
 If the server can only finish later, the app says so: your account is deleted within 30 days. [CHECK: matches

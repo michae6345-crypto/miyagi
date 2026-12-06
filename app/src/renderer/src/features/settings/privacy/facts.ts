@@ -144,7 +144,8 @@ export const ROUTE = 'AI calls go through miyagi’s server.'
  * folder miyagi keeps in userData (keys, sign-in, the account link note, the install token, setup, the age step,
  * preferences, reminders, the error log and crash reports, usage state, quiz answers), the app's logs, the browser
  * storage (the YouTube player's cookies included), the engine's caches (searches, lessons, captions), runs, logs and
- * saved progress, ~/.miyagi/connections.json, and the Terminal hook (its ~/.zshrc block and ~/.miyagi/shell).
+ * saved progress, ~/.miyagi/connections.json, miyagi's own Chrome profile (~/.miyagi/chrome-profile), and the
+ * Terminal hook (its ~/.zshrc block and ~/.miyagi/shell).
  * ~/miyagi/lessons only when ticked. What stays: VS Code and its extensions, userData/engine.json (which engine to
  * run). Server unreachable or refusing: nothing at all is deleted (offline, refused). A cloud with no delete route
  * (404, account 'email'): this Mac's data is deleted all the same and `email` asks the learner to write to

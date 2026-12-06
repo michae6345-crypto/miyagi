@@ -33,8 +33,9 @@
  *   ~/miyagi/engine/logs                                            engine.log
  *   ~/miyagi/state (state-dev for npm run dev; MIYAGI_STATE_DIR)     saved lessons and progress (sessions/store.py)
  *   ~/.cache/sandhacks-tutor/tts (COACH_TTS_DIR)                     spoken lines (coach/voice.py)
- * ~/.miyagi (MIYAGI_DOT_DIR for the connections; only these, the rest of ~/.miyagi stays):
+ * ~/.miyagi (MIYAGI_DOT_DIR for the connections and the Chrome profile; only these, the rest of ~/.miyagi stays):
  *   connections.json    the Notion secret, Onshape keys and sheet links (features/connections.ts)
+ *   chrome-profile/     miyagi's own Chrome profile: its cookies, history and site data (server/workspace/browser_state.py)
  *   shell/              exact Terminal checks: the hook, its flag, the command log, the .zshrc backups (shellhook.ts)
  * ~/.zshrc ($ZDOTDIR/.zshrc): only miyagi's own marked block, taken out by Turn off's code (shellhook.ts remove), so
  *   the rest of the file is left exactly as it was (wipeMac, before the folder goes).
@@ -111,10 +112,12 @@ export function eraseTargets(w: Where): Target[] {
   const tts = w.env.COACH_TTS_DIR?.trim() ? expand(w.env.COACH_TTS_DIR.trim(), w.home) : join(w.home, '.cache', 'sandhacks-tutor', 'tts')
   t.push({ path: tts, kind: 'dir', what: 'spoken lines' })
 
-  // ~/.miyagi: the connected apps' secrets (connections.ts miyagiHome) and the Terminal hook's folder (shellhook.ts)
+  // ~/.miyagi: the connected apps' secrets (connections.ts miyagiHome), miyagi's own Chrome profile
+  // (browser_state.py profile_dir) and the Terminal hook's folder (shellhook.ts)
   const dot = w.env.MIYAGI_DOT_DIR?.trim() ? expand(w.env.MIYAGI_DOT_DIR.trim(), w.home) : join(w.home, '.miyagi')
   t.push({ path: join(dot, 'connections.json'), kind: 'file', what: 'connections.json' })
   t.push({ path: join(dot, 'connections.json.tmp'), kind: 'file', what: 'connections.json.tmp' })
+  t.push({ path: join(dot, 'chrome-profile'), kind: 'dir', what: 'Chrome profile' })
   t.push({ path: join(w.home, '.miyagi', 'shell'), kind: 'dir', what: 'Terminal hook folder' })
 
   if (w.lessons) {

@@ -10,7 +10,8 @@
  *        An under-13 block in force (age.json) is put back after the wipe: deleting can't lift it.
  *     2. then everything miyagi keeps on this Mac (accountDelete/wipe.ts wipeMac): the files and folders in
  *        userData, the logs, the engine's caches and state, the connected apps' secrets (~/.miyagi/connections.json),
- *        the Terminal hook (its ~/.zshrc block and ~/.miyagi/shell), ~/miyagi/lessons only when `lessons` is true.
+ *        miyagi's own Chrome profile (~/.miyagi/chrome-profile), the Terminal hook (its ~/.zshrc block and
+ *        ~/.miyagi/shell), ~/miyagi/lessons only when `lessons` is true.
  *        The install token leaves memory and the engine too (cloud.ts forgetInstall). Electron's storage goes through
  *        the session API: cookies, localStorage, IndexedDB, service workers and the HTTP cache (the YouTube player's
  *        iframe runs in the default session). The built-in lessons the app ships are put back into the engine's cache.
