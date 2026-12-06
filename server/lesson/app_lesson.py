@@ -53,9 +53,14 @@ def _apps():
 
 
 def work_app(graph: dict) -> str | None:
-    """The app the lesson's (or its video's) title names, else None."""
+    """The app the lesson's (or its video's) title names, else None. A text lesson ("Just teach me", mode "lesson",
+    no video) is built from its goal, so the goal counts too (Dec 6: the catalog's "Teach a complete beginner Excel on
+    a Mac..." builds a lesson titled "Enter a budget in cells and ranges"). A video lesson's goal never counts: it is
+    what the learner typed, not what the video does."""
     les = graph.get("lesson") or {}
     titles = [str(les.get("title") or "")] + [str(s.get("title") or "") for s in graph.get("sources") or [] if isinstance(s, dict)]
+    if les.get("mode") == "lesson":
+        titles.append(str(les.get("goal") or ""))
     for t in titles:
         if app := _apps().app_in_text(t):
             return app
@@ -235,7 +240,9 @@ folder and opens it in the learner's app; the checks read the SAVED file cell by
   E14: =SUM(E2:E13) -> 35.5
   One "# sheet <name> (<range>)" line per sheet, one "row <n>:" line per non-empty row (cells joined by " | "), one
   "<ref>: <value>" line per non-empty cell. A formula cell reads "<ref>: =<FORMULA> -> <value>", in Excel's spelling
-  with its "=" and upper-case function names. Numbers are short (1200, 0.25, never 1200.0).
+  with its "=" and upper-case function names. Numbers are short (1200, 0.25, never 1200.0). Dates read as ISO
+  dates ("2024-01-31", or "2024-01-31 09:30" with a time), however the cell formats them. A formula filled down
+  reads in every cell it fills.
 - One workbook per lesson: pick one name (e.g. "budget.xlsx") and use it in every step. Set the step's "file" to it.
 - Each step that changes cells ends its instructions with "Save the workbook." (the checks read the saved file).
   Never make saving a step of its own and never ask for Save As somewhere else.

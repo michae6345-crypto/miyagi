@@ -15,7 +15,10 @@ be graded by OCR on the cell grid. Now the check reads this text view of the sav
     E14: =SUM(E2:E13) -> 35.5
 
   - one "# sheet <name> (<range>)" header per sheet, in workbook order
-  - one "row <n>:" line per non-empty row, cells joined by " | " (an empty cell in between stays as an empty slot)
+  - one "row <n>:" line per non-empty row, cells joined by " | " from the sheet's first used column (an empty cell
+    keeps its slot, so a total in E5 reads "row 5:  |  |  |  | 8.5")
+  - dates read as dates ("2006-09-11", "2012-08-08 22:59"), the way the cell's number format shows them
+  - a formula filled down or across (Excel saves it once, "shared") reads in every cell it fills
   - one "<ref>: <value>" line per non-empty cell; a formula cell reads "<ref>: =<formula> -> <cached value>"
     (no " -> " part when the app saved no value for it). Formulas are in Excel's spelling (=SUM(C2:C13)), also when
     the file came from LibreOffice (of:=SUM([.C2:.C13]))
@@ -165,6 +168,78 @@ def _sheet_targets(z: zipfile.ZipFile) -> list[tuple[str, str]]:
     return out
 
 
+# ---- dates: Excel stores a date as a number and says "date" only in the cell's number format (xl/styles.xml)
+
+_DATE_IDS = frozenset(range(14, 23)) | {45, 46, 47}  # Excel's built-in date / time formats
+_QUOTED = re.compile(r'"[^"]*"|\\.|\[[^\]]*\]')
+
+
+def _is_date_code(code: str) -> bool:
+    """A custom number format that shows a date or time ("yyyy-mm-dd", "d/m/yy h:mm"): its letters outside quoted
+    text, escapes and [colour] / [$-locale] brackets include d, m, y, h or s."""
+    bare = _QUOTED.sub("", code or "").lower()
+    return bool(re.search(r"[dmyhs]", bare)) and "general" not in bare
+
+
+def _date_styles(z: zipfile.ZipFile) -> set[int]:
+    """The cellXfs indexes (a cell's s="...") whose number format is a date or time."""
+    st = _xml(z, "xl/styles.xml")
+    if st is None:
+        return set()
+    custom = {int(n.get("numFmtId") or -1): n.get("formatCode") or "" for n in st.findall("m:numFmts/m:numFmt", _NS)}
+    out = set()
+    for i, xf in enumerate(st.findall("m:cellXfs/m:xf", _NS)):
+        try:
+            fid = int(xf.get("numFmtId") or 0)
+        except ValueError:
+            continue
+        if fid in _DATE_IDS or (fid in custom and _is_date_code(custom[fid])):
+            out.add(i)
+    return out
+
+
+def excel_date(raw: str, date1904: bool = False) -> str:
+    """An Excel serial date as ISO text: 38971 -> "2006-09-11", 41129.95764 -> "2012-08-08 22:59" (a time of day
+    alone, under 1: "13:30"). Anything that is not a number stays as it is."""
+    import datetime as _dt
+
+    try:
+        f = float(raw)
+    except (TypeError, ValueError):
+        return raw
+    if not (-1 < f < 2958466):  # past 9999-12-31: not a date Excel can show
+        return raw
+    if 0 <= f < 1:
+        secs = round(f * 86400)
+        return f"{secs // 3600:02d}:{secs % 3600 // 60:02d}" + (f":{secs % 60:02d}" if secs % 60 else "")
+    base = _dt.datetime(1904, 1, 1) if date1904 else _dt.datetime(1899, 12, 30)  # 1900 system: Excel's 1900 leap bug
+    when = base + _dt.timedelta(seconds=round(f * 86400))
+    if when.hour == when.minute == when.second == 0:
+        return when.strftime("%Y-%m-%d")
+    return when.strftime("%Y-%m-%d %H:%M" + (":%S" if when.second else ""))
+
+
+# ---- shared formulas: a formula filled down / across is saved once; the other cells only point at it
+
+_TOKEN = re.compile(r'"[^"]*"|(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)([0-9]+)(?![0-9A-Za-z_(])')
+
+
+def shift_formula(formula: str, drow: int, dcol: int) -> str:
+    """The master's formula as the cell drow rows down and dcol columns across shows it: relative references move,
+    $-anchored parts stay, string literals and function names are left alone ("C2-D2" -> "C3-D3")."""
+    def move(m: re.Match) -> str:
+        if m.group(2) is None:  # a string literal
+            return m.group(0)
+        cabs, col, rabs, row = m.group(1), m.group(2), m.group(3), int(m.group(4))
+        c = col_number(col) + (0 if cabs else dcol)
+        r = row + (0 if rabs else drow)
+        if c < 1 or r < 1:
+            return m.group(0)
+        return f"{cabs}{col_letters(c)}{rabs}{r}"
+
+    return _TOKEN.sub(move, formula)
+
+
 def _read_xlsx(path: Path) -> Book | None:
     try:
         z = zipfile.ZipFile(path)
@@ -175,6 +250,10 @@ def _read_xlsx(path: Path) -> Book | None:
         sst = _xml(z, "xl/sharedStrings.xml")
         if sst is not None:
             shared = [_text_of(si) for si in sst.findall("m:si", _NS)]
+        dates = _date_styles(z)
+        wb = _xml(z, "xl/workbook.xml")
+        pr = wb.find("m:workbookPr", _NS) if wb is not None else None
+        date1904 = pr is not None and (pr.get("date1904") or "").lower() in ("1", "true")
         book = Book(path=path)
         count = 0
         for name, member in _sheet_targets(z):
@@ -183,6 +262,7 @@ def _read_xlsx(path: Path) -> Book | None:
             book.sheets.append(sheet)
             if root is None:
                 continue
+            masters: dict[str, tuple[str, int, int]] = {}  # si -> (formula, row, col) of the cell that holds it
             for c in root.iter(f"{{{_NS['m']}}}c"):
                 m = _REF.match(c.get("r") or "")
                 if not m:
@@ -203,11 +283,24 @@ def _read_xlsx(path: Path) -> Book | None:
                 elif kind in ("str", "e"):
                     value = raw
                 else:
-                    value = short_number(raw)
-                formula = f"={f.text}" if f is not None and f.text else None
+                    try:
+                        style = int(c.get("s") or 0)
+                    except ValueError:
+                        style = 0
+                    value = excel_date(raw, date1904) if raw and style in dates else short_number(raw)
+                row_n, col_n = int(m.group(2)), col_number(m.group(1))
+                text = f.text if f is not None and f.text else None
+                if f is not None and f.get("t") == "shared" and f.get("si") is not None:
+                    si = f.get("si")
+                    if text:
+                        masters[si] = (text, row_n, col_n)
+                    elif si in masters:
+                        base, r0, c0 = masters[si]
+                        text = shift_formula(base, row_n - r0, col_n - c0)
+                formula = f"={text}" if text else None
                 if not value and not formula:
                     continue
-                sheet.cells[(int(m.group(2)), col_number(m.group(1)))] = Cell(value=value, formula=formula)
+                sheet.cells[(row_n, col_n)] = Cell(value=value, formula=formula)
                 count += 1
                 if count >= MAX_CELLS:
                     return book
@@ -344,9 +437,9 @@ def render(book: Book) -> str:
         rows = sorted({r for r, _ in sheet.cells})
         cols = sorted({c for _, c in sheet.cells})
         out.append(f"# sheet {sheet.name} ({col_letters(cols[0])}{rows[0]}:{col_letters(cols[-1])}{rows[-1]})")
-        for r in rows:
-            in_row = sorted(c for rr, c in sheet.cells if rr == r)
-            vals = [sheet.cells.get((r, c), Cell()).value.replace("\n", " ") for c in range(in_row[0], in_row[-1] + 1)]
+        for r in rows:  # every row starts at the sheet's first used column, so a cell keeps its column's slot
+            last = max(c for rr, c in sheet.cells if rr == r)
+            vals = [sheet.cells.get((r, c), Cell()).value.replace("\n", " ") for c in range(cols[0], last + 1)]
             out.append(f"row {r}: {' | '.join(vals)}")
         for (r, c), cell in sorted(sheet.cells.items()):
             ref = f"{col_letters(c)}{r}"

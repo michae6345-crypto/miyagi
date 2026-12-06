@@ -164,3 +164,41 @@ def test_unreadable_workbook_is_not_in_yet(tmp_path):
     ctx = RunContext(workdir=str(tmp_path))
     c = {"id": "c1", "type": "file_contains", "label": "x", "file": "budget.xlsx", "pattern": "Item"}
     assert evaluate_step(_step([c]), ctx)[0]["status"] == "fail"
+
+
+# ------------------------------------------------------------------ found against real Excel files (Dec 6)
+
+def test_formula_filled_down_reads_in_every_cell(tmp_path):
+    """Excel saves a fill-down once ("shared"): E3 and E4 only point at E2's formula."""
+    rows = ('<row r="2"><c r="E2"><f t="shared" ref="E2:E4" si="0">C2-D2+$A$1</f><v>1</v></c></row>'
+            '<row r="3"><c r="E3"><f t="shared" si="0"/><v>2</v></c></row>'
+            '<row r="4"><c r="E4"><f t="shared" si="0"/><v>3</v></c><c r="F4"><f t="shared" ref="F4:H4" si="1">LOG10(E4)&amp;"E4"</f>'
+            '<v>0</v></c><c r="G4"><f t="shared" si="1"/><v>0</v></c></row>')
+    lines = sheets.sheet_view(write_xlsx(tmp_path / "f.xlsx", {"S": rows}, [])).splitlines()
+    assert "E3: =C3-D3+$A$1 -> 2" in lines and "E4: =C4-D4+$A$1 -> 3" in lines
+    assert 'G4: =LOG10(F4)&"E4" -> 0' in lines  # function names and string literals never move
+
+
+def test_shift_formula():
+    assert sheets.shift_formula("SUM(A1:B2)*$C$1+Sheet2!D4", 2, 1) == "SUM(B3:C4)*$C$1+Sheet2!E6"
+    assert sheets.shift_formula("A$1+$A1", 3, 3) == "D$1+$A4"
+
+
+def test_dates_read_as_dates(tmp_path):
+    rows = ('<row r="1"><c r="A1" s="1"><v>38971</v></c><c r="B1" s="2"><v>41129.95764</v></c><c r="C1" s="3"><v>0.5625</v></c>'
+            '<c r="D1"><v>38971</v></c><c r="E1" s="4"><v>12.5</v></c></row>')
+    p = write_xlsx(tmp_path / "d.xlsx", {"S": rows}, [])
+    with zipfile.ZipFile(p, "a") as z:
+        z.writestr("xl/styles.xml", f'<styleSheet xmlns="{M}"><numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd h:mm"/>'
+                   '<numFmt numFmtId="165" formatCode="[$-409]h:mm AM/PM"/><numFmt numFmtId="166" formatCode="&quot;Day&quot; 0.0"/></numFmts>'
+                   '<cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="166"/></cellXfs></styleSheet>')
+    lines = sheets.sheet_view(p).splitlines()
+    assert "A1: 2006-09-11" in lines and "B1: 2012-08-08 22:59" in lines and "C1: 13:30" in lines
+    assert "D1: 38971" in lines and "E1: 12.5" in lines  # no date style / a quoted "Day": numbers stay numbers
+    assert sheets.excel_date("0", date1904=True) == "00:00" and sheets.excel_date("1", date1904=True) == "1904-01-02"
+
+
+def test_row_lines_keep_each_cells_column(tmp_path):
+    rows = '<row r="1"><c r="B1" t="inlineStr"><is><t>Item</t></is></c></row><row r="5"><c r="E5"><v>8.5</v></c></row>'
+    lines = sheets.sheet_view(write_xlsx(tmp_path / "r.xlsx", {"S": rows}, [])).splitlines()
+    assert "row 1: Item" in lines and "row 5:  |  |  | 8.5" in lines  # B is the first used column

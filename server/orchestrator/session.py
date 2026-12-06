@@ -3665,7 +3665,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         p = Path(self.workdir) / rel
         try:
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.touch(exist_ok=True)
+            from server.checks import sheets
+
+            if sheets.is_sheet(p):  # Dec 6: an empty file is no workbook (Excel refuses it): an empty workbook is
+                sheets.new_workbook(p)
+            else:
+                p.touch(exist_ok=True)
             log.info("lesson mode: created %s", p)
         except OSError as e:
             log.warning("could not create %s: %s", p, e)
