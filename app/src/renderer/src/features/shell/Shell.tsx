@@ -62,6 +62,8 @@ import { pageLabel, Sidebar, SIDEBAR_COMPACT_W, SIDEBAR_NARROW_W, SIDEBAR_W } fr
 import { COLUMN_W, LegacyPageHeader, PANEL, pageInset, TopBar, useCrumbs, V4_W, WIDE_W } from './ui'
 import { PAGES, setPage, useShell, type PageId } from './store'
 import { LessonCardHost } from '../lesson-card/Host'
+import { FriendsPage } from '../social/FriendsPage'
+import { LeaderboardsPage } from '../social/LeaderboardsPage'
 
 /** Below this window width the sidebar shows icons only; below SHORT_H it drops the status block. */
 const COMPACT_W = layout.sidebar.compactBelow
@@ -125,7 +127,7 @@ function PageKeyed({ children }: { children: ReactNode }): ReactNode {
 // ---- pages --------------------------------------------------------------------------------------------------------
 
 /** Home and Skills scroll inside themselves (Home's container queries, the constellation's own list). */
-const SELF_SCROLL: ReadonlySet<PageId> = new Set(['home', 'skills', 'progress', 'settings'])
+const SELF_SCROLL: ReadonlySet<PageId> = new Set(['home', 'skills', 'progress', 'settings', 'friends', 'leaderboards'])
 
 /**
  * The column each page's title sits on (content + gutters): 720 (ui.tsx COLUMN_W) or the wide 1040 (WIDE_W). The
@@ -145,7 +147,7 @@ function pageWidth(page: PageId): number {
   // Settings is a two-pane page (list + panel), so it takes the wide column too. Skills takes it always, its empty
   // state included (that state is a PageColumn wide), so its title starts where every v4 page's does (QA r1 Q01).
   // Skills draws the legacy title, so it takes the v4 column (V4_W, PageFrame's) to share that left edge (MIC-54).
-  if (page === 'skills') return V4_W
+  if (page === 'skills' || page === 'friends' || page === 'leaderboards') return V4_W
   return page === 'settings' || page === 'progress' || page === 'account' ? WIDE_W : COLUMN_W
 }
 
@@ -163,6 +165,10 @@ function Body({ page, active }: { page: PageId; active: boolean }): ReactNode {
       return <SettingsPage active={active} />
     case 'account':
       return <AccountPage />
+    case 'friends':
+      return <FriendsPage active={active} />
+    case 'leaderboards':
+      return <LeaderboardsPage active={active} />
   }
 }
 

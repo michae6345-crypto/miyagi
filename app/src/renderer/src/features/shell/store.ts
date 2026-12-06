@@ -1,7 +1,8 @@
 /**
  * Feature: shell. The home window's pages and which one is on show (agents/shell.md).
  *
- *   PAGES          Home, Lessons, Skills, Progress, Settings, Account, in sidebar order (⌘1..⌘6 follow it)
+ *   PAGES          Home, Lessons, Skills, Progress, Settings, Account, then Friends and Leaderboards (features/social);
+ *                  ⌘1..⌘8 follow this order
  *   useShell       the page on show and the pages visited so far (a visited page stays mounted, so it keeps its
  *                  scroll and its state when the learner comes back)
  *   setPage(id)    switch, instantly (the content crossfades on the house spring; Shell.tsx)
@@ -11,12 +12,12 @@
  * Library's own section store still exists (Home's "See all" calls setSection('library')): any section other than
  * home is read here as "go to Lessons", and the section is put back to home so the next "See all" fires again.
  */
-import { ChartNoAxesColumn, CircleUserRound, House, LibraryBig, Settings, Waypoints, type LucideIcon } from 'lucide-react'
+import { ChartNoAxesColumn, CircleUserRound, House, LibraryBig, ListOrdered, Settings, Users, Waypoints, type LucideIcon } from 'lucide-react'
 import { create } from 'zustand'
 import { openLibrary, type SettingsSection } from '../../core/surfaces'
 import { closeDetail, useLibrary } from '../library/store'
 
-export type PageId = 'home' | 'lessons' | 'skills' | 'progress' | 'settings' | 'account'
+export type PageId = 'home' | 'lessons' | 'skills' | 'progress' | 'settings' | 'account' | 'friends' | 'leaderboards'
 
 export const PAGES: ReadonlyArray<{ id: PageId; label: string; icon: LucideIcon }> = [
   { id: 'home', label: 'Home', icon: House },
@@ -24,7 +25,10 @@ export const PAGES: ReadonlyArray<{ id: PageId; label: string; icon: LucideIcon 
   { id: 'skills', label: 'Skills', icon: Waypoints },
   { id: 'progress', label: 'Progress', icon: ChartNoAxesColumn },
   { id: 'settings', label: 'Settings', icon: Settings },
-  { id: 'account', label: 'Account', icon: CircleUserRound }
+  { id: 'account', label: 'Account', icon: CircleUserRound },
+  // features/social (docs/SOCIAL.md): at the end, so ⌘1..⌘6 keep their pages; the sidebar shows them after Progress.
+  { id: 'friends', label: 'Friends', icon: Users },
+  { id: 'leaderboards', label: 'Leaderboards', icon: ListOrdered }
 ]
 
 export const isPage = (v: unknown): v is PageId => typeof v === 'string' && PAGES.some((p) => p.id === v)
