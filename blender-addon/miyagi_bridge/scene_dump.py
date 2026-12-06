@@ -7,7 +7,8 @@ The key order is part of the format: lesson checks match regexes such as
 "name":\\s*"Cube",\\s*"type":\\s*"MESH",\\s*"location" on the JSON text, so every dict here is built in the order the
 contract lists. Every float is round(x, 6); angles are degrees except fcurve values (raw, radians for rotation).
 
-Reading only: no bpy.ops, no writes to bpy.data, no files. The headless CLI (../dump_scene.py) and the live
+Reading only: no bpy.ops, no writes to bpy.data, no files (a mesh in Edit Mode is synced from its edit mesh first,
+as a save does: _sync_edit_mesh). The headless CLI (../dump_scene.py) and the live
 bridge both use this file, and the CLI loads it by path, so it has no relative imports.
 """
 
@@ -140,14 +141,32 @@ def _overlapping(boxes: list[tuple[float, float, float, float]]) -> int:
     return len(hit)
 
 
-def _uv(me) -> dict | None:
-    layer = me.uv_layers.active
-    if layer is None or len(me.polygons) > UV_FACE_LIMIT:
-        return None
-    from bpy_extras import mesh_utils
+def _uv_islands(uvs: list[float], loops: list[tuple[int, int]]) -> list[list[int]]:
+    """Faces grouped into UV islands: two faces are in one island when they share a UV coordinate, the rule of
+    bpy_extras.mesh_utils.mesh_linked_uv_islands (which cannot read a mesh in Edit Mode)."""
+    parent = list(range(len(loops)))
 
-    uvs = _flat(layer.data, "uv", 2)
-    loops = _poly_loops(me)
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first: dict[tuple[float, float], int] = {}
+    for p, (start, total) in enumerate(loops):
+        for li in range(start, start + total):
+            q = first.setdefault((uvs[2 * li], uvs[2 * li + 1]), p)
+            a, b = root(p), root(q)
+            if a != b:
+                parent[a] = b
+    groups: dict[int, list[int]] = {}
+    for p in range(len(loops)):
+        groups.setdefault(root(p), []).append(p)
+    return list(groups.values())
+
+
+def _uv_stats(name: str, uvs: list[float], loops: list[tuple[int, int]]) -> dict:
+    """The "uv" block from flat [u0, v0, u1, v1, ...] per loop and each face's (loop_start, loop_total)."""
     area = 0.0
     for start, total in loops:  # shoelace per face
         s = 0.0
@@ -155,7 +174,7 @@ def _uv(me) -> dict | None:
             a, b = start + k, start + (k + 1) % total
             s += uvs[2 * a] * uvs[2 * b + 1] - uvs[2 * b] * uvs[2 * a + 1]
         area += abs(s) / 2.0
-    islands = mesh_utils.mesh_linked_uv_islands(me)
+    islands = _uv_islands(uvs, loops)
     boxes = []
     for faces in islands:
         xs, ys = [], []
@@ -166,11 +185,45 @@ def _uv(me) -> dict | None:
         if xs:
             boxes.append((min(xs), min(ys), max(xs), max(ys)))
     return {
-        "layer": layer.name,
+        "layer": name,
         "islands": len(islands),
         "overlapping_islands": _overlapping(boxes),
         "coverage": _f(min(1.0, area)),
     }
+
+
+def _edit_uvs(me) -> tuple[list[float], list[tuple[int, int]]] | None:
+    """(uvs, loops) of a mesh in Edit Mode, read from its edit mesh (RNA's UV data is empty there), or None."""
+    import bmesh
+
+    try:
+        bm = bmesh.from_edit_mesh(me)
+    except (ValueError, RuntimeError):
+        return None
+    lay = bm.loops.layers.uv.active
+    if lay is None:
+        return None
+    uvs: list[float] = []
+    loops: list[tuple[int, int]] = []
+    for face in bm.faces:
+        loops.append((len(uvs) // 2, len(face.loops)))
+        for loop in face.loops:
+            uvs.extend(loop[lay].uv)
+    return uvs, loops
+
+
+def _uv(me) -> dict | None:
+    layer = me.uv_layers.active
+    if layer is None or len(me.polygons) > UV_FACE_LIMIT:
+        return None
+    uvs = _flat(layer.data, "uv", 2)
+    loops = _poly_loops(me)
+    if len(uvs) < 2 * len(me.loops):  # Edit Mode: RNA has no UV data, the edit mesh has it
+        if getattr(me, "is_editmode", False) and (edit := _edit_uvs(me)) is not None:
+            uvs, loops = edit
+        else:
+            return None
+    return _uv_stats(layer.name, uvs, loops)
 
 
 def _mesh(me) -> dict:
@@ -294,6 +347,18 @@ def _rotation_deg(obj) -> list[float]:
     return _deg(obj.rotation_euler)
 
 
+def _sync_edit_mesh(obj) -> None:
+    """A mesh in Edit Mode keeps its edits in the edit mesh; obj.data still holds the mesh as it was when Edit Mode
+    was entered (its UV data not even loaded). update_from_editmode copies the edit mesh into obj.data, as Blender
+    itself does on save: the scene does not change, so a step done in Edit Mode grades without leaving it."""
+    if getattr(obj, "mode", "OBJECT") != "EDIT":
+        return
+    try:
+        obj.update_from_editmode()
+    except (RuntimeError, AttributeError):
+        pass
+
+
 def _object(obj, view_layer) -> dict:
     out: dict = {
         "name": obj.name,
@@ -306,6 +371,7 @@ def _object(obj, view_layer) -> dict:
         "hide_viewport": _hidden(obj, view_layer),
     }
     if obj.type == "MESH" and obj.data is not None:
+        _sync_edit_mesh(obj)
         out["mesh"] = _mesh(obj.data)
     out["modifiers"] = [_modifier(m) for m in obj.modifiers]
     out["materials"] = [s.material.name for s in obj.material_slots if s.material]

@@ -355,6 +355,42 @@ def test_dumping_twice_changes_nothing(scenes, tmp_path):
     assert json.loads(res["first"]) == scenes["lab"]
 
 
+# Edit Mode: the edits live in the edit mesh until Tab; the dump must read them (and its UVs) without leaving it.
+EDIT_MODE = r'''
+import importlib.util, json, sys
+import bpy
+
+script, out = sys.argv[sys.argv.index("--") + 1:]
+spec = importlib.util.spec_from_file_location("scene_dump_edit", script)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+cube = bpy.data.objects["Cube"]
+bpy.context.view_layer.objects.active = cube
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.subdivide(number_cuts=1)
+bpy.ops.uv.smart_project()
+edit = mod.dump()
+bpy.ops.object.mode_set(mode="OBJECT")
+with open(out, "w") as fh:
+    json.dump({"edit": edit, "object": mod.dump()}, fh)
+'''
+
+
+def test_edit_mode_dump_reads_the_edit_mesh(tmp_path):
+    helper, out = tmp_path / "edit.py", tmp_path / "edit.json"
+    helper.write_text(EDIT_MODE)
+    script = REPO / "blender-addon" / "miyagi_bridge" / "scene_dump.py"
+    done = _headless("--python-exit-code", "1", "--python", str(helper), "--", str(script), str(out))
+    assert done.returncode == 0, done.stderr[-2000:]
+    res = json.loads(out.read_text())
+    assert res["edit"]["mode"] == "EDIT_MESH" and res["object"]["mode"] == "OBJECT"
+    edit = next(o for o in res["edit"]["objects"] if o["name"] == "Cube")
+    obj = next(o for o in res["object"]["objects"] if o["name"] == "Cube")
+    assert edit["mesh"]["verts"] == 26 and edit["mesh"]["faces"] == 24  # the subdivided cube, not the 8-vert one
+    assert edit["mesh"] == obj["mesh"] and "uv" in edit["mesh"]
+
+
 def test_unreadable_blend_is_none_and_keeps_the_old_dump(tmp_path):
     stub = tmp_path / "mug.blend"
     stub.write_text("BLENDER-v402 (not a real .blend)\n")

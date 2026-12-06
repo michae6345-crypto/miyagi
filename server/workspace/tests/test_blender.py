@@ -287,6 +287,46 @@ def test_scene_dump_overlapping_boxes(scene_dump):
     assert scene_dump._overlapping([(0, 0, 1, 1)] * 3) == 3
 
 
+def test_scene_dump_uv_islands_share_a_coordinate(scene_dump):
+    # three quads: 0 and 1 share the UV (1, 0)-(1, 1) edge, 2 sits apart; the rule of mesh_linked_uv_islands
+    uvs = [0, 0, 1, 0, 1, 1, 0, 1,  1, 0, 2, 0, 2, 1, 1, 1,  5, 5, 6, 5, 6, 6, 5, 6]
+    loops = [(0, 4), (4, 4), (8, 4)]
+    assert sorted(map(sorted, scene_dump._uv_islands([float(x) for x in uvs], loops))) == [[0, 1], [2]]
+    assert scene_dump._uv_islands([], []) == []
+    st = scene_dump._uv_stats("UVMap", [float(x) for x in uvs], loops)
+    assert st == {"layer": "UVMap", "islands": 2, "overlapping_islands": 0, "coverage": 1.0}
+
+
+def test_scene_dump_syncs_an_edit_mode_mesh_and_only_that(scene_dump):
+    calls = []
+    edit = types.SimpleNamespace(mode="EDIT", update_from_editmode=lambda: calls.append("edit") or True)
+    obj = types.SimpleNamespace(mode="OBJECT", update_from_editmode=lambda: calls.append("object") or True)
+    scene_dump._sync_edit_mesh(edit)
+    scene_dump._sync_edit_mesh(obj)
+    assert calls == ["edit"]
+
+    def boom():
+        raise RuntimeError("no edit mesh")
+
+    scene_dump._sync_edit_mesh(types.SimpleNamespace(mode="EDIT", update_from_editmode=boom))  # never raises
+
+
+def test_scene_dump_edit_mode_uvs_come_from_the_edit_mesh(scene_dump, monkeypatch):
+    class Coll(list):
+        def foreach_get(self, attr, out):
+            vals = [x for item in self for x in (item[attr] if isinstance(item[attr], (list, tuple)) else [item[attr]])]
+            out[:] = vals
+
+    polys = Coll([{"loop_start": 0, "loop_total": 4}])
+    layer = types.SimpleNamespace(name="UVMap", data=Coll())  # Edit Mode: RNA's UV data is empty
+    me = types.SimpleNamespace(uv_layers=types.SimpleNamespace(active=layer), polygons=polys, loops=[0] * 4,
+                               is_editmode=True)
+    monkeypatch.setattr(scene_dump, "_edit_uvs", lambda m: ([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], [(0, 4)]))
+    assert scene_dump._uv(me) == {"layer": "UVMap", "islands": 1, "overlapping_islands": 0, "coverage": 1.0}
+    me.is_editmode = False  # data missing outside Edit Mode: no uv block rather than an IndexError
+    assert scene_dump._uv(me) is None
+
+
 def test_scene_dump_socket_values(scene_dump):
     assert scene_dump._socket_value(True) is True
     assert scene_dump._socket_value(3) == 3
