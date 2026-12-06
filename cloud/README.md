@@ -1113,5 +1113,6 @@ steps per day, and weekly leagues (groups of 30, top 7 move up, nobody moves dow
 Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Its own tables in the same
 SQLite file; `/v1/account/delete` removes a user's social rows. Admin: `GET /v1/social/admin/reports`,
 `POST /v1/social/admin/hide/{id}` (X-Admin-Token), behind the same lockout, admin rate limit and body limit as `/admin*`
-(`ADMIN_PREFIXES` in `app.py`). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
+(`ADMIN_PREFIXES` in `app.py`). Token checks (a JWKS fetch can take 5 s) and SQLite run in worker threads, never on the
+event loop the AI routes share (`signed_in` / `db` in `social.py`, at most `WORKER_THREADS` = 8 at a time). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
 `tests/test_social.py`.

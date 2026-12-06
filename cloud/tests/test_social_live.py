@@ -6,11 +6,13 @@ per-IP bucket, and /v1/account/delete removing the user's social rows. Offline: 
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 pytest.importorskip("jwt")
 from test_ratelimit import assert_rate_limited, xff  # noqa: E402
-from test_session import ADMIN, OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
+from test_session import ADMIN, JWKS, OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
 
 
 def H(sub: str = USER) -> dict:
@@ -50,6 +52,22 @@ def test_account_delete_removes_social(make_cloud):
     assert r.status_code == 200
     assert app_mod.social_store.profile(USER) is None
     assert client.get("/v1/social/friends", headers=H(OTHER)).json()["incoming"] == []
+
+
+def test_the_jwks_fetch_runs_off_the_event_loop(make_cloud):
+    """The first token check fetches Supabase's keys (up to 5 s): never on the loop every AI request shares."""
+    fetched: list[int] = []
+    client, app_mod = make_cloud(fetcher=lambda _url: fetched.append(threading.get_ident()) or JWKS)
+    loop: list[int] = []
+
+    @app_mod.app.get("/test-loop-thread")
+    async def loop_thread():
+        loop.append(threading.get_ident())
+        return {}
+
+    assert client.get("/v1/social/me", headers=H()).status_code == 200
+    client.get("/test-loop-thread")
+    assert fetched and loop and loop[0] not in fetched
 
 
 # ---- admin routes: the same guard as /admin* (app.py ADMIN_PREFIXES) ----------------------------------------------------

@@ -24,8 +24,10 @@ import time
 import unicodedata
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
 
+import anyio
+import anyio.to_thread
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -122,6 +124,8 @@ BON_LEVELS = range(1, 9)
 LEAGUES = ("Seed", "Sprout", "Leaf", "Blossom", "Grove", "Bonsai")
 COHORT_SIZE = 30
 PROMOTE = 7
+# Worker threads social's requests may use at once (token checks and SQLite, off the event loop: make_router).
+WORKER_THREADS = 8
 _NAME_RE = re.compile(r"^[\w .'\-]+$", re.UNICODE)
 
 
@@ -259,7 +263,7 @@ class Limiter:
 class SocialStore:
     def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
         self.clock = clock
-        self._lock = threading.RLock()
+        self.lock = threading.RLock()  # also held by each request's database work (make_router)
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
@@ -267,7 +271,7 @@ class SocialStore:
         self._purged = 0.0
 
     def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
-        with self._lock:
+        with self.lock:
             return self._db.execute(sql, args).fetchall()
 
     def one(self, sql: str, args: tuple = ()) -> sqlite3.Row | None:
@@ -282,7 +286,7 @@ class SocialStore:
         return self.one("SELECT * FROM social_profiles WHERE pid = ?", (pid,))
 
     def ensure(self, account: str, claims: dict) -> sqlite3.Row:
-        with self._lock:
+        with self.lock:
             row = self.profile(account)
             if row:
                 return row
@@ -297,7 +301,7 @@ class SocialStore:
             return self.profile(account)  # type: ignore[return-value]
 
     def rotate_code(self, account: str) -> str:
-        with self._lock:
+        with self.lock:
             for _ in range(20):
                 code = new_code()
                 try:
@@ -354,7 +358,7 @@ class SocialStore:
     def join_week(self, account: str, week: str) -> sqlite3.Row:
         """This week's group for an account in the leagues: settle last week (move up from the top PROMOTE), then
         take a seat in the first group of its league with room. Lazy: runs on the first board of the week."""
-        with self._lock:
+        with self.lock:
             seat = self.one("SELECT * FROM social_cohort WHERE week = ? AND account = ?", (week, account))
             if seat:
                 return seat
@@ -395,7 +399,7 @@ class SocialStore:
     def delete_account(self, account: str) -> None:
         """Everything social about one account (called from /v1/account/delete). Reports they filed or that name them
         keep only the report row with the account replaced, so moderation history survives without the person."""
-        with self._lock:
+        with self.lock:
             for sql in ("DELETE FROM social_profiles WHERE account = ?",
                         "DELETE FROM social_edges WHERE a = ? OR b = ?",
                         "DELETE FROM social_blocks WHERE blocker = ? OR blocked = ?",
@@ -456,29 +460,57 @@ class ActivityBody(BaseModel):
 
 def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Request], bool],
                 clock: Callable[[], float] = time.time) -> tuple[APIRouter, SocialStore]:
-    """The /v1/social router and its store. `verifier` None: every route answers 503 social_unavailable."""
+    """The /v1/social router and its store. `verifier` None: every route answers 503 social_unavailable.
+
+    No handler checks a token or touches SQLite on the event loop, which every AI request in the proxy shares: the first
+    token check (and one every 10 minutes) fetches Supabase's JWKS, up to 5 s, and SQLite blocks. Each route hands its
+    work to signed_in() or db(), which run it in a worker thread under social's own limit (WORKER_THREADS), so social
+    never uses up the default thread limit that /v1/link and the account delete share. The database part of a request
+    holds the store's lock, so it reads and writes as one step, as it did on the loop. Only admin_ok (in memory) and err
+    run on the loop."""
     st = SocialStore(db_path, clock)
     lim = Limiter(clock)
+    threads = anyio.CapacityLimiter(WORKER_THREADS)
     r = APIRouter()
 
-    def me(request: Request) -> tuple[str | None, dict, JSONResponse | None]:
+    def me(auth: str) -> tuple[str | None, JSONResponse | None]:
+        """In a worker thread: the signed-in account for an Authorization header, or the error to answer."""
         if verifier is None:
-            return None, {}, err(503, "social_unavailable", "Friends aren't available on this server yet.")
-        auth = request.headers.get("authorization", "")
+            return None, err(503, "social_unavailable", "Friends aren't available on this server yet.")
         token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
         if not token or len(token) > 8192:
-            return None, {}, err(401, "sign_in", "Sign in to use friends.")
+            return None, err(401, "sign_in", "Sign in to use friends.")
         try:
             claims = verifier.verify(token)
         except Unavailable:
-            return None, {}, err(503, "social_unavailable", "Friends can't check your sign-in right now. Try again soon.")
+            return None, err(503, "social_unavailable", "Friends can't check your sign-in right now. Try again soon.")
         except Exception:  # BadToken, or the verifier's own bad-token error
-            return None, {}, err(401, "sign_in", "Your sign-in expired. Sign in again.")
+            return None, err(401, "sign_in", "Your sign-in expired. Sign in again.")
         sub = str(claims.get("sub") or "")
         if not sub or claims.get("is_anonymous") is True:
-            return None, {}, err(401, "sign_in", "Sign in to use friends.")
+            return None, err(401, "sign_in", "Sign in to use friends.")
         st.ensure(sub, claims)
-        return sub, claims, None
+        return sub, None
+
+    async def db(work: Callable[[], Any]) -> Any:
+        """`work()` under the store lock, in a worker thread."""
+        def run():
+            with st.lock:
+                return work()
+        return await anyio.to_thread.run_sync(run, limiter=threads)
+
+    async def signed_in(request: Request, work: Callable[[str], Any]) -> Any:
+        """The learner's token checked, then `work(account)` under the store lock, all in a worker thread. The token
+        check is outside the lock: a slow JWKS fetch holds up nobody else's database work."""
+        auth = request.headers.get("authorization", "")
+
+        def run():
+            sub, bad = me(auth)
+            if bad:
+                return bad
+            with st.lock:
+                return work(sub)
+        return await anyio.to_thread.run_sync(run, limiter=threads)
 
     def card(row: sqlite3.Row) -> dict:
         name = teen_name(row["name"]) if row["band"] == TEEN else row["name"]
@@ -494,172 +526,158 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     # ---- me ------------------------------------------------------------------
     @r.get("/me")
     async def get_me(request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        return view(st.profile(sub))
+        return await signed_in(request, lambda sub: view(st.profile(sub)))
 
     @r.patch("/me")
     async def patch_me(body: PatchMe, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        row = st.profile(sub)
-        if body.band is not None:
-            if body.band not in BANDS:
-                return err(400, "bad_band", "Unknown age band.")
-            # A teen band turns global off at once (and names show as first name only, card()); an adult band never
-            # turns global on by itself.
-            st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN 0 ELSE global END WHERE account = ?",
-                 (body.band, body.band, TEEN, sub))
-            if body.band == TEEN:
-                st.leave_week(sub, week_bounds(clock())[0])
+        def work(sub: str):
             row = st.profile(sub)
-        if body.global_ is not None:
-            if body.global_ and row["band"] == TEEN:
-                return err(403, "teen_global", "The global board is for learners 18 and over.")
-            st.q("UPDATE social_profiles SET global = ? WHERE account = ?", (int(body.global_), sub))
-            if not body.global_:  # leaving the leagues takes you out of this week's group at once
-                st.leave_week(sub, week_bounds(clock())[0])
-            elif row["band"] != TEEN and not row["hidden"]:  # joining seats you in a group straight away
-                st.join_week(sub, week_bounds(clock())[0])
-        if body.bon is not None:
-            if body.bon.skin not in BON_SKINS:
-                return err(400, "bad_bon", "Unknown bon color.")
-            st.q("UPDATE social_profiles SET bon_skin = ?, bon_level = ? WHERE account = ?", (body.bon.skin, body.bon.level, sub))
-        if body.name is not None:
-            name = clean_name(body.name)
-            if name is None:
-                return err(400, "bad_name", "Use 1 to 24 letters, numbers, spaces, dots or dashes.")
-            if name != row["name"]:
-                if row["name_at"] and clock() - row["name_at"] < NAME_EVERY_S:
-                    return err(429, "name_wait", "You can change your name once a day.")
-                st.q("UPDATE social_profiles SET name = ?, name_at = ? WHERE account = ?", (name, clock(), sub))
-        return view(st.profile(sub))
+            if body.band is not None:
+                if body.band not in BANDS:
+                    return err(400, "bad_band", "Unknown age band.")
+                # A teen band turns global off at once (and names show as first name only, card()); an adult band never
+                # turns global on by itself.
+                st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN 0 ELSE global END WHERE account = ?",
+                     (body.band, body.band, TEEN, sub))
+                if body.band == TEEN:
+                    st.leave_week(sub, week_bounds(clock())[0])
+                row = st.profile(sub)
+            if body.global_ is not None:
+                if body.global_ and row["band"] == TEEN:
+                    return err(403, "teen_global", "The global board is for learners 18 and over.")
+                st.q("UPDATE social_profiles SET global = ? WHERE account = ?", (int(body.global_), sub))
+                if not body.global_:  # leaving the leagues takes you out of this week's group at once
+                    st.leave_week(sub, week_bounds(clock())[0])
+                elif row["band"] != TEEN and not row["hidden"]:  # joining seats you in a group straight away
+                    st.join_week(sub, week_bounds(clock())[0])
+            if body.bon is not None:
+                if body.bon.skin not in BON_SKINS:
+                    return err(400, "bad_bon", "Unknown bon color.")
+                st.q("UPDATE social_profiles SET bon_skin = ?, bon_level = ? WHERE account = ?", (body.bon.skin, body.bon.level, sub))
+            if body.name is not None:
+                name = clean_name(body.name)
+                if name is None:
+                    return err(400, "bad_name", "Use 1 to 24 letters, numbers, spaces, dots or dashes.")
+                if name != row["name"]:
+                    if row["name_at"] and clock() - row["name_at"] < NAME_EVERY_S:
+                        return err(429, "name_wait", "You can change your name once a day.")
+                    st.q("UPDATE social_profiles SET name = ?, name_at = ? WHERE account = ?", (name, clock(), sub))
+            return view(st.profile(sub))
+        return await signed_in(request, work)
 
     @r.post("/me/code")
     async def rotate(request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        return {"code": st.rotate_code(sub)}
+        return await signed_in(request, lambda sub: {"code": st.rotate_code(sub)})
 
     # ---- friends -------------------------------------------------------------
     @r.get("/friends")
     async def friends(request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        start, end = week_bounds(clock())
-        rows = st.q("SELECT * FROM social_edges WHERE a = ? OR b = ?", (sub, sub))
-        out: dict[str, list] = {"friends": [], "incoming": [], "outgoing": []}
-        others = [x["b"] if x["a"] == sub else x["a"] for x in rows]
-        reps = st.week_reps(others, start, end)
-        for e in rows:
-            other = e["b"] if e["a"] == sub else e["a"]
-            if st.blocked_either(sub, other):
-                continue
-            p = st.profile(other)
-            if not p:
-                continue
-            if e["state"] == "friends":
-                out["friends"].append(card(p) | {"week": reps.get(other, 0), "since": e["at"]})
-            elif e["asker"] == sub:
-                out["outgoing"].append(card(p) | {"at": e["at"]})
-            else:
-                out["incoming"].append(card(p) | {"at": e["at"]})
-        out["friends"].sort(key=lambda f: f["name"].lower())
-        return out
+        def work(sub: str):
+            start, end = week_bounds(clock())
+            rows = st.q("SELECT * FROM social_edges WHERE a = ? OR b = ?", (sub, sub))
+            out: dict[str, list] = {"friends": [], "incoming": [], "outgoing": []}
+            others = [x["b"] if x["a"] == sub else x["a"] for x in rows]
+            reps = st.week_reps(others, start, end)
+            for e in rows:
+                other = e["b"] if e["a"] == sub else e["a"]
+                if st.blocked_either(sub, other):
+                    continue
+                p = st.profile(other)
+                if not p:
+                    continue
+                if e["state"] == "friends":
+                    out["friends"].append(card(p) | {"week": reps.get(other, 0), "since": e["at"]})
+                elif e["asker"] == sub:
+                    out["outgoing"].append(card(p) | {"at": e["at"]})
+                else:
+                    out["incoming"].append(card(p) | {"at": e["at"]})
+            out["friends"].sort(key=lambda f: f["name"].lower())
+            return out
+        return await signed_in(request, work)
 
     @r.post("/friends")
     async def add(body: CodeBody, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        if not lim.allow(f"wrong:{sub}", WRONG_CODES_PER_HOUR, 3600, record=False):
-            return err(429, "slow_down", "Too many tries. Try again in an hour.")
-        code = clean_code(body.code)
-        target = st.one("SELECT * FROM social_profiles WHERE code = ?", (code,)) if len(code) == CODE_LEN else None
-        if target and target["account"] == sub:
-            return err(409, "self", "That's your own code.")
-        if not target or st.blocked_either(sub, target["account"]):
-            lim.note(f"wrong:{sub}")
-            return err(404, "no_code", "No one has that code. Check it and try again.")
-        other = target["account"]
-        e = st.edge(sub, other)
-        if e and e["state"] == "friends":
-            return {"state": "friends", "friend": card(target)}
-        if e and e["asker"] == sub:
+        def work(sub: str):
+            if not lim.allow(f"wrong:{sub}", WRONG_CODES_PER_HOUR, 3600, record=False):
+                return err(429, "slow_down", "Too many tries. Try again in an hour.")
+            code = clean_code(body.code)
+            target = st.one("SELECT * FROM social_profiles WHERE code = ?", (code,)) if len(code) == CODE_LEN else None
+            if target and target["account"] == sub:
+                return err(409, "self", "That's your own code.")
+            if not target or st.blocked_either(sub, target["account"]):
+                lim.note(f"wrong:{sub}")
+                return err(404, "no_code", "No one has that code. Check it and try again.")
+            other = target["account"]
+            e = st.edge(sub, other)
+            if e and e["state"] == "friends":
+                return {"state": "friends", "friend": card(target)}
+            if e and e["asker"] == sub:
+                return {"state": "requested", "friend": card(target)}
+            if len(st.friends_of(sub)) >= MAX_FRIENDS:
+                return err(409, "too_many", f"You have {MAX_FRIENDS} friends, the most there can be.")
+            a, b = pair(sub, other)
+            if e:  # they had already asked you: entering their code accepts
+                st.q("UPDATE social_edges SET state = 'friends', at = ? WHERE a = ? AND b = ?", (clock(), a, b))
+                return {"state": "friends", "friend": card(target)}
+            if not lim.allow(f"req:{sub}", REQUESTS_PER_DAY, 86400):
+                return err(429, "slow_down", "That's a lot of requests today. Try again tomorrow.")
+            st.q("INSERT INTO social_edges (a, b, state, asker, at) VALUES (?, ?, 'pending', ?, ?)", (a, b, sub, clock()))
             return {"state": "requested", "friend": card(target)}
-        if len(st.friends_of(sub)) >= MAX_FRIENDS:
-            return err(409, "too_many", f"You have {MAX_FRIENDS} friends, the most there can be.")
-        a, b = pair(sub, other)
-        if e:  # they had already asked you: entering their code accepts
-            st.q("UPDATE social_edges SET state = 'friends', at = ? WHERE a = ? AND b = ?", (clock(), a, b))
-            return {"state": "friends", "friend": card(target)}
-        if not lim.allow(f"req:{sub}", REQUESTS_PER_DAY, 86400):
-            return err(429, "slow_down", "That's a lot of requests today. Try again tomorrow.")
-        st.q("INSERT INTO social_edges (a, b, state, asker, at) VALUES (?, ?, 'pending', ?, ?)", (a, b, sub, clock()))
-        return {"state": "requested", "friend": card(target)}
+        return await signed_in(request, work)
 
     @r.post("/friends/{pid}/accept")
     async def accept(pid: str, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        e = st.edge(sub, p["account"]) if p else None
-        if not p or not e or st.blocked_either(sub, p["account"]) or (e["state"] == "pending" and e["asker"] == sub):
-            return err(404, "no_request", "That request is gone.")
-        if e["state"] != "friends":
-            if len(st.friends_of(sub)) >= MAX_FRIENDS:
-                return err(409, "too_many", f"You have {MAX_FRIENDS} friends, the most there can be.")
-            a, b = pair(sub, p["account"])
-            st.q("UPDATE social_edges SET state = 'friends', at = ? WHERE a = ? AND b = ?", (clock(), a, b))
-        return {"state": "friends"}
+        def work(sub: str):
+            p = peer(pid)
+            e = st.edge(sub, p["account"]) if p else None
+            if not p or not e or st.blocked_either(sub, p["account"]) or (e["state"] == "pending" and e["asker"] == sub):
+                return err(404, "no_request", "That request is gone.")
+            if e["state"] != "friends":
+                if len(st.friends_of(sub)) >= MAX_FRIENDS:
+                    return err(409, "too_many", f"You have {MAX_FRIENDS} friends, the most there can be.")
+                a, b = pair(sub, p["account"])
+                st.q("UPDATE social_edges SET state = 'friends', at = ? WHERE a = ? AND b = ?", (clock(), a, b))
+            return {"state": "friends"}
+        return await signed_in(request, work)
 
     @r.delete("/friends/{pid}")
     async def remove(pid: str, request: Request):
         """Decline, cancel or unfriend. The other side is never told."""
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if p:
-            st.drop_edge(sub, p["account"])
-        return {"ok": True}
+        def work(sub: str):
+            p = peer(pid)
+            if p:
+                st.drop_edge(sub, p["account"])
+            return {"ok": True}
+        return await signed_in(request, work)
 
     # ---- blocks --------------------------------------------------------------
     @r.post("/blocks/{pid}")
     async def block(pid: str, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if not p or p["account"] == sub:
-            return err(404, "no_one", "No one to block.")
-        st.drop_edge(sub, p["account"])
-        st.q("INSERT OR IGNORE INTO social_blocks (blocker, blocked, at) VALUES (?, ?, ?)", (sub, p["account"], clock()))
-        return {"ok": True}
+        def work(sub: str):
+            p = peer(pid)
+            if not p or p["account"] == sub:
+                return err(404, "no_one", "No one to block.")
+            st.drop_edge(sub, p["account"])
+            st.q("INSERT OR IGNORE INTO social_blocks (blocker, blocked, at) VALUES (?, ?, ?)", (sub, p["account"], clock()))
+            return {"ok": True}
+        return await signed_in(request, work)
 
     @r.delete("/blocks/{pid}")
     async def unblock(pid: str, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if p:
-            st.q("DELETE FROM social_blocks WHERE blocker = ? AND blocked = ?", (sub, p["account"]))
-        return {"ok": True}
+        def work(sub: str):
+            p = peer(pid)
+            if p:
+                st.q("DELETE FROM social_blocks WHERE blocker = ? AND blocked = ?", (sub, p["account"]))
+            return {"ok": True}
+        return await signed_in(request, work)
 
     @r.get("/blocks")
     async def blocks(request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        rows = st.q("SELECT p.* FROM social_blocks b JOIN social_profiles p ON p.account = b.blocked WHERE b.blocker = ? "
-                    "ORDER BY b.at DESC", (sub,))
-        return {"blocked": [card(x) for x in rows]}
+        def work(sub: str):
+            rows = st.q("SELECT p.* FROM social_blocks b JOIN social_profiles p ON p.account = b.blocked WHERE b.blocker = ? "
+                        "ORDER BY b.at DESC", (sub,))
+            return {"blocked": [card(x) for x in rows]}
+        return await signed_in(request, work)
 
     # ---- chat ----------------------------------------------------------------
     def msg(row: sqlite3.Row, sub: str) -> dict:
@@ -667,158 +685,151 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
 
     @r.get("/chats")
     async def chats(request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        st.purge()
-        out = []
-        for other in st.friends_of(sub):
-            if st.blocked_either(sub, other):
-                continue
-            a, b = pair(sub, other)
-            last = st.one("SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT 1", (a, b))
-            if not last:
-                continue
-            read = st.one("SELECT upto FROM social_reads WHERE account = ? AND peer = ?", (sub, other))
-            unread = st.one("SELECT COUNT(*) AS n FROM social_messages WHERE a = ? AND b = ? AND sender = ? AND id > ?",
-                            (a, b, other, read["upto"] if read else 0))["n"]
-            out.append({"id": st.profile(other)["pid"], "last": msg(last, sub), "unread": int(unread)})
-        out.sort(key=lambda c: -c["last"]["id"])
-        return {"chats": out}
+        def work(sub: str):
+            st.purge()
+            out = []
+            for other in st.friends_of(sub):
+                if st.blocked_either(sub, other):
+                    continue
+                a, b = pair(sub, other)
+                last = st.one("SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT 1", (a, b))
+                if not last:
+                    continue
+                read = st.one("SELECT upto FROM social_reads WHERE account = ? AND peer = ?", (sub, other))
+                unread = st.one("SELECT COUNT(*) AS n FROM social_messages WHERE a = ? AND b = ? AND sender = ? AND id > ?",
+                                (a, b, other, read["upto"] if read else 0))["n"]
+                out.append({"id": st.profile(other)["pid"], "last": msg(last, sub), "unread": int(unread)})
+            out.sort(key=lambda c: -c["last"]["id"])
+            return {"chats": out}
+        return await signed_in(request, work)
 
     @r.get("/chats/{pid}")
     async def history(pid: str, request: Request, after: int = 0, limit: int = 50):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if not p or not st.are_friends(sub, p["account"]):
-            return err(403, "not_friends", "You can only message friends.")
-        a, b = pair(sub, p["account"])
-        limit = max(1, min(limit, 200))
-        if after > 0:
-            rows = st.q("SELECT * FROM social_messages WHERE a = ? AND b = ? AND id > ? ORDER BY id LIMIT ?", (a, b, after, limit))
-        else:  # the newest page, oldest first
-            rows = st.q("SELECT * FROM (SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT ?) ORDER BY id",
-                        (a, b, limit))
-        return {"messages": [msg(x, sub) for x in rows]}
+        def work(sub: str):
+            p = peer(pid)
+            if not p or not st.are_friends(sub, p["account"]):
+                return err(403, "not_friends", "You can only message friends.")
+            a, b = pair(sub, p["account"])
+            n = max(1, min(limit, 200))
+            if after > 0:
+                rows = st.q("SELECT * FROM social_messages WHERE a = ? AND b = ? AND id > ? ORDER BY id LIMIT ?", (a, b, after, n))
+            else:  # the newest page, oldest first
+                rows = st.q("SELECT * FROM (SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT ?) ORDER BY id",
+                            (a, b, n))
+            return {"messages": [msg(x, sub) for x in rows]}
+        return await signed_in(request, work)
 
     @r.post("/chats/{pid}")
     async def send(pid: str, body: MessageBody, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if not p or not st.are_friends(sub, p["account"]):
-            return err(403, "not_friends", "You can only message friends.")
-        text = body.text.replace("\r\n", "\n").strip()
-        text = "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
-        if not 1 <= len(text) <= MAX_TEXT:
-            return err(400, "bad_text", f"Messages are 1 to {MAX_TEXT} characters.")
-        if body.client_id:
-            again = st.one("SELECT * FROM social_messages WHERE sender = ? AND client_id = ?", (sub, body.client_id))
-            if again:
-                return msg(again, sub)
-        if not lim.allow(f"msg:{sub}", MESSAGES_PER_MINUTE, 60):
-            return err(429, "slow_down", "Slow down a little. Try again in a minute.")
-        a, b = pair(sub, p["account"])
-        st.q("INSERT INTO social_messages (a, b, sender, text, at, client_id) VALUES (?, ?, ?, ?, ?, ?)",
-             (a, b, sub, text, clock(), body.client_id))
-        row = st.one("SELECT * FROM social_messages WHERE a = ? AND b = ? AND sender = ? ORDER BY id DESC LIMIT 1", (a, b, sub))
-        return msg(row, sub)
+        def work(sub: str):
+            p = peer(pid)
+            if not p or not st.are_friends(sub, p["account"]):
+                return err(403, "not_friends", "You can only message friends.")
+            text = body.text.replace("\r\n", "\n").strip()
+            text = "".join(ch for ch in text if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
+            if not 1 <= len(text) <= MAX_TEXT:
+                return err(400, "bad_text", f"Messages are 1 to {MAX_TEXT} characters.")
+            if body.client_id:
+                again = st.one("SELECT * FROM social_messages WHERE sender = ? AND client_id = ?", (sub, body.client_id))
+                if again:
+                    return msg(again, sub)
+            if not lim.allow(f"msg:{sub}", MESSAGES_PER_MINUTE, 60):
+                return err(429, "slow_down", "Slow down a little. Try again in a minute.")
+            a, b = pair(sub, p["account"])
+            st.q("INSERT INTO social_messages (a, b, sender, text, at, client_id) VALUES (?, ?, ?, ?, ?, ?)",
+                 (a, b, sub, text, clock(), body.client_id))
+            row = st.one("SELECT * FROM social_messages WHERE a = ? AND b = ? AND sender = ? ORDER BY id DESC LIMIT 1", (a, b, sub))
+            return msg(row, sub)
+        return await signed_in(request, work)
 
     @r.post("/chats/{pid}/read")
     async def mark_read(pid: str, body: ReadBody, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        p = peer(pid)
-        if p:
-            st.q("INSERT INTO social_reads (account, peer, upto) VALUES (?, ?, ?) "
-                 "ON CONFLICT (account, peer) DO UPDATE SET upto = MAX(upto, excluded.upto)", (sub, p["account"], body.upto))
-        return {"ok": True}
+        def work(sub: str):
+            p = peer(pid)
+            if p:
+                st.q("INSERT INTO social_reads (account, peer, upto) VALUES (?, ?, ?) "
+                     "ON CONFLICT (account, peer) DO UPDATE SET upto = MAX(upto, excluded.upto)", (sub, p["account"], body.upto))
+            return {"ok": True}
+        return await signed_in(request, work)
 
     # ---- reports -------------------------------------------------------------
     @r.post("/reports")
     async def report(body: ReportBody, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        if body.reason not in REPORT_REASONS:
-            return err(400, "bad_reason", "Pick a reason.")
-        p = peer(body.id)
-        if not p or p["account"] == sub:
-            return err(404, "no_one", "No one to report.")
-        if not lim.allow(f"report:{sub}", 20, 86400):
-            return err(429, "slow_down", "Thanks. We have your reports.")
-        a, b = pair(sub, p["account"])
-        rows = st.q("SELECT * FROM (SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT 20) ORDER BY id", (a, b))
-        context = [{"id": x["id"], "by": "reporter" if x["sender"] == sub else "reported", "text": x["text"], "at": x["at"],
-                    "flagged": x["id"] == body.message_id} for x in rows]
-        st.q("INSERT INTO social_reports (reporter, target, reason, note, context, at) VALUES (?, ?, ?, ?, ?, ?)",
-             (sub, p["account"], body.reason, body.note.strip()[:500], json.dumps(context), clock()))
-        return {"ok": True}
+        def work(sub: str):
+            if body.reason not in REPORT_REASONS:
+                return err(400, "bad_reason", "Pick a reason.")
+            p = peer(body.id)
+            if not p or p["account"] == sub:
+                return err(404, "no_one", "No one to report.")
+            if not lim.allow(f"report:{sub}", 20, 86400):
+                return err(429, "slow_down", "Thanks. We have your reports.")
+            a, b = pair(sub, p["account"])
+            rows = st.q("SELECT * FROM (SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id DESC LIMIT 20) ORDER BY id", (a, b))
+            context = [{"id": x["id"], "by": "reporter" if x["sender"] == sub else "reported", "text": x["text"], "at": x["at"],
+                        "flagged": x["id"] == body.message_id} for x in rows]
+            st.q("INSERT INTO social_reports (reporter, target, reason, note, context, at) VALUES (?, ?, ?, ?, ?, ?)",
+                 (sub, p["account"], body.reason, body.note.strip()[:500], json.dumps(context), clock()))
+            return {"ok": True}
+        return await signed_in(request, work)
 
     # ---- activity and boards -------------------------------------------------
     @r.post("/activity")
     async def activity(body: ActivityBody, request: Request):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        today = datetime.fromtimestamp(clock(), timezone.utc).date()
-        for d in body.days:
-            try:
-                day = datetime.strptime(d.day, "%Y-%m-%d").date()
-            except ValueError:
-                continue
-            # A learner's local day can be a day ahead of UTC; older than two weeks is not this board's business.
-            if not (today - timedelta(days=ACTIVITY_BACK_DAYS) <= day <= today + timedelta(days=1)):
-                continue
-            reps = min(d.reps, DAILY_REPS_CAP)
-            mine = st.profile(sub)
-            if mine["global"] and mine["band"] != TEEN and not mine["hidden"]:
-                st.join_week(sub, week_bounds(clock())[0])  # active this week: you have a seat in your league's group
-            st.q("INSERT INTO social_activity (account, day, reps) VALUES (?, ?, ?) "
-                 "ON CONFLICT (account, day) DO UPDATE SET reps = MAX(reps, excluded.reps)", (sub, d.day, reps))
-        return {"ok": True}
+        def work(sub: str):
+            today = datetime.fromtimestamp(clock(), timezone.utc).date()
+            for d in body.days:
+                try:
+                    day = datetime.strptime(d.day, "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                # A learner's local day can be a day ahead of UTC; older than two weeks is not this board's business.
+                if not (today - timedelta(days=ACTIVITY_BACK_DAYS) <= day <= today + timedelta(days=1)):
+                    continue
+                reps = min(d.reps, DAILY_REPS_CAP)
+                mine = st.profile(sub)
+                if mine["global"] and mine["band"] != TEEN and not mine["hidden"]:
+                    st.join_week(sub, week_bounds(clock())[0])  # active this week: you have a seat in your league's group
+                st.q("INSERT INTO social_activity (account, day, reps) VALUES (?, ?, ?) "
+                     "ON CONFLICT (account, day) DO UPDATE SET reps = MAX(reps, excluded.reps)", (sub, d.day, reps))
+            return {"ok": True}
+        return await signed_in(request, work)
 
     @r.get("/leaderboard")
     async def board(request: Request, board: str = "friends", week: str = "this"):
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        if board not in ("friends", "global", "league") or week not in ("this", "last"):
-            return err(400, "bad_board", "board is friends, league or global; week is this or last.")
-        if board == "league":
-            return league_board(sub)
-        start, end = week_bounds(clock(), week)
-        mine = st.profile(sub)
-        if board == "friends":
-            people = [sub] + [f for f in st.friends_of(sub) if not st.blocked_either(sub, f)]
-        else:
-            people = [x["account"] for x in st.q("SELECT account FROM social_profiles WHERE global = 1 AND hidden = 0 AND band != ?", (TEEN,))]
-        reps = st.week_reps(people, start, end)
-        names = {p: st.profile(p) for p in people}
-        order = sorted(people, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
-        ranked = rank([(p, reps.get(p, 0)) for p in order])
-        if board == "global":
-            ranked = [x for x in ranked if x[1] > 0]
-        entries = [card(names[p]) | {"rank": rk, "reps": n, "you": p == sub} for p, n, rk in ranked]
-        of = sum(1 for _, n, _ in ranked if n > 0)
-        you_row = next((e for e in entries if e["you"]), None)
-        you = None
-        if board == "friends" or (mine["global"] and mine["band"] != TEEN):
-            you = {"rank": you_row["rank"] if you_row else None, "reps": you_row["reps"] if you_row else st.week_reps([sub], start, end).get(sub, 0), "of": of}
-            if board == "global" and you_row and you_row["rank"] and you_row["rank"] > GLOBAL_TOP:
-                pct = top_pct(you_row["rank"], of)
-                if pct is not None:
-                    you["top_pct"] = pct
-        if board == "global":
-            top = entries[:GLOBAL_TOP]
-            if you_row and you_row not in top:
-                top.append(you_row)
-            entries = top
-        return {"board": board, "week": {"start": start, "end": end}, "entries": entries, "you": you}
+        def work(sub: str):
+            if board not in ("friends", "global", "league") or week not in ("this", "last"):
+                return err(400, "bad_board", "board is friends, league or global; week is this or last.")
+            if board == "league":
+                return league_board(sub)
+            start, end = week_bounds(clock(), week)
+            mine = st.profile(sub)
+            if board == "friends":
+                people = [sub] + [f for f in st.friends_of(sub) if not st.blocked_either(sub, f)]
+            else:
+                people = [x["account"] for x in st.q("SELECT account FROM social_profiles WHERE global = 1 AND hidden = 0 AND band != ?", (TEEN,))]
+            reps = st.week_reps(people, start, end)
+            names = {p: st.profile(p) for p in people}
+            order = sorted(people, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
+            ranked = rank([(p, reps.get(p, 0)) for p in order])
+            if board == "global":
+                ranked = [x for x in ranked if x[1] > 0]
+            entries = [card(names[p]) | {"rank": rk, "reps": n, "you": p == sub} for p, n, rk in ranked]
+            of = sum(1 for _, n, _ in ranked if n > 0)
+            you_row = next((e for e in entries if e["you"]), None)
+            you = None
+            if board == "friends" or (mine["global"] and mine["band"] != TEEN):
+                you = {"rank": you_row["rank"] if you_row else None, "reps": you_row["reps"] if you_row else st.week_reps([sub], start, end).get(sub, 0), "of": of}
+                if board == "global" and you_row and you_row["rank"] and you_row["rank"] > GLOBAL_TOP:
+                    pct = top_pct(you_row["rank"], of)
+                    if pct is not None:
+                        you["top_pct"] = pct
+            if board == "global":
+                top = entries[:GLOBAL_TOP]
+                if you_row and you_row not in top:
+                    top.append(you_row)
+                entries = top
+            return {"board": board, "week": {"start": start, "end": end}, "entries": entries, "you": you}
+        return await signed_in(request, work)
 
     def league_board(sub: str) -> dict:
         """Your league this week: the badge row, your group of up to 30 ranked by steps, the promotion line, and how last
@@ -853,51 +864,53 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     async def export(request: Request):
         """Everything social this server keeps about you (privacy: the right to see your data). Your messages with
         friends are both sides of your own chats; other people appear only as their public id and name."""
-        sub, _, bad = me(request)
-        if bad:
-            return bad
-        mine = st.profile(sub)
-        edges = st.q("SELECT * FROM social_edges WHERE a = ? OR b = ?", (sub, sub))
-        people = {}
-        for e in edges:
-            other = e["b"] if e["a"] == sub else e["a"]
-            p = st.profile(other)
-            if p:
-                people[other] = card(p) | {"state": e["state"], "since": e["at"], "asked_by_you": e["asker"] == sub}
-        chats = {}
-        for other, p in people.items():
-            a, b = pair(sub, other)
-            rows = st.q("SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id", (a, b))
-            if rows:
-                chats[p["id"]] = [msg(x, sub) for x in rows]
-        blocked = st.q("SELECT p.pid, p.name, b.at FROM social_blocks b JOIN social_profiles p ON p.account = b.blocked WHERE b.blocker = ?", (sub,))
-        activity = st.q("SELECT day, reps FROM social_activity WHERE account = ? ORDER BY day", (sub,))
-        reports = st.q("SELECT reason, note, at FROM social_reports WHERE reporter = ?", (sub,))
-        return {
-            "profile": view(mine) | {"created_at": mine["created_at"]},
-            "friends": list(people.values()),
-            "chats": chats,
-            "blocked": [{"id": x["pid"], "name": x["name"], "at": x["at"]} for x in blocked],
-            "activity": [dict(x) for x in activity],
-            "reports_you_filed": [dict(x) for x in reports],
-            "kept": {"messages_days": KEEP_MESSAGES_S // 86400, "reports_days": KEEP_REPORTS_S // 86400},
-        }
+        def work(sub: str):
+            mine = st.profile(sub)
+            edges = st.q("SELECT * FROM social_edges WHERE a = ? OR b = ?", (sub, sub))
+            people = {}
+            for e in edges:
+                other = e["b"] if e["a"] == sub else e["a"]
+                p = st.profile(other)
+                if p:
+                    people[other] = card(p) | {"state": e["state"], "since": e["at"], "asked_by_you": e["asker"] == sub}
+            chats = {}
+            for other, p in people.items():
+                a, b = pair(sub, other)
+                rows = st.q("SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id", (a, b))
+                if rows:
+                    chats[p["id"]] = [msg(x, sub) for x in rows]
+            blocked = st.q("SELECT p.pid, p.name, b.at FROM social_blocks b JOIN social_profiles p ON p.account = b.blocked WHERE b.blocker = ?", (sub,))
+            activity = st.q("SELECT day, reps FROM social_activity WHERE account = ? ORDER BY day", (sub,))
+            reports = st.q("SELECT reason, note, at FROM social_reports WHERE reporter = ?", (sub,))
+            return {
+                "profile": view(mine) | {"created_at": mine["created_at"]},
+                "friends": list(people.values()),
+                "chats": chats,
+                "blocked": [{"id": x["pid"], "name": x["name"], "at": x["at"]} for x in blocked],
+                "activity": [dict(x) for x in activity],
+                "reports_you_filed": [dict(x) for x in reports],
+                "kept": {"messages_days": KEEP_MESSAGES_S // 86400, "reports_days": KEEP_REPORTS_S // 86400},
+            }
+        return await signed_in(request, work)
 
     # ---- admin ---------------------------------------------------------------
     @r.get("/admin/reports")
     async def admin_reports(request: Request):
         if not admin_ok(request):
             return err(401, "unauthorized", "Admin token required.")
-        rows = st.q("SELECT r.*, t.pid AS target_pid, t.name AS target_name FROM social_reports r "
-                    "LEFT JOIN social_profiles t ON t.account = r.target WHERE r.closed = 0 ORDER BY r.id DESC LIMIT 200")
-        return {"reports": [{"id": x["id"], "target": x["target_pid"], "target_name": x["target_name"], "reason": x["reason"],
-                             "note": x["note"], "context": json.loads(x["context"]), "at": x["at"]} for x in rows]}
+
+        def work():
+            rows = st.q("SELECT r.*, t.pid AS target_pid, t.name AS target_name FROM social_reports r "
+                        "LEFT JOIN social_profiles t ON t.account = r.target WHERE r.closed = 0 ORDER BY r.id DESC LIMIT 200")
+            return {"reports": [{"id": x["id"], "target": x["target_pid"], "target_name": x["target_name"], "reason": x["reason"],
+                                 "note": x["note"], "context": json.loads(x["context"]), "at": x["at"]} for x in rows]}
+        return await db(work)
 
     @r.post("/admin/hide/{pid}")
     async def admin_hide(pid: str, request: Request):
         if not admin_ok(request):
             return err(401, "unauthorized", "Admin token required.")
-        st.q("UPDATE social_profiles SET hidden = 1 WHERE pid = ?", (pid,))
+        await db(lambda: st.q("UPDATE social_profiles SET hidden = 1 WHERE pid = ?", (pid,)))
         return {"ok": True}
 
     return r, st

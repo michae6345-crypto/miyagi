@@ -6,11 +6,15 @@ verifier stands in for Supabase, a fake clock for time.
 
 from __future__ import annotations
 
+import ast
+import asyncio
 import importlib
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -443,3 +447,104 @@ def test_league_is_opt_in_and_never_for_teens(env):
     assert [e["name"] for e in b["entries"]] == ["Maya O."]
     c.patch("/v1/social/me", json={"global": False}, headers=H("maya"))
     assert c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"] == []
+
+
+# ---- off the event loop (every AI request in the proxy shares it) ------------------------------------------------------
+
+def test_a_hanging_token_check_does_not_stall_the_event_loop(tmp_path):
+    """A JWKS fetch can take up to 5 s. While one learner's token check hangs, the loop keeps serving other requests."""
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    class HangingVerifier(FakeVerifier):
+        def verify(self, token: str) -> dict:
+            entered.set()
+            release.wait(3)  # bounded: on the loop this would block every request for 3 s, then the check below fails
+            finished.set()
+            return super().verify(token)
+
+    router, _ = social.make_router(str(tmp_path / "s.db"), HangingVerifier(), lambda r: False, clock=Clock())
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+
+    @app.get("/ping")
+    async def ping():
+        return {"token_check_finished": finished.is_set()}
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+            slow = asyncio.create_task(c.get("/v1/social/me", headers=H("sam")))
+            assert await asyncio.to_thread(entered.wait, 3)
+            assert (await c.get("/ping")).json() == {"token_check_finished": False}  # served while the check hangs
+            release.set()
+            assert (await slow).status_code == 200
+
+    asyncio.run(main())
+
+
+def test_sqlite_and_token_checks_never_run_on_the_event_loop(tmp_path):
+    threads: set[int] = set()
+
+    class RecordingVerifier(FakeVerifier):
+        def verify(self, token: str) -> dict:
+            threads.add(threading.get_ident())
+            return super().verify(token)
+
+    router, store = social.make_router(str(tmp_path / "s.db"), RecordingVerifier(), lambda r: r.headers.get("x-admin-token") == ADMIN,
+                                       clock=Clock())
+    q = store.q
+
+    def recording_q(sql: str, args: tuple = ()):
+        threads.add(threading.get_ident())
+        return q(sql, args)
+
+    store.q = recording_q  # every query the router runs goes through st.q
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+    loop_thread: list[int] = []
+
+    @app.get("/loop")
+    async def loop():
+        loop_thread.append(threading.get_ident())
+        return {}
+
+    with TestClient(app) as c:
+        maya = befriend(c, "sam", "maya")
+        c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
+        sam = c.get("/v1/social/me", headers=H("sam")).json()["id"]
+        c.post("/v1/social/reports", json={"id": sam, "reason": "spam"}, headers=H("maya"))
+        post_days(c, "sam", [("2026-12-01", 3)])
+        for board in ("friends", "global", "league"):
+            assert c.get(f"/v1/social/leaderboard?board={board}", headers=H("sam")).status_code == 200
+        for path in ("/v1/social/chats", f"/v1/social/chats/{maya}", "/v1/social/friends", "/v1/social/blocks", "/v1/social/export"):
+            assert c.get(path, headers=H("sam")).status_code == 200
+        assert c.get("/v1/social/admin/reports", headers={"X-Admin-Token": ADMIN}).status_code == 200
+        assert c.post(f"/v1/social/admin/hide/{sam}", headers={"X-Admin-Token": ADMIN}).status_code == 200
+        c.get("/loop")
+    assert threads and loop_thread and loop_thread[0] not in threads
+
+
+def _own_calls(fn: ast.AST):
+    """The calls a function's body makes itself: not its decorators, not inside the functions and lambdas it defines."""
+    todo = list(fn.body)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Call):
+            yield node
+        todo.extend(ast.iter_child_nodes(node))
+
+
+def test_route_handlers_hand_their_blocking_work_to_a_thread():
+    """Static: a route handler's own body calls only signed_in / db (which run the work in a thread), admin_ok (in
+    memory) and err. A token check, a query or a store method called straight from a handler fails here."""
+    tree = ast.parse((CLOUD / "social.py").read_text())
+    make = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "make_router")
+    handlers = [n for n in ast.walk(make) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and getattr(d.func.value, "id", "") == "r"
+                        for d in n.decorator_list)]
+    assert len(handlers) >= 20
+    for h in handlers:
+        assert isinstance(h, ast.AsyncFunctionDef), f"{h.name}: a sync handler would run in the default thread pool"
+        called = {getattr(c.func, "id", None) or ast.unparse(c.func) for c in _own_calls(h)}
+        assert called <= {"signed_in", "db", "admin_ok", "err"}, (h.name, called)
