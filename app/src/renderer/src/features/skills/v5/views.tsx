@@ -20,7 +20,10 @@ import { useDash } from '../../dashboard/store'
 import type { DashNext } from '../../dashboard/types'
 import { useCardSurface } from '../../library/home/Top'
 import { LessonPath } from '../../plans/Path'
-import { GrowBar, Page, Shelf } from '../../plans/Motion'
+import { GrowBar, Page, Shelf, liftCard } from '../../plans/Motion'
+import { START_HERE, planById, type CatalogPlan } from '../../plans/catalog'
+import { openPlan } from '../../plans/store'
+import { Thumb, artFor } from '../../plans/Thumb'
 import type { SkillGraph, SkillGraphNode } from '../model'
 import { openLesson, runAction } from './act'
 import { actionFor, actionLabel, counts, groupsOf, keepGoing, lessonsFor, practiceList, stateWord, type SkillAction, type SkillGroup } from './model'
@@ -288,6 +291,29 @@ function Chips({ title, ids, g, onSkill }: { title: string; ids: string[]; g: Sk
           </button>
         )
       })}
+    </section>
+  )
+}
+
+/** No skills yet: the four starter plans as big pictures; one opens its plan page (its first lesson is the Start). */
+export function StartCards(): ReactNode {
+  const plans = START_HERE.map((id) => planById(id)).filter((p): p is CatalogPlan => !!p)
+  return (
+    <section aria-labelledby="skills-start" className="flex flex-col" style={{ gap: 12, marginTop: 28 }} data-skills-start>
+      <h2 id="skills-start" style={h2}>
+        Pick one to grow your first skills
+      </h2>
+      <Shelf className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+        {plans.map((p) => (
+          <motion.button key={p.id} type="button" data-skills-start-plan={p.id} onClick={() => openPlan(p.id)} className="mg-lift group flex w-full cursor-pointer flex-col overflow-hidden text-left" style={{ padding: 0, border: 0, borderRadius: 16, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}`, color: color.text }} {...liftCard}>
+            <Thumb art={artFor(p)} seed={p.id} w="100%" radius={0} />
+            <span className="flex flex-col" style={{ padding: '12px 16px 14px', gap: 2 }}>
+              <span style={{ fontSize: type2.lg, lineHeight: '22px', fontWeight: 650 }}>{p.title}</span>
+              <span style={{ fontSize: type2.sm, color: color.label }}>{p.skills.length} skills</span>
+            </span>
+          </motion.button>
+        ))}
+      </Shelf>
     </section>
   )
 }

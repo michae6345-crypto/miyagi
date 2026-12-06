@@ -43,7 +43,7 @@ import { refresh, useLibrary } from '../library/store'
 import { emptyLines } from './copy'
 import { findSkill } from './go'
 import { groupsOf } from './v5/model'
-import { GroupPage, SkillPage, SkillsHome, type Ctx } from './v5/views'
+import { GroupPage, SkillPage, SkillsHome, StartCards, type Ctx } from './v5/views'
 
 /**
  * The shell header's right side on the Skills page. v5: nothing; the page's one primary is its own Continue (the Keep
@@ -54,7 +54,7 @@ export function SkillsHeaderTools(): ReactNode {
 }
 
 /**
- * No skills at all yet: the bonsai, one line, the way to a lesson. Arriving from a clicked skill (go.ts showSkill sets
+ * No skills at all yet: the bonsai, one line, four plans to start from (big pictures), Browse lessons. Arriving from a clicked skill (go.ts showSkill sets
  * the search to its label), the page names that skill rather than a bare "No skills yet".
  */
 function NoSkills({ wanted }: { wanted?: string }): ReactNode {
@@ -67,9 +67,10 @@ function NoSkills({ wanted }: { wanted?: string }): ReactNode {
           {title}
         </span>
         <span style={{ fontSize: type2.sm, color: color.label, maxWidth: 360 }}>{line}</span>
-        <div style={{ marginTop: 16 }}>
-          <QuietButton label="Browse lessons" onClick={() => setPage('lessons')} />
-        </div>
+      </div>
+      <StartCards />
+      <div style={{ marginTop: 20 }}>
+        <QuietButton label="Browse lessons" onClick={() => setPage('lessons')} />
       </div>
     </PageColumn>
   )
