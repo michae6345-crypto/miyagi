@@ -11,10 +11,15 @@
  * opens. The press sinks the node onto its lip, the way a physical key does; no glow, no bounce.
  */
 import { Check, Flag, Play } from 'lucide-react'
+import { motion, type MotionProps } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
+import { enter, staggerDelay } from '../../core/ui/motion'
 import { color, surface, type2 } from '../../core/theme'
 
 export type PathLesson = { title: string; minutes?: number; passed: boolean }
+
+/** Each stop pops in down the path, one after another (from .6, never from 0; a fade alone with Reduce Motion). */
+const appear = (i: number): Pick<MotionProps, 'initial' | 'animate' | 'transition'> => ({ initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 }, transition: enter(0.08 + staggerDelay(i) * 1.5) })
 
 /** How far each node sits from the middle, in px, repeating: a gentle S down the page. */
 const SWAY = [0, 56, 84, 56, 0, -56, -84, -56]
@@ -54,11 +59,19 @@ function Node({ index, lesson, state, sway, tag, onOpen }: { index: number; less
   // The label sits on the side away from the middle, so it never runs under the next node.
   const right = sway <= 0
   return (
-    <div className="absolute" style={{ top: index * ROW + 12 - (big ? 4 : 0), left: `calc(50% + ${sway}px - ${size / 2}px)`, width: size }} data-path-node={state}>
+    <motion.div className="absolute" style={{ top: index * ROW + 12 - (big ? 4 : 0), left: `calc(50% + ${sway}px - ${size / 2}px)`, width: size }} data-path-node={state} {...appear(index)}>
       {big && (
-        <span aria-hidden className="mg-path-tag absolute left-1/2 flex items-center" style={{ bottom: size + 14, transform: 'translateX(-50%)' }}>
+        <motion.span
+          aria-hidden
+          className="mg-path-tag absolute left-1/2 flex items-center"
+          style={{ bottom: size + 14, x: '-50%' }}
+          // A small hello once the path has landed: two hops, then still (no looping decoration).
+          initial={{ y: 0 }}
+          animate={{ y: [0, -7, 0, -3, 0] }}
+          transition={{ duration: 0.9, ease: 'easeOut', delay: 0.35 + staggerDelay(index) * 1.5 }}
+        >
           {tag}
-        </span>
+        </motion.span>
       )}
       <button
         type="button"
@@ -79,7 +92,7 @@ function Node({ index, lesson, state, sway, tag, onOpen }: { index: number; less
         <span style={{ fontSize: type2.body, lineHeight: '20px', fontWeight: 600, color: state === 'later' ? color.label : color.text, textWrap: 'balance' }}>{lesson.title}</span>
         {lesson.minutes !== undefined && <span style={{ fontSize: type2.sm, lineHeight: '18px', color: color.faint }}>{lesson.minutes} min</span>}
       </span>
-    </div>
+    </motion.div>
   )
 }
 
@@ -88,7 +101,7 @@ function Finale({ index, sway, title, line, reached }: { index: number; sway: nu
   const size = NODE + 12
   const right = sway <= 0
   return (
-    <div className="absolute" style={{ top: index * ROW + 6, left: `calc(50% + ${sway}px - ${size / 2}px)`, width: size }} data-path-node="finale">
+    <motion.div className="absolute" style={{ top: index * ROW + 6, left: `calc(50% + ${sway}px - ${size / 2}px)`, width: size }} data-path-node="finale" {...appear(index)}>
       <span
         aria-hidden
         className="flex items-center justify-center"
@@ -101,7 +114,7 @@ function Finale({ index, sway, title, line, reached }: { index: number; sway: nu
         <span style={{ fontSize: type2.body, lineHeight: '20px', fontWeight: 600, color: color.text, textWrap: 'balance' }}>{title}</span>
         {line && <span style={{ fontSize: type2.sm, lineHeight: '18px', color: color.faint }}>{line}</span>}
       </span>
-    </div>
+    </motion.div>
   )
 }
 

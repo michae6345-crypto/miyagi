@@ -17,15 +17,17 @@ import { useMemo, type ReactNode } from 'react'
 import type { LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 import { color, radius2, surface, type2 } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { useLibrary } from '../library/store'
+import { start as startSaved, useLibrary } from '../library/store'
 import { openLessonCard } from '../lesson-card/store'
 import { PLANS, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { openDialog, showPlan, showPlans, startNext, startPlan, usePlans } from '../plans/store'
-import { artFor, Thumb } from '../plans/Thumb'
+import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { artOfItem } from '../launcher/art'
 import { CardGrid, meta, MoreLink, PlanCard, TableRow, useWidth } from '../plans/ui'
 import { LessonPath } from '../plans/Path'
+import { GrowBar, Page as MotionPage } from '../plans/Motion'
 import { PageHeader } from '../shell/ui'
-import { appContent, appMeta, type AppContent, type InstallState } from './model'
+import { appContent, appMeta, resumeLesson, type AppContent, type InstallState } from './model'
 import { getApp, markHave, useAppStates } from './store'
 import { StateLine } from './ui'
 
@@ -60,9 +62,12 @@ export function AppPage({ id }: { id: string }): ReactNode {
   const start = c.start
   const startMine = start ? mine.find((m) => m.catalogId === start.id || m.id === start.id) : undefined
   const cols = w < 560 ? 1 : w < 820 ? 2 : 3
+  // The lesson already under way in this app leads the page (one click to carry on); the starter plan follows.
+  const resume = state === 'missing' ? undefined : resumeLesson(c.lessons)
 
   return (
-    <div ref={ref} data-app-page={id} data-app-state={state} className="flex flex-col" style={{ gap: 40 }}>
+    <MotionPage ref={ref} data-app-page={id} data-app-state={state} className="flex flex-col" style={{ gap: 40 }}>
+      {resume && <Resume item={resume} app={c.name} seed={start?.id} />}
       <div className={stack ? 'flex flex-col' : 'flex items-center'} style={{ gap: stack ? 20 : 32 }}>
         {start && (
           <span className="shrink-0" style={{ width: stack ? '100%' : Math.min(300, Math.round(w * 0.42)) }}>
@@ -78,7 +83,12 @@ export function AppPage({ id }: { id: string }): ReactNode {
             </span>
             <span>{c.lessonCount} lessons</span>
           </span>
-          {start && <Action c={c} state={state} start={start} mine={startMine} />}
+          {start && !resume && <Action c={c} state={state} start={start} mine={startMine} />}
+          {start && resume && (
+            <span className="flex">
+              <QuietButton label={`Start ${start.title}`} icon={Play} onClick={() => (startMine ? startNext(startMine) : startPlan(start))} />
+            </span>
+          )}
         </div>
       </div>
 
@@ -86,9 +96,43 @@ export function AppPage({ id }: { id: string }): ReactNode {
       <Yours c={c} />
       <More c={c} cols={cols} />
       <MakeYourOwn name={c.name} />
-    </div>
+    </MotionPage>
   )
 }
+
+/**
+ * "Pick up where you left off": the app's most recent unfinished lesson, as the page's first card, with its step, a
+ * thick bar and Continue (it opens the app on that step). The card's title opens the lesson card for the details.
+ */
+function Resume({ item, app, seed }: { item: LibraryItem; app: string; seed?: string }): ReactNode {
+  const p = item.progress!
+  const f = Math.max(0, Math.min(1, p.stepIndex / p.total))
+  return (
+    <section data-app-resume={item.id} aria-label={`Continue ${item.title}`} className="flex flex-wrap items-center" style={{ gap: '16px 22px', padding: 16, borderRadius: radius2.group, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}` }}>
+      <span className="shrink-0" style={{ width: 'min(200px, 100%)' }}>
+        <Thumb art={lessonArt(item)} seed={seed} w="100%" radius={radius2.card} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 200, gap: 8 }}>
+        <span style={{ ...meta, fontWeight: 600 }}>Pick up where you left off in {app}</span>
+        <button type="button" aria-haspopup="dialog" onClick={() => openLessonCard({ kind: 'library', id: item.id })} className="m-0 cursor-pointer p-0 text-left" style={{ background: 'none', border: 0, color: color.text, fontSize: 20, lineHeight: 1.25, fontWeight: 650, letterSpacing: '-0.015em' }}>
+          {item.title}
+        </button>
+        <span className="flex items-center" style={{ gap: 12 }}>
+          <GrowBar fraction={f} maxWidth={280} />
+          <span style={{ ...meta, color: color.text, fontWeight: 600 }}>
+            Step {Math.min(p.stepIndex + 1, p.total)} of {p.total}
+          </span>
+        </span>
+        <span className="flex" style={{ marginTop: 4 }}>
+          <PrimaryButton label="Continue" icon={Play} onClick={() => void startSaved(item.id, true)} size="lg" title={`Continue ${item.title}: it opens ${app} on step ${p.stepIndex + 1}`} />
+        </span>
+      </div>
+    </section>
+  )
+}
+
+/** A saved lesson's picture: its own subject, else its app's. */
+const lessonArt = (i: LibraryItem): Art => artOfItem(i)
 
 /** The one action: Start (or Continue) the start plan; Get it and I have it while the app isn't on this Mac. */
 function Action({ c, state, start, mine }: { c: AppContent; state: InstallState | undefined; start: CatalogPlan; mine?: PlanState }): ReactNode {

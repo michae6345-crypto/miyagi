@@ -45,6 +45,9 @@ import { PlansPage } from '../plans/PlansPage'
 import { AppPage, appTrail } from '../apps/AppPage'
 import { loadPlans, openDialog, showLibrary, showPlan, showPlans, usePlans, type MyPlan } from '../plans/store'
 import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { motion } from 'motion/react'
+import { press, spring } from '../../core/ui/motion'
+import { liftCard, Page as MotionPage } from '../plans/Motion'
 import { SourceTile } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
 import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, Tabs, useWidth, type Tab } from '../plans/ui'
@@ -141,16 +144,18 @@ function LessonCard({ item }: { item: Item }): ReactNode {
   const page = pageSource(item.source)
   const seed = planOf(item)?.id ?? item.plan?.catalogId ?? item.plan?.id ?? item.tools[0] ?? item.id
   return (
-    <div className="group relative flex min-w-0 flex-col" data-lesson={item.id} data-lesson-menu-card="">
-      <button
+    <motion.div className="group relative flex min-w-0 flex-col" data-lesson={item.id} data-lesson-menu-card="" whileHover={{ y: -4 }} transition={spring}>
+      <motion.button
         type="button"
+        whileTap={{ scale: press.scaleLarge }}
+        transition={spring}
         aria-haspopup="dialog"
         aria-label={`${item.title}. Lesson details.`}
         onClick={() => openLessonCard({ kind: 'library', id: item.id })}
         className="flex min-w-0 cursor-pointer flex-col text-left outline-offset-4 focus-visible:outline-2"
         style={{ background: 'none', border: 0, padding: 0, color: color.text, outlineColor: color.text }}
       >
-        <span className="relative block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+        <span className="relative block w-full">
           <Thumb art={artOf(item)} seed={seed} w="100%" radius={radius2.card} />
           {page && (
             <span className="absolute" style={{ left: 8, bottom: 8 }}>
@@ -162,11 +167,11 @@ function LessonCard({ item }: { item: Item }): ReactNode {
         <span style={{ marginTop: 4 }}>
           <CardStatus item={item} />
         </span>
-      </button>
+      </motion.button>
       <span className="absolute flex items-center" style={{ top: 6, right: 6, borderRadius: radius2.control, background: alpha(brand.ink, 0.55), color: brand.paper }}>
         <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library', started: inProgress(item), done: finished(item) }} />
       </span>
-    </div>
+    </motion.div>
   )
 }
 
@@ -272,15 +277,15 @@ function ShortLessons({ cols }: { cols: number }): ReactNode {
         {rows.slice(0, cols * 2 > 4 ? 6 : 4).map(({ plan, n }) => {
           const l = plan.lessons[n]
           return (
-            <button key={plan.id} type="button" data-short={plan.id} aria-label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
-              <span className="block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+            <motion.button key={plan.id} type="button" data-short={plan.id} aria-label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} {...liftCard} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
+              <span className="block w-full">
                 <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
               </span>
               <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
                 {l.title}
               </span>
               <span style={meta}>{l.minutes} min</span>
-            </button>
+            </motion.button>
           )
         })}
       </CardGrid>
@@ -389,7 +394,7 @@ function LibraryList(): ReactNode {
   const show = (t: LibTab): boolean => tab === 'all' || tab === t
 
   return (
-    <div ref={ref} data-library-v4 className="flex flex-col" style={{ gap: 36 }}>
+    <MotionPage ref={ref} data-library-v4 className="flex flex-col" style={{ gap: 36 }}>
       {!s.loaded ? (
         <>
           {/* The plans can land before the lessons do: show them as soon as they arrive. */}
@@ -432,7 +437,7 @@ function LibraryList(): ReactNode {
           )}
         </>
       )}
-    </div>
+    </MotionPage>
   )
 }
 

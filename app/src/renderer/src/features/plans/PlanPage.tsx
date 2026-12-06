@@ -14,13 +14,14 @@ import { Play, SquarePlay, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PlanLessonState, PlanState } from '../../../../../../shared/contracts/events'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { color, fill, radius2, type2 } from '../../core/theme'
+import { color, radius2, type2 } from '../../core/theme'
 import { PageHeader } from '../shell/ui'
 import { aboutHours, checkedBy, nextPlans, planById, playlistInfoFromCatalog, playlistsFor, skillLabel, type CatalogPlan } from './catalog'
 import { addPlaylistPlan, myPlan, removePlan, showPlan, startLesson, startNext, startPlan, usePlans } from './store'
 import { artFor, artForId, Thumb, type Art } from './Thumb'
 import { CardGrid, hair, meta, PlanCard, useWidth } from './ui'
 import { LessonPath } from './Path'
+import { GrowBar, Page as MotionPage } from './Motion'
 import { openLessonCard } from '../lesson-card/store'
 
 /**
@@ -98,7 +99,7 @@ export function PlanPage({ id }: { id: string }): ReactNode {
   const action = going && current !== null ? `Continue lesson ${current + 1}` : finished ? 'Start again' : 'Start plan'
 
   return (
-    <div ref={ref} data-plan-page={page.id} className="flex flex-col" style={{ gap: 40 }}>
+    <MotionPage ref={ref} data-plan-page={page.id} className="flex flex-col" style={{ gap: 40 }}>
       <div className={stack ? 'flex flex-col' : 'flex items-center'} style={{ gap: stack ? 20 : 32 }}>
         <span className="shrink-0" style={{ width: stack ? '100%' : Math.min(300, Math.round(w * 0.42)) }}>
           <Thumb art={page.art} seed={page.id} w="100%" radius={radius2.group} />
@@ -130,7 +131,7 @@ export function PlanPage({ id }: { id: string }): ReactNode {
 
       {plan && <After plan={plan} cols={w < 560 ? 1 : w < 820 ? 2 : 3} />}
       {plan && <Videos plan={plan} />}
-    </div>
+    </MotionPage>
   )
 }
 
@@ -138,9 +139,7 @@ export function PlanPage({ id }: { id: string }): ReactNode {
 function Progress({ done, total }: { done: number; total: number }): ReactNode {
   return (
     <span className="flex items-center" style={{ gap: 12, maxWidth: 360 }} data-plan-progress>
-      <span className="relative flex-1 overflow-hidden" style={{ height: 10, borderRadius: radius2.round, background: fill.track }}>
-        <span className="absolute inset-y-0 left-0" style={{ width: `${total ? (done / total) * 100 : 0}%`, borderRadius: radius2.round, background: done ? color.green : 'transparent' }} />
-      </span>
+      <GrowBar fraction={total ? done / total : 0} tint={color.green} />
       <span style={{ ...meta, fontSize: type2.md, color: color.text, fontWeight: 600 }}>
         {done} of {total}
       </span>

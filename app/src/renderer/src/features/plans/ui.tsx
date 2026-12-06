@@ -10,6 +10,9 @@ import { aboutHours, planMinutes, type CatalogPlan } from './catalog'
 import { showSkill, type SkillRef } from '../skills/go'
 import { openDialog, showPlan } from './store'
 import { Thumb, artFor } from './Thumb'
+import { motion } from 'motion/react'
+import { spring } from '../../core/ui/motion'
+import { liftCard, Shelf } from './Motion'
 
 export const meta: CSSProperties = { fontSize: type2.sm, lineHeight: '18px', color: color.label, fontVariantNumeric: 'tabular-nums' }
 export const strong: CSSProperties = { fontSize: type2.md, lineHeight: '20px', fontWeight: 600, color: color.text }
@@ -104,10 +107,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, right, label }: 
               data-tab={t.id}
               onClick={() => onChange(t.id)}
               className="flex shrink-0 cursor-pointer items-baseline gap-[5px] whitespace-nowrap"
-              style={{ height: 36, padding: '0 8px', background: 'none', border: 0, borderBottom: `2px solid ${on ? color.text : 'transparent'}`, marginBottom: -1, color: on ? color.text : color.label, fontSize: type2.md, fontWeight: on ? 600 : 500 }}
+              style={{ position: 'relative', height: 36, padding: '0 8px', background: 'none', border: 0, marginBottom: -1, color: on ? color.text : color.label, fontSize: type2.md, fontWeight: on ? 600 : 500, transition: 'color .12s' }}
             >
               {t.label}
               {t.count !== undefined && <span style={{ fontSize: type2.xs, color: color.faint, fontWeight: 500 }}>{t.count}</span>}
+              {/* The underline slides to the picked tab (one per tab list, by its label). */}
+              {on && <motion.span aria-hidden layoutId={`mg-tab-${label}`} transition={spring} className="absolute inset-x-0 bottom-0 block" style={{ height: 2, background: color.text, borderRadius: 2 }} />}
             </button>
           )
         })}
@@ -194,24 +199,24 @@ export function EntryCards(): ReactNode {
 /** A plan as a card: its picture, its title, and how long. Few words (Dec 6): the picture says what it is. */
 export function PlanCard({ plan }: { plan: CatalogPlan }): ReactNode {
   return (
-    <button type="button" data-plan-card={plan.id} onClick={() => showPlan(plan.id)} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
-      <span className="block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+    <motion.button type="button" data-plan-card={plan.id} onClick={() => showPlan(plan.id)} {...liftCard} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
+      <span className="block w-full">
         <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
       </span>
       <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
         {plan.title}
       </span>
       <span style={meta}>{[`${plan.lessons.length} lessons`, aboutHours(planMinutes(plan)).replace('about ', '')].join(' · ')}</span>
-    </button>
+    </motion.button>
   )
 }
 
 /** Cards in a row of `cols` (4 on a wide pane, 2 on a narrow one). */
 export function CardGrid({ children, cols }: { children: ReactNode; cols: number }): ReactNode {
   return (
-    <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: 20, rowGap: 24 }}>
+    <Shelf style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: 20, rowGap: 24 }}>
       {children}
-    </div>
+    </Shelf>
   )
 }
 

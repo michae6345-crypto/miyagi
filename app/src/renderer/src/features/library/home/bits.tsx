@@ -103,7 +103,7 @@ export function RowBtn({ children, onClick, label, cols, minH = 46, style, data 
  * The rows' hairlines (a row after a row), one rule for the page. The row's top corners go square under a hairline, so
  * the line stays straight instead of curling down the row's rounded sides (it read as a box).
  */
-export const rowCss = `.mg-h4-card { border: 0; padding: 10px; border-radius: 14px; background: ${surface.row}; color: ${color.text}; transition: background-color .12s, transform .2s; } .mg-h4-card:hover { background: ${surface.rowHover}; transform: translateY(-2px); } .mg-h4-card:focus-visible { outline: 2px solid ${color.text}; outline-offset: 2px; } .mg-h4-list > .mg-h4-row + .mg-h4-row { box-shadow: 0 -1px 0 ${hair}; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; } .mg-h4-list > .mg-h4-row:hover + .mg-h4-row, .mg-h4-list > .mg-h4-row:hover { box-shadow: none; }`
+export const rowCss = `.mg-h4-card { border: 0; padding: 10px; border-radius: 14px; background: ${surface.row}; color: ${color.text}; transition: background-color .12s; } .mg-h4-card:hover { background: ${surface.rowHover}; } .mg-h4-card:focus-visible { outline: 2px solid ${color.text}; outline-offset: 2px; } .mg-h4-list > .mg-h4-row + .mg-h4-row { box-shadow: 0 -1px 0 ${hair}; border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; } .mg-h4-list > .mg-h4-row:hover + .mg-h4-row, .mg-h4-list > .mg-h4-row:hover { box-shadow: none; }`
 
 /** A rail row: one line, a name and a quiet value. */
 export function RailRow({ icon: I, children, right, onClick, label, tall }: { icon?: ReactNode; children: ReactNode; right?: ReactNode; onClick?: () => void; label?: string; tall?: boolean }): ReactNode {

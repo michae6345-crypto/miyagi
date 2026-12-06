@@ -9,6 +9,7 @@ import { color, radius2, surface, type2 } from '../../core/theme'
 import { PageHeader } from '../shell/ui'
 import { planById, PLAN_GROUPS, PLANS, START_HERE, TOPIC_TABS, type CatalogPlan, type PlanTopic } from './catalog'
 import { CardGrid, EntryCards, meta, PlanCard, Tabs, useWidth, type Tab } from './ui'
+import { Page as MotionPage } from './Motion'
 
 type TopicTab = PlanTopic | 'all'
 
@@ -26,7 +27,7 @@ export function PlansPage(): ReactNode {
   const cols = w < 560 ? 1 : w < 820 ? 2 : 3
 
   return (
-    <div ref={ref} data-plans-page className="flex flex-col" style={{ gap: 28 }}>
+    <MotionPage ref={ref} data-plans-page className="flex flex-col" style={{ gap: 28 }}>
       <PageHeader title="Plans" lede="Pick one. Each ends with something you made." />
       <Tabs
         label="Plan topics"
@@ -100,7 +101,7 @@ export function PlansPage(): ReactNode {
         <GroupHead>Or make your own</GroupHead>
         <EntryCards />
       </section>
-    </div>
+    </MotionPage>
   )
 }
 

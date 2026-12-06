@@ -26,6 +26,8 @@ import { planRefFromNextId } from '../../lesson-card/model'
 import { openLessonCard } from '../../lesson-card/store'
 import { Bar, Cover, Hollow, RailRow, Sec, T, WeekChart, hair, muted, rowCss } from './bits'
 import { artForId, Thumb } from '../../plans/Thumb'
+import { motion } from 'motion/react'
+import { liftCard, Shelf } from '../../plans/Motion'
 import { hoursMinutes, leftLabel, railParts, type CoverKind, type FirstRow, type HomeModel } from './data'
 
 /** Pane width where the rail sits beside the main column (a static class string so Tailwind sees it). */
@@ -69,9 +71,9 @@ function Plans({ m }: { m: HomeModel }): ReactNode {
       <Sec id="home-plans" link="Browse plans" onLink={openBrowsePlans}>
         Your plans
       </Sec>
-      <div className="grid gap-[14px] @min-[560px]/pane:grid-cols-2">
+      <Shelf className="grid gap-[14px] @min-[560px]/pane:grid-cols-2">
         {m.plans.map((p) => (
-          <button key={p.id} type="button" aria-label={`${p.title}, ${p.done} of ${p.total}${p.next ? `, next ${p.next}` : ''}`} onClick={() => openPlan(p.id)} data-plan={p.id} className="mg-h4-card flex min-w-0 cursor-pointer items-center gap-[14px] text-left">
+          <motion.button key={p.id} type="button" {...liftCard} aria-label={`${p.title}, ${p.done} of ${p.total}${p.next ? `, next ${p.next}` : ''}`} onClick={() => openPlan(p.id)} data-plan={p.id} className="mg-h4-card mg-lift flex w-full min-w-0 cursor-pointer items-center gap-[14px] text-left">
             <Thumb art={artForId(p.id)} seed={p.id} w={112} h={63} radius={10} />
             <span className="flex min-w-0 flex-1 flex-col gap-[8px]">
               <b className="line-clamp-2" title={p.title} style={{ fontWeight: 600, color: color.text, lineHeight: 1.3 }}>
@@ -84,9 +86,9 @@ function Plans({ m }: { m: HomeModel }): ReactNode {
                 </span>
               </span>
             </span>
-          </button>
+          </motion.button>
         ))}
-      </div>
+      </Shelf>
     </section>
   )
 }
@@ -94,19 +96,19 @@ function Plans({ m }: { m: HomeModel }): ReactNode {
 /** Lesson cards: the picture, the title (two lines at most) and how long. */
 function LessonCards({ rows, onOpen }: { rows: Array<{ id: string; title: string; meta: string; cover: CoverKind }>; onOpen: (id: string) => void }): ReactNode {
   return (
-    <div className="grid grid-cols-2 gap-x-[16px] gap-y-[20px] @min-[860px]/pane:grid-cols-3">
+    <Shelf className="grid grid-cols-2 gap-x-[16px] gap-y-[20px] @min-[860px]/pane:grid-cols-3">
       {rows.map((r) => (
-        <button key={r.id} type="button" aria-label={`${r.title}. ${r.meta}.`} onClick={() => onOpen(r.id)} data-lesson={r.id} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
-          <span className="block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+        <motion.button key={r.id} type="button" {...liftCard} aria-label={`${r.title}. ${r.meta}.`} onClick={() => onOpen(r.id)} data-lesson={r.id} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
+          <span className="block w-full">
             <Cover kind={r.cover} seed={planRefFromNextId(r.id)?.kind === 'plan' ? (planRefFromNextId(r.id) as { planId: string }).planId : undefined} width="100%" radius={12} />
           </span>
           <b className="line-clamp-2" title={r.title} style={{ marginTop: 10, fontWeight: 600, color: color.text, lineHeight: 1.3 }}>
             {r.title}
           </b>
           <span style={muted}>{r.meta.split(' · ').slice(-1)[0]}</span>
-        </button>
+        </motion.button>
       ))}
-    </div>
+    </Shelf>
   )
 }
 

@@ -579,7 +579,7 @@ describe('entry points open the card for the right lesson', () => {
     // Click a row that is neither first nor in progress, so a card that always opened those would fail.
     const card = els.find((e) => e.props['data-lesson'] === 'lc_c_3')
     assert.ok(card, 'the Functions card renders')
-    const row = walk(card!.props.children as React.ReactNode).find((e) => e.type === 'button' && typeof e.props.onClick === 'function')
+    const row = walk(card!.props.children as React.ReactNode).find((e) => e.props['aria-haspopup'] === 'dialog' && typeof e.props.onClick === 'function')
     click(row)
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_3' })
     assert.equal(useLibrary.getState().openId, undefined)

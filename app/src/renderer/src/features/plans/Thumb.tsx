@@ -10,6 +10,7 @@
 import type { ReactNode } from 'react'
 import { alpha, brand, radius2 } from '../../core/theme'
 import { planById, type CatalogPlan } from './catalog'
+import './motion.css'
 
 export type Art =
   | 'code'
@@ -857,7 +858,7 @@ export function Thumb({ art, w, h, radius, seed }: { art: Art; w: number | strin
   const p = pal(hueOf(seed, art))
   return (
     <span aria-hidden data-thumb={art} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: p.bg }}>
-      <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+      <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="mg-thumb-svg absolute inset-0 h-full w-full">
         <Scene art={art} p={p} seed={seed} />
       </svg>
     </span>

@@ -6,6 +6,9 @@
  *   Continue  the page's one card: a cover, "Step 4 of 7", the lesson, the step, the ONE primary action, and the
  *             lesson's progress as a 3 px edge along the bottom.
  */
+import { GrowBar } from '../../plans/Motion'
+import { motion } from 'motion/react'
+import { riseIn } from '../../../core/ui/motion'
 import { ArrowRight, Play } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLesson } from '../../../core/lesson'
@@ -183,7 +186,7 @@ export function ContinueCard({ view, action, menu }: { view: ContView; action: R
   const card = useCardSurface()
   const f = view.fraction === undefined ? undefined : Math.max(0, Math.min(1, view.fraction))
   return (
-    <section aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 16, padding: 16, columnGap: 22, rowGap: 16 }}>
+    <motion.section {...riseIn} aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="mg-lift relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 16, padding: 16, columnGap: 22, rowGap: 16 }}>
       <span className="shrink-0" style={{ width: 'min(240px, 100%)' }}>
         <Cover kind={view.cover} seed={view.seed} width="100%" radius={12} />
       </span>
@@ -201,15 +204,15 @@ export function ContinueCard({ view, action, menu }: { view: ContView; action: R
           </span>
         )}
         {f !== undefined && (
-          <div role="img" aria-label={`${Math.round(f * 100)}% done`} style={{ height: 10, borderRadius: 999, background: fill.track, maxWidth: 320 }}>
-            <div style={{ width: `${f * 100}%`, height: '100%', borderRadius: 999, background: color.text }} />
-          </div>
+          <span className="flex">
+            <GrowBar fraction={f} maxWidth={320} label={`${Math.round(f * 100)}% done`} />
+          </span>
         )}
         <div className="flex items-center gap-[4px]" style={{ marginTop: 4 }}>
           {action}
           {menu}
         </div>
       </div>
-    </section>
+    </motion.section>
   )
 }
