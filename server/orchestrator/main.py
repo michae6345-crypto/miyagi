@@ -1650,11 +1650,12 @@ class Engine:
 
     async def _shell_loop(self) -> None:
         """Dec 6: Terminal.app / iTerm2 commands from the zsh hook the learner allowed (server.workspace.shell_hook).
-        Every 0.5 s: the hook records only while a lesson runs (its flag follows the session), and each new command
-        goes in as a command_end, so a run step is graded on its exit code as in VS Code's terminal."""
+        Every 0.5 s: the hook records only while a lesson runs (its flag follows the session; while on it is checked
+        every minute and renewed once stale, so a long lesson never ages out), and each new command goes in as a
+        command_end, so a run step is graded on its exit code as in VS Code's terminal."""
         from server.workspace import shell_hook
 
-        reader, was = shell_hook.Reader(), None
+        reader, was, renewed = shell_hook.Reader(), None, 0.0
         while True:
             await asyncio.sleep(0.5)
             try:
@@ -1662,9 +1663,9 @@ class Engine:
                     was = None
                     continue
                 on = getattr(self.session, "graph", None) is not None and getattr(self.session, "step", None) is not None
-                if on != was:
-                    await asyncio.to_thread(shell_hook.set_active, on, reader.dir)
-                    was = on
+                if on != was or (on and time.monotonic() - renewed >= 60):
+                    await asyncio.to_thread(shell_hook.set_active, on, reader.dir)  # rewrites only a stale flag
+                    was, renewed = on, time.monotonic()
                 for c in await asyncio.to_thread(reader.read_new):
                     companion_event({"type": "command_end", "command": c, "source": "shell"})
             except Exception:

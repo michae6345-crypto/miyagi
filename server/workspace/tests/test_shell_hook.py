@@ -52,10 +52,30 @@ def test_reader_follows_the_log_and_starts_over_when_emptied(tmp_path):
 
 
 def test_flag_follows_set_active(tmp_path):
-    sh.set_active(True, tmp_path / "s")
-    assert (tmp_path / "s" / sh.FLAG).exists()
+    sh.set_active(True, tmp_path / "s", now=1000)
+    flag = tmp_path / "s" / sh.FLAG
+    assert flag.read_text() == f"{os.getpid()} 1000\n"  # this engine's pid and when: what the hook checks
+    assert flag.stat().st_mode & 0o777 == 0o600
     sh.set_active(False, tmp_path / "s")
-    assert not (tmp_path / "s" / sh.FLAG).exists()
+    assert not flag.exists()
+
+
+def test_flag_is_renewed_only_when_stale_or_not_ours(tmp_path):
+    flag = tmp_path / sh.FLAG
+    sh.set_active(True, tmp_path, now=1000)
+    sh.set_active(True, tmp_path, now=1000 + sh.REFRESH_S - 1)
+    assert flag.read_text() == f"{os.getpid()} 1000\n"  # fresh: left alone (the shell loop asks every minute)
+    sh.set_active(True, tmp_path, now=1000 + sh.REFRESH_S)
+    assert flag.read_text() == f"{os.getpid()} {1000 + sh.REFRESH_S}\n"
+    for old in ("", "1 5000\n", "junk"):  # an older engine's empty flag, another (dead) engine's, garbage
+        flag.write_text(old)
+        sh.set_active(True, tmp_path, now=5000)
+        assert flag.read_text() == f"{os.getpid()} 5000\n"
+
+
+def test_a_long_lesson_never_ages_out():
+    limit = int(re.search(r"- t < (\d+) \)\)", hook_text()).group(1))  # the hook's max flag age
+    assert limit == 4 * 3600 and sh.REFRESH_S + 60 < limit / 4  # renewed (checked every 60 s) well before it
 
 
 @pytest.mark.skipif(not shutil.which("zsh"), reason="zsh is not installed")
@@ -73,3 +93,29 @@ def test_a_real_zsh_running_the_apps_hook(tmp_path):
     runs = [(c["exitCode"], c["commandLine"], c["cwd"]) for c in cmds if c["commandLine"].startswith("python3")]
     assert runs == [(0, "python3 -c 'print(1)'", str(home / "lesson")), (2, "python3 -c 'import sys; sys.exit(2)'", str(home / "lesson"))]
     assert all(c["endedAt"] >= c["startedAt"] > 0 for c in cmds)
+
+
+@pytest.mark.skipif(not shutil.which("zsh"), reason="zsh is not installed")
+def test_a_real_zsh_ignores_a_flag_its_engine_left_behind(tmp_path):
+    """An engine killed mid-lesson never takes its flag down: the hook must not log every command from then on."""
+    import time
+
+    home, sd = tmp_path, tmp_path / ".miyagi" / "shell"
+    sd.mkdir(parents=True)
+    (sd / "hook.zsh").write_text(hook_text())
+    (home / ".zshrc").write_text(f'[[ -f "$HOME/.miyagi/shell/hook.zsh" ]] && source "$HOME/.miyagi/shell/hook.zsh"\n')
+
+    def run(cmd: str) -> list[str]:
+        subprocess.run(["zsh", "-i"], input=f"{cmd}\nexit\n", text=True, capture_output=True, timeout=30,
+                       env={"HOME": str(home), "ZDOTDIR": str(home), "PATH": os.environ["PATH"], "TERM": "dumb"})
+        return [c["commandLine"] for c in sh.Reader(sd).read_new()]
+
+    gone = subprocess.Popen(["true"])
+    gone.wait()  # a pid whose process has exited: the killed engine
+    now = int(time.time())
+    for stale in (sh.flag_text(pid=gone.pid, now=now), sh.flag_text(now=now - 5 * 3600), "", "0 %d\n" % now):
+        (sd / sh.FLAG).write_text(stale)
+        assert run("echo stale") == [], repr(stale)
+        assert not (sd / sh.LOG).exists() or (sd / sh.LOG).read_bytes() == b""
+    sh.set_active(True, sd)  # a live engine's fresh flag: recorded
+    assert "echo live" in run("echo live")

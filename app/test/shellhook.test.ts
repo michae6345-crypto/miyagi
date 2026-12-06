@@ -1,7 +1,7 @@
 /**
  * Exact Terminal checks (Dec 6): main's zsh hook installer. Pure rules with fakes, then the real thing where zsh
  * exists: install into a temp home, a real interactive zsh reads that .zshrc, and its commands are recorded only
- * while the lesson flag is up; Turn off leaves the .zshrc as it was.
+ * while the lesson flag names a live engine (a killed engine's flag is ignored); Turn off leaves the .zshrc as it was.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { HOOK_ZSH, install, nodeDeps, RC_END, RC_START, remove, status, withoutBlock, type ShellDeps } from '../src/main/features/shellhook'
+import { HOOK_ZSH, install, nodeDeps, RC_END, RC_START, refreshHook, remove, status, withoutBlock, type ShellDeps } from '../src/main/features/shellhook'
 
 function fakeDeps(files: Record<string, string>, over: Partial<ShellDeps> = {}): ShellDeps {
   return {
@@ -62,6 +62,18 @@ describe('shell hook: rules', () => {
     install(fakeDeps(files, { env: { SHELL: '/bin/zsh', ZDOTDIR: '/Users/me/.config/zsh' } }))
     assert.ok(files['/Users/me/.config/zsh/.zshrc'].startsWith(RC_START))
   })
+  test('an install from an older build gets this build\'s hook on launch; off stays off', () => {
+    const files: Record<string, string> = { '/Users/me/.zshrc': '' }
+    const d = fakeDeps(files)
+    install(d)
+    files['/Users/me/.miyagi/shell/hook.zsh'] = '# an older hook: [[ -e "$_miyagi_dir/active" ]]'
+    assert.equal(refreshHook(d), true)
+    assert.equal(files['/Users/me/.miyagi/shell/hook.zsh'], HOOK_ZSH)
+    assert.equal(refreshHook(d), false, 'already current')
+    remove(d)
+    assert.equal(refreshHook(d), false)
+    assert.ok(!('/Users/me/.miyagi/shell/hook.zsh' in files), 'Turn off is never undone')
+  })
   test('a block someone half-deleted is left alone', () => {
     assert.equal(withoutBlock(`a\n${RC_START}\nsource x\n`), `a\n${RC_START}\nsource x\n`)
     assert.equal(withoutBlock(`a\n\n${RC_START}\nx\n${RC_END}\nb\n`), 'a\nb\n')
@@ -87,7 +99,14 @@ describe('shell hook: a real zsh', { skip: zsh ? false : 'zsh is not installed' 
     }
     run('echo before') // no lesson: nothing recorded
     assert.ok(!existsSync(join(shellDir, 'commands.log')))
-    writeFileSync(join(shellDir, 'active'), '')
+    // A flag the engine left behind when it was killed (its pid is gone): still nothing recorded.
+    const gone = spawnSync('true').pid
+    const now = Math.floor(Date.now() / 1000)
+    writeFileSync(join(shellDir, 'active'), `${gone} ${now}\n`)
+    run('echo orphaned')
+    assert.ok(!existsSync(join(shellDir, 'commands.log')))
+    // A live engine's flag (server/workspace/shell_hook.py set_active: "<pid> <epoch seconds>"); this test stands in.
+    writeFileSync(join(shellDir, 'active'), `${process.pid} ${now}\n`)
     mkdirSync(join(home, 'lesson'))
     run(`cd ${join(home, 'lesson')}\necho hi\nfalse\nprint -r -- "café"`)
     const log = readFileSync(join(shellDir, 'commands.log'))
