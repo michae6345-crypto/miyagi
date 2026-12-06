@@ -841,14 +841,17 @@ const HERO: Record<string, { file: string; Draw: (props: { p: Pal }) => ReactNod
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = '"Bricolage Grotesque", system-ui, sans-serif'
 
-function Project({ p, track }: { p: Pal; track: string }): ReactNode {
+/** `aside`: the project drawn smaller on the left, leaving the right for a lesson's real snapshot (LessonOnProject). */
+function Project({ p, track, aside = false }: { p: Pal; track: string; aside?: boolean }): ReactNode {
   const h = HERO[track] ?? HERO.python
   const chip = h.file.length * 7.4 + 34
   return (
     <g>
-      <Backdrop p={p} cx={250} cy={150} r={110} />
-      <circle cx={40} cy={160} r={46} fill={p.soft} />
-      <h.Draw p={p} />
+      <Backdrop p={p} cx={aside ? 90 : 250} cy={150} r={110} />
+      <circle cx={aside ? 280 : 40} cy={160} r={46} fill={p.soft} />
+      <g transform={aside ? 'translate(-30 46) scale(0.64)' : undefined}>
+        <h.Draw p={p} />
+      </g>
       {/* The file the project lives in. */}
       <rect x={14} y={12} width={chip} height={24} rx={12} fill={INK} />
       <circle cx={28} cy={24} r={4} fill={p.acc} />
@@ -1239,6 +1242,27 @@ export function shotFor(seed: string | undefined, art: Art): string | undefined 
   return stand ? SHOTS[stand] : undefined
 }
 
+/** The coding-language plan a lesson key belongs to ("intro-python--4"), if it is one with a drawn project. */
+function codingPlanOf(lesson: string): CatalogPlan | undefined {
+  const plan = planById(lesson.replace(/--\d+$/, ''))
+  return plan && plan.group === 'language' && HERO[plan.track] ? plan : undefined
+}
+
+/** The plan's project on the left and the lesson's real snapshot on the right, framed (rounded, a soft drop, a white rim). */
+function LessonOnProject({ shot, plan }: { shot: string; plan: CatalogPlan }): ReactNode {
+  const p = pal(hueOf(plan.id, 'project'))
+  return (
+    <>
+      <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+        <Project p={p} track={plan.track} aside />
+      </svg>
+      <span className="mg-thumb-svg absolute block overflow-hidden" style={{ right: '4%', bottom: '8%', width: '60%', aspectRatio: '16 / 9', borderRadius: 8, boxShadow: `0 0 0 2px ${WHITE}, 3px 6px 0 ${alpha(INK, 0.16)}` }}>
+        <img src={shot} alt="" loading="lazy" decoding="async" draggable={false} className="block h-full w-full" style={{ objectFit: 'cover', objectPosition: '30% 50%' }} />
+      </span>
+    </>
+  )
+}
+
 /**
  * The picture. `w` sets the width; height follows a 16:9 card (or `h`). `seed` (a plan's id) picks its pastel, so
  * neighbouring plans differ; without one, the kind's own pastel.
@@ -1247,9 +1271,14 @@ export function Thumb({ art, w, h, radius, seed, lesson }: { art: Art; w: number
   const p = pal(hueOf(seed, art))
   // A lesson's picture is that lesson's own snapshot, or its drawing: never its plan's or another lesson's screenshot.
   const shot = lesson !== undefined ? (lesson ? LESSON_SHOTS[lesson] : undefined) : shotFor(seed, art)
+  // A coding lesson (founder, Dec 6: "combine B and C"): its plan's colored project, with the lesson's real snapshot
+  // floating over it as a framed card, so it's both the real thing and in color.
+  const coding = shot && lesson ? codingPlanOf(lesson) : undefined
   return (
-    <span aria-hidden data-thumb={art} data-shot={shot ? '' : undefined} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: p.bg }}>
-      {shot ? (
+    <span aria-hidden data-thumb={art} data-shot={shot ? '' : undefined} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: coding ? pal(hueOf(coding.id, 'project')).bg : p.bg }}>
+      {coding && shot ? (
+        <LessonOnProject shot={shot} plan={coding} />
+      ) : shot ? (
         <img src={shot} alt="" loading="lazy" decoding="async" draggable={false} className="mg-thumb-svg absolute inset-0 h-full w-full" style={{ objectFit: 'cover' }} />
       ) : (
         <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="mg-thumb-svg absolute inset-0 h-full w-full">
