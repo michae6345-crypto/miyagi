@@ -192,6 +192,14 @@ def _file_blocker(step: dict, check: dict, files: dict[str, str] | None, screen:
 
 SAVE_FIRST = "Save with ⌘S so I can check it"
 
+
+def _error_seen(check: dict | None, verdict: dict) -> bool:
+    """Claude sees what a `screen_absent` check forbids (an error) with evidence, so the machine's pass, which only
+    means the pattern was not read (often because the check names an app that is hidden, e.g. "no ERROR in Terminal"
+    while SQLTools shows the error inside VS Code), must not count toward the step being done."""
+    return (bool(check) and check.get("type") == "screen_absent" and verdict.get("verdict") == "not_done"
+            and float(verdict.get("confidence") or 0) >= PASS_CONFIDENCE and bool((verdict.get("evidence") or "").strip()))
+
 _SHELL = re.compile(r"^\s*(\$\s*)?(python3?|pip3?|uv|npm|npx|node|yarn|pnpm|git|cd|ls|cargo|go|ruby|bash|sh|make|pytest|"
                     r"flask|streamlit|jupyter)\b(?!\s*[.(=\[])")
 _PY_RUN = re.compile(r"\bpython3?(?:\.\d+)?\s+([\w./-]+\.py)\b")
@@ -282,7 +290,9 @@ async def judge_step(step: dict, screen: Any = None, files: dict[str, str] | Non
             out[v["check_id"]] = {"verdict": verdict, "reason": reason, "evidence": v.get("evidence", "")}
     for cid in by_id - out.keys():
         out[cid] = {"verdict": "unsure", "reason": "not judged", "evidence": ""}
-    done = bool(checks) and all(status.get(c["id"], {}).get("status") == "pass" or out[c["id"]]["verdict"] == "done" for c in checks)
+    errors = {v["check_id"] for v in data.get("checks") or [] if _error_seen(check_by_id.get(v.get("check_id")), v)}
+    done = bool(checks) and not errors and all(
+        status.get(c["id"], {}).get("status") == "pass" or out[c["id"]]["verdict"] == "done" for c in checks)
     missing = "" if done else card_text(data.get("missing") or next((o["reason"] for o in out.values()
                                                                       if o["verdict"] != "done"), ""), step)
     where = None
@@ -389,7 +399,9 @@ class StepJudge:
                     "stepId": sid, "checkId": c["id"], "label": c.get("label", ""), "status": "pass",
                     "detail": clamp_words(f"Claude saw it on screen: {saw}", 24)}})
         # the step's overall verdict: every check passed by the machine or seen done by Claude (as judge_step)
-        done = bool(checks) and all(status.get(c["id"], {}).get("status") == "pass" or c["id"] in seen for c in checks)
+        errors = {v["check_id"] for v in verdicts if _error_seen(by_id[v["check_id"]], v)}  # an error on screen
+        done = bool(checks) and not errors and all(
+            status.get(c["id"], {}).get("status") == "pass" or c["id"] in seen for c in checks)
         card = None
         other = next((s for s in steps if s["id"] == data.get("on_step_id") and s["id"] != sid), None)
         idx = {s["id"]: i for i, s in enumerate(steps)}
@@ -406,8 +418,8 @@ class StepJudge:
             card = {"stepId": sid, "kind": "step", "source": "judge", "verdict": "done", "title": "Looks done?",
                     "body": summary or clamp_words(disagree[0].get("evidence") or disagree[0].get("reason", ""), 12),
                     "actions": ["confirm"], "checkIds": [c["id"] for c in checks if c["id"] in seen]}
-        elif disagree:  # Claude sees part of it but the step isn't done: say what's left, never "Looks done?"
-            left = [c["id"] for c in checks if c["id"] not in seen and status.get(c["id"], {}).get("status") != "pass"]
+        elif disagree or errors:  # Claude sees part of it (or an error) but the step isn't done: say what's left, never "Looks done?"
+            left = [c["id"] for c in checks if c["id"] in errors or (c["id"] not in seen and status.get(c["id"], {}).get("status") != "pass")]
             why = (data.get("missing") or next((v.get("reason", "") for v in verdicts
                                                 if v["check_id"] in left and v["verdict"] == "not_done"), "")
                    or f"Still missing: {by_id[left[0]].get('label') or left[0]}")

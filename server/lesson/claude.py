@@ -16,7 +16,6 @@ import os
 import re
 
 import anthropic
-import httpx
 from jsonschema import Draft202012Validator
 
 from server import config as server_config
@@ -82,7 +81,9 @@ _client_sig: str | None = None
 
 # A slow or dead network must not hold a build for the SDK default (600 s, 2 retries): every call streams (some with adaptive thinking, whose first byte can be slow), so
 # `read` (120 s) is the longest silence between chunks; connect/write/pool are short. The overall cap is the build deadline (session.py).
-CLIENT_TIMEOUT = httpx.Timeout(120.0, connect=10.0, write=20.0, pool=10.0)
+# anthropic.Timeout, never httpx.Timeout: the SDK moved to httpx2 (anthropic 2.x) and refuses an httpx object with a
+# TypeError at client creation, which failed every lesson build on a fresh install (pyproject asks anthropic>=2.8).
+CLIENT_TIMEOUT = anthropic.Timeout(120.0, connect=10.0, write=20.0, pool=10.0)
 CLIENT_MAX_RETRIES = 2
 
 
