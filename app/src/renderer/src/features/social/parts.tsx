@@ -1,35 +1,40 @@
 /**
- * Feature: social. Small pieces both pages share: the initial avatar (neutral, no photos at launch), the gate for a
- * signed-out learner or a cloud without social, and the quiet note line. Chrome only: no pastel, no green, no hue.
+ * Feature: social. Small pieces both pages share: a person as their bon in their color, the gate for a signed-out
+ * learner or a cloud without social, and the quiet note line. Color comes from each person's bon (founder, Dec 6:
+ * "hella colorful"); chrome stays neutral and green still only means passed.
  */
 import { CloudOff, LogIn } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
-import { color, v4c, v4type } from '../../core/theme'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { color, v4type } from '../../core/theme'
+import { Character, type Mood } from '../buddy/Character'
+import { useGrowth } from '../buddy/growth'
+import { PICKS, SKINS, type Skin } from '../buddy/palette'
+import { useSkinName } from '../buddy/skin'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { QuietButton } from '../../core/ui/buttons'
 import { openAccountSurface } from '../shell/sheet'
 import { Empty } from '../shell/ui'
-import type { Avail } from './store'
+import type { Bon } from './model'
+import { syncBon, useSocial, type Avail } from './store'
 
-/** A person's initial in a neutral circle. `you` gets the ink ring, nothing louder. */
-export function Avatar({ initial, size = 28, you = false, style }: { initial: string; size?: number; you?: boolean; style?: CSSProperties }): ReactNode {
+/** A person's bon colors (features/buddy palette.ts SKINS): the color they picked for their bon. */
+export const skinOf = (bon: Bon): Skin => SKINS[bon.skin]
+/** A wash of someone's bon color (pct of it over the page): their rows, their bubbles, their bar. */
+export const hue = (bon: Bon, pct: number): string => `color-mix(in srgb, ${skinOf(bon).body} ${pct}%, transparent)`
+
+/**
+ * A person as their bon (founder, Dec 6: "each person's bon, with their color"): their own bon, grown as far as theirs
+ * has, on a disc of its color. No photos, no initials: nothing that identifies the person beyond the name beside it.
+ * `you` adds an ink ring. Mood: happy once they passed a step this week, calm otherwise (never sleepy or sad).
+ */
+export function Avatar({ bon, size = 30, you = false, mood = 'calm', style }: { bon: Bon; size?: number; you?: boolean; mood?: Mood; style?: CSSProperties }): ReactNode {
   return (
     <span
       aria-hidden
-      className="inline-grid shrink-0 place-items-center select-none"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: '50%',
-        background: v4c.fill2,
-        color: color.text,
-        fontSize: Math.round(size * 0.42),
-        fontWeight: 600,
-        boxShadow: you ? `inset 0 0 0 1.5px ${color.text}` : `inset 0 0 0 1px ${v4c.hair}`,
-        ...style
-      }}
+      className="relative inline-grid shrink-0 place-items-center select-none"
+      style={{ width: size, height: size, borderRadius: '50%', background: hue(bon, 55), boxShadow: you ? `0 0 0 2px ${color.text}` : undefined, ...style }}
     >
-      {initial}
+      <Character skin={skinOf(bon)} level={bon.level} size={Math.round(size * 0.86)} mood={mood} />
     </span>
   )
 }
@@ -61,4 +66,16 @@ export function Gate({ avail, what }: { avail: Avail; what: 'friends' | 'boards'
       line="This version of miyagi can’t reach them yet."
     />
   )
+}
+
+/** Your own bon (the color you picked, the level it has grown to), kept in step with what friends see. */
+export function useMyBon(): Bon {
+  const name = useSkinName()
+  const level = useGrowth((g) => g.level)
+  const skin = PICKS.includes(name) ? name : 'sand'
+  const loaded = useSocial((s) => !!s.me)
+  useEffect(() => {
+    if (loaded) void syncBon({ skin, level })
+  }, [loaded, skin, level])
+  return { skin, level }
 }

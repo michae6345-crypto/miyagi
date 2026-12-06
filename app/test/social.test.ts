@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { cleanBoard, cleanFriends, cleanMe, cleanMessages, draftText, friendsLine, globalLine, ordinal, readCode, resetsIn, showCode, type Board } from '../src/renderer/src/features/social/model'
+import { cleanBoard, cleanBon, cleanFriends, cleanMe, cleanMessages, draftText, friendsLine, globalLine, ordinal, readCode, resetsIn, showCode, type Board } from '../src/renderer/src/features/social/model'
 
 const DIR = join(__dirname, '../src/renderer/src/features/social')
 
@@ -43,6 +43,19 @@ describe('social: cleaning what crosses IPC', () => {
     const b = cleanBoard({ week: { start: '2026-11-30', end: '2026-12-06' }, entries: [{ id: 'u_ana0000000', name: 'Ana', rank: 0, reps: 0 }], you: { rank: 2, reps: 8, of: 3 } }, 'friends')
     assert.equal(b?.entries[0].rank, null)
     assert.deepEqual(b?.you, { rank: 2, reps: 8, of: 3 })
+  })
+})
+
+describe('social: each person as their bon', () => {
+  it('only the colors the app offers, levels 1 to 8, else the bon a new learner starts with', () => {
+    assert.deepEqual(cleanBon({ skin: 'lilac', level: 6 }), { skin: 'lilac', level: 6 })
+    assert.deepEqual(cleanBon({ skin: 'cream-sage', level: 3 }), { skin: 'sand', level: 3 }) // stage-only skins aren't offered
+    assert.deepEqual(cleanBon({ skin: 'url(evil)', level: 99 }), { skin: 'sand', level: 8 })
+    assert.deepEqual(cleanBon(undefined), { skin: 'sand', level: 1 })
+  })
+  it('every person that crosses IPC carries one', () => {
+    const f = cleanFriends({ friends: [{ id: 'u_maya000000', name: 'Maya O.', week: 3, bon: { skin: 'sky', level: 4 } }] })
+    assert.deepEqual(f.friends[0].bon, { skin: 'sky', level: 4 })
   })
 })
 

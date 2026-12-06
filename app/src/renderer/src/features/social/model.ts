@@ -7,8 +7,12 @@
  * miyagi-cloud's /v1/social routes answer (cloud/social.py). The browser stage answers from fixtures (web.ts).
  */
 
+import { PICKS, type SkinName } from '../buddy/palette'
+
 export type Band = '' | '13-17' | '18+'
-export type Person = { id: string; name: string; initial: string }
+/** A person's bon as others see it: the color they picked for it and how far it has grown (features/buddy). */
+export type Bon = { skin: SkinName; level: number }
+export type Person = { id: string; name: string; initial: string; bon: Bon }
 export type Me = Person & { code: string; global: boolean; band: Band }
 export type Friend = Person & { week: number; since?: number }
 export type Pending = Person & { at?: number }
@@ -34,13 +38,23 @@ export function initialOf(name: string): string {
   return m ? m[0].toLocaleUpperCase() : '?'
 }
 
+export const DEFAULT_BON: Bon = { skin: 'sand', level: 1 }
+
+/** Only a color the app offers (buddy PICKS) and a level 1..8; anything else is the bon a new learner starts with. */
+export function cleanBon(raw: unknown): Bon {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const skin = PICKS.find((p) => p === r.skin) ?? DEFAULT_BON.skin
+  const level = typeof r.level === 'number' && Number.isFinite(r.level) ? Math.max(1, Math.min(8, Math.round(r.level))) : 1
+  return { skin, level }
+}
+
 export function cleanPerson(raw: unknown): Person | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const id = str(r.id, 16)
   const name = str(r.name, NAME_MAX).trim()
   if (!ID_RE.test(id) || !name) return null
-  return { id, name, initial: initialOf(name) }
+  return { id, name, initial: initialOf(name), bon: cleanBon(r.bon) }
 }
 
 export function cleanMe(raw: unknown): Me | null {

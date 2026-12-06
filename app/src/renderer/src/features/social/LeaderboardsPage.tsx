@@ -1,24 +1,25 @@
 /**
- * Feature: social. The Leaderboards page (docs/SOCIAL.md section 3): steps passed this week, Friends and Global.
+ * Feature: social. The Leaderboards page (docs/SOCIAL.md section 3): steps passed this week, Friends and Global, in
+ * color (founder, Dec 6): every person is their bon in the color they picked.
  *
- * Calm on purpose (the dashboard's "no leaderboards" rule became "leaderboards, but kind"): everyone starts at zero on
- * Monday; ties share a rank; a friend with nothing yet reads "Not yet this week", never greyed out or hidden; no arrows,
- * no medals, no crown, no green (green means passed). Global outside the top 50 says "top N%", never "#3,412".
+ *   garden     the picture: each bon standing on a column of its own color, as tall as that week's steps; a bon with
+ *              nothing yet stands on the ground, calm (never sad, never greyed out)
+ *   table      rank, bon and name, a bar of the week in their color and the number
+ *   rail       your week on a card of your bon's color, the global opt-in (never for 13-17), how it counts
  *
- *   Friends    you and your friends, this week or last week
- *   Global     opt-in (a switch in the rail with exactly what others will see); never for a 13-17 learner
- *   rail       your week (steps, place), when it starts over, how it counts
+ * Kind on purpose: weekly (everyone starts at zero on Monday), ties share a rank, 0 reads "Not yet this week", no
+ * arrows, medals or crowns, no loss copy, and green still only means passed. Global outside the top 50 says "top N%".
  */
 import { UserPlus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { color, v4type } from '../../core/theme'
+import { color, v4c, v4type } from '../../core/theme'
 import { QuietButton } from '../../core/ui/buttons'
 import { Segmented, Toggle } from '../../core/ui/controls'
-import { MiyagiMark } from '../../core/ui/Mark'
+import { Character } from '../buddy/Character'
 import { setPage } from '../shell/store'
-import { Empty, PageFrame, PageHeader, Section, Stats, Table, Tag, TwoCol } from '../shell/ui'
+import { Empty, PageFrame, PageHeader, Section, Table, TwoCol } from '../shell/ui'
 import { friendsLine, globalLine, ordinal, resetsIn, weekLabel, type Board, type BoardKind, type Entry, type WeekKind } from './model'
-import { Avatar, Gate, Note } from './parts'
+import { Avatar, Gate, Note, skinOf, useMyBon } from './parts'
 import { loadBoard, loadSocial, setGlobal, useSocial } from './store'
 
 export function LeaderboardsPage({ active = true }: { active?: boolean }): ReactNode {
@@ -27,9 +28,9 @@ export function LeaderboardsPage({ active = true }: { active?: boolean }): React
   const [week, setWeek] = useState<WeekKind>('this')
   const w: WeekKind = kind === 'global' ? 'this' : week
   const board = useSocial((s) => s.boards[`${kind}:${w}`])
+  useMyBon()
   useEffect(() => {
-    if (!active) return
-    void loadSocial()
+    if (active) void loadSocial()
   }, [active])
   useEffect(() => {
     if (active) void loadBoard(kind, w)
@@ -77,49 +78,85 @@ export function LeaderboardsPage({ active = true }: { active?: boolean }): React
   )
 }
 
+const GARDEN_H = 150
+
+/** Each bon on a column of its own color, as tall as its steps. The tallest fills the box; zero stands on the ground. */
+function Garden({ entries, label }: { entries: Entry[]; label: string }): ReactNode {
+  const top = Math.max(1, ...entries.map((e) => e.reps))
+  return (
+    <div role="img" aria-label={label} data-social-garden className="flex items-end" style={{ gap: 8, padding: '8px 4px 0', borderBottom: `2px solid ${v4c.hair2}`, marginBottom: 18, overflowX: 'auto', scrollbarWidth: 'none' }}>
+      {entries.map((e) => {
+        const h = e.reps ? Math.max(18, Math.round((e.reps / top) * GARDEN_H)) : 6
+        return (
+          <div key={e.id} className="flex min-w-0 flex-col items-center" style={{ flex: '1 0 56px', maxWidth: 96 }}>
+            <span style={{ ...v4type.meta, fontWeight: 700, color: color.text, marginBottom: 2 }}>{e.reps || ''}</span>
+            <Character skin={skinOf(e.bon)} level={e.bon.level} size={e.you ? 50 : 44} mood={e.reps ? (e.rank === 1 ? 'happy' : 'calm') : 'calm'} />
+            <span style={{ width: '100%', height: h, marginTop: -4, borderRadius: '10px 10px 0 0', background: skinOf(e.bon).body, boxShadow: e.you ? `inset 0 0 0 2px ${color.onPastel}` : undefined }} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function Main({ kind, board, week }: { kind: BoardKind; board: Board | null | undefined; week: WeekKind }): ReactNode {
+  const mine = useMyBon()
   if (board === undefined) return <p style={{ ...v4type.body, color: color.label, marginTop: 26 }}>Loading the board…</p>
   if (board === null) return <Note text="The board didn’t load. It tries again when you come back." />
-  const onlyYou = kind === 'friends' && board.entries.length <= 1
-  if (onlyYou)
+  if (kind === 'friends' && board.entries.length <= 1)
     return (
       <Empty
-        mark={<MiyagiMark size={28} />}
+        mark={<Avatar bon={mine} size={64} mood="curious" />}
         title="A board for you and your friends"
-        line="Add a friend and you’ll see each other’s week here."
+        line="Add a friend and your bons grow side by side here."
         action={<QuietButton label="Add a friend" icon={UserPlus} onClick={() => setPage('friends')} />}
       />
     )
   if (!board.entries.length) return <Note text="No one has passed a step yet this week. Yours could be the first." />
+  // Your own row always wears the bon you have now (a color picked a moment ago shows before the board refreshes).
+  const entries = board.entries.map((e) => (e.you ? { ...e, bon: mine } : e))
+  const top = Math.max(1, ...entries.map((e) => e.reps))
+  const garden = kind === 'friends' ? entries : entries.slice(0, 10)
   return (
     <Section first title={kind === 'friends' ? (week === 'last' ? 'Last week' : 'This week') : 'Top 50 this week'}>
+      <Garden entries={garden} label={kind === 'friends' ? 'Your friends’ bons, each as tall as their steps' : 'The top ten bons this week'} />
       <Table<Entry>
         label={kind === 'friends' ? 'Friends leaderboard' : 'Global leaderboard'}
         fixed
         rowKey={(e) => e.id}
-        rows={board.entries}
+        rows={entries}
         current={(e) => e.you}
         columns={[
-          { key: 'rank', label: '', width: 44, cell: (e) => <span style={{ ...v4type.meta, color: e.rank ? color.text : color.faint, fontWeight: 550 }}>{e.rank ?? ''}</span> },
+          { key: 'rank', label: '', width: 40, cell: (e) => <span style={{ ...v4type.meta, color: e.rank ? color.text : color.faint, fontWeight: 650 }}>{e.rank ?? ''}</span> },
           {
             key: 'name',
             label: 'Name',
             cell: (e) => (
               <span className="flex min-w-0 items-center gap-[10px]" data-social-entry={e.you ? 'you' : e.id}>
-                <Avatar initial={e.initial} size={24} you={e.you} />
+                <Avatar bon={e.bon} size={30} you={e.you} mood={e.reps ? 'happy' : 'calm'} />
                 <span className="truncate" style={{ ...v4type.row, color: color.text }}>
                   {e.name}
+                  {e.you && <span style={{ fontWeight: 450, color: color.label }}> (you)</span>}
                 </span>
-                {e.you && <Tag tone="out">You</Tag>}
               </span>
             )
           },
           {
-            key: 'steps',
+            key: 'week',
             label: 'Steps',
-            width: 150,
+            width: '42%',
             align: 'right',
-            cell: (e) => <span style={{ ...v4type.meta, color: e.reps ? color.text : color.label }}>{e.reps ? e.reps : week === 'last' ? 'Rested' : 'Not yet this week'}</span>
+            cell: (e) =>
+              e.reps ? (
+                <span className="flex items-center justify-end gap-[10px]">
+                  <span className="block min-w-0 flex-1 overflow-hidden" style={{ height: 10, borderRadius: 5, background: v4c.track }}>
+                    <span className="block h-full" style={{ width: `${(e.reps / top) * 100}%`, borderRadius: 5, background: skinOf(e.bon).body }} />
+                  </span>
+                  <span style={{ ...v4type.meta, fontWeight: 650, color: color.text, minWidth: 24 }}>{e.reps}</span>
+                </span>
+              ) : (
+                <span style={{ ...v4type.meta, color: color.label }}>{week === 'last' ? 'Rested' : 'Not yet this week'}</span>
+              )
           }
         ]}
       />
@@ -130,23 +167,34 @@ function Main({ kind, board, week }: { kind: BoardKind; board: Board | null | un
 function Rail({ kind, board, week }: { kind: BoardKind; board: Board | null | undefined; week: WeekKind }): ReactNode {
   const me = useSocial((s) => s.me)
   const note = useSocial((s) => s.note)
+  const mine = useMyBon()
   const teen = me?.band === '13-17'
   const you = board?.you
+  const size = board?.entries.length ?? 0
   return (
     <>
       {you && (
-        <Section first title={week === 'last' ? 'Your last week' : 'Your week'}>
-          <Stats
-            size="sm"
-            items={[
-              { value: you.reps, label: you.reps === 1 ? 'step passed' : 'steps passed' },
-              ...(you.rank && (kind === 'friends' ? (board?.entries.length ?? 0) > 1 : you.rank <= 50) ? [{ value: ordinal(you.rank), label: kind === 'friends' ? `of ${board?.entries.length ?? 0} on your board` : `of ${you.of} this week` }] : [])
-            ]}
-          />
-          <p className="m-0" style={{ ...v4type.body, color: color.label, marginTop: 12 }}>
-            {kind === 'friends' ? friendsLine(board) : globalLine(board)}
-          </p>
-        </Section>
+        <section data-social-you-card aria-label={week === 'last' ? 'Your last week' : 'Your week'} style={{ marginTop: 26, padding: 18, borderRadius: 18, background: skinOf(mine).body, color: color.onPastel }}>
+          <div className="flex items-center gap-[12px]">
+            <Character skin={skinOf(mine)} level={mine.level} size={60} mood={you.reps ? 'happy' : 'calm'} />
+            <div className="flex flex-col">
+              <span style={{ fontSize: 34, lineHeight: '38px', fontWeight: 700, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>{you.reps}</span>
+              <span style={{ ...v4type.meta, opacity: 0.8 }}>{you.reps === 1 ? 'step' : 'steps'} {week === 'last' ? 'last week' : 'this week'}</span>
+            </div>
+            {you.rank && (kind === 'friends' ? size > 1 : you.rank <= 50) && (
+              <div className="ml-auto flex flex-col items-end">
+                <span style={{ fontSize: 22, lineHeight: '26px', fontWeight: 700 }}>{ordinal(you.rank)}</span>
+                <span style={{ ...v4type.meta, opacity: 0.8 }}>{kind === 'friends' ? `of ${size}` : 'worldwide'}</span>
+              </div>
+            )}
+          </div>
+          {/* The sentence only where the numbers above don't already say it: nothing yet, or a global place past 50. */}
+          {(!you.reps || (kind === 'global' && (!you.rank || you.rank > 50))) && (
+            <p className="m-0" style={{ ...v4type.body, marginTop: 12 }}>
+              {kind === 'friends' ? friendsLine(board ?? null) : globalLine(board ?? null)}
+            </p>
+          )}
+        </section>
       )}
       {kind === 'global' && (
         <Section first={!you} title="The global board">
@@ -163,7 +211,7 @@ function Rail({ kind, board, week }: { kind: BoardKind; board: Board | null | un
                 <Toggle label="Show me on the global board" on={!!me?.global} onChange={(v) => void setGlobal(v)} />
               </div>
               <p className="m-0" style={{ ...v4type.meta, color: color.label, marginTop: 4 }}>
-                {me?.global ? `Others see ${me.name} and your steps this week. Leave any time.` : `Off. If you join, others see ${me?.name ?? 'your name'} and your steps this week. Nothing else.`}
+                {me?.global ? `Others see ${me.name}, your bon and your steps this week. Leave any time.` : `Off. If you join, others see ${me?.name ?? 'your name'}, your bon and your steps this week. Nothing else.`}
               </p>
               {note && <Note text={note.text} ok={note.ok} />}
             </>

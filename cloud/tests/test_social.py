@@ -340,3 +340,58 @@ def test_delete_account(env):
     assert c.get("/v1/social/friends", headers=H("maya")).json()["friends"] == []
     for t in ("social_messages", "social_edges"):
         assert store.q(f"SELECT COUNT(*) AS n FROM {t}")[0]["n"] == 0
+
+
+# ---- bon and teen names ---------------------------------------------------------------------------------------------
+
+def test_bon_travels_with_the_person(env):
+    c, _, _ = env
+    maya = befriend(c, "sam", "maya")
+    assert c.get("/v1/social/me", headers=H("maya")).json()["bon"] == {"skin": "sand", "level": 1}
+    r = c.patch("/v1/social/me", json={"bon": {"skin": "lilac", "level": 5}}, headers=H("maya"))
+    assert r.json()["bon"] == {"skin": "lilac", "level": 5}
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["bon"] == {"skin": "lilac", "level": 5}
+    post_days(c, "maya", [("2026-12-01", 3)])
+    board = c.get("/v1/social/leaderboard", headers=H("sam")).json()
+    assert next(e for e in board["entries"] if e["id"] == maya)["bon"]["skin"] == "lilac"
+    assert c.patch("/v1/social/me", json={"bon": {"skin": "neon", "level": 2}}, headers=H("maya")).status_code == 400
+    assert c.patch("/v1/social/me", json={"bon": {"skin": "sky", "level": 9}}, headers=H("maya")).status_code == 422
+
+
+def test_teen_shows_first_name_only(env):
+    c, _, _ = env
+    befriend(c, "sam", "kid")
+    c.patch("/v1/social/me", json={"band": "13-17"}, headers=H("kid"))
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["name"] == "Jo"
+    c.patch("/v1/social/me", json={"name": "Jo Teenager"}, headers=H("kid"))
+    assert c.get("/v1/social/friends", headers=H("sam")).json()["friends"][0]["name"] == "Jo"
+    assert c.get("/v1/social/me", headers=H("kid")).json()["name"] == "Jo"
+
+
+# ---- privacy -------------------------------------------------------------------------------------------------------------
+
+def test_export_has_your_data_and_nobody_elses_secrets(env):
+    c, _, _ = env
+    maya = befriend(c, "sam", "maya")
+    c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
+    post_days(c, "sam", [("2026-12-01", 4)])
+    out = c.get("/v1/social/export", headers=H("sam")).json()
+    assert out["profile"]["name"] == "Sam R." and out["friends"][0]["id"] == maya
+    assert out["chats"][maya][0]["text"] == "hi" and out["activity"] == [{"day": "2026-12-01", "reps": 4}]
+    assert "sub-" not in str(out)  # no account id, ours or theirs
+    assert out["kept"] == {"messages_days": 90, "reports_days": 365}
+
+
+def test_logs_never_carry_who_talks_to_whom():
+    assert social.redact_path("/v1/social/chats/u_abcdefgh23/read") == "/v1/social/chats/u_*/read"
+    assert social.redact_path("/v1/social/friends") == "/v1/social/friends"
+
+
+def test_reports_expire_after_a_year(env):
+    c, clock, store = env
+    befriend(c, "eve", "sam")
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    c.post("/v1/social/reports", json={"id": eve, "reason": "spam"}, headers=H("sam"))
+    clock.t += social.KEEP_REPORTS_S + 7200
+    c.get("/v1/social/chats", headers=H("sam"))
+    assert store.q("SELECT COUNT(*) AS n FROM social_reports")[0]["n"] == 0

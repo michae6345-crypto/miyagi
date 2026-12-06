@@ -14,8 +14,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { color, v4c, v4type } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { Toggle } from '../../core/ui/controls'
-import { MAX_TEXT, msgTime, steps, type Message, type ReportReason } from './model'
-import { Avatar, Note } from './parts'
+import { LEVELS } from '../buddy/growth'
+import { MAX_TEXT, msgTime, steps, type Bon, type Message, type ReportReason } from './model'
+import { Avatar, hue, Note, skinOf, useMyBon } from './parts'
 import { block, closeChat, remove, report, send, useSocial } from './store'
 
 const COL = 760
@@ -26,6 +27,7 @@ export function Chat({ id }: { id: string }): ReactNode {
   const note = useSocial((s) => s.note)
   const [menu, setMenu] = useState(false)
   const [reporting, setReporting] = useState<{ messageId?: number } | null>(null)
+  const mine = useMyBon()
   const scroller = useRef<HTMLDivElement>(null)
   // Keep the newest message in view as messages arrive.
   useLayoutEffect(() => {
@@ -49,12 +51,12 @@ export function Chat({ id }: { id: string }): ReactNode {
       <header className="shrink-0" style={{ ...col, paddingTop: 32 }}>
         <div className="flex items-center gap-[12px]" style={{ minHeight: 44 }}>
           <QuietButton label="Friends" icon={ChevronLeft} onClick={closeChat} />
-          <Avatar initial={friend.initial} size={32} />
+          <Avatar bon={friend.bon} size={44} mood={friend.week ? 'happy' : 'calm'} />
           <span className="flex min-w-0 flex-col">
             <span className="truncate" style={{ ...v4type.h2, color: color.text }}>
               {friend.name}
             </span>
-            <span style={{ ...v4type.meta, color: color.label }}>{friend.week ? `${steps(friend.week)} this week` : 'Not yet this week'}</span>
+            <span style={{ ...v4type.meta, color: color.label }}>{friend.week ? `${steps(friend.week)} this week` : 'Not yet this week'} · bon: {LEVELS[friend.bon.level - 1]?.name ?? 'Seed'}</span>
           </span>
           <span className="relative ml-auto">
             <button
@@ -77,7 +79,7 @@ export function Chat({ id }: { id: string }): ReactNode {
           </span>
         </div>
         {reporting && <ReportPanel id={id} name={friend.name} messageId={reporting.messageId} onDone={() => setReporting(null)} />}
-        <div style={{ height: 1, background: v4c.hair, marginTop: 14 }} />
+        <div style={{ height: 3, borderRadius: 2, background: hue(friend.bon, 70), marginTop: 14 }} />
       </header>
       <div ref={scroller} data-social-messages className="min-h-0 flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: `${v4c.track} transparent` }}>
         <div className="flex flex-col" style={{ ...col, paddingTop: 16, paddingBottom: 16, gap: 4 }}>
@@ -87,7 +89,7 @@ export function Chat({ id }: { id: string }): ReactNode {
             </p>
           )}
           {messages.map((m, i) => (
-            <Bubble key={m.id} m={m} prev={messages[i - 1]} onReport={() => setReporting({ messageId: m.id })} />
+            <Bubble key={m.id} m={m} prev={messages[i - 1]} bon={m.from === 'me' ? mine : friend.bon} onReport={() => setReporting({ messageId: m.id })} />
           ))}
         </div>
       </div>
@@ -114,7 +116,7 @@ function MenuItem({ icon, label, onClick }: { icon: ReactNode; label: string; on
 
 const dayOf = (at: number): string => new Date(at * 1000).toDateString()
 
-function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: () => void }): ReactNode {
+function Bubble({ m, prev, bon, onReport }: { m: Message; prev?: Message; bon: Bon; onReport: () => void }): ReactNode {
   const mine = m.from === 'me'
   const now = Date.now()
   const newDay = !prev || dayOf(prev.at) !== dayOf(m.at)
@@ -134,8 +136,11 @@ function Bubble({ m, prev, onReport }: { m: Message; prev?: Message; onReport: (
             maxWidth: '72%',
             padding: '8px 12px',
             borderRadius: 14,
-            background: mine ? color.accent : v4c.fill2,
-            color: mine ? color.onAccent : color.text,
+            // Each side in its own bon's color, ink on the pastel (founder, Dec 6); the side tells whose it is.
+            background: skinOf(bon).body,
+            color: color.onPastel,
+            borderBottomRightRadius: mine ? 4 : 14,
+            borderBottomLeftRadius: mine ? 14 : 4,
             opacity: m.pending ? 0.6 : 1,
             userSelect: 'text'
           }}

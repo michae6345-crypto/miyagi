@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS social_profiles (
     hidden   INTEGER NOT NULL DEFAULT 0,  -- admin: off the global board
     code     TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
-    name_at  REAL NOT NULL DEFAULT 0
+    name_at  REAL NOT NULL DEFAULT 0,
+    bon_skin TEXT NOT NULL DEFAULT 'sand', -- their bon's color (one of BON_SKINS: the colors the app offers)
+    bon_level INTEGER NOT NULL DEFAULT 1   -- how far their bon has grown, 1..8 (app features/buddy growth.ts)
 );
 CREATE TABLE IF NOT EXISTS social_edges (
     a TEXT NOT NULL, b TEXT NOT NULL,     -- a < b
@@ -92,6 +94,7 @@ WRONG_CODES_PER_HOUR = 10
 MESSAGES_PER_MINUTE = 30
 MAX_TEXT = 1000
 KEEP_MESSAGES_S = 90 * 86400
+KEEP_REPORTS_S = 365 * 86400
 DAILY_REPS_CAP = 60
 ACTIVITY_BACK_DAYS = 14
 GLOBAL_TOP = 50
@@ -100,6 +103,9 @@ NAME_EVERY_S = 86400
 TEEN = "13-17"
 BANDS = ("", TEEN, "18+")
 REPORT_REASONS = ("spam", "harassment", "other")
+# The bon colors a learner can pick in the app (features/buddy palette.ts PICKS) and its growth levels (growth.ts).
+BON_SKINS = ("sand", "butter", "peach", "pink", "lilac", "sky", "mint")
+BON_LEVELS = range(1, 9)
 _NAME_RE = re.compile(r"^[\w .'\-]+$", re.UNICODE)
 
 
@@ -155,6 +161,20 @@ def default_name(claims: dict, teen: bool = False) -> str:
         return first
     initial = parts[-1][0].upper()
     return clean_name(f"{first} {initial}.") or first
+
+
+def teen_name(name: str) -> str:
+    """A 13-17 learner is shown by first name only, whatever they type (docs/SOCIAL.md section 4)."""
+    first = name.split(" ")[0].rstrip(".")
+    return clean_name(first) or "Learner"
+
+
+_PID_RE = re.compile(r"u_[a-z0-9]{10}")
+
+
+def redact_path(path: str) -> str:
+    """A request path for the log line: people's public ids hidden (who talks to whom never reaches the logs)."""
+    return _PID_RE.sub("u_*", path)
 
 
 def initial_of(name: str) -> str:
@@ -308,6 +328,7 @@ class SocialStore:
             return
         self._purged = now
         self.q("DELETE FROM social_messages WHERE at < ?", (now - KEEP_MESSAGES_S,))
+        self.q("DELETE FROM social_reports WHERE at < ?", (now - KEEP_REPORTS_S,))
 
     def delete_account(self, account: str) -> None:
         """Everything social about one account (called from /v1/account/delete). Reports they filed or that name them
@@ -326,8 +347,14 @@ class SocialStore:
 
 # --------------------------------------------------------------------------- bodies
 
+class BonBody(BaseModel):
+    skin: str = Field(max_length=16)
+    level: int = Field(ge=1, le=8)
+
+
 class PatchMe(BaseModel):
     name: str | None = Field(default=None, max_length=200)
+    bon: BonBody | None = None
     global_: bool | None = Field(default=None, alias="global")
     band: str | None = Field(default=None, max_length=8)
 
@@ -390,7 +417,9 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
         return sub, claims, None
 
     def card(row: sqlite3.Row) -> dict:
-        return {"id": row["pid"], "name": row["name"], "initial": initial_of(row["name"])}
+        name = teen_name(row["name"]) if row["band"] == TEEN else row["name"]
+        return {"id": row["pid"], "name": name, "initial": initial_of(name),
+                "bon": {"skin": row["bon_skin"], "level": int(row["bon_level"])}}
 
     def peer(pid: str) -> sqlite3.Row | None:
         return st.by_pid(pid) if re.fullmatch(r"u_[a-z0-9]{10}", pid or "") else None
@@ -415,7 +444,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
         if body.band is not None:
             if body.band not in BANDS:
                 return err(400, "bad_band", "Unknown age band.")
-            # A teen band turns global off at once; an adult band never turns it on by itself.
+            # A teen band turns global off at once (and names show as first name only, card()); an adult band never
+            # turns global on by itself.
             st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN 0 ELSE global END WHERE account = ?",
                  (body.band, body.band, TEEN, sub))
             row = st.profile(sub)
@@ -423,6 +453,10 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
             if body.global_ and row["band"] == TEEN:
                 return err(403, "teen_global", "The global board is for learners 18 and over.")
             st.q("UPDATE social_profiles SET global = ? WHERE account = ?", (int(body.global_), sub))
+        if body.bon is not None:
+            if body.bon.skin not in BON_SKINS:
+                return err(400, "bad_bon", "Unknown bon color.")
+            st.q("UPDATE social_profiles SET bon_skin = ?, bon_level = ? WHERE account = ?", (body.bon.skin, body.bon.level, sub))
         if body.name is not None:
             name = clean_name(body.name)
             if name is None:
@@ -710,6 +744,41 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
                 top.append(you_row)
             entries = top
         return {"board": board, "week": {"start": start, "end": end}, "entries": entries, "you": you}
+
+    # ---- your data -------------------------------------------------------------
+    @r.get("/export")
+    async def export(request: Request):
+        """Everything social this server keeps about you (privacy: the right to see your data). Your messages with
+        friends are both sides of your own chats; other people appear only as their public id and name."""
+        sub, _, bad = me(request)
+        if bad:
+            return bad
+        mine = st.profile(sub)
+        edges = st.q("SELECT * FROM social_edges WHERE a = ? OR b = ?", (sub, sub))
+        people = {}
+        for e in edges:
+            other = e["b"] if e["a"] == sub else e["a"]
+            p = st.profile(other)
+            if p:
+                people[other] = card(p) | {"state": e["state"], "since": e["at"], "asked_by_you": e["asker"] == sub}
+        chats = {}
+        for other, p in people.items():
+            a, b = pair(sub, other)
+            rows = st.q("SELECT * FROM social_messages WHERE a = ? AND b = ? ORDER BY id", (a, b))
+            if rows:
+                chats[p["id"]] = [msg(x, sub) for x in rows]
+        blocked = st.q("SELECT p.pid, p.name, b.at FROM social_blocks b JOIN social_profiles p ON p.account = b.blocked WHERE b.blocker = ?", (sub,))
+        activity = st.q("SELECT day, reps FROM social_activity WHERE account = ? ORDER BY day", (sub,))
+        reports = st.q("SELECT reason, note, at FROM social_reports WHERE reporter = ?", (sub,))
+        return {
+            "profile": view(mine) | {"created_at": mine["created_at"]},
+            "friends": list(people.values()),
+            "chats": chats,
+            "blocked": [{"id": x["pid"], "name": x["name"], "at": x["at"]} for x in blocked],
+            "activity": [dict(x) for x in activity],
+            "reports_you_filed": [dict(x) for x in reports],
+            "kept": {"messages_days": KEEP_MESSAGES_S // 86400, "reports_days": KEEP_REPORTS_S // 86400},
+        }
 
     # ---- admin ---------------------------------------------------------------
     @r.get("/admin/reports")

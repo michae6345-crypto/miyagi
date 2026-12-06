@@ -13,10 +13,9 @@
  * "Kai N." as a request; ZZZZZZZZ answers no_code. Maya answers your first message after a moment. Mock data only.
  */
 import { isElectron, registerWebHandler } from '../../bridge'
-import type { Band, Message } from './model'
+import type { Band, Bon, Message } from './model'
 
 type P = { id: string; name: string; week: number; last: number }
-const pid = (n: number): string => `u_${String(n).padStart(10, 'a').replace(/[^a-z0-9]/g, 'a').slice(0, 10)}`
 
 function setupWeb(): void {
   const variant = new URLSearchParams(location.search).get('social') ?? 'full'
@@ -26,7 +25,18 @@ function setupWeb(): void {
   const teen = variant === 'teen'
   const empty = variant === 'empty'
   const band: Band = teen ? '13-17' : '18+'
-  const me = { id: 'u_sam0000000', name: teen ? 'Sam' : 'Sam R.', code: 'K7QM4ZXP', global: variant === 'joined', band }
+  const me = { id: 'u_sam0000000', name: teen ? 'Sam' : 'Sam R.', code: 'K7QM4ZXP', global: variant === 'joined', band, bon: { skin: 'sand', level: 1 } as Bon }
+  // Each sample person's bon: the color they picked and how far it grew (features/buddy palette PICKS, growth 1..8).
+  const BONS: Record<string, Bon> = {
+    u_maya000000: { skin: 'lilac', level: 6 },
+    u_leo0000000: { skin: 'sky', level: 4 },
+    u_priya00000: { skin: 'peach', level: 5 },
+    u_tomk000000: { skin: 'butter', level: 3 },
+    u_ana0000000: { skin: 'pink', level: 2 },
+    u_jonah00000: { skin: 'mint', level: 2 },
+    u_rosa000000: { skin: 'peach', level: 1 },
+    u_kai0000000: { skin: 'butter', level: 1 }
+  }
   let myWeek = 14
   const myLast = 9
 
@@ -61,16 +71,19 @@ function setupWeb(): void {
     <A, R>(fn: (a: A) => R) =>
     (...args: unknown[]): R | { error: string } =>
       variant === 'signedout' ? err('sign_in') : fn(args[0] as A)
-  const card = (p: { id: string; name: string }): { id: string; name: string; initial: string } => ({ id: p.id, name: p.name, initial: p.name[0] })
+  const SKIN_CYCLE = ['mint', 'peach', 'lilac', 'butter', 'sky', 'pink', 'sand'] as const
+  const bonOf = (id: string): Bon => (id === me.id ? me.bon : (BONS[id] ?? { skin: SKIN_CYCLE[id.charCodeAt(id.length - 1) % SKIN_CYCLE.length], level: 1 + (id.charCodeAt(id.length - 2) % 8) }))
+  const card = (p: { id: string; name: string }): { id: string; name: string; initial: string; bon: Bon } => ({ id: p.id, name: p.name, initial: p.name[0], bon: bonOf(p.id) })
   const isFriend = (id: string): boolean => friends.some((f) => f.id === id)
 
   registerWebHandler('social:me', gate(() => ({ ...card(me), code: me.code, global: me.global, band: me.band })))
   registerWebHandler(
     'social:patch',
-    gate((p: { name?: string; global?: boolean }) => {
+    gate((p: { name?: string; global?: boolean; bon?: Bon }) => {
       if (p?.global === true && me.band === '13-17') return err('teen_global')
       if (typeof p?.global === 'boolean') me.global = p.global
       if (typeof p?.name === 'string') me.name = p.name.trim().slice(0, 24) || me.name
+      if (p?.bon && typeof p.bon === 'object') me.bon = p.bon
       return { ...card(me), code: me.code, global: me.global, band: me.band }
     })
   )
@@ -198,7 +211,7 @@ function setupWeb(): void {
     })
   }
   const FIRST = ['Ada', 'Ben', 'Chloe', 'Dev', 'Elif', 'Femi', 'Gus', 'Hana', 'Ivo', 'June', 'Kofi', 'Lena', 'Mo', 'Noor', 'Omar', 'Pia', 'Quinn', 'Ravi', 'Sara', 'Theo', 'Uma', 'Vik', 'Wren', 'Xia', 'Yara', 'Zed']
-  const crowd = Array.from({ length: 64 }, (_, i) => ({ id: pid(i + 1000), name: `${FIRST[i % FIRST.length]} ${String.fromCharCode(65 + ((i * 7) % 26))}.`, reps: Math.max(0, Math.round(58 - i * 0.92 - (i % 5))) }))
+  const crowd = Array.from({ length: 64 }, (_, i) => ({ id: `u_${'abcdefghjk'[i % 10]}${'mnpqrstuvw'[Math.floor(i / 10) % 10]}g0000000`, name: `${FIRST[i % FIRST.length]} ${String.fromCharCode(65 + ((i * 7) % 26))}.`, reps: Math.max(0, Math.round(58 - i * 0.92 - (i % 5))) }))
 
   registerWebHandler(
     'social:board',

@@ -24,6 +24,7 @@ import {
   errorLine,
   type Board,
   type BoardKind,
+  type Bon,
   type ChatSummary,
   type Friends,
   type Me,
@@ -215,4 +216,16 @@ let listTimer: ReturnType<typeof setInterval> | undefined
 export function watchList(on: boolean): void {
   clearInterval(listTimer)
   listTimer = on ? setInterval(() => void loadSocial(), POLL_LIST_MS) : undefined
+}
+
+// ---- your bon, as friends see it ---------------------------------------------------------------------------------------
+
+/** Send your bon's color and level when they differ from what the cloud has (you picked a new color, or it grew). */
+export async function syncBon(bon: Bon): Promise<void> {
+  const me = useSocial.getState().me
+  if (!me || (me.bon.skin === bon.skin && me.bon.level === bon.level)) return
+  useSocial.setState({ me: { ...me, bon } })
+  const r = await call('patch', { bon })
+  const fresh = r.ok ? cleanMe(r.data) : null
+  if (fresh) useSocial.setState({ me: fresh })
 }
