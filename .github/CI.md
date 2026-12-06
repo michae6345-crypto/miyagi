@@ -5,8 +5,8 @@ macOS runner minutes count 10x Linux ones, so the slow Mac suites run nightly, n
 | Workflow | Runner | When |
 | --- | --- | --- |
 | `ci.yml` | Linux; `mac-build` + `replay-mac` on macOS run only nightly (09:30 UTC) or by hand | every PR, every push to `main`, nightly, manual |
-| `engine-ci.yml` | Linux | PRs and `main` pushes touching `server/`, `shared/`, `cloud/` |
-| `app-ci.yml` `app` | Linux | PRs and `main` pushes touching `app/`: typecheck + all unit tests (`app/test/*.test.ts`), then the report guard |
+| `engine-ci.yml` (`engine`, `engine-cloud`) | Linux | PRs and `main` pushes touching `server/`, `shared/`, `cloud/` |
+| `app-ci.yml` `app-unit` | Linux | PRs and `main` pushes touching `app/`: typecheck + all unit tests (`app/test/*.test.ts`), then the report guard |
 | `app-ci.yml` `mac` | macOS | same trigger: only the four test files whose tests skip off darwin (`overlayWindow`, `overlayLifecycle`, `screenLayout`, `permissionsRefresh`) |
 | `app-e2e.yml` | macOS | nightly 09:00 UTC (1am Pacific) on `main`; manual; PRs labeled `run-ui-tests` that touch `app/` |
 | `app-visual.yml` | macOS | nightly 09:00 UTC on `main`; manual; PRs labeled `run-ui-tests` that touch `app/` |
@@ -55,3 +55,85 @@ about 15,000 a month.
 app-ci's Linux job adds roughly 3,000 Linux minutes a month (equal to ~300 Mac minutes in cost). Not counted
 above and unchanged here: `ci.yml`'s `mac-build` (main pushes, a full Electron build). Reviving `replay-mac` (for example
 on `macos-latest`, main pushes only, ~700 Mac min a month) is a separate decision.
+
+## Proposal (Dec 6): fit the free plan's 2,000 minutes and 500 MB
+
+Only the two job renames below are applied (in the PR that added this section). Every other change is for Michael to
+approve, and the deletes need his yes.
+
+**Measured, Nov 29 to Dec 6** (8 days, from the Actions API: each job's start and end, rounded up to the minute as
+GitHub bills it): 1,489 Linux minutes and 250 macOS minutes, about **4,000 billed minutes**, or about **15,000 a
+month**. The free plan includes 2,000 (Pro: 3,000). Billing itself isn't readable with our `gh` token (it needs the
+`user` scope), so check Settings › Billing for what has actually been charged.
+
+| Where the minutes go (8 days) | Billed |
+| --- | --- |
+| `app-visual` nightly: ~19 Mac minutes a run, x10 | 1,350 |
+| The engine tests twice per PR: `ci.yml` `server` and `engine-ci.yml` `engine`, ~8 min each | 870 |
+| `app-ci.yml` `mac` slice on every app PR push: 1 Mac minute, x10 | 730 |
+| `ci.yml` nightly Mac jobs (`mac-build` 4, `replay-mac` 1, x10) | 320 |
+| The app tests twice per PR: `ci.yml` `app` and `app-ci.yml` `app-unit` | 320 |
+| Everything else: `app-e2e` nightly (100), and Linux jobs of ~1 billed minute each | 400 |
+
+**Required on every PR, Linux only.** The same five as `tools/rulesets/main-prs.json`: `ci.yml`'s `server`, `app`,
+`cloud`, `gitleaks` and `contract`. The other workflows' jobs now have names of their own (`app-unit`,
+`engine-cloud`), so only these five can satisfy those checks.
+
+**Changes that keep them inside 2,000 a month:**
+1. `ci.yml` is the only workflow on `pull_request`. `engine-ci.yml` and `app-ci.yml` stop running on PRs: they repeat
+   `server` and `app`. Move what only they have into `ci.yml` first: the per-test timeout and the report guard
+   (`app-ci`), the `[tiger]` extra, the screencapture deselect and `cloud/tests` (`engine-ci`).
+2. `server` and `app` skip what the PR doesn't touch. The first step reads the PR's files (`gh pr view --json
+   files`, which needs `pull-requests: read`), and the later steps run only when `server/`, `cli/`, `evals/`, `shared/` (for `server`) or `app/`,
+   `vscode-ext/`, `shared/` (for `app`) changed. The job still finishes green, so it can stay required. That saves ~7
+   minutes on an app-only PR.
+3. Draft PRs run only `gitleaks` and `contract`. The full set runs when the PR is marked ready (add
+   `ready_for_review` to the PR event types; a job skipped by `if:` counts as passed). At least a quarter of the
+   PR runs above were on drafts.
+4. Nothing runs on a push to `main`: each push is a PR that was already tested. `hourly-ship.sh` waits for
+   `engine-ci` on `main` today. It could run the engine tests on the Mac instead, for example `tools/test-pr.sh main`
+   (it already runs the app tests there).
+5. Mac jobs run weekly (Sunday), by hand, or with the `run-ui-tests` label, never nightly: `app-e2e`, `replay-mac`
+   and the `mac` slice. `app-visual` (~190 billed minutes a run) runs by label or by hand only. `mac-build` stops:
+   the hourly ship already builds the notarized app every hour.
+
+Estimate at this week's pace (~240 PR pushes and ~70 merges a month), with half the pushes on drafts:
+
+| | Billed minutes a month |
+| --- | --- |
+| Draft pushes (`gitleaks`, `contract`, ~2 each) | ~240 |
+| Ready pushes (~6 app-only, ~13 with engine changes, ~9 on average) | ~1,080 |
+| Weekly Mac jobs (`app-e2e` 14, `replay-mac` 10, `mac` slice 10) | ~150 |
+| `app-visual` twice a month | ~380 |
+| Total | ~1,850 |
+
+Twice the pushes and it no longer fits. Then Pro (3,000 minutes), or a spending limit, is the answer, not fewer
+checks.
+
+**Artifact storage.** The free plan holds 500 MB of artifacts; live artifacts take **20.3 GB**. Since Dec 4, every
+upload fails with "Artifact storage quota has been hit": `mac-build` fails, and `app-visual` can't upload its report
+or new baselines, so stale baselines can't be refreshed either.
+
+| Artifact | Live | Size | Kept |
+| --- | --- | --- | --- |
+| `mac-app` (the raw .app, unusable once downloaded, per its own comment) | 38 | 14.9 GB | 90 days (default) |
+| `mac-zip` | 27 | 4.5 GB | 90 days (default) |
+| `app-visual-baselines` | 38 | 0.8 GB | 14 days |
+| `app-visual-report` | 40 | 0.5 GB | 14 days |
+| `app-e2e-report` | 47 | 0.07 GB | 14 days |
+
+To free it (Michael's yes first; deleting can't be undone):
+1. Stop uploading `mac-app` and `mac-zip` (`mac-build` goes away in change 5), or give them `retention-days: 3`.
+   The public download is the notarized DMG on the `mac` release, not this zip.
+2. `retention-days: 3` on the `app-visual` and `app-e2e` uploads, and 3 days as the repo default (Settings › Actions
+   › General › Artifact and log retention).
+3. Delete every `mac-app` and `mac-zip` artifact (19.4 GB), and every UI artifact except the newest of each (52 MB
+   left):
+
+```bash
+gh api --paginate 'repos/michae6345-crypto/miyagi/actions/artifacts?per_page=100' \
+  --jq '.artifacts[] | select(.expired | not) | select(.name == "mac-app" or .name == "mac-zip") | .id' \
+  | xargs -I{} gh api -X DELETE 'repos/michae6345-crypto/miyagi/actions/artifacts/{}'
+```
+
+GitHub recounts storage every 6 to 12 hours, so uploads work again after that.

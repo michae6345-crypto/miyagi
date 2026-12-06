@@ -100,7 +100,63 @@ describe('readRelease on ship-mac.sh output', () => {
 
   test('ship-mac.sh --publish titles the release and writes these notes', () => {
     const sh = readFileSync(join(APP, 'scripts', 'ship-mac.sh'), 'utf8')
-    assert.ok(sh.includes('gh release edit mac --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"'))
+    assert.ok(sh.includes('gh release edit "$TAG" --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"'))
     assert.ok(sh.includes('bash scripts/release-notes.sh "$VERSION" "$BUILD" > "$NOTES"'))
+  })
+})
+
+/**
+ * Release channels (docs/WORKFLOW.md): --channel stable (default) publishes to "mac", the release the update check reads;
+ * --channel beta to "mac-beta". Only the option block is run (from `ARCH=` up to `REPO=`), never the build.
+ */
+describe('ship-mac.sh --channel', () => {
+  const sh = readFileSync(join(APP, 'scripts', 'ship-mac.sh'), 'utf8')
+  const code = sh
+    .split('\n')
+    .filter((l) => !l.trim().startsWith('#'))
+    .join('\n')
+  const options = code.slice(code.indexOf('ARCH="--arm64"'), code.indexOf('REPO="${MIYAGI_RELEASE_REPO'))
+  const parse = (...args: string[]): { out: string; ok: boolean } => {
+    try {
+      const out = execFileSync('bash', ['-c', `set -euo pipefail\n${options}\necho "$CHANNEL $TAG $PUBLISH $ZIP $ARCH"`, 'ship-mac.sh', ...args], { encoding: 'utf8' })
+      return { out: out.trim(), ok: true }
+    } catch (e) {
+      return { out: String((e as { stdout?: string }).stdout ?? '').trim(), ok: false }
+    }
+  }
+
+  test('the option block is where the test expects it', () => {
+    assert.ok(options.includes('while [ $# -gt 0 ]; do') && options.includes('TAG=mac-beta'), options)
+  })
+
+  test('stable is the default and publishes to "mac"', () => {
+    assert.deepEqual(parse(), { out: 'stable mac 0 0 --arm64', ok: true })
+    assert.deepEqual(parse('--publish', '--zip'), { out: 'stable mac 1 1 --arm64', ok: true })
+    assert.deepEqual(parse('--channel', 'stable', '--publish'), { out: 'stable mac 1 0 --arm64', ok: true })
+  })
+
+  test('beta publishes to "mac-beta", in either spelling and any order', () => {
+    assert.deepEqual(parse('--publish', '--channel', 'beta'), { out: 'beta mac-beta 1 0 --arm64', ok: true })
+    assert.deepEqual(parse('--channel=beta', '--universal', '--publish'), { out: 'beta mac-beta 1 0 --universal', ok: true })
+  })
+
+  test('a missing or unknown channel stops before anything is built', () => {
+    for (const args of [['--channel'], ['--channel', 'nightly'], ['--channel='], ['--publish', '--channel', '--zip']]) {
+      const r = parse(...args)
+      assert.equal(r.ok, false, args.join(' '))
+      assert.match(r.out, /\[ship\] --channel/, args.join(' '))
+    }
+  })
+
+  test('every gh release call goes to $TAG, and the script never creates a release', () => {
+    const calls = code.split('\n').filter((l) => /\bgh release\b/.test(l))
+    assert.ok(calls.length >= 4, calls.join('\n'))
+    for (const l of calls) assert.match(l, /gh release (view|upload|edit) "\$TAG"/, l)
+    assert.ok(!/gh release (create|delete)/.test(code))
+  })
+
+  test('--publish checks the release exists before the build starts', () => {
+    const check = code.indexOf('gh release view "$TAG"')
+    assert.ok(check > 0 && check < code.indexOf('npx electron-vite build'))
   })
 })

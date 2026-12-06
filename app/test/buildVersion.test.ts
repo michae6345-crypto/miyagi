@@ -345,6 +345,6 @@ describe('ship-mac.sh stamps the version (read as text, never run)', () => {
   test('--publish titles the release with $VERSION and passes it to the notes', () => {
     const publish = code.slice(at('if [ "$PUBLISH" = 1 ]; then\n  BUILD='))
     assert.ok(publish.includes('bash scripts/release-notes.sh "$VERSION" "$BUILD" > "$NOTES"'))
-    assert.ok(publish.includes('gh release edit mac --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"'))
+    assert.ok(publish.includes('gh release edit "$TAG" --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"'))
   })
 })

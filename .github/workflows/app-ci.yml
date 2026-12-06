@@ -19,7 +19,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
+  # Named app-unit, not app: GitHub matches a required check by name only, and ci.yml's `app` job is the required one
+  # (tools/rulesets/main-prs.json). Two jobs named `app` would let this path-filtered one stand in for it.
+  app-unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

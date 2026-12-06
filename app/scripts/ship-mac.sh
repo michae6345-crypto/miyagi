@@ -7,6 +7,12 @@
 #   npm run ship:mac -- --universal     # Apple silicon + Intel (bigger download)
 #   npm run ship:mac -- --publish       # also upload to the "mac" release (needs `gh auth login` + write access),
 #                                       # then title it "miyagi <version>" and rewrite its notes (scripts/release-notes.sh)
+#   npm run ship:mac -- --publish --channel beta   # upload to the "mac-beta" release instead (testers get it first)
+#
+# Channels (docs/WORKFLOW.md, "Release channels"): stable (the default) is the "mac" release, the public download and
+# the release the app's update check reads. beta is the "mac-beta" release: a second rolling release with the same
+# asset names, which Adrian and the testers download first. A beta build reaches stable by promotion (the same saved
+# DMG, never a rebuild), not by this script. --channel without --publish changes nothing.
 #
 # Every build gets its own version, <major>.<minor>.<N> from scripts/build-version.sh (major.minor from package.json,
 # N = the number of commits in HEAD's history; SHIP.md, "Versions"). It is stamped into the app, so the update check
@@ -25,17 +31,31 @@ cd "$(dirname "$0")/.."
 
 [ "$(uname)" = "Darwin" ] || { echo "[ship] run this on a Mac (it signs and packs with codesign / hdiutil)"; exit 1; }
 
-ARCH="--arm64"; PUBLISH=0; ZIP=0
-for a in "$@"; do
-  case "$a" in
+ARCH="--arm64"; PUBLISH=0; ZIP=0; CHANNEL=stable
+while [ $# -gt 0 ]; do
+  case "$1" in
     --universal) ARCH="--universal" ;;
     --x64) ARCH="--x64" ;;
     --zip) ZIP=1 ;;
     --publish) PUBLISH=1 ;;
-    *) echo "[ship] unknown option: $a"; exit 1 ;;
+    --channel) [ $# -ge 2 ] || { echo "[ship] --channel needs stable or beta"; exit 1; }; CHANNEL="$2"; shift ;;
+    --channel=*) CHANNEL="${1#--channel=}" ;;
+    *) echo "[ship] unknown option: $1"; exit 1 ;;
   esac
+  shift
 done
+case "$CHANNEL" in
+  stable) TAG=mac ;;
+  beta) TAG=mac-beta ;;
+  *) echo "[ship] --channel $CHANNEL: use stable or beta"; exit 1 ;;
+esac
 REPO="${MIYAGI_RELEASE_REPO:-adrian-erlikhman/miyagi}"
+# The release must exist before a ten-minute build, not after it. This script never creates one: a new public release
+# is Michael's call (once, by hand: gh release create mac-beta --prerelease --title "miyagi beta" --notes "Beta builds").
+if [ "$PUBLISH" = 1 ] && ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+  echo "[ship] --publish: can't read the \"$TAG\" release on $REPO (not made yet, or gh auth login / write access missing)"
+  exit 1
+fi
 FORMAT="${MIYAGI_DMG_FORMAT:-ULMO}"
 case "$FORMAT" in ULMO|ULFO|UDZO) ;; *) echo "[ship] MIYAGI_DMG_FORMAT=$FORMAT: use ULMO, ULFO or UDZO"; exit 1 ;; esac
 DMG=dist/Miyagi-Mac.dmg
@@ -152,18 +172,19 @@ echo "[ship] miyagi $VERSION, app on disk: $(du -sh "$APP" | cut -f1), engine in
 if [ "$PUBLISH" = 1 ]; then
   # The update card (features/updates/manifest.ts readRelease) finds the version in the title, so every publish
   # titles the release "miyagi <version>" ($VERSION from build-version.sh, the one stamped into the app above) and
-  # rewrites the notes for this build.
+  # rewrites the notes for this build. $TAG is "mac" (stable) or "mac-beta" (--channel beta); the beta release reads the
+  # same way, so the app's update check could follow it later without a new format.
   BUILD="$(git rev-parse --short=8 HEAD)"
   NOTES="$(mktemp -t miyagi-notes)"
   trap 'rm -f "$NOTES"' EXIT
   bash scripts/release-notes.sh "$VERSION" "$BUILD" > "$NOTES"
-  echo "[ship] uploading to $REPO release 'mac' (miyagi $VERSION, build $BUILD)"
-  gh release upload mac "$DMG" --clobber --repo "$REPO"
+  echo "[ship] uploading to $REPO release '$TAG' ($CHANNEL: miyagi $VERSION, build $BUILD)"
+  gh release upload "$TAG" "$DMG" --clobber --repo "$REPO"
   if [ -f dist/Miyagi-Mac.zip ]; then
-    gh release upload mac dist/Miyagi-Mac.zip --clobber --repo "$REPO"
+    gh release upload "$TAG" dist/Miyagi-Mac.zip --clobber --repo "$REPO"
   else
     echo "[ship] note: no zip uploaded, so install.sh --app (it downloads Miyagi-Mac.zip) keeps the old build. Add --zip to refresh it."
   fi
-  gh release edit mac --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"
+  gh release edit "$TAG" --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"
 fi
 echo "[ship] done. Test it (SHIP.md, 'Test before you publish') before anyone downloads it."
