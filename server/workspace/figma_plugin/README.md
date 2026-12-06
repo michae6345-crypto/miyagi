@@ -8,7 +8,7 @@ you have open to the miyagi app on your Mac. No Figma account token, no sign-in,
 1. Open the **Figma desktop app** (development plugins don't run in the browser version).
 2. Open any design file.
 3. Menu: **Plugins › Development › Import plugin from manifest…**
-4. Pick `manifest.json` in this folder (`figma-plugin/manifest.json`).
+4. Pick `~/.miyagi/figma-plugin/manifest.json` (miyagi puts it there; Settings › Apps › Figma › Show plugin opens the folder).
 
 ## Use
 

@@ -22,6 +22,9 @@ off until the engine enables its module (server/orchestrator/main.py), like Blen
     arduino-build.txt   server/workspace/arduino_build.py  arduino-cli compile of the lesson's sketch
     browser-state.txt   server/workspace/browser_state.py  miyagi's own Chrome profile, through DevTools
     figma-state.txt     server/workspace/figma_state.py    the miyagi plugin running in Figma
+    google-sheet.xlsx   server/workspace/google_sheets.py  the learner's link-shared Google Sheet (read by sheets.py)
+    notion-state.txt    server/workspace/notion_state.py   pages shared with the learner's Notion integration
+    onshape-state.txt   server/workspace/onshape_state.py  the learner's newest Onshape document (their API keys)
 
 A module that is missing (another lane's, not merged yet) is skipped: the file then reads as it is on disk.
 """
@@ -46,6 +49,9 @@ STATE_FILES: dict[str, str] = {
     "arduino-build.txt": "server.workspace.arduino_build",
     "browser-state.txt": "server.workspace.browser_state",
     "figma-state.txt": "server.workspace.figma_state",
+    "google-sheet.xlsx": "server.workspace.google_sheets",
+    "notion-state.txt": "server.workspace.notion_state",
+    "onshape-state.txt": "server.workspace.onshape_state",
 }
 
 VIEW_MARK = "# miyagi view"

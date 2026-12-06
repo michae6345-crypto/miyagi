@@ -28,7 +28,7 @@ weight, corner radius ("8", or "8/8/0/0" per corner), opacity, auto layout (dire
 arrived yet reads "figma: not connected (run the miyagi plugin in Figma)"; a page cut at the plugin's node cap adds
 "figma: truncated at N nodes". A layer name that itself holds "/" stays as is in the path.
 
-What is sent, and only this (the plugin builds it, see figma-plugin/code.js): the open file's name, the current
+What is sent, and only this (the plugin builds it, see figma_plugin/code.js): the open file's name, the current
 page's name, and per layer its id, name, type, geometry, visibility, opacity, solid paint colours (other paints by
 kind only, never image bytes), stroke weight, corner radius, auto-layout settings, constraints, a text layer's
 characters (first 500) and font, an instance's main component name, and the ids of the selected layers. Never other
@@ -91,9 +91,40 @@ _doc: dict | None = None
 received_at: float | None = None
 
 
+PLUGIN_SRC = Path(__file__).with_name("figma_plugin")  # shipped with the engine (server/ is in the app bundle)
+PLUGIN_FILES = ("manifest.json", "code.js", "ui.html", "README.md")
+
+
+def plugin_dir() -> Path:
+    """Where the learner imports the plugin from in Figma: ~/.miyagi/figma-plugin (MIYAGI_DOT_DIR overrides ~/.miyagi).
+    A fixed path, so the import survives app updates (the engine refreshes the files at every start)."""
+    return Path(os.environ.get("MIYAGI_DOT_DIR") or Path.home() / ".miyagi").expanduser() / "figma-plugin"
+
+
+def install_plugin() -> Path | None:
+    """Copy the plugin's files to plugin_dir() when they differ. Its manifest path, or None when it can't."""
+    try:
+        dest = plugin_dir()
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in PLUGIN_FILES:
+            src = (PLUGIN_SRC / name).read_bytes()
+            target = dest / name
+            if not target.is_file() or target.read_bytes() != src:
+                tmp = target.with_suffix(target.suffix + ".tmp")
+                tmp.write_bytes(src)
+                os.replace(tmp, target)
+        return dest / "manifest.json"
+    except OSError as exc:
+        log.warning("figma: cannot install the plugin in %s: %s", plugin_dir(), exc.strerror)
+        return None
+
+
 def enable(on: bool = True) -> None:
+    """The engine turns it on at start, and puts the plugin where Settings tells the learner to import it from."""
     global _on
     _on = bool(on)
+    if _on:
+        install_plugin()
 
 
 def enabled() -> bool:

@@ -20,10 +20,10 @@ describe('integration depth per tool', () => {
     for (const a of APPS) for (const t of a.tools) assert.notEqual(integrationFor(t).depth, 'screen', t)
   })
   test('an unlisted tool is screen only and says so, by name, in 12 words or fewer', () => {
-    const i = integrationFor('figma', 'Figma')
+    const i = integrationFor('maya', 'Maya')
     assert.equal(i.depth, 'screen')
     assert.match(i.how, /screen only/)
-    assert.match(i.how, /Figma/)
+    assert.match(i.how, /Maya/)
     assert.ok(words(i.how) <= 12, i.how)
   })
   test('every line is short (cards and plan facts: 12 words at most)', () => {
@@ -33,8 +33,10 @@ describe('integration depth per tool', () => {
 
 describe('plans say how they are checked, honestly', () => {
   test('a plan in a "soon" app never claims to read its model or files', () => {
-    const soon = new Set(catalogApps(PLANS).filter((a) => a.soon).map((a) => a.id))
-    const plans = PLANS.filter((p) => soon.has(p.tool.id))
+    // Dec 6: every catalog tool is supported now, so a made-up plan in an unsupported app stands in
+    const all = [...PLANS, { ...PLANS[0], id: 'x-maya', tool: { id: 'maya', label: 'Maya' } }]
+    const soon = new Set(catalogApps(all).filter((a) => a.soon).map((a) => a.id))
+    const plans = all.filter((p) => soon.has(p.tool.id))
     assert.ok(plans.length > 0)
     for (const p of plans) {
       assert.match(checkedBy(p), /screen only/, p.id)
@@ -57,9 +59,10 @@ describe('Excel is a supported app', () => {
     assert.deepEqual(APP_BUNDLES.excel, ['Microsoft Excel.app'])
     assert.match(renderToStaticMarkup(React.createElement(AppIcon, { id: 'excel' })), /<svg/)
   })
-  test('Google Sheets stays "soon" (a web app: nothing saved where miyagi reads)', () => {
+  test('Google Sheets is supported now: a web app the learner connects (its link) in Settings', () => {
     const sheets = catalogApps(PLANS).find((a) => a.id === 'sheets')
-    assert.equal(sheets?.soon, true)
+    assert.equal(sheets?.soon, false)
+    assert.equal(appForTool('sheets')?.web, true)
   })
   test('the Soon note is calm and short', () => {
     assert.ok(words(SOON_NOTE) <= 12)
@@ -87,12 +90,11 @@ describe('quick integrations (Dec 6): Terminal, Jupyter in the browser, Godot, D
     assert.ok(words(integrationFor('terminal').how) <= 12)
     assert.match(integrationFor('jupyter').how, /browser/)
   })
-  test('second pass: Unity, Xcode, RStudio and Arduino say what is read; Figma stays screen only until its plugin ships', () => {
+  test('second pass: Unity, Xcode, RStudio and Arduino say what is read; Figma, Google Sheets and Onshape are supported (they need the learner to connect them)', () => {
     for (const t of ['unity', 'xcode', 'rstudio', 'arduino']) {
       assert.notEqual(integrationFor(t).depth, 'screen', t)
       assert.ok(words(integrationFor(t).how) <= 12, t)
     }
-    assert.match(integrationFor('figma', 'Figma').how, /screen only/)
-    assert.equal(appForTool('figma'), undefined)
+    for (const t of ['figma', 'sheets', 'onshape']) assert.equal(appForTool(t)?.id, t)
   })
 })

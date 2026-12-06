@@ -18,7 +18,7 @@ export type AppGroup = 'Code' | 'Sheets and design' | '3D and CAD' | 'Games' | '
  * reports their add-on ok, and then the row says Connected like any other.
  */
 export type AppHow = 'connected' | 'screen'
-export type AppRow = { id: PlanToolId | 'photoshop' | 'video' | 'other'; name: string; group: AppGroup; reads?: string; how: AppHow; plans?: number }
+export type AppRow = { id: PlanToolId | 'photoshop' | 'video' | 'notion' | 'other'; name: string; group: AppGroup; reads?: string; how: AppHow; plans?: number }
 
 export const APP_GROUPS: readonly AppGroup[] = ['Code', 'Sheets and design', '3D and CAD', 'Games', 'Everything else']
 
@@ -31,15 +31,16 @@ export const APPS: readonly AppRow[] = [
   { id: 'rstudio', name: 'RStudio', group: 'Code', reads: 'Reads the R scripts and notebooks you save.', how: 'connected', plans: 1 },
   { id: 'arduino', name: 'Arduino IDE', group: 'Code', reads: 'Reads your sketch and whether it builds.', how: 'connected', plans: 1 },
   { id: 'excel', name: 'Excel', group: 'Sheets and design', reads: 'Reads the cells and formulas you save.', how: 'connected', plans: 1 },
-  { id: 'sheets', name: 'Google Sheets', group: 'Sheets and design', how: 'screen', plans: 1 },
-  { id: 'figma', name: 'Figma', group: 'Sheets and design', how: 'screen', plans: 1 },
+  { id: 'sheets', name: 'Google Sheets', group: 'Sheets and design', reads: 'Reads the sheet you link below.', how: 'connected', plans: 1 },
+  { id: 'figma', name: 'Figma', group: 'Sheets and design', reads: 'Reads your design through the miyagi plugin.', how: 'connected', plans: 1 },
   { id: 'photoshop', name: 'Photoshop', group: 'Sheets and design', reads: 'Reads the layers you save.', how: 'connected' },
   { id: 'blender', name: 'Blender', group: '3D and CAD', how: 'screen', plans: 3 },
   { id: 'freecad', name: 'FreeCAD', group: '3D and CAD', how: 'screen', plans: 2 },
   { id: 'fusion', name: 'Fusion', group: '3D and CAD', how: 'screen', plans: 1 },
-  { id: 'onshape', name: 'Onshape', group: '3D and CAD', how: 'screen', plans: 1 },
+  { id: 'onshape', name: 'Onshape', group: '3D and CAD', reads: 'Reads your features, parts and mates with your keys.', how: 'connected', plans: 1 },
   { id: 'unity', name: 'Unity', group: 'Games', reads: 'Reads the scenes, prefabs and scripts you save.', how: 'connected', plans: 1 },
   { id: 'godot', name: 'Godot', group: 'Games', reads: 'Reads the scenes and scripts you save.', how: 'connected', plans: 1 },
+  { id: 'notion', name: 'Notion', group: 'Everything else', reads: 'Reads pages you share with miyagi.', how: 'connected' },
   { id: 'video', name: 'Video editors', group: 'Everything else', reads: 'Shotcut, Kdenlive, OpenShot, Premiere, Final Cut and Resolve timelines you save.', how: 'connected' },
   { id: 'other', name: 'Any other app', group: 'Everything else', reads: 'Lessons still work.', how: 'screen' }
 ]
@@ -52,6 +53,23 @@ export const TERMINAL_HOOK = {
   label: 'Read Terminal commands',
   caption: 'Adds one line to ~/.zshrc. Commands logged during lessons only.',
   failed: 'Couldn’t change your shell settings.'
+} as const
+
+/**
+ * Apps › Connect (Connections.tsx, Dec 6): the learner's opt-in links to cloud apps and the Figma plugin. ≤ 12 words each.
+ */
+export const CONNECT = {
+  group: 'Connect your accounts',
+  sheets: 'Share the sheet with Anyone with the link, then paste it.',
+  sheetsOn: 'miyagi reads the newest linked sheet.',
+  notion: 'Paste an integration secret. Share your lesson pages with it.',
+  notionOn: 'Connected. miyagi reads only pages you shared with it.',
+  onshape: 'Paste read-only API keys from the Onshape developer portal.',
+  onshapeOn: 'Connected. miyagi reads your newest document.',
+  figma: 'In Figma: Plugins, Development, Import plugin from manifest.',
+  figmaMissing: 'Restart miyagi, then try again.',
+  failed: 'Couldn’t save that. Try again.',
+  privacy: 'Kept on this Mac. Sent only to that app.'
 } as const
 
 /** "Used by 14 plans." */

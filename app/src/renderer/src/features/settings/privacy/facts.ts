@@ -22,6 +22,10 @@
  *             (server/checks/app_files.py), arduino-cli compile (workspace/arduino_build.py), miyagi's own Chrome
  *             profile on localhost pages only (workspace/browser_state.py), the miyagi Figma plugin (figma-plugin/,
  *             workspace/figma_state.py)
+ *   connected Third pass, only after the learner connects them in Settings › Apps (main/features/connections.ts,
+ *             ~/.miyagi/connections.json): a link-shared Google Sheet downloaded from docs.google.com
+ *             (workspace/google_sheets.py), pages shared with their Notion integration (api.notion.com,
+ *             workspace/notion_state.py), their newest Onshape document (cad.onshape.com, workspace/onshape_state.py)
  *   searches  server/finder/* (YouTube, DuckDuckGo, GitHub, arXiv; Bright Data only with its key; Claude ranks)
  *   videos    server/lesson/gemini.py watch_video (builder.py, progressive.py): the YouTube link, the learner's goal
  *             (what they want to learn) and the YouTube page text (title, description, chapters); step_detail re-sends
@@ -64,6 +68,7 @@ export type FactId =
   | 'code'
   | 'editor'
   | 'apps'
+  | 'connected'
   | 'searches'
   | 'videos'
   | 'account'
@@ -100,6 +105,7 @@ export const FACTS: readonly Fact[] = [
   { id: 'code', label: 'Your code', line: 'The step’s code, when miyagi checks your work or helps.', where: 'To Anthropic', leaves: true },
   { id: 'editor', label: 'Your editor', line: 'miyagi reads VS Code here to follow your step.', where: 'Read on this Mac', leaves: false },
   { id: 'apps', label: 'Your apps', line: 'Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin.', where: 'Read on this Mac', leaves: false },
+  { id: 'connected', label: 'Connected apps', line: 'Only if you connect them: your sheet, Notion pages, Onshape documents.', where: 'To that app, if on', leaves: true },
   { id: 'searches', label: 'Your searches', line: 'What you ask to learn goes to search sites and the AI.', where: 'To search sites', leaves: true },
   VIDEOS,
   { id: 'account', label: 'Your sign-in', line: 'Google sign-in through Supabase. The session stays encrypted here.', where: 'To Supabase', leaves: true },

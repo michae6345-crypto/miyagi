@@ -386,7 +386,7 @@ FIGMA_MAX_BYTES = 5 * 1024 * 1024
 
 
 async def _figma_state(method: str, origin: str | None, scope: dict, receive: Any, send: Any) -> None:
-    """Dec 6 (integrations): the miyagi Figma plugin (figma-plugin/) posts the current page's layers here from Figma's
+    """Dec 6 (integrations): the miyagi Figma plugin (server/workspace/figma_plugin/, copied to ~/.miyagi/figma-plugin/) posts the current page's layers here from Figma's
     plugin iframe, which can't send the engine token and sends `Origin: null`. So this ONE route skips the token and the
     origin list, and only this: this Mac only (loopback client, Host), Origin none / "null" / *.figma.com
     (server.workspace.figma_state.origin_ok), POST of JSON up to 5 MB, or the CORS preflight. It only replaces the

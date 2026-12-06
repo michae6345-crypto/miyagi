@@ -1,5 +1,5 @@
 """server.workspace.shell_hook: Terminal.app / iTerm2's opt-in hook. The scripts run in real bash (and zsh when it is
-installed) against a temp MIYAGI_HOME; the log feeds the companion's event stream as command_start / command_end."""
+installed) against a temp MIYAGI_DOT_DIR; the log feeds the companion's event stream as command_start / command_end."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ SCRIPT = 'echo hi\nfalse\ncd /tmp\necho "a \\"q\\" \\\\ b"\n\nls /nonexistent-mi
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("MIYAGI_HOME", str(tmp_path / "m"))
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "m"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
     sh.reset()
@@ -35,7 +35,7 @@ def _run(shell: str, tmp, script: str = SCRIPT, marker_pid: int | None = None) -
     rc.write_text(sh.rc_line(shell).replace("$HOME/.miyagi", str(tmp / "m")) + "\n")
     if marker_pid is not None:
         sh.marker_path().write_text(str(marker_pid))  # no newline: the hook still reads it
-    env = {**os.environ, "HOME": str(h), "ZDOTDIR": str(h), "MIYAGI_HOME": str(tmp / "m"), "TERM_PROGRAM": "Apple_Terminal"}
+    env = {**os.environ, "HOME": str(h), "ZDOTDIR": str(h), "MIYAGI_DOT_DIR": str(tmp / "m"), "TERM_PROGRAM": "Apple_Terminal"}
     subprocess.run([shell, "-i"], input=script, text=True, env=env, capture_output=True, timeout=30, cwd=str(tmp))
 
 
@@ -165,3 +165,18 @@ def test_the_app_writes_the_same_line():
         line = sh.rc_line(shell).replace("  " + sh.RC_MARK, "  ${RC_MARK}")
         assert f"{shell}: `{line}`" in ts, shell
     assert f"RC_MARK = '{sh.RC_MARK}'" in ts
+
+
+def test_the_apps_engine_home_never_moves_dot_miyagi(monkeypatch, tmp_path):
+    """The app starts the engine with MIYAGI_HOME=~/miyagi/engine (localEngine.ts). The shell hook, the connections
+    file, miyagi's Chrome profile and the Figma plugin must stay in ~/.miyagi, where the rc line, Settings and the
+    learner look: only MIYAGI_DOT_DIR moves them (tests)."""
+    from server.workspace import browser_state, connections, figma_state
+
+    monkeypatch.delenv("MIYAGI_DOT_DIR", raising=False)
+    monkeypatch.setenv("MIYAGI_HOME", str(tmp_path / "miyagi" / "engine"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    dot = tmp_path / ".miyagi"
+    assert sh.home() == dot and connections.path().parent == dot
+    assert figma_state.plugin_dir().parent == dot and browser_state.profile_dir().parent == dot
+    assert "MIYAGI_HOME" not in sh.ZSH_HOOK + sh.BASH_HOOK

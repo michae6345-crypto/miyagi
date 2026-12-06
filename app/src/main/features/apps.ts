@@ -25,7 +25,8 @@ export const APP_BUNDLES: Readonly<Record<string, readonly string[]>> = {
   unity: ['Unity Hub.app'],
   xcode: ['Xcode.app'],
   rstudio: ['RStudio.app'],
-  arduino: ['Arduino IDE.app']
+  arduino: ['Arduino IDE.app'],
+  figma: ['Figma.app']
 }
 
 export type InstalledDeps = { platform: string; home: string; exists: (p: string) => boolean }

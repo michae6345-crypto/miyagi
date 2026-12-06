@@ -146,21 +146,35 @@ them), `server/lesson/app_guides.py` (what the lesson builder is told each check
 | Xcode | 1 | 3 | `project.pbxproj` resolved (`server/checks/xcode.py`): targets, sources, resources, packages, build settings, schemes. | fixtures modelled on Xcode 15 (no Xcode here) |
 | RStudio | 1 | 3 (+ Open in RStudio) | The R scripts / R Markdown in the lesson folder (code checks, as for any code file). Console runs are still the screen. | Open in RStudio flow tested |
 | Arduino IDE | 1 | 4 for the build (+ Open in Arduino IDE) | The sketch (code), and `arduino-build.txt`: `arduino-cli compile` of it (ok / failed with the compiler's errors, flash and RAM use), recompiled in the background when the sketch changes. Nothing is uploaded to a board. | a stand-in CLI printing arduino-cli 1.1's output (no arduino-cli here) |
-| Chrome DevTools | 1 | 4, **not live yet** | `browser-state.txt` (`server/workspace/browser_state.py`): pages in miyagi's OWN Chrome profile, localhost / file pages only: URL, title, element outline, text, console errors (replayed by Chrome on connect). | real Chromium, live |
-| Figma | 1 | 4, **not live yet** | `figma-plugin/` (a development plugin) posts the current page's layers to `POST /figma/state` on this Mac; `figma-state.txt` (`server/workspace/figma_state.py`). | plugin code run under node with a fake Figma API; not in real Figma |
-
-Not live yet, on purpose: the lesson builder is not told about Chrome or Figma checks (`app_lesson.NOT_LIVE_YET`,
-`MIYAGI_LIVE_READERS` turns them on for development), and the app still calls Figma screen only, until (a) the
-plugin is packaged with the app and the learner is shown where it is, and (b) an "Open in Chrome" button starts
-miyagi's Chrome profile. Both need app/core work (Core requests below).
+| Chrome DevTools | 1 | 4 (live: Open in Chrome, third pass) | `browser-state.txt` (`server/workspace/browser_state.py`): pages in miyagi's OWN Chrome profile, localhost / file pages only: URL, title, element outline, text, console errors (replayed by Chrome on connect). | real Chromium, live |
+| Figma | 1 | 4 (live: plugin ships with the engine, third pass) | `server/workspace/figma_plugin/` (a development plugin, installed to `~/.miyagi/figma-plugin`) posts the current page's layers to `POST /figma/state` on this Mac; `figma-state.txt` (`server/workspace/figma_state.py`). | plugin code run under node with a fake Figma API; not in real Figma |
 
 `/figma/state` is the one write route without the engine token: Figma's plugin iframe can't send it and sends
 `Origin: null`. It is answered inside `RequestGuard` before any other route, only for a loopback client and a local
 Host, Origin none / `null` / `*.figma.com`, at most 5 MB, and only replaces the Figma document the checks read
 (`test_hardening.py::test_figma_plugin_route_is_the_one_tokenless_write`).
 
-Still not built (need a founder call): **Google Sheets** (a new OAuth scope), **Notion** and **Onshape** (OAuth
-integrations; their data lives only in their clouds).
+## Built this round: third pass (Dec 6): connected apps, Figma and Chrome live
+
+Decided Dec 6: build Google Sheets, Notion and Onshape with the learner's own link or keys, and put Figma and Chrome
+live. Each cloud app is opt-in: Settings › Apps › **Connect your accounts** (`app/src/main/features/connections.ts`,
+`features/settings/v4/Connections.tsx`) saves it to `~/.miyagi/connections.json` (0600; `server/workspace/connections.py`
+reads it); Remove takes it out. Nothing is read until the learner connects it.
+
+| App | How the learner connects it | What a check reads | Verified with |
+|---|---|---|---|
+| Google Sheets | Share the sheet "Anyone with the link", paste the link | `google-sheet.xlsx`: Google's own .xlsx export of the newest linked sheet, read cell by cell by `sheets.py` (formulas included). No Google sign-in, no cookies; hosts pinned to docs.google.com / *.googleusercontent.com (`server/workspace/google_sheets.py`) | live: Google's public "Class Data" sample sheet |
+| Notion | An internal integration's secret; share the lesson pages with it | `notion-state.txt`: pages and databases shared with that integration (blocks, to-dos, properties, rows), api.notion.com only (`server/workspace/notion_state.py`) | Notion API JSON shapes (no account here) |
+| Onshape | Read-only API keys from the dev portal | `onshape-state.txt`: the newest document's tabs, features (depths, radii, suppressed, errors), parts, mass properties, variables, assembly instances and mates, cad.onshape.com only (`server/workspace/onshape_state.py`) | Onshape API JSON shapes from its docs (no account here) |
+| Figma | Settings › Connect › Figma › Show plugin, then Figma › Plugins › Development › Import plugin from manifest | `figma-state.txt` (second pass). The plugin ships inside `server/` and the engine installs it to `~/.miyagi/figma-plugin` at start | plugin code under node |
+| Chrome | The setup card's **Open in Chrome** on a web lesson (miyagi's own profile) | `browser-state.txt` (second pass). Lesson checks on it go in `precision_checks`: a learner on their usual browser is never blocked | real Chromium |
+
+Polling is gentle: Sheets every 5 s, Notion and Onshape every 15 s (Notion allows about 3 calls a second; some Onshape
+plans cap API calls a year), and only while a check reads the file.
+
+**Fixed on the way:** the app starts the engine with `MIYAGI_HOME=~/miyagi/engine`, which the shell hook and the new
+modules had used to mean `~/.miyagi`: the hook would have logged into the wrong folder. The override is now
+`MIYAGI_DOT_DIR` (`test_shell_hook.py::test_the_apps_engine_home_never_moves_dot_miyagi`, `app/test/connections.test.ts`).
 
 ## Verified with the real apps (Dec 6, Linux cloud container)
 
@@ -195,21 +209,19 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
 
 ## Open questions for the founder
 
-- **Google Sheets** (#2): needs the read-only `spreadsheets.readonly` OAuth scope on the Google sign-in (privacy copy,
-  Google verification). Not built.
-- **Figma** (#8): a personal access token, an OAuth app, or a development plugin. Not built.
+- **Private Google Sheets**: today a sheet must be shared "Anyone with the link". Private sheets need the
+  `spreadsheets.readonly` OAuth scope on the Google sign-in (privacy copy, Google verification).
+- **Notion / Onshape OAuth**: today the learner pastes an integration secret / API keys. A one-click "Connect" needs
+  a public Notion integration and an Onshape OAuth app registered by miyagi (and their review).
+- **Secrets at rest**: `~/.miyagi/connections.json` is plain JSON (0600) so the Python engine can read it, like
+  `~/.miyagi/engine-tokens`. Moving it to the Keychain needs the engine to read the Keychain.
 - **Terminal consent in the lesson**: today the only consent step is the Settings toggle. A one-tap card when a
   Terminal lesson starts would need a new card action in `shared/contracts/` (a contract PR).
-- **Godot and Docker as supported apps**: they now sit in the sidebar with Excel. If the founder wants them kept
-  under "Soon" until the Mac run, revert `APPS` in `features/apps/model.ts` (their honest lines can stay).
+- **Every catalog app is a supported app now** (sidebar, picker, plan pages). Godot, Docker, Unity, Xcode, RStudio,
+  Arduino, Figma, Google Sheets and Onshape have not run on a Mac yet; "Still needs a run on the Mac" lists what to try.
 - **Docker's scope**: the state file lists every container and image on the Mac, not just the lesson's. Fine for a
   learner's machine; a stricter version would read only containers started after the lesson began.
 
 ## Core requests (app)
-
-- Package `figma-plugin/` with the app and show the learner where to import it from (electron-builder
-  extraResources + a Figma setup card); then drop "figma" from `app_lesson.NOT_LIVE_YET` and give Figma its depth line.
-- An "Open in Chrome" action that runs `server.workspace.browser_state.launch_argv(url)` through the workspace
-  launcher (a setup-card action in `shared/contracts/`); then drop "browser" from `NOT_LIVE_YET`.
 
 - `godotengine.org/download` on main's setup list (`main/safeOpen.ts SETUP_PAGES`), so Godot gets a Get button.

@@ -26,7 +26,7 @@ The text, one fact per line:
     page 2: https://example.com (not read)
 
 Privacy and safety:
-  - Only miyagi's own Chrome is ever read: a separate profile at ~/.miyagi/chrome-profile ($MIYAGI_HOME overrides
+  - Only miyagi's own Chrome is ever read: a separate profile at ~/.miyagi/chrome-profile ($MIYAGI_DOT_DIR overrides
     ~/.miyagi). The learner's everyday Chrome (their logins, tabs, history) runs without a debugging port and is never
     touched. The port is Chrome's default loopback bind; the client only ever connects to 127.0.0.1.
   - Only `page` targets; chrome://, devtools://, chrome-extension:// pages are skipped entirely.
@@ -66,7 +66,7 @@ MAX_TEXT_CHARS = 4000
 MAX_TEXT_LINES = 20
 MAX_LINE = 200
 MAX_CONSOLE = 50  # the last 50 console messages per page
-DIR_ENV = "MIYAGI_HOME"
+DIR_ENV = "MIYAGI_DOT_DIR"
 CHROME_ENV = "MIYAGI_CHROME"  # tests: a Chromium binary
 
 _on = False

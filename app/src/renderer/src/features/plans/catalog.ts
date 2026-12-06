@@ -65,7 +65,7 @@ export function checkedBy(p: CatalogPlan): string {
   const deep = integrationFor(p.tool.id, p.tool.label)
   if (deep.depth === 'screen') return deep.how
   // Dec 6: these name exactly what the engine reads, whatever the plan's check kinds say
-  if (['excel', 'godot', 'docker', 'unity', 'xcode', 'rstudio', 'arduino'].includes(p.tool.id)) return deep.how
+  if (['excel', 'godot', 'docker', 'unity', 'xcode', 'rstudio', 'arduino', 'figma', 'sheets', 'onshape'].includes(p.tool.id)) return deep.how
   const kinds = new Set(p.lessons.map((l) => l.check))
   if (kinds.has('scene')) return p.tool.id === 'blender' ? 'Reading your scene through the miyagi add-on' : `Reading your model through ${p.tool.label}`
   if (kinds.has('run')) return 'Running your code and reading what it prints'

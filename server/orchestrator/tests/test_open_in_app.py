@@ -729,3 +729,31 @@ def test_bare_sketch_and_unity_names_are_found(tmp_path):
         {"id": "d", "type": "file_exists", "file": "Other.unity"}]}
     got = {r["checkId"]: r["status"] for r in evaluate_step(step, RunContext(workdir=str(tmp_path)))}
     assert got == {"a": "pass", "b": "pass", "c": "pass", "d": "fail"}
+
+
+# ------------------------------------------------------------------ Open in Chrome (Dec 6, integrations)
+
+def test_web_lesson_opens_miyagis_chrome(rig, monkeypatch, tmp_path):
+    from server.workspace import browser_state
+
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "home"))
+    monkeypatch.setattr(browser_state, "chrome_paths", lambda: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"])
+    rig.rows["items"] = []
+    g = file_graph("index.html", "Build your first web page")
+    g["lesson"]["mode"] = "lesson"  # a "Just teach me" lesson: nothing missing, the open card is offered
+    cards = run(_load(rig, g))
+    offers = [c for c in cards if "open_in_app" in (c.get("actions") or [])]
+    assert len(offers) == 1 and offers[0]["setup"]["actionLabels"] == {"open_in_app": "Open in Chrome"}, cards
+    rig.fakes.launched.clear()
+    run(rig.s.action("open_in_app", "chrome"))
+    page = Path(rig.s.workdir).resolve() / "index.html"
+    argv = rig.fakes.launched[-1]
+    assert page.is_file() and argv[-1] == page.as_uri()
+    assert any(a.startswith("--user-data-dir=") and a.endswith("chrome-profile") for a in argv)  # never the usual profile
+
+
+def test_dev_server_url_and_no_chrome():
+    s = types.SimpleNamespace(graph={"steps": [{"id": "s", "file": "src/App.jsx", "run_command": "npm run dev"}]}, workdir="/l")
+    assert O.web_lesson(s) == "http://localhost:5173/"
+    s.graph["steps"][0]["file"] = "app.py"
+    assert O.web_lesson(s) is None

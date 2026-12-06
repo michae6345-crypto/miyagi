@@ -53,7 +53,7 @@ describe('main: apps:installed', () => {
     const seen: string[] = []
     const on = new Set(['/Applications/Blender.app', '/Users/me/Applications/Autodesk Fusion.app'])
     const r = installedApps({ platform: 'darwin', home: '/Users/me', exists: (p) => (seen.push(p), on.has(p)) })
-    assert.deepEqual(r, { vscode: false, blender: true, freecad: false, fusion: true, excel: false, godot: false, docker: false, unity: false, xcode: false, rstudio: false, arduino: false })
+    assert.deepEqual(r, { vscode: false, blender: true, freecad: false, fusion: true, excel: false, godot: false, docker: false, unity: false, xcode: false, rstudio: false, arduino: false, figma: false })
     assert.ok(seen.every((p) => p.startsWith('/Applications/') || p.startsWith('/Users/me/Applications/')), 'only the two app folders')
     assert.ok(seen.every((p) => p.endsWith('.app')))
   })
@@ -61,7 +61,7 @@ describe('main: apps:installed', () => {
     assert.deepEqual(installedApps({ platform: 'win32', home: 'C:/Users/me', exists: () => true }), {})
   })
   test('every supported app has a bundle to look for', () => {
-    for (const a of APPS) assert.ok(APP_BUNDLES[a.id]?.length, a.id)
+    for (const a of APPS) if (!a.web) assert.ok(APP_BUNDLES[a.id]?.length, a.id)
   })
 })
 
@@ -70,12 +70,14 @@ describe('the apps the catalog names', () => {
   test('the supported apps first, named by the catalog', () => {
     assert.deepEqual(
       apps.filter((a) => !a.soon).map((a) => a.name),
-      ['VS Code', 'Blender', 'FreeCAD', 'Fusion', 'Excel', 'Godot', 'Docker Desktop', 'Unity', 'Xcode', 'RStudio', 'Arduino IDE']
+      ['VS Code', 'Blender', 'FreeCAD', 'Fusion', 'Excel', 'Godot', 'Docker Desktop', 'Unity', 'Xcode', 'RStudio', 'Arduino IDE', 'Figma', 'Google Sheets', 'Onshape']
     )
   })
   test('the rest are "soon", and a tool that feeds VS Code (Jupyter, Terminal) is not listed apart', () => {
-    const soon = apps.filter((a) => a.soon).map((a) => a.id)
-    assert.ok(soon.includes('figma') && soon.includes('onshape'))
+    // Dec 6: every catalog tool is supported now; a tool no app claims is still "soon"
+    const extra = { ...PLANS[0], id: 'x-maya', tool: { id: 'maya', label: 'Maya' } }
+    const soon = catalogApps([...PLANS, extra]).filter((a) => a.soon).map((a) => a.id)
+    assert.deepEqual(soon, ['maya'])
     assert.ok(!soon.includes('jupyter') && !soon.includes('terminal'))
     assert.equal(appForTool('jupyter')?.id, 'vscode')
   })
@@ -145,14 +147,14 @@ describe('the sidebar list', () => {
     assert.deepEqual(sidebarApps(null, st({}), () => false), APPS.map((a) => a.id))
   })
   test('pinned: exactly those, in the sidebar order, unknown ids dropped', () => {
-    assert.deepEqual(sidebarApps(['fusion', 'vscode', 'figma'], st({}), () => false), ['vscode', 'fusion'])
+    assert.deepEqual(sidebarApps(['fusion', 'vscode', 'maya'], st({}), () => false), ['vscode', 'fusion'])
     assert.deepEqual(sidebarApps([], st({ vscode: 'installed' }), () => true), [])
   })
   test('the picker toggles from what is shown, keeps order, ignores apps that are not supported', () => {
     assert.deepEqual(togglePinned(['vscode', 'blender'], 'fusion'), ['vscode', 'blender', 'fusion'])
     assert.deepEqual(togglePinned(['fusion', 'vscode'], 'freecad'), ['vscode', 'freecad', 'fusion'])
     assert.deepEqual(togglePinned(['vscode', 'blender'], 'vscode'), ['blender'])
-    assert.deepEqual(togglePinned(['vscode'], 'figma'), ['vscode'])
+    assert.deepEqual(togglePinned(['vscode'], 'maya'), ['vscode'])
   })
 })
 

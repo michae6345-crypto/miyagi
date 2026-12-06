@@ -65,12 +65,50 @@ Xcode lessons: the Swift files are code (checks read them as usual). A file_cont
 - Ask the learner to create the project inside the lesson folder. Checks on targets, added files, packages and build
   settings go on project.pbxproj: "^target \S+ \(application\)", ": source DetailView\.swift$"."""
 
+SHEETS_GUIDE = r"""
+Google Sheets lessons: grade the sheet itself. Step 1 asks the learner to share their sheet ("Share" > General access
+> "Anyone with the link" > Viewer) and paste its link in miyagi's Settings > Apps > Connect your accounts. A
+file_contains check on "google-sheet.xlsx" then reads that sheet, fresh, cell by cell exactly like an Excel workbook:
+"A1: Item", "row 1: Item | Category", "E2: =C2-D2 -> 50", "# sheet Summary (A1:C4)".
+- Step 1's check: "^# sheet " on google-sheet.xlsx (it exists once the link works).
+- A step that changes cells: file_contains checks on google-sheet.xlsx in `checks`: "^A1:\s*Item$",
+  "^E\d+:\s*=C\d+-D\d+", "=SUM\(", "=VLOOKUP\(". Google saves as you type: no Save step."""
+
+NOTION_GUIDE = r"""
+Notion lessons: grade the pages. Step 1 asks the learner to create an internal integration (notion.so/my-integrations),
+paste its secret in miyagi's Settings > Apps > Connect your accounts, and share the lesson's page with it ("..." >
+Connections). A file_contains check on "notion-state.txt" reads what they shared, fresh:
+  notion: connected, 2 pages, 1 database shared with miyagi
+  page "Trip plan" (edited 2026-12-06 10:31)
+  "Trip plan" heading 1: Packing list
+  "Trip plan" to-do [x] Book flights
+  database "Tasks": properties Name (title), Status (status), Due (date)
+  "Tasks" row "Write intro": Status = In progress, Due = 2026-12-10
+- Step 1's check: "^notion: connected, [1-9]". Then checks in `checks` on what each step adds: "heading 1: ",
+  "to-do \[x\]", "^database \"[^\"]+\": properties .*\(status\)", "row .*Status = Done". Names are the learner's."""
+
+ONSHAPE_GUIDE = r"""
+Onshape lessons: grade the model. Step 1 asks the learner to create read-only API keys (dev-portal.onshape.com/keys)
+and paste them in miyagi's Settings > Apps > Connect your accounts. A file_contains check on "onshape-state.txt" reads
+their most recently changed document, fresh:
+  onshape: connected
+  document "Phone stand" (modified 2026-12-06 10:31)
+  "Part Studio 1" feature 2: extrude "Extrude 1", new, depth 25 mm
+  "Part Studio 1" part "Base" color #A0A0A0
+  "Assembly 1" mate "Fastened 1": fastened
+- Step 1's check: "^onshape: connected". Then one check per modelling step in `checks`: "feature \d+: sketch ",
+  "feature \d+: extrude .*depth", "feature \d+: fillet", "mate .*: revolute". Never an exact size only the video uses
+  (precision_checks)."""
+
 _GUIDES = (
     (re.compile(r"\bphotoshop\b|\.psd\b", re.I), PSD_GUIDE),
     (re.compile(r"\b(premiere|final cut|davinci|resolve|shotcut|kdenlive|openshot|imovie|video edit\w*)\b", re.I),
      VIDEO_GUIDE),
     (re.compile(r"\bunity\b", re.I), UNITY_GUIDE),
     (re.compile(r"\b(xcode|swiftui)\b", re.I), XCODE_GUIDE),
+    (re.compile(r"\bgoogle sheets?\b", re.I), SHEETS_GUIDE),
+    (re.compile(r"\bnotion\b", re.I), NOTION_GUIDE),
+    (re.compile(r"\bonshape\b", re.I), ONSHAPE_GUIDE),
 )
 
 

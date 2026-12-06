@@ -23,7 +23,7 @@ from server.workspace import browser_state as bs
 
 @pytest.fixture(autouse=True)
 def _clean(tmp_path, monkeypatch):
-    monkeypatch.setenv("MIYAGI_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "home"))
     bs.reset()
     yield
     bs.reset()

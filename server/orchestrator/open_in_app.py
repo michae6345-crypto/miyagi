@@ -37,6 +37,7 @@ through blender.run_blender (its clean env). Every card it sends is <= 12 words.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
@@ -308,6 +309,67 @@ async def _act_file_app(s: Any) -> None:
                              f"Opening {word}"))
 
 
+# ------------------------------------------------------------------ Open in Chrome (Dec 6, integrations)
+# A web lesson (its steps write .html / .jsx / .vue ... or run a dev server) gets "Chrome is ready" / "Open your page in
+# miyagi's Chrome?" / Open in Chrome when Chrome is installed. It starts Chrome with miyagi's OWN profile
+# (~/.miyagi/chrome-profile, server/workspace/browser_state.py), never the learner's usual one, on the lesson's page:
+# the dev server's usual address, or the lesson's HTML file. Checks on browser-state.txt then read that page.
+WEB_EXTS = (".html", ".htm", ".jsx", ".tsx", ".vue", ".svelte", ".astro")
+_DEV_PORTS = ((re.compile(r"\b(vite|npm (run )?dev|pnpm dev|yarn dev|astro dev)\b"), 5173),
+              (re.compile(r"\b(next dev|react-scripts start|npm start|serve\b)"), 3000),
+              (re.compile(r"\b(flask run|app\.py)\b"), 5000),
+              (re.compile(r"\bhttp\.server\b"), 8000))
+CHROME = "chrome"
+
+
+def web_lesson(s: Any) -> str | None:
+    """The URL a web lesson's page opens on, else None."""
+    steps = _steps(s)
+    files = [str(x).strip() for st in steps for x in [st.get("file")] + [c.get("file") for c in st.get("checks") or []
+                                                                         if isinstance(c, dict)] if isinstance(x, str)]
+    if not any(f.lower().endswith(WEB_EXTS) for f in files):
+        return None
+    for st in steps:
+        rc = str(st.get("run_command") or "")
+        for rx, port in _DEV_PORTS:
+            if rx.search(rc):
+                return f"http://localhost:{port}/"
+    html = next((f for f in files if f.lower().endswith((".html", ".htm")) and safe_name(f, f[f.rfind("."):])), None)
+    path = _inside(getattr(s, "workdir", None), html) if html else None
+    return path.as_uri() if path is not None else None
+
+
+def _web_card(s: Any) -> dict | None:
+    from server.workspace import browser_state
+
+    if web_lesson(s) is None or not browser_state.chrome_paths():
+        return None
+    return {"kind": "setup", "title": "Chrome is ready", "body": "Open your page in miyagi's Chrome?",
+            "actions": ["open_in_app"], "setup": {"actionLabels": {"open_in_app": "Open in Chrome"}, "holdVideo": False,
+                                                  "editorNeeded": False, "items": []}}
+
+
+async def _act_web(s: Any) -> None:
+    from server.workspace import browser_state
+
+    url = web_lesson(s)
+    if url is None:
+        await _say(s, "This lesson has no page to open.")
+        return
+    if url.startswith("file:"):  # the step's page, made empty when it isn't there yet (the learner types it)
+        p = Path(url[len("file://"):])
+        if not p.exists():
+            with contextlib.suppress(OSError):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("<!doctype html>\n", encoding="utf-8")
+    argv = browser_state.launch_argv(url)
+    ws = getattr(s, "workspace", None)
+    if argv is None or ws is None or not ws.run(argv):
+        await _say(s, "Couldn't start Chrome. Try again.")
+        return
+    await _say(s, "Opening your page in miyagi's Chrome")
+
+
 def safe_name(raw: Any, suffix: str) -> str | None:
     """raw when it is a bare file name ending in suffix ([A-Za-z0-9 _.-] only), else None: never an absolute path, a
     '..', a slash, a hidden file or an empty stem."""
@@ -485,6 +547,8 @@ def open_card(s: Any, items: list[dict]) -> dict | None:
         return _godot_card(s, items)
     if file_app(s) is not None and not is_blender_lesson(s):
         return _file_app_card(s, items)
+    if not is_blender_lesson(s) and (web := _web_card(s)) is not None:
+        return web
     path = blend_path(s)
     if path is None:
         return None
@@ -595,6 +659,9 @@ async def _act(s: Any, text: str | None) -> None:
         return
     if (fa := file_app(s)) is not None and not is_blender_lesson(s) and tool in ("", fa[0], *FILE_APPS[fa[0]]["rows"]):
         await _act_file_app(s)
+        return
+    if tool in ("", CHROME, "browser") and not is_blender_lesson(s) and web_lesson(s) is not None:
+        await _act_web(s)
         return
     if tool and tool != TOOL:
         await _say(s, OTHER_APP)

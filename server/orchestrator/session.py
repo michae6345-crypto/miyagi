@@ -1095,6 +1095,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 await self._auto_open_editor(folder)
                 if found and not missing and (card := self._tutorial_files_card(found, folder)):
                     await self.emit("card", card)  # keep the video's files one tap away
+                elif not missing and (web := await asyncio.to_thread(open_in_app._web_card, self)):
+                    await self.emit("card", web)  # Dec 6: a web lesson's page in miyagi's own Chrome (browser_state)
             elif not missing and not found and setup_apps.app_lesson(items):
                 # fix round 2: an app lesson with nothing missing (AutoCAD found, or "I have it" / FreeCAD remembered)
                 # gets no waiting card: the app holds the video under any setup card with actions, Skip included.

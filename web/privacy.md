@@ -49,6 +49,7 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
 | Your apps | Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Connected apps | Only if you connect them: your sheet, Notion pages, Onshape documents. | Google, Notion or Onshape, only if you connect them |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
 | Lesson videos | The video’s text and what you want to learn, to Anthropic. | Anthropic |
 | Your sign-in | Google sign-in through Supabase. The session stays encrypted here. | Supabase |
@@ -126,6 +127,16 @@ During a lesson in these apps, miyagi also reads, on this Mac:
   never read.
 - **Figma, only while you run the miyagi plugin** in the Figma app: the current page's layers (names, sizes, colors,
   text, layout) are sent to miyagi on this Mac. Nothing goes to Figma's servers from miyagi.
+
+- **Apps you connect, and only those** (Settings › Apps › Connect your accounts; Remove takes each out):
+  - **Google Sheets:** a sheet you shared with "Anyone with the link" and pasted into miyagi. miyagi downloads it
+    from Google as a workbook to read its cells and formulas. No Google sign-in is used and no cookies are sent.
+  - **Notion:** the secret of an internal integration you created. miyagi reads only the pages and databases you
+    shared with that integration (text, to-dos, properties) from Notion's API.
+  - **Onshape:** API keys you created. miyagi reads your most recently changed document (its features, parts,
+    assemblies and mates) from Onshape's API.
+  These are kept on this Mac in `~/.miyagi/connections.json` (readable only by you) and sent only to the app they
+  belong to.
 
 What the checks read can be part of the step's code sent to Anthropic when miyagi helps, as above.
 

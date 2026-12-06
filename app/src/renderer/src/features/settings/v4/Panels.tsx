@@ -34,6 +34,7 @@ import { Group, Note, OnWord, Plain, Row } from '../ui'
 import type { KeysView } from '../keys'
 import { DeleteAccount } from '../sections/Privacy'
 import { TerminalHookRow } from './TerminalHook'
+import { ConnectionsGroup } from './Connections'
 import { APP_GROUPS, APPS, appCaption, clearCache, clearHistory, size, tryInvoke, useYourData, type AppRow } from './data'
 import { isElectron } from '../../../bridge'
 import { AmbientSettings } from '../../ambient/Settings'
@@ -238,6 +239,7 @@ export function Apps4({ live }: { live: boolean }): ReactNode {
           <AppGroupRows group="3D and CAD" health={health} />
           <AppGroupRows group="Games" health={health} />
           <AppGroupRows group="Everything else" health={health} />
+          <ConnectionsGroup />
         </>
       }
     />
@@ -309,7 +311,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
 
 /** The heading the list opens on: Content's BigHeader moves focus here, and Your data's "See the list" lands on it. */
 export const SEES_TITLE = `Everything ${copy.name} sees`
-const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'searches', 'videos']
+const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'connected', 'searches', 'videos']
 
 /** "‹ Your data": the way back from the list ("See the list" opens it from Your data). */
 export function BackToData(): ReactNode {

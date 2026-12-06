@@ -37,7 +37,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-DIR_ENV = "MIYAGI_HOME"  # tests: a temp folder instead of ~/.miyagi
+DIR_ENV = "MIYAGI_DOT_DIR"  # tests: a temp folder instead of ~/.miyagi
 MAX_LOG_BYTES = 1024 * 1024  # a lesson's log past 1 MB starts over (a loop in the shell, a pasted script)
 MAX_CMD_CHARS = 4000
 RC_MARK = "# miyagi shell hook"
@@ -84,7 +84,7 @@ ZSH_HOOK = r'''# miyagi: logs the commands you run to ~/.miyagi/shell.log, only 
 # Remove it in miyagi's Settings (or delete the "miyagi shell hook" line in ~/.zshrc).
 [[ -n "$_MIYAGI_HOOKED" ]] && return 0
 _MIYAGI_HOOKED=1
-_MIYAGI_DIR="${MIYAGI_HOME:-$HOME/.miyagi}"
+_MIYAGI_DIR="${MIYAGI_DOT_DIR:-$HOME/.miyagi}"
 _MIYAGI_LOG="$_MIYAGI_DIR/shell.log"
 _MIYAGI_ON="$_MIYAGI_DIR/lesson.on"
 ''' + _ESC + r'''
@@ -116,7 +116,7 @@ BASH_HOOK = r'''# miyagi: logs the commands you run to ~/.miyagi/shell.log, only
 # Remove it in miyagi's Settings (or delete the "miyagi shell hook" line in ~/.bashrc).
 [[ -n "$_MIYAGI_HOOKED" ]] && return 0
 _MIYAGI_HOOKED=1
-_MIYAGI_DIR="${MIYAGI_HOME:-$HOME/.miyagi}"
+_MIYAGI_DIR="${MIYAGI_DOT_DIR:-$HOME/.miyagi}"
 _MIYAGI_LOG="$_MIYAGI_DIR/shell.log"
 _MIYAGI_ON="$_MIYAGI_DIR/lesson.on"
 ''' + _ESC + r'''

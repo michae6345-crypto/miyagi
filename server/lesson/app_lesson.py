@@ -338,12 +338,16 @@ BROWSER_GUIDE = r"""
 Web pages: a file_contains check on "browser-state.txt" reads the learner's page in miyagi's own Chrome (localhost and
 file pages only), fresh: "page 1: http://localhost:5173/ \"My App\" (complete)", "page 1 element: button#save.primary
 \"Save\"", "page 1 text: ...", "page 1 console error: Uncaught TypeError: ... (app.js:12)", "page 1 errors: none". Use it
-for what the page shows and its console: "^page \d+ element: h1 \"Welcome\"", "^page \d+ errors: none$"."""
+for what the page shows and its console: "^page \d+ element: h1 \"Welcome\"", "^page \d+ errors: none$". These go in
+`precision_checks`, never `checks`: they read only miyagi's own Chrome (the setup card's Open in Chrome), and a learner
+using their usual browser must never be blocked by them."""
+
+_WEB = re.compile(r"\b(html|css|javascript|react|vue|svelte|web ?page|website|front.?end|dom)\b", re.I)
 
 # Readers built and tested but not live for learners yet: a lesson is only told to write checks against them once
-# what feeds them ships. Figma: the plugin (figma-plugin/) is not packaged with the app yet. Browser: no "Open in
-# Chrome" button starts miyagi's own Chrome profile yet. MIYAGI_LIVE_READERS="figma,browser" turns them on (dev).
-NOT_LIVE_YET = frozenset({"figma", "browser"})
+# what feeds them ships (MIYAGI_LIVE_READERS="name,..." turns one on for development). Dec 6: Figma (the plugin ships
+# with the engine and installs to ~/.miyagi/figma-plugin) and the browser (Open in Chrome) are live; none is held back.
+NOT_LIVE_YET: frozenset[str] = frozenset()
 
 
 def live_reader(name: str) -> bool:
@@ -373,7 +377,9 @@ def scene_guide(title: str) -> str:
         return ARDUINO_GUIDE
     if (app == "figma" or _FIGMA.search(t)) and live_reader("figma"):
         return FIGMA_GUIDE
-    return extra_guide(t) or (DOCKER_GUIDE if _DOCKER.search(t) else "")
+    if (g := extra_guide(t) or (DOCKER_GUIDE if _DOCKER.search(t) else "")):
+        return g
+    return BROWSER_GUIDE if _WEB.search(t) and live_reader("browser") else ""
 
 
 def extra_guide(title: str) -> str:

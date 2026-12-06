@@ -20,7 +20,7 @@
  */
 import type { CatalogPlan, LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 
-export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet' | 'game' | 'container' | 'hammer' | 'chip' | 'chart'
+export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet' | 'game' | 'container' | 'hammer' | 'chip' | 'chart' | 'pen'
 
 export type AppMeta = {
   id: string
@@ -31,6 +31,8 @@ export type AppMeta = {
   getUrl?: string
   /** The name in full, where the maker asks for it ("Autodesk Fusion"). The header uses it. */
   fullName?: string
+  /** A web app (Google Sheets, Onshape): nothing to find in /Applications; the learner connects it in Settings. */
+  web?: boolean
 }
 
 /**
@@ -40,9 +42,10 @@ export type AppMeta = {
  * (server/checks/godot.py, Open in Godot makes the lesson folder the project), Docker lessons on the local Docker
  * Engine's real containers, images and compose services (server/workspace/docker_state.py). No Get button for Godot:
  * godotengine.org is not on main's setup list (a Core request). Unity, Xcode, RStudio, Arduino and Figma joined in the
- * same round's second pass (saved scenes / projects / scripts; Arduino's build through arduino-cli). Figma and Chrome
- * have engine readers (figma-plugin/, browser_state.py) but stay screen only here until the plugin ships with the app
- * and an "Open in Chrome" button exists. No Get button where the download page is not on main's setup list.
+ * same round's second pass (saved scenes / projects / scripts; Arduino's build through arduino-cli). Third pass: Figma
+ * (the miyagi plugin, installed to ~/.miyagi/figma-plugin), Google Sheets (a link-shared sheet), Onshape (API keys),
+ * Notion (an integration secret): each only after the learner connects it in Settings › Apps › Connect your accounts.
+ * No Get button where the download page is not on main's setup list.
  */
 export const APPS: readonly AppMeta[] = [
   { id: 'vscode', tools: ['vscode', 'jupyter', 'terminal'], glyph: 'code', getUrl: 'https://code.visualstudio.com/download' },
@@ -55,7 +58,10 @@ export const APPS: readonly AppMeta[] = [
   { id: 'unity', tools: ['unity'], glyph: 'game', getUrl: 'https://unity.com/download' },
   { id: 'xcode', tools: ['xcode'], glyph: 'hammer' },
   { id: 'rstudio', tools: ['rstudio'], glyph: 'chart' },
-  { id: 'arduino', tools: ['arduino'], glyph: 'chip', fullName: 'Arduino IDE' }
+  { id: 'arduino', tools: ['arduino'], glyph: 'chip', fullName: 'Arduino IDE' },
+  { id: 'figma', tools: ['figma'], glyph: 'pen', getUrl: 'https://www.figma.com/downloads' },
+  { id: 'sheets', tools: ['sheets'], glyph: 'sheet', fullName: 'Google Sheets', web: true },
+  { id: 'onshape', tools: ['onshape'], glyph: 'cuboid', web: true }
 ]
 
 // ---- how deep each integration goes (docs/INTEGRATIONS.md) --------------------------------------------------------
@@ -82,7 +88,12 @@ const INTEGRATIONS: Readonly<Record<string, Integration>> = {
   xcode: { depth: 'files', how: 'Reading your project, targets and Swift files' },
   rstudio: { depth: 'files', how: 'Reading the R scripts and notebooks you save' },
   arduino: { depth: 'state', how: 'Reading your sketch and whether it builds' },
+  figma: { depth: 'state', how: 'Reading your design through the miyagi Figma plugin' },
+  sheets: { depth: 'state', how: 'Reading the cells and formulas of the sheet you link' },
+  onshape: { depth: 'state', how: 'Reading your Onshape features, parts and mates' },
   // no catalog plans yet: the lines a lesson in these apps would show
+  notion: { depth: 'state', how: 'Reading the Notion pages you share with miyagi' },
+  browser: { depth: 'state', how: 'Reading your page and console in miyagi’s Chrome' },
   photoshop: { depth: 'files', how: 'Reading the layers you save' },
   shotcut: { depth: 'files', how: 'Reading your saved timeline and exported video' },
   'premiere-pro': { depth: 'files', how: 'Reading your saved timeline and exported video' },

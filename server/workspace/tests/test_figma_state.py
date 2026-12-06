@@ -1,5 +1,5 @@
-"""server.workspace.figma_state: the Figma page the miyagi plugin (figma-plugin/) sends, as the checks read it.
-Unit tests use the plugin's own JSON shape; one test runs figma-plugin/code.js under node with a fake `figma` global
+"""server.workspace.figma_state: the Figma page the miyagi plugin (server/workspace/figma_plugin/, copied to ~/.miyagi/figma-plugin/) sends, as the checks read it.
+Unit tests use the plugin's own JSON shape; one test runs figma_plugin/code.js under node with a fake `figma` global
 and feeds what it posts through record() (skipped without node). Not run inside real Figma."""
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from server.config import safe_env
 from server.workspace import figma_state as fs
 
 REPO = Path(__file__).resolve().parents[3]
-PLUGIN = REPO / "figma-plugin"
+PLUGIN = REPO / "server" / "workspace" / "figma_plugin"
 
 
 @pytest.fixture(autouse=True)
@@ -210,7 +210,7 @@ def test_manifest():
     assert "http://localhost:8787/figma/state" in ui
 
 
-# ---------------------------------------------------------------- figma-plugin/code.js under node
+# ---------------------------------------------------------------- figma_plugin/code.js under node
 HARNESS = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -292,3 +292,14 @@ def test_plugin_code_under_node(tmp_path):
     assert fs.record(out["messages"][1]["payload"]) is True
     assert 'Home/Header/Title: text "Hello"' in fs.state_text()
     assert time.time() - fs.received_at < 5
+
+
+def test_enable_installs_the_plugin_where_settings_points(tmp_path, monkeypatch):
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path))
+    fs.reset()
+    fs.enable()
+    try:
+        for name in fs.PLUGIN_FILES:
+            assert (tmp_path / "figma-plugin" / name).read_bytes() == (fs.PLUGIN_SRC / name).read_bytes()
+    finally:
+        fs.reset()

@@ -343,7 +343,7 @@ def test_second_pass_guides(monkeypatch):
     assert app_lesson.scene_guide("Unity for beginners") == app_guides.UNITY_GUIDE
     assert app_lesson.scene_guide("Build a SwiftUI app in Xcode") == app_guides.XCODE_GUIDE
     assert app_lesson.scene_guide("Arduino blink") == app_lesson.ARDUINO_GUIDE
-    monkeypatch.delenv("MIYAGI_LIVE_READERS", raising=False)
-    assert app_lesson.scene_guide("Figma basics") == ""
-    monkeypatch.setenv("MIYAGI_LIVE_READERS", "figma")
-    assert app_lesson.scene_guide("Figma basics") == app_lesson.FIGMA_GUIDE
+    assert app_lesson.scene_guide("Figma basics") == app_lesson.FIGMA_GUIDE  # live: the plugin ships with the engine
+    assert app_lesson.scene_guide("Build a React todo app") == app_lesson.BROWSER_GUIDE
+    assert "precision_checks" in app_lesson.BROWSER_GUIDE  # never blocks a learner on their usual browser
+    assert app_lesson.scene_guide("Python lists") == ""
