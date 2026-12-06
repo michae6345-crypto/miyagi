@@ -77,10 +77,24 @@ OAuth; M).
 Tests: `server/checks/tests/test_sheets.py`, new cases in `server/lesson/tests/test_app_lesson.py` and
 `server/orchestrator/tests/test_open_in_app.py`, `app/test/integrations.test.ts`.
 
-## Not verified yet
+## Verified with the real apps (Dec 6, Linux cloud container)
 
-Nothing here ran on a Mac with Excel. The reader is tested on workbooks laid out the way Excel and LibreOffice save
-them, and the open command is the standard `open -a "Microsoft Excel" <file>`; an Excel lesson built end to end from a
-real video still needs one run on Michael's Mac. A lesson becomes a spreadsheet lesson when its title (or its
-video's) names Excel or LibreOffice; a catalog lesson titled "Enter a budget in cells and ranges" relies on its
-video's title naming Excel.
+| Integration | Real app used | Result |
+|---|---|---|
+| VS Code companion | VS Code 1.149 (Linux, under Xvfb), built `.vsix` installed with `--install-extension` | Every route, the guards, the token, unsaved buffer, terminal exit codes and output, a second window on 8792, and the engine's Python client against the real replies: all work. **Fixed:** a command whose terminal was closed never ended (Run it for me waited 900 s); leftover escape codes in `outputTail`. |
+| Excel files | 15 workbooks saved by Microsoft Excel (Apache POI test data), compared cell by cell with openpyxl | 1,462 formulas and every value match. **Fixed:** formulas filled down (Excel's shared formulas) only showed in the first cell; dates read as serial numbers. |
+| Excel / LibreOffice lesson | LibreOffice Calc 24.2, driven as a learner (types cells and formulas, saves) | The catalog Excel lesson, end to end in an engine session: Open in Excel makes the workbook, each step passes only once the saved cells are there, as `.xlsx` and `.ods`. **Fixed:** catalog "Just teach me" lessons were never recognised as Excel lessons (their titles don't say Excel); lesson mode made a 0-byte `budget.xlsx` Excel refuses to open. |
+| Jupyter | ipykernel 7 through nbclient: print, inline figure, tqdm, an expression, a NameError | The notebook reader and the notebook checks grade the kernel's real output. **Fixed:** a "printed" check on a tuple (`Image shape: (1, 5)`, `df.shape`) was taken for a code check and never read the cell's output. |
+| Blender | see the Blender row below once its run is in | |
+
+Not possible here: anything macOS-only (screen OCR with Vision, Accessibility, `open -a`, `/Applications` scans), real
+Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this container).
+
+## Still needs a run on the Mac
+
+- **Excel itself.** The reader is checked against files real Excel saved and the lesson against real LibreOffice, but
+  `open -a "Microsoft Excel" <file>` and Excel's own Save have not run here. One catalog Excel lesson on Michael's Mac
+  settles it.
+- **Screen-only checks** (OCR with Vision, Accessibility, the VS Code window binding): macOS only.
+- **FreeCAD and Fusion exports** from the real apps.
+- **zsh shell integration** in VS Code's terminal (bash was tested).
