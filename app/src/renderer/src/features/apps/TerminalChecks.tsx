@@ -4,7 +4,10 @@
  * Terminal.app / iTerm2 by adding one line to ~/.zshrc (main/features/shellhook.ts).
  *
  *   off        what it does, in two lines, and Turn on
- *   asking     the consent: exactly what changes and what is noted, then Allow or Not now. Nothing happens before
+ *   asking     the consent: exactly what changes and what is noted, then Allow or Not now. Nothing happens before.
+ *              The hook's records take VS Code's terminal path in the engine (main.py _shell_loop -> companion_event):
+ *              a run in the lesson folder is graded like one in VS Code, and the coach (Claude, through miyagi-cloud)
+ *              may get its command when it explains it, so the consent says so. Other folders' runs are not graded.
  *   on         "On" with Turn off (the line comes out of ~/.zshrc)
  *   no zsh     one line: it needs zsh; VS Code's terminal is checked exactly anyway
  *
@@ -70,7 +73,7 @@ export function TerminalChecks(): ReactNode {
             <>
               <span style={{ fontSize: type2.md, fontWeight: 600, color: color.text }}>Add one line to {rc}?</span>
               <span style={meta}>It notes commands and exit codes, only during a lesson.</span>
-              <span style={meta}>Nothing leaves this Mac. Turn it off here any time.</span>
+              <span style={meta}>Commands in your lesson folder may go to Anthropic for checking.</span>
             </>
           )}
           {view === 'on' && (

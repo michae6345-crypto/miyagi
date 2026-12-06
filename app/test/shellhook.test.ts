@@ -1,7 +1,7 @@
 /**
  * Exact Terminal checks (Dec 6): main's zsh hook installer. Pure rules with fakes, then the real thing where zsh
  * exists: install into a temp home, a real interactive zsh reads that .zshrc, and its commands are recorded only
- * while the lesson flag is up; Turn off leaves the .zshrc as it was.
+ * while the lesson flag names a live engine (a killed engine's flag is ignored); Turn off leaves the .zshrc as it was.
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { HOOK_ZSH, install, nodeDeps, RC_END, RC_START, remove, status, withoutBlock, type ShellDeps } from '../src/main/features/shellhook'
+import { HOOK_ZSH, install, nodeDeps, RC_END, RC_START, refreshHook, remove, status, withoutBlock, type ShellDeps } from '../src/main/features/shellhook'
 
 function fakeDeps(files: Record<string, string>, over: Partial<ShellDeps> = {}): ShellDeps {
   return {
@@ -62,6 +62,18 @@ describe('shell hook: rules', () => {
     install(fakeDeps(files, { env: { SHELL: '/bin/zsh', ZDOTDIR: '/Users/me/.config/zsh' } }))
     assert.ok(files['/Users/me/.config/zsh/.zshrc'].startsWith(RC_START))
   })
+  test('an install from an older build gets this build\'s hook on launch; off stays off', () => {
+    const files: Record<string, string> = { '/Users/me/.zshrc': '' }
+    const d = fakeDeps(files)
+    install(d)
+    files['/Users/me/.miyagi/shell/hook.zsh'] = '# an older hook: [[ -e "$_miyagi_dir/active" ]]'
+    assert.equal(refreshHook(d), true)
+    assert.equal(files['/Users/me/.miyagi/shell/hook.zsh'], HOOK_ZSH)
+    assert.equal(refreshHook(d), false, 'already current')
+    remove(d)
+    assert.equal(refreshHook(d), false)
+    assert.ok(!('/Users/me/.miyagi/shell/hook.zsh' in files), 'Turn off is never undone')
+  })
   test('a block someone half-deleted is left alone', () => {
     assert.equal(withoutBlock(`a\n${RC_START}\nsource x\n`), `a\n${RC_START}\nsource x\n`)
     assert.equal(withoutBlock(`a\n\n${RC_START}\nx\n${RC_END}\nb\n`), 'a\nb\n')
@@ -87,7 +99,14 @@ describe('shell hook: a real zsh', { skip: zsh ? false : 'zsh is not installed' 
     }
     run('echo before') // no lesson: nothing recorded
     assert.ok(!existsSync(join(shellDir, 'commands.log')))
-    writeFileSync(join(shellDir, 'active'), '')
+    // A flag the engine left behind when it was killed (its pid is gone): still nothing recorded.
+    const gone = spawnSync('true').pid
+    const now = Math.floor(Date.now() / 1000)
+    writeFileSync(join(shellDir, 'active'), `${gone} ${now}\n`)
+    run('echo orphaned')
+    assert.ok(!existsSync(join(shellDir, 'commands.log')))
+    // A live engine's flag (server/workspace/shell_hook.py set_active: "<pid> <epoch seconds>"); this test stands in.
+    writeFileSync(join(shellDir, 'active'), `${process.pid} ${now}\n`)
     mkdirSync(join(home, 'lesson'))
     run(`cd ${join(home, 'lesson')}\necho hi\nfalse\nprint -r -- "café"`)
     const log = readFileSync(join(shellDir, 'commands.log'))
@@ -100,6 +119,35 @@ describe('shell hook: a real zsh', { skip: zsh ? false : 'zsh is not installed' 
     assert.ok(!existsSync(join(shellDir, 'hook.zsh')))
     run('echo after') // a shell after Turn off: works, records nothing
     assert.ok(!existsSync(join(shellDir, 'commands.log')))
+  })
+})
+
+describe('shell hook: never noisy in the learner\'s terminal', { skip: zsh ? false : 'zsh is not installed' }, () => {
+  test('a flag deleted between the check and the read prints nothing', () => {
+    // The hook's own read line, run where the flag is gone (the race: the lesson ended between [[ -r ]] and read).
+    const line = HOOK_ZSH.split('\n').find((l) => l.includes('read -r pid t'))!.trim()
+    assert.equal(line, '{ read -r pid t < "$_miyagi_dir/active"; } 2>/dev/null')
+    const dir = mkdtempSync(join(tmpdir(), 'miyagi-zsh-race-'))
+    const r = spawnSync(zsh!, ['-f', '-c', `_miyagi_dir=${dir}; local pid= t=; ${line}; print -r -- "rc=$? pid=$pid"`], { encoding: 'utf8', timeout: 20000 })
+    assert.equal(r.stderr, '')
+    assert.equal(r.stdout.trim(), 'rc=1 pid=')
+  })
+})
+
+describe('shell hook: a learner\'s own zsh options', { skip: zsh ? false : 'zsh is not installed' }, () => {
+  test('setopt noclobber: the log is still created and written', () => {
+    const home = mkdtempSync(join(tmpdir(), 'miyagi-zsh-noclobber-'))
+    writeFileSync(join(home, '.zshrc'), 'setopt noclobber\n')
+    const d: ShellDeps = { ...nodeDeps(), platform: 'darwin', home, env: { SHELL: zsh! } }
+    assert.deepEqual(install(d), { ok: true })
+    const shellDir = join(home, '.miyagi', 'shell')
+    writeFileSync(join(shellDir, 'active'), `${process.pid} ${Math.floor(Date.now() / 1000)}\n`)
+    const r = spawnSync(zsh!, ['-i'], { input: 'echo one\necho two\nexit\n', env: { HOME: home, PATH: process.env.PATH, ZDOTDIR: home, TERM: 'dumb' }, encoding: 'utf8', timeout: 20000 })
+    assert.equal(r.error, undefined)
+    assert.doesNotMatch(r.stderr, /file exists|no such file/i)
+    const text = readFileSync(join(shellDir, 'commands.log'), 'utf8')
+    assert.match(text, /echo one$/m)
+    assert.match(text, /echo two$/m)
   })
 })
 

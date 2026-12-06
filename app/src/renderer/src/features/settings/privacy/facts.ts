@@ -13,10 +13,13 @@
  *   code      server/coach/* (the step's code from the editor buffer or the file, keys replaced by server/redact.py),
  *             Anthropic only. lesson/workdir.py scan (adapt_checks) is sent as is: the policy says so.
  *   editor    server/orchestrator/editor_text.py (the VS Code companion's live buffer, read over localhost)
- *   apps      Dec 6 integrations, read on this Mac during a lesson only: Terminal.app / iTerm2 commands with exit codes
- *             (server/workspace/shell_hook.py, only after the learner turns on Settings › Apps › Read Terminal commands,
- *             main/features/shellHook.ts), the lesson's notebook open in a browser Jupyter and its kernel state
- *             (server/workspace/jupyter_live.py, localhost only), Godot files in the lesson folder
+ *   terminal  Dec 6 integrations, only after the learner turns on "Check Terminal runs exactly" on the VS Code app page
+ *             (features/apps/TerminalChecks.tsx, main/features/shellhook.ts): Terminal.app / iTerm2 commands with exit
+ *             codes while a lesson runs (server/workspace/shell_hook.py). They take VS Code's terminal path in the engine
+ *             (main.py _shell_loop -> companion_event): a lesson-folder run is graded, and the coach (Anthropic) may get
+ *             its command, so this row leaves the Mac, like the consent line says.
+ *   apps      Dec 6 integrations, read on this Mac during a lesson only: the lesson's notebook open in a browser Jupyter
+ *             and its kernel state (server/workspace/jupyter_live.py, localhost only), Godot files in the lesson folder
  *             (server/checks/godot.py), Docker's containers / images / compose services (server/workspace/docker_state.py)
  *             Second pass: Unity / Xcode / RStudio / Arduino / Photoshop / video project files in the lesson folder
  *             (server/checks/app_files.py), arduino-cli compile (workspace/arduino_build.py), miyagi's own Chrome
@@ -68,6 +71,7 @@ export type FactId =
   | 'code'
   | 'editor'
   | 'apps'
+  | 'terminal'
   | 'connected'
   | 'searches'
   | 'videos'
@@ -104,7 +108,8 @@ export const FACTS: readonly Fact[] = [
   { id: 'screen', label: 'Your screen', line: 'During a lesson, screenshots and screen text. Text from password apps dropped.', where: 'To Anthropic', leaves: true },
   { id: 'code', label: 'Your code', line: 'The step’s code, when miyagi checks your work or helps.', where: 'To Anthropic', leaves: true },
   { id: 'editor', label: 'Your editor', line: 'miyagi reads VS Code here to follow your step.', where: 'Read on this Mac', leaves: false },
-  { id: 'apps', label: 'Your apps', line: 'Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin.', where: 'Read on this Mac', leaves: false },
+  { id: 'apps', label: 'Your apps', line: 'Notebooks, project files, Docker, local Chrome pages, Figma plugin.', where: 'Read on this Mac', leaves: false },
+  { id: 'terminal', label: 'Terminal', line: 'If you allow it, lesson-folder commands may go to Anthropic for checking.', where: 'To Anthropic', leaves: true },
   { id: 'connected', label: 'Connected apps', line: 'Only if you connect them: your sheet, Notion pages, Onshape documents.', where: 'To that app, if on', leaves: true },
   { id: 'searches', label: 'Your searches', line: 'What you ask to learn goes to search sites and the AI.', where: 'To search sites', leaves: true },
   VIDEOS,
@@ -137,8 +142,10 @@ export const ROUTE = 'AI calls go through miyagi’s server.'
  * policy quotes these too. Exactly what the code erases (age-delete lane, Nov 21; main/features/accountDelete/wipe.ts):
  * the account and this install on miyagi's server first (POST /v1/account/delete), then on this Mac every file and
  * folder miyagi keeps in userData (keys, sign-in, the account link note, the install token, setup, the age step,
- * preferences, reminders, the error log and crash reports, usage state), the app's logs, the browser storage (the
- * YouTube player's cookies included), the engine's caches (searches, lessons, captions), runs, logs and saved progress.
+ * preferences, reminders, the error log and crash reports, usage state, quiz answers), the app's logs, the browser
+ * storage (the YouTube player's cookies included), the engine's caches (searches, lessons, captions), runs, logs and
+ * saved progress, ~/.miyagi/connections.json, miyagi's own Chrome profile (~/.miyagi/chrome-profile), and the
+ * Terminal hook (its ~/.zshrc block and ~/.miyagi/shell).
  * ~/miyagi/lessons only when ticked. What stays: VS Code and its extensions, userData/engine.json (which engine to
  * run). Server unreachable or refusing: nothing at all is deleted (offline, refused). A cloud with no delete route
  * (404, account 'email'): this Mac's data is deleted all the same and `email` asks the learner to write to

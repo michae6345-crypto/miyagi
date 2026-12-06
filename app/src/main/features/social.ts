@@ -16,10 +16,15 @@
  * No step titles, lessons or code ever leave: only {day, reps}.
  *
  * Logs carry a status at most: never a token, a name or a message.
+ *
+ * Off for launch (common/flags.ts SOCIAL_ENABLED = false): every social:* call answers {error: 'social_unavailable'}
+ * without touching the network, no pass is counted or written to disk, and nothing is sent: no activity sync, no
+ * profile, no timer, nothing on sign-in.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defineMainFeature } from '../context'
+import { SOCIAL_ENABLED } from '../../common/flags'
+import { defineMainFeature, type MainContext } from '../context'
 import { accessToken, isSignedIn, onSignedIn, refreshedAccessToken } from './auth'
 import { cloudUrl } from './cloud'
 
@@ -196,53 +201,79 @@ export function trimDays(days: Days, today: string): Days {
   return out
 }
 
+/** What setup takes from the rest of main (the tests pass fakes). */
+export type SocialSetup = {
+  /** common/flags.ts SOCIAL_ENABLED. */
+  enabled: boolean
+  deps: Deps
+  isSignedIn: () => boolean
+  onSignedIn: (fn: () => void) => void
+  /** A repeating timer (setInterval, unref'd). */
+  every: (fn: () => void, ms: number) => void
+}
+
+export function setupSocial(ctx: Pick<MainContext, 'app' | 'engine' | 'handle'>, s: SocialSetup): void {
+  if (!s.enabled) {
+    // Off: the renderer's calls get an answer (its pages read it as "off"), and nothing else is set up.
+    for (const ch of CHANNELS) ctx.handle(`social:${ch}`, () => ({ error: 'social_unavailable' }))
+    return
+  }
+  const { deps } = s
+  for (const ch of CHANNELS)
+    ctx.handle(`social:${ch}`, async (arg) => {
+      const route = routeFor(ch, arg)
+      return route ? callCloud(deps, route) : { error: 'bad_call' }
+    })
+
+  // Steps passed, per local day, kept across restarts.
+  const file = join(ctx.app.getPath('userData'), 'social-activity.json')
+  let days: Days = {}
+  try {
+    if (existsSync(file)) days = trimDays(JSON.parse(readFileSync(file, 'utf8')) as Days, localDay())
+  } catch {
+    days = {}
+  }
+  const dirty = new Set<string>()
+  const save = (): void => {
+    try {
+      writeFileSync(`${file}.tmp`, JSON.stringify(days))
+      renameSync(`${file}.tmp`, file)
+    } catch {
+      /* the count still lives in memory for this run */
+    }
+  }
+  ctx.engine.onEvent((m) => {
+    const msg = m as { type?: string; payload?: unknown }
+    if (msg.type !== 'step.passed' || !countsForBoards(msg.payload)) return
+    const today = localDay()
+    days = trimDays({ ...days, [today]: (days[today] ?? 0) + 1 }, today)
+    dirty.add(today)
+    save()
+  })
+  const flush = async (): Promise<void> => {
+    if (!dirty.size || !s.isSignedIn()) return
+    const send = [...dirty].filter((d) => days[d]).map((d) => ({ day: d, reps: days[d] }))
+    dirty.clear()
+    const r = (await callCloud(deps, { method: 'POST', path: '/activity', body: { days: send } })) as { ok?: boolean }
+    if (!r?.ok) for (const d of send) dirty.add(d.day) // try again next minute
+  }
+  s.every(() => void flush(), FLUSH_MS)
+  // A sign-in sends the last two weeks at once (passes made while signed out count too).
+  s.onSignedIn(() => {
+    for (const d of Object.keys(days)) dirty.add(d)
+    void flush()
+  })
+}
+
 export default defineMainFeature({
   id: 'social',
   setup(ctx) {
-    const deps: Deps = { fetch: (i, init) => fetch(i, init), base: () => cloudUrl(), token: accessToken, refresh: refreshedAccessToken }
-    for (const ch of CHANNELS)
-      ctx.handle(`social:${ch}`, async (arg) => {
-        const route = routeFor(ch, arg)
-        return route ? callCloud(deps, route) : { error: 'bad_call' }
-      })
-
-    // Steps passed, per local day, kept across restarts.
-    const file = join(ctx.app.getPath('userData'), 'social-activity.json')
-    let days: Days = {}
-    try {
-      if (existsSync(file)) days = trimDays(JSON.parse(readFileSync(file, 'utf8')) as Days, localDay())
-    } catch {
-      days = {}
-    }
-    const dirty = new Set<string>()
-    const save = (): void => {
-      try {
-        writeFileSync(`${file}.tmp`, JSON.stringify(days))
-        renameSync(`${file}.tmp`, file)
-      } catch {
-        /* the count still lives in memory for this run */
-      }
-    }
-    ctx.engine.onEvent((m) => {
-      const msg = m as { type?: string; payload?: unknown }
-      if (msg.type !== 'step.passed' || !countsForBoards(msg.payload)) return
-      const today = localDay()
-      days = trimDays({ ...days, [today]: (days[today] ?? 0) + 1 }, today)
-      dirty.add(today)
-      save()
-    })
-    const flush = async (): Promise<void> => {
-      if (!dirty.size || !isSignedIn()) return
-      const send = [...dirty].filter((d) => days[d]).map((d) => ({ day: d, reps: days[d] }))
-      dirty.clear()
-      const r = (await callCloud(deps, { method: 'POST', path: '/activity', body: { days: send } })) as { ok?: boolean }
-      if (!r?.ok) for (const d of send) dirty.add(d.day) // try again next minute
-    }
-    setInterval(() => void flush(), FLUSH_MS).unref?.()
-    // A sign-in sends the last two weeks at once (passes made while signed out count too).
-    onSignedIn(() => {
-      for (const d of Object.keys(days)) dirty.add(d)
-      void flush()
+    setupSocial(ctx, {
+      enabled: SOCIAL_ENABLED,
+      deps: { fetch: (i, init) => fetch(i, init), base: () => cloudUrl(), token: accessToken, refresh: refreshedAccessToken },
+      isSignedIn,
+      onSignedIn,
+      every: (fn, ms) => void setInterval(fn, ms).unref?.()
     })
   }
 })

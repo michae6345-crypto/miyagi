@@ -8,11 +8,13 @@
  *        A cloud with no delete route (404) is not a failure: this Mac is wiped and account is 'email' (the learner
  *        emails support@miyagi.study to remove the account). accountDelete/run.ts keeps that order.
  *        An under-13 block in force (age.json) is put back after the wipe: deleting can't lift it.
- *     2. then everything miyagi keeps on this Mac (accountDelete/wipe.ts eraseTargets): the files and folders in
- *        userData, the logs, the engine's caches and state, ~/miyagi/lessons only when `lessons` is true. The install
- *        token leaves memory and the engine too (cloud.ts forgetInstall). Electron's storage goes through the session
- *        API: cookies, localStorage, IndexedDB, service workers and the HTTP cache (the YouTube player's iframe runs in
- *        the default session). The built-in lessons the app ships are put back into the engine's cache.
+ *     2. then everything miyagi keeps on this Mac (accountDelete/wipe.ts wipeMac): the files and folders in
+ *        userData, the logs, the engine's caches and state, the connected apps' secrets (~/.miyagi/connections.json),
+ *        miyagi's own Chrome profile (~/.miyagi/chrome-profile), the Terminal hook (its ~/.zshrc block and
+ *        ~/.miyagi/shell), ~/miyagi/lessons only when `lessons` is true.
+ *        The install token leaves memory and the engine too (cloud.ts forgetInstall). Electron's storage goes through
+ *        the session API: cookies, localStorage, IndexedDB, service workers and the HTTP cache (the YouTube player's
+ *        iframe runs in the default session). The built-in lessons the app ships are put back into the engine's cache.
  *     → {ok: true, account: 'deleted' | 'none' | 'pending' | 'email', local: true when nothing was left behind}
  *     The renderer then calls settings:delete (the keys in settings.ts's memory and on the engine) and auth:sign-out
  *     (the session in auth.ts's memory), and account:restart.
@@ -34,7 +36,7 @@ import { accessToken, refreshedAccessToken } from './auth'
 import { forgetInstall, installToken } from './cloud'
 import { runDelete, type DeleteAccountResult } from './accountDelete/run'
 import { deleteOnServer } from './accountDelete/server'
-import { allowedRoots, engineHome, eraseTargets, insideRoots, wipe, type Where } from './accountDelete/wipe'
+import { allowedRoots, engineHome, insideRoots, wipeMac, type Where } from './accountDelete/wipe'
 
 export type { DeleteAccountResult }
 
@@ -52,7 +54,7 @@ function where(lessons: boolean): Where {
     crashDumps,
     home: homedir(),
     packaged: app.isPackaged,
-    env: { MIYAGI_HOME: env.MIYAGI_HOME, MIYAGI_STATE_DIR: env.MIYAGI_STATE_DIR, COACH_TTS_DIR: env.COACH_TTS_DIR, MIYAGI_LESSONS_DIR: env.MIYAGI_LESSONS_DIR, MIYAGI_LESSONS: env.MIYAGI_LESSONS },
+    env: { MIYAGI_HOME: env.MIYAGI_HOME, MIYAGI_STATE_DIR: env.MIYAGI_STATE_DIR, COACH_TTS_DIR: env.COACH_TTS_DIR, MIYAGI_LESSONS_DIR: env.MIYAGI_LESSONS_DIR, MIYAGI_LESSONS: env.MIYAGI_LESSONS, MIYAGI_DOT_DIR: env.MIYAGI_DOT_DIR, ZDOTDIR: env.ZDOTDIR },
     lessons
   }
 }
@@ -87,7 +89,7 @@ export default defineMainFeature({
       const w = where(lessons)
       const ageFile = join(w.userData, AGE_FILE)
       const age = readAge(ageFile, todayOf())
-      const files = wipe(eraseTargets(w), allowedRoots(w))
+      const files = wipeMac(w)
       const storage = await clearBrowserStorage()
       // Put back the lessons the app ships (the wipe took the engine's whole lesson cache), only into an engine source
       // tree that is there (the managed engine's ~/miyagi/engine/src).

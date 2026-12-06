@@ -7,7 +7,7 @@
  * Brand over the mock: "Connected" is a white tick and the word, never green (green only means passed); buttons are
  * the quiet outline; nothing pastel. The trim pass is kept: no Language (one option), no "Export my progress" twice.
  */
-import { stagePrefs, useStagedOther, useStagedPrefs } from '../draft'
+import { stagePrefs, stageShareTelemetry, useStagedOther, useStagedPrefs } from '../draft'
 import { pickSkin, useSkinName } from '../../buddy/skin'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -278,7 +278,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
       left={
         <>
           <Group label="During a lesson">
-            {(['screen', 'code', 'editor', 'apps'] as const).map((id) => {
+            {(['screen', 'code', 'editor', 'apps', 'terminal'] as const).map((id) => {
               const f = fact(id)
               return f ? <Row key={id} label={f.label} caption={f.line} right={<Plain>{f.where}</Plain>} /> : null
             })}
@@ -309,7 +309,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
               tight
               label="Share crash reports and usage"
               caption="Errors and lesson counts. Never your code or screen."
-              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => stagePrefs({ shareTelemetry: v })} />}
+              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={stageShareTelemetry} />}
             />
           </Group>
           <Group label="Account">
@@ -327,7 +327,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
 
 /** The heading the list opens on: Content's BigHeader moves focus here, and Your data's "See the list" lands on it. */
 export const SEES_TITLE = `Everything ${copy.name} sees`
-const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'connected', 'searches', 'videos']
+const DURING: ReadonlyArray<FactId> = ['screen', 'code', 'editor', 'apps', 'terminal', 'connected', 'searches', 'videos']
 
 /** "‹ Your data": the way back from the list ("See the list" opens it from Your data). */
 export function BackToData(): ReactNode {

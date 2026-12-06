@@ -8,8 +8,11 @@
  *   shellhook:remove   → { ok, error? }: takes the block out of ~/.zshrc and deletes the hook, its flag and its log
  *
  * The hook (HOOK_ZSH) records each command's exit code and folder, and only while the engine says a lesson runs
- * (~/.miyagi/shell/active); the engine reads the records (server/workspace/shell_hook.py: the format M1 is defined
- * there too) and empties the log when the lesson ends. It sees no output and sends nothing anywhere.
+ * (~/.miyagi/shell/active holds the engine's pid and the time; a flag whose engine is gone or that is over 4 hours old
+ * is ignored); the engine reads the records (server/workspace/shell_hook.py: the format M1 is defined there too) and
+ * empties the log when the lesson ends. The hook sees no output and sends nothing itself; the engine grades a
+ * lesson-folder run like VS Code's (features/apps/TerminalChecks.tsx says so).
+ * On launch an install from an older build gets this build's hook file (refreshHook); the ~/.zshrc block is unchanged.
  *
  * ~/.zshrc ($ZDOTDIR/.zshrc when set) is backed up before the first change (~/.miyagi/shell/zshrc.backup-<time>),
  * written through a symlink (a dotfiles repo keeps its link), and the block only sources the hook when the file is
@@ -23,16 +26,30 @@ import { defineMainFeature } from '../context'
 export const RC_START = '# >>> miyagi: exact Terminal checks (remove from miyagi > VS Code > Terminal) >>>'
 export const RC_END = '# <<< miyagi <<<'
 
-/** The hook. Records "M1 <exit> <t0> <t1> <cwd bytes> <cmd bytes>\n<cwd><cmd>\n" while the flag exists. */
-export const HOOK_ZSH = `# miyagi shell hook (format M1). While a miyagi lesson runs (only then: ~/.miyagi/shell/active exists) it notes each
-# command you run, its exit code and folder, so miyagi can check a step exactly. Nothing is sent anywhere, and the
-# log is emptied when the lesson ends. Turn it off in miyagi: VS Code > Terminal > Turn off.
+/**
+ * The hook. Records "M1 <exit> <t0> <t1> <cwd bytes> <cmd bytes>\n<cwd><cmd>\n" while a lesson runs: the flag
+ * (~/.miyagi/shell/active, "<engine pid> <epoch seconds>", written by server/workspace/shell_hook.py set_active) names
+ * a live engine and is under 4 hours (14400 s) old. An engine killed mid-lesson never takes its flag down, so the hook
+ * checks both itself: builtins only (a stat, a read, kill -0), no subprocess on any prompt. While a lesson runs the
+ * engine rewrites the flag every 15 minutes (shell_hook.REFRESH_S), so a long lesson never ages out.
+ */
+export const HOOK_ZSH = `# miyagi shell hook (format M1). While a miyagi lesson runs (only then: ~/.miyagi/shell/active names the running
+# engine and is under 4 hours old) it notes each command you run, its exit code and folder, so miyagi can check a step
+# exactly, the same way as your code. The log stays on this Mac and is emptied when the lesson ends. Turn it off in
+# miyagi: VS Code > Terminal > Turn off.
 [[ -n \${_MIYAGI_HOOKED-} ]] && return 0
 typeset -g _MIYAGI_HOOKED=1
 typeset -g _miyagi_dir="\${MIYAGI_SHELL_DIR:-$HOME/.miyagi/shell}"
 zmodload zsh/datetime 2>/dev/null
+_miyagi_on() {
+  [[ -r "$_miyagi_dir/active" ]] || return 1
+  local pid= t=
+  { read -r pid t < "$_miyagi_dir/active"; } 2>/dev/null
+  [[ -n $pid && -n $t && $pid$t != *[^0-9]* ]] || return 1
+  (( pid > 1 && \${EPOCHSECONDS:-0} - t < 14400 )) && kill -0 $pid 2>/dev/null
+}
 _miyagi_preexec() {
-  [[ -e "$_miyagi_dir/active" ]] || return 0
+  _miyagi_on || return 0
   typeset -g _miyagi_cmd="$1" _miyagi_t0="\${EPOCHREALTIME:-$EPOCHSECONDS}" _miyagi_cwd="$PWD"
 }
 _miyagi_precmd() {
@@ -40,10 +57,10 @@ _miyagi_precmd() {
   [[ -n \${_miyagi_cmd+x} ]] || return $code
   local cmd="$_miyagi_cmd" t0="$_miyagi_t0" cwd="$_miyagi_cwd"
   unset _miyagi_cmd _miyagi_t0 _miyagi_cwd
-  if [[ -e "$_miyagi_dir/active" ]]; then
+  if _miyagi_on; then
     local LC_ALL=C
     printf 'M1 %s %s %s %s %s\\n%s%s\\n' "$code" "$t0" "\${EPOCHREALTIME:-$EPOCHSECONDS}" "\${#cwd}" "\${#cmd}" \\
-      "$cwd" "$cmd" >> "$_miyagi_dir/commands.log" 2>/dev/null
+      "$cwd" "$cmd" >>| "$_miyagi_dir/commands.log" 2>/dev/null
   fi
   return $code
 }
@@ -139,6 +156,15 @@ export function remove(d: ShellDeps): { ok: boolean; error?: string } {
   }
 }
 
+/** An install made by an older build: its hook file becomes this build's HOOK_ZSH. Nothing when it is off. */
+export function refreshHook(d: ShellDeps): boolean {
+  const hook = join(dirOf(d), 'hook.zsh')
+  const cur = d.read(hook)
+  if (cur === null || cur === HOOK_ZSH || !status(d).installed) return false
+  d.write(hook, HOOK_ZSH, 0o600)
+  return true
+}
+
 /** The real file system. */
 export function nodeDeps(): ShellDeps {
   return {
@@ -184,5 +210,10 @@ export default defineMainFeature({
     ctx.handle('shellhook:status', () => status(nodeDeps()))
     ctx.handle('shellhook:install', () => install(nodeDeps()))
     ctx.handle('shellhook:remove', () => remove(nodeDeps()))
+    try {
+      refreshHook(nodeDeps())
+    } catch {
+      console.warn('[shellhook] could not update the hook file')
+    }
   }
 })

@@ -36,3 +36,13 @@ export const PTT_ENABLED = false
  * set_app_keys keeps working): flip this to true to bring the field and the Google lines back.
  */
 export const GEMINI_ENABLED = false
+
+/**
+ * SOCIAL_ENABLED (Michael, Dec 6, ship review): friends, chat and the weekly leaderboards (features/social,
+ * main/features/social.ts, docs/SOCIAL.md) are off until they are launch-ready. While false: no Friends or
+ * Leaderboards page, sidebar row or ⌘ shortcut, and main never calls miyagi-cloud's /v1/social (no step counts are
+ * kept or synced, no profile is made, nothing polls; every social:* call answers social_unavailable). The social code
+ * stays in place. Before flipping this to true: the app must send the learner's age band (13-17 are treated as adults
+ * today), the privacy policy needs a social section, and teen chat needs a lawyer's review.
+ */
+export const SOCIAL_ENABLED = false

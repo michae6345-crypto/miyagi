@@ -8,6 +8,8 @@
  *
  * A change set back to what is saved drops out of the draft, so Apply only shows while something really differs.
  * Actions are not settings and stay immediate: Restore defaults, the privacy reset, a recorded shortcut, API keys.
+ * So does turning "Share crash reports and usage" OFF (stageShareTelemetry): a learner who stops sharing never waits
+ * for Apply. Turning it on waits like any other setting.
  */
 import { create } from 'zustand'
 import type { Prefs } from '../../../../common/prefs'
@@ -34,6 +36,19 @@ function stage<T extends object>(draft: Partial<T>, patch: Partial<T>, saved: T)
 
 export function stagePrefs(patch: Partial<Prefs>): void {
   useDraft.setState((d) => ({ prefs: stage(d.prefs, patch, usePrefs.getState()) }))
+}
+/**
+ * The "Share crash reports and usage" switch (prefs.shareTelemetry). Off is saved at once, and any staged "on" goes
+ * with it: main's senders (features/telemetry.ts, funnel.ts) read prefs.json on every tick, so sending stops right
+ * away and the unsent queue is dropped. On is staged and waits for Apply.
+ */
+export function stageShareTelemetry(on: boolean): void {
+  if (on) return stagePrefs({ shareTelemetry: true })
+  useDraft.setState((d) => {
+    const { shareTelemetry: _staged, ...prefs } = d.prefs
+    return { prefs }
+  })
+  setPrefs({ shareTelemetry: false })
 }
 export function stageLocal(patch: Partial<Local>): void {
   useDraft.setState((d) => ({ local: stage(d.local, patch, useLocal.getState()) }))

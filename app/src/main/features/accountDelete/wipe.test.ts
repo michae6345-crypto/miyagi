@@ -3,11 +3,12 @@
  *   cd app && node --import tsx --test src/main/features/accountDelete/wipe.test.ts
  */
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
-import { allowedRoots, eraseTargets, insideRoots, USER_DATA_FILES, wipe, type Where } from './wipe'
+import { install as installShellHook, nodeDeps as shellDeps, RC_START, status as shellStatus, type ShellDeps } from '../shellhook'
+import { allowedRoots, eraseTargets, insideRoots, USER_DATA_FILES, wipe, wipeMac, type Where } from './wipe'
 
 let root: string
 let w: Where
@@ -119,3 +120,61 @@ test('one file that can’t go does not stop the others; the result says so', ()
   assert.ok(removed.some((p) => p.endsWith('keys.bin')))
   assert.ok(removed.some((p) => p.endsWith('install.bin')))
 })
+
+/** shellhook.ts on the real file system, in the temp home. */
+const shellIn = (home: string, ZDOTDIR?: string): ShellDeps => ({ ...shellDeps(), platform: 'darwin', home, env: { SHELL: '/bin/zsh', ZDOTDIR } })
+
+test('delete account in a temp HOME: connections, the Chrome profile, the Terminal hook and its .zshrc block, quiz and social go; nothing else', () => {
+  const mine = '# my zsh\nexport PATH=/opt/bin:$PATH\nalias ll="ls -l"\n'
+  writeFileSync((mkdirSync(w.home, { recursive: true }), join(w.home, '.zshrc')), mine)
+  const shell = shellIn(w.home)
+  assert.deepEqual(installShellHook(shell), { ok: true }) // the block, the hook file and a .zshrc backup, as Turn on does
+  assert.ok(readFileSync(join(w.home, '.zshrc'), 'utf8').includes(RC_START))
+  const dot = join(w.home, '.miyagi')
+  touch(join(dot, 'shell', 'active'))
+  touch(join(dot, 'shell', 'commands.log'))
+  touch(join(dot, 'connections.json'))
+  touch(join(dot, 'connections.json.tmp'))
+  touch(join(dot, 'chrome-profile', 'Default', 'Cookies'))
+  touch(join(dot, 'chrome-profile', 'Default', 'History'))
+  for (const f of ['quiz.json', 'quiz.json.tmp', 'social-activity.json', 'social-activity.json.tmp']) touch(join(w.userData, f))
+  // Not miyagi's to delete here: other things in ~/.miyagi, the learner's own files next to it.
+  for (const keep of ['.miyagi/engine-tokens', '.zprofile', 'notes.txt', '.miyagi-other/x']) touch(join(w.home, keep))
+
+  const r = wipeMac(w, { shell })
+  assert.equal(r.ok, true, JSON.stringify(r))
+  assert.deepEqual(r.skipped, [])
+  assert.equal(readFileSync(join(w.home, '.zshrc'), 'utf8'), mine, '.zshrc exactly as it was before Turn on')
+  assert.equal(shellStatus(shell).installed, false)
+  assert.ok(!existsSync(join(dot, 'shell')), 'the hook, its flag, its log and the .zshrc backups')
+  for (const f of ['connections.json', 'connections.json.tmp']) assert.ok(!existsSync(join(dot, f)), f)
+  assert.ok(!existsSync(join(dot, 'chrome-profile')), 'miyagi’s own Chrome profile: cookies and history')
+  for (const f of ['quiz.json', 'quiz.json.tmp', 'social-activity.json', 'social-activity.json.tmp']) assert.ok(!existsSync(join(w.userData, f)), f)
+  for (const keep of ['.miyagi/engine-tokens', '.zprofile', 'notes.txt', '.miyagi-other/x']) assert.ok(existsSync(join(w.home, keep)), keep)
+})
+
+test('delete account: the block comes out of $ZDOTDIR/.zshrc too; no block, the .zshrc is not touched', () => {
+  const zdot = join(w.home, '.config', 'zsh')
+  writeFileSync((mkdirSync(zdot, { recursive: true }), join(zdot, '.zshrc')), 'export MINE=1\n')
+  installShellHook(shellIn(w.home, zdot))
+  const r = wipeMac({ ...w, env: { ZDOTDIR: zdot } }, { shell: shellIn(w.home) })
+  assert.equal(r.ok, true)
+  assert.equal(readFileSync(join(zdot, '.zshrc'), 'utf8'), 'export MINE=1\n')
+
+  const plain = 'export PLAIN=1' // no newline at the end, no block: must stay byte for byte
+  writeFileSync(join(w.home, '.zshrc'), plain)
+  assert.equal(wipeMac(w, { shell: shellIn(w.home) }).ok, true)
+  assert.equal(readFileSync(join(w.home, '.zshrc'), 'utf8'), plain)
+})
+
+test('a MIYAGI_DOT_DIR outside ~/.miyagi is skipped, never removed', () => {
+  const outside = join(root, 'elsewhere')
+  touch(join(outside, 'connections.json'))
+  touch(join(outside, 'chrome-profile', 'Default', 'Cookies'))
+  const r = wipe(eraseTargets({ ...w, env: { MIYAGI_DOT_DIR: outside } }), allowedRoots(w))
+  assert.ok(existsSync(join(outside, 'connections.json')))
+  assert.ok(existsSync(join(outside, 'chrome-profile', 'Default', 'Cookies')))
+  assert.ok(r.skipped.includes('connections.json'))
+  assert.ok(r.skipped.includes('Chrome profile'))
+})
+

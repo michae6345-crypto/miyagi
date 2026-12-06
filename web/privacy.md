@@ -48,7 +48,8 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your screen | During a lesson, screenshots and screen text. Text from password apps dropped. | Anthropic |
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
-| Your apps | Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Your apps | Notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Terminal | If you allow it, lesson-folder commands may go to Anthropic for checking. | Anthropic, only if you turn it on |
 | Connected apps | Only if you connect them: your sheet, Notion pages, Onshape documents. | Google, Notion or Onshape, only if you connect them |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
 | Lesson videos | The video’s text and what you want to learn, to Anthropic. | Anthropic |
@@ -106,10 +107,12 @@ above is sent as it is.
 
 During a lesson in these apps, miyagi also reads, on this Mac:
 
-- **Terminal and iTerm2, only if you turn on "Read Terminal commands"** in Settings, Apps. That adds one line to
-  your `~/.zshrc` (or `~/.bash_profile`); turning it off removes it. While a lesson runs, each command you type, its
-  exit code, the folder it ran in and the time go to `~/.miyagi/shell.log`. Nothing is logged between lessons, the
-  file is deleted when the lesson ends, and no command output is recorded.
+- **Terminal and iTerm2, only if you turn on "Check Terminal runs exactly"** on miyagi's VS Code app page. It works
+  with zsh only. It adds one marked line to your `~/.zshrc` (`$ZDOTDIR/.zshrc` if you set `ZDOTDIR`), after saving a
+  copy of that file in `~/.miyagi/shell`; Turn off on the same page removes the line. While a lesson runs, each
+  command you type, its exit code, the folder it ran in and the time go to `~/.miyagi/shell/commands.log`. Nothing is
+  logged between lessons, the log is emptied when the lesson ends, and no command output is recorded. Commands you run
+  in your lesson folder are checked the same way as your code, so they may be sent to Anthropic.
 - **Jupyter in your browser.** The notebook the lesson uses, if you have it open in JupyterLab or Jupyter Notebook,
   and whether its kernel is busy, through the Jupyter server on this Mac. No other notebook on that server is read.
 - **Godot.** The scenes, resources, scripts and project settings saved in the lesson folder.
@@ -261,10 +264,12 @@ Before it deletes, it asks once more:
 
 It asks miyagi-cloud first to delete your account and this Mac's install record. If miyagi can't reach the server,
 nothing is deleted, here or there, and you can try again. Then it deletes everything miyagi keeps on your Mac: your
-keys, your sign-in, the note of your account link, the install token, setup, your age step answer, your settings,
-reminders, the local error log and saved crash reports, the app's logs, the app's YouTube cookies and storage, cached
-searches, lessons and captions, the engine's log and your saved progress. It signs you out and starts miyagi again from
-the first screen. Your lesson folders in `~/miyagi/lessons` are your own work: they are deleted only if you tick "Also
+keys, your sign-in, the note of your account link, the install token, setup, your age step answer and quiz answers,
+your settings, reminders, the local error log and saved crash reports, the app's logs, the app's YouTube cookies and
+storage, cached searches, lessons and captions, the engine's log and your saved progress, the apps you connected
+(`~/.miyagi/connections.json`), miyagi's own Chrome profile with its cookies and history (`~/.miyagi/chrome-profile`),
+and exact Terminal checks: miyagi's line in your `~/.zshrc` (nothing else in that file changes) and `~/.miyagi/shell`
+with its log and the copies of your `.zshrc`. It signs you out and starts miyagi again from the first screen. Your lesson folders in `~/miyagi/lessons` are your own work: they are deleted only if you tick "Also
 delete my lesson folders in ~/miyagi". It does not remove the app itself or the VS Code extensions.
 
 If the server can only finish later, the app says so: your account is deleted within 30 days. [CHECK: matches
