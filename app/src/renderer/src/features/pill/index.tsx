@@ -654,8 +654,25 @@ function StatusEar(): ReactNode {
  * The left ear: bon's living bonsai (features/buddy Buddy) in place of the static mark. It sways while the engine thinks,
  * blooms once on every real pass and leans toward what bon points at. Same brand tree, same 16 px, in color.
  */
+/** bon in the pill. A click opens the ask box: click bon and type (founder, Dec 6). */
 function BonEar(): ReactNode {
-  return <Buddy size={16} depth />
+  return (
+    <button
+      type="button"
+      data-hit
+      data-bon-ear
+      aria-label="Ask bon"
+      title="Ask bon"
+      onClick={(e) => {
+        e.stopPropagation()
+        bridge.emit('launcher:toggle')
+      }}
+      className="pointer-events-auto grid cursor-pointer place-items-center"
+      style={{ width: 24, height: 24, margin: -4, padding: 0, border: 0, background: 'none', borderRadius: 8 }}
+    >
+      <Buddy size={16} depth />
+    </button>
+  )
 }
 
 /** A build in flight: the spinner. */

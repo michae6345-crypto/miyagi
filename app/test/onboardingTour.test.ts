@@ -339,8 +339,10 @@ describe('the tour never stalls on a missing target (features/tips/tourMarks.ts 
     assert.deepEqual(planMark(1, only, 0), { kind: 'wait' })
     assert.deepEqual(planMark(1, only, TARGET_GRACE_MS), { kind: 'skip', to: TOUR.findIndex((m) => m.target === 'help') })
   })
-  test('nothing left to point at ends the tour; past the last mark ends it', () => {
-    assert.deepEqual(planMark(1, none, TARGET_GRACE_MS), { kind: 'end' })
+  test('with no panel on screen it skips to the island marks (Talk to bon), then ends; past the last mark ends it', () => {
+    const island = TOUR.findIndex((m, i) => i > 0 && m.target === 'island')
+    assert.deepEqual(planMark(1, none, TARGET_GRACE_MS), { kind: 'skip', to: island })
+    assert.deepEqual(planMark(TOUR.length - 1, none, 0), { kind: 'show', index: TOUR.length - 1 })
     assert.deepEqual(planMark(TOUR.length, all, 0), { kind: 'end' })
   })
 })

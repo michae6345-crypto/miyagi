@@ -11,7 +11,7 @@
  * its buttons take clicks in the click-through overlay and the engine's screen reader ignores it.
  */
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { MoreHorizontal } from 'lucide-react'
+import { Check, MoreHorizontal } from 'lucide-react'
 import { forwardRef, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { actionTone, color, duration, elevation, fill, highlight, paper, radius2, spring, surface, type2 } from '../../core/theme'
 import { Character } from '../buddy/Character'
@@ -36,7 +36,7 @@ type Props = {
   onGotIt: () => void
   onOff: () => void
   /** The first-lesson walkthrough (Tour.tsx): a step count with Skip and Next in place of the "..." menu and Got it. */
-  tour?: { progress: string; last: boolean; onNext: () => void; onSkip: () => void }
+  tour?: { progress: string; last: boolean; onNext: () => void; onSkip: () => void; extra?: { label: string; on?: boolean; onClick?: () => void } }
 }
 
 /** Where the mark starts its rise: 6 px away from what it points at. */
@@ -122,6 +122,20 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
                 onClick={tour.onSkip}
               >
                 Skip tour
+              </button>
+            )}
+            {tour.extra && (
+              <button
+                type="button"
+                data-tour-extra={tour.extra.on ? 'on' : 'off'}
+                disabled={tour.extra.on}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={tour.extra.onClick}
+                className="inline-flex cursor-pointer items-center gap-[4px] disabled:cursor-default"
+                style={{ height: 32, padding: '0 10px', borderRadius: radius2.control, fontSize: type2.sm, fontWeight: 600, color: paper.ink, background: 'none', border: 0, boxShadow: `inset 0 0 0 1.5px ${paper.border}` }}
+              >
+                {tour.extra.on && <Check aria-hidden size={13} strokeWidth={2.6} />}
+                {tour.extra.label}
               </button>
             )}
             <PrimaryButton surface="paper" label={tour.last ? 'Done' : 'Next'} onClick={tour.onNext} />

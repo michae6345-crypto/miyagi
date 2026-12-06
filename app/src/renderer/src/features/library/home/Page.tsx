@@ -13,7 +13,7 @@
  *   first   the one thing left to set up · ask · Start here (one lesson, one Start lesson) · Or try a short one ·
  *           How a lesson works. One column, no rail.
  */
-import { CircleCheck, Eye, Flag, MousePointerClick } from 'lucide-react'
+import { CircleCheck, Eye, Flag, MessageCircle, MousePointerClick } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { openOnboarding } from '../../../core/surfaces'
 import { brand, color, fill } from '../../../core/theme'
@@ -293,7 +293,9 @@ export function SetupNote({ label, line }: { label: string; line: string }): Rea
 const HOW = [
   { icon: Eye, label: 'See one step', tone: brand.pastel.sky },
   { icon: MousePointerClick, label: 'Do it in the app', tone: brand.pastel.peachLight },
-  { icon: CircleCheck, label: 'Get it checked', tone: brand.pastel.lilac }
+  { icon: CircleCheck, label: 'Get it checked', tone: brand.pastel.lilac },
+  // Dec 6: talking to bon (click it, or hold the voice key) works anywhere, lesson or not.
+  { icon: MessageCircle, label: 'Ask bon anytime', tone: brand.pastel.pink }
 ] as const
 
 /**
@@ -329,7 +331,7 @@ export function FirstRunPage({ ask, featured, lessons, onLesson, setup, notice }
           <section aria-labelledby="home-how" data-home-how>
             <Sec id="home-how">How a lesson works</Sec>
             {/* Three colored tiles, a few words each (Dec 6: more color, less text for a first-time learner). */}
-            <Shelf className="grid grid-cols-3 gap-[12px]">
+            <Shelf className="grid grid-cols-2 gap-[12px] @min-[640px]/pane:grid-cols-4">
               {HOW.map(({ icon: I, label, tone }, i) => (
                 <div key={i} className="flex flex-col items-start gap-[10px]" style={{ padding: 14, borderRadius: 14, background: tone, color: color.onPastel }}>
                   <span aria-hidden className="grid place-items-center" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(20,20,20,.08)' }}>

@@ -1,5 +1,5 @@
 /**
- * Feature: tips. The first-lesson walkthrough: seven short marks over a sample lesson panel (TourLayer.tsx). Pure data.
+ * Feature: tips. The first-lesson walkthrough: eight short marks over a sample lesson panel (TourLayer.tsx). Pure data.
  * Copy: calm, 12 words or fewer, lowercase miyagi, the same on a Mac and a PC ("top of your screen", never "the
  * notch"). Keys are drawn from the platform (never typed), option names as their pastel chips (same mapping as the
  * real panel).
@@ -12,7 +12,8 @@
 import type { BodyPart, Side } from './tips'
 
 export type TourTarget = 'island' | 'step' | 'steps' | 'check' | 'help' | 'hide' | 'keys'
-export type TourMark = { id: string; title: string; body: BodyPart[]; target: TourTarget; side: Side }
+/** `action: 'voice'`: the card carries a Turn on button for Talk to bon (off until the learner opts in: features/voice-ask). */
+export type TourMark = { id: string; title: string; body: BodyPart[]; target: TourTarget; side: Side; action?: 'voice' }
 
 export const TOUR: readonly TourMark[] = [
   // Dec 6 (Michael): bon guides the tour, so the first card is bon saying hello (CoachMark draws bon on tour cards).
@@ -24,7 +25,10 @@ export const TOUR: readonly TourMark[] = [
   { id: 'check', title: 'Check my work', body: ['Done? Press it. miyagi checks what you really did.'], target: 'check', side: 'left' },
   { id: 'help', title: 'Stuck?', body: [{ option: 'hint' }, ' nudges, ', { option: 'explain' }, ' tells why, ', { option: 'show_me' }, ' shows you.'], target: 'help', side: 'left' },
   { id: 'hide', title: 'Need room?', body: ['Press ', { key: 'dismiss' }, ' to hide this. miyagi keeps watching.'], target: 'hide', side: 'left' },
-  { id: 'ask', title: 'Ask anytime', body: ['Press ', { key: 'launcher' }, ' in any app to ask miyagi.'], target: 'keys', side: 'left' }
+  // Dec 6 (founder: "make it obvious you can voice chat with bon at any time, or just click on bon and type"): the last two
+  // cards are the two ways to talk to bon, anywhere, lesson or not.
+  { id: 'ask', title: 'Type to bon', body: ['Click bon up top, or press ', { key: 'launcher' }, ' in any app.'], target: 'keys', side: 'left' },
+  { id: 'talk', title: 'Talk to bon', body: ['Hold ', { key: 'ptt' }, ' and ask out loud. Anytime.'], target: 'island', side: 'below', action: 'voice' }
 ]
 
 /** The sample lesson (never sent anywhere: the walkthrough starts no lesson). */

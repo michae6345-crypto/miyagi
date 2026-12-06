@@ -36,6 +36,8 @@ import { place, type Rect } from './place'
 import { endTour, goToMark, nextMark, useTour } from './tourStore'
 import { planMark, SAMPLE, TOUR, type TourTarget } from './tourMarks'
 import { useSkin } from '../buddy/skin'
+import { usePtt } from '../ptt/store'
+import { setOn as setVoiceOn } from '../voice-ask/store'
 
 const TARGETS = ['step', 'steps', 'check', 'help', 'hide', 'keys'] as const
 /** How often the sample's parts are measured while the tour is open (they move as the panel springs in). */
@@ -160,6 +162,7 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
 
 export function TourLayer({ layout }: { layout: Layout }): ReactNode {
   const skin = useSkin()
+  const voiceOn = usePtt((s) => s.voiceAsk)
   const open = useTour((s) => s.open)
   const index = useTour((s) => s.index)
   const lessonOn = useLesson((s) => !!s.lesson)
@@ -290,7 +293,7 @@ export function TourLayer({ layout }: { layout: Layout }): ReactNode {
               onMenu={() => undefined}
               onGotIt={nextMark}
               onOff={() => endTour()}
-              tour={{ progress: `${index + 1} of ${TOUR.length}`, last: index === TOUR.length - 1, onNext: nextMark, onSkip: () => endTour() }}
+              tour={{ progress: `${index + 1} of ${TOUR.length}`, last: index === TOUR.length - 1, onNext: nextMark, onSkip: () => endTour(), extra: mark.action === 'voice' ? (voiceOn ? { label: 'On', on: true } : { label: 'Turn on', onClick: () => setVoiceOn(true) }) : undefined }}
             />
           </div>
         )}
