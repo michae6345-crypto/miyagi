@@ -204,8 +204,8 @@ words". So:
   league; the top 7 with at least one step move up next Monday ("Promotion zone" line under the 7th); your row washed in
   the league's color; "You moved up to Sprout" the week after; days left. **Unlike Duolingo, nobody moves down**
   (calm). Leagues are the opt-in global board: off by default, never for 13-17. Friends is the second tab, same list.
-- **Every bon is the same color** (the default sand); each still shows its own growth level. Color on these pages comes
-  only from the league badges, the promotion line and your row. (The cloud still accepts a bon color; the app ignores it.)
+- **Each bon wears the color its owner picked** ("they all look the same" with one color), grown to their level. Only
+  the bon is colored: rows, chat and cards stay neutral, and the leagues color the page (badges, promotion line, your row).
 - **Few words**: no ledes, no explainers; "Sprout League", "Top 7 move up · 3 days", "23 steps".
 
 Cloud: `GET /leaderboard?board=league` → `{leagues, league: {tier, name, next}, promote, size, entries, you, last:
