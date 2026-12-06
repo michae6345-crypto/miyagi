@@ -143,7 +143,7 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | `GET /leaderboard` | `?board=friends\|global&week=this\|last` | `{week: {start, end}, entries: [{rank, id, name, initial, reps, you}], you: {rank, reps, of, top_pct?}}`. Global: top 50 + you; a teen or non-joined account gets the list and `you: null` |
 | `GET /admin/reports` | `X-Admin-Token` | the open reports with their message snapshot |
 | `POST /admin/hide/{id}` | `X-Admin-Token` | off the global board |
-| `POST /admin/suspend/{id}`, `DELETE` to lift | `X-Admin-Token` | suspended: the cloud refuses their chat sends and league joins (403 `suspended`) and takes them off the global board and this week's group at once |
+| `POST /admin/suspend/{id}`, `DELETE` to lift | `X-Admin-Token` | suspended: the cloud refuses their chat sends, friend requests and accepts, and league joins (403 `suspended`) and takes them off the global board and this week's group at once |
 
 An account banned by the proxy (`/admin/identities/ban`, by email or user id) gets 403 `account_banned` on every learner
 route, and is never given a profile.
@@ -225,7 +225,7 @@ You get a seat when you join or pass a step; last week settles lazily on your fi
 |---|---|
 | Strangers finding people (teens above all) | No search, no directory, no contacts upload. Only someone you gave your 8-character code can ask. Codes rotate ("New code"). Wrong codes lock out after 10 an hour (31^8 codes). |
 | Identity leaking | Others see a display name, a bon and this week's steps. Never email, photo, Google id, Supabase id (a random public id instead), screen, code or lessons. Teens: first name only, server-enforced. |
-| Global exposure | Global board opt-in, off by default, never for 13-17 or a missing band (cloud refuses; only `18+` is adult), leave any time, admin can hide anyone or suspend them (no chat sends, no leagues). |
+| Global exposure | Global board opt-in, off by default, never for 13-17 or a missing band (cloud refuses; only `18+` is adult), leave any time, admin can hide anyone or suspend them (no chat sends, no new friends, no leagues). |
 | Unwanted contact | Messages only between mutual friends. Block removes the friendship both ways, hides the chat and stops requests; a blocked person's code entry looks exactly like a wrong code. Decline is silent. |
 | Harmful messages | Report (with a 20-message snapshot only of that chat) to an admin queue; also-block on by default. Links never clickable. Control and bidi characters stripped. 30 messages a minute. |
 | Tracking | No online status, no last seen, no read receipts sent to the other side, no typing indicator. |

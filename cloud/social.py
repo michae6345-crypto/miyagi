@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS social_profiles (
     band     TEXT NOT NULL DEFAULT '',
     global   INTEGER NOT NULL DEFAULT 0,
     hidden   INTEGER NOT NULL DEFAULT 0,  -- admin: off the global board
-    suspended INTEGER NOT NULL DEFAULT 0, -- admin: may not send chat or join the leagues (PROFILE_COLUMNS adds it to old files)
+    suspended INTEGER NOT NULL DEFAULT 0, -- admin: no chat sends, new friends or leagues (PROFILE_COLUMNS adds it to old files)
     code     TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     name_at  REAL NOT NULL DEFAULT 0,
@@ -404,9 +404,9 @@ class SocialStore:
         self.q("DELETE FROM social_cohort WHERE week = ? AND account = ?", (week, account))
 
     def suspend(self, pid: str, on: bool, week: str) -> bool:
-        """Moderation: a suspended learner can't send chat or join the leagues (the routes refuse it). Suspending also
-        takes them off the boards at once: out of the leagues and the global board, and out of this week's group.
-        Lifting it changes nothing else; they can join again. False when no one has that public id."""
+        """Moderation: a suspended learner can't send chat, make new friends (request or accept) or join the leagues (the
+        routes refuse it). Suspending also takes them off the boards at once: out of the leagues and the global board, and
+        out of this week's group. Lifting it changes nothing else; they can join again. False when no one has that id."""
         with self.lock:
             row = self.by_pid(pid)
             if not row:
@@ -639,6 +639,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     @r.post("/friends")
     async def add(body: CodeBody, request: Request):
         def work(sub: str):
+            if st.profile(sub)["suspended"]:  # first: a suspended learner can't probe codes either
+                return err(403, "suspended", "You can't add friends right now.")
             if not lim.allow(f"wrong:{sub}", WRONG_CODES_PER_HOUR, 3600, record=False):
                 return err(429, "slow_down", "Too many tries. Try again in an hour.")
             code = clean_code(body.code)
@@ -669,6 +671,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     @r.post("/friends/{pid}/accept")
     async def accept(pid: str, request: Request):
         def work(sub: str):
+            if st.profile(sub)["suspended"]:  # no new friends while suspended, asked or asking
+                return err(403, "suspended", "You can't add friends right now.")
             p = peer(pid)
             e = st.edge(sub, p["account"]) if p else None
             if not p or not e or st.blocked_either(sub, p["account"]) or (e["state"] == "pending" and e["asker"] == sub):

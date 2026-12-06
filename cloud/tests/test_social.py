@@ -704,3 +704,24 @@ def test_a_banned_account_is_refused_on_every_learner_route(tmp_path):
             assert r.status_code == 403 and r.json()["error"] == "account_banned", (method, path, r.text)
         assert store.profile("sub-eve") is None  # never given a profile, code or public id
         assert c.get("/v1/social/me", headers=H("maya")).status_code == 200  # others are untouched
+
+
+
+def test_suspended_learner_cannot_make_new_friends(env):
+    c, _, _ = env
+    eve = c.get("/v1/social/me", headers=H("eve")).json()
+    maya = c.get("/v1/social/me", headers=H("maya")).json()
+    sam = c.get("/v1/social/me", headers=H("sam")).json()
+    c.post("/v1/social/friends", json={"code": eve["code"]}, headers=H("sam"))  # sam asked eve before the suspension
+    c.post(f"/v1/social/admin/suspend/{eve['id']}", headers=AH)
+    for code in (maya["code"], sam["code"], "ZZZZZZZZ"):  # a new request, accepting by code, a wrong code: all refused
+        r = c.post("/v1/social/friends", json={"code": code}, headers=H("eve"))
+        assert r.status_code == 403 and r.json()["error"] == "suspended"
+    r = c.post(f"/v1/social/friends/{sam['id']}/accept", headers=H("eve"))
+    assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get("/v1/social/friends", headers=H("maya")).json()["incoming"] == []
+    assert c.get("/v1/social/friends", headers=H("eve")).json()["friends"] == []
+    # Lifted: the request sam sent is still there to accept, and new requests work.
+    c.delete(f"/v1/social/admin/suspend/{eve['id']}", headers=AH)
+    assert c.post(f"/v1/social/friends/{sam['id']}/accept", headers=H("eve")).json() == {"state": "friends"}
+    assert c.post("/v1/social/friends", json={"code": maya["code"]}, headers=H("eve")).json()["state"] == "requested"
