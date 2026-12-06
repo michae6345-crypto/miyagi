@@ -180,8 +180,8 @@ how much of it still overlaps: O(1) per key):
 | Per client IP | `RATE_LIMIT_PER_IP_PER_HOUR` | 100 | Every `/v1/*` and `/admin*` request but `/v1/social/*`. `/healthz` is never limited. |
 | Social per IP | `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR` | 6000 | `/v1/social/*` (chat polling); social.py also limits each account's writes. |
 | Per install token | `RATE_LIMIT_PER_TOKEN_PER_HOUR` | 2400 | Above a normal lesson's busiest hour (scene looks alone are up to 720 an hour, plus the judge, screen picks, coach cards and events); 600 stopped real lessons. `/v1/anthropic/*`, `/v1/gemini/*`, `/v1/lessons/*`, `/v1/events`, counted per token instead of per IP, but only when the presented token (Bearer, `x-api-key` or `x-goog-api-key`) is a known, enabled one. A missing or unknown token counts against the IP, so guessing tokens is IP-limited, and a school behind one IP is not limited to 100 calls. |
-| Admin per IP | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | 20 | Every `/admin*` request (on top of the IP limit). |
-| Admin lockout | `ADMIN_LOCKOUT_FAILURES` | 5 | Wrong admin tokens (header or form) from one IP within an hour. Then every `/admin*` request from that IP gets 429 `admin_lockout`, the right token included, until the oldest of those failures is an hour old. Each failure logs a WARNING with the network's keyed hash (`n1:...`), never the IP or what was presented. Holds even with `RATE_LIMIT_ENABLED=0`. |
+| Admin per IP | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | 20 | Every admin request: `/admin*` and `/v1/social/admin/*` (on top of the IP or social limit). |
+| Admin lockout | `ADMIN_LOCKOUT_FAILURES` | 5 | Wrong admin tokens (header or form) from one IP within an hour. Then every admin request (`/admin*` and `/v1/social/admin/*`) from that IP gets 429 `admin_lockout`, the right token included, until the oldest of those failures is an hour old. Each failure logs a WARNING with the network's keyed hash (`n1:...`), never the IP or what was presented. Holds even with `RATE_LIMIT_ENABLED=0`. |
 
 `RATE_LIMIT_ENABLED=1` (the default) turns the limiter on. Over a limit the answer is a 429 in `error()`'s shape:
 
@@ -714,7 +714,7 @@ cap is gone. New installs over the daily cap get their own type, `miyagi_full` (
   request: method, path, status, latency, model, token counts, token-hash prefix, and `rl=` for a rate-limit 429.
   Uvicorn's access log is turned off because it would print query strings.
 - Body size limit: `MAX_GEMINI_BODY_MB` (2) on `/v1/gemini/*`; 4 KB on `/v1/install`, `/v1/register` and every
-  `/admin` route; 16 KB on `/v1/link` and `/v1/session`; 32 KB on `/v1/events`; `MAX_BODY_MB` (2) elsewhere. `Guard` checks it on
+  admin route (`/admin*`, `/v1/social/admin/*`); 16 KB on `/v1/link` and `/v1/session`; 32 KB on `/v1/events`; `MAX_BODY_MB` (2) elsewhere. `Guard` checks it on
   `Content-Length` and while reading chunked bodies, before any route buffers the body, and the small routes read
   their body under `BODY_READ_TIMEOUT_S` (408 after) and validate it themselves instead of through a FastAPI body
   parameter (which read up to 2 MB with no time limit before the handler ran). Body bytes in memory are bounded in
@@ -723,7 +723,7 @@ cap is gone. New installs over the daily cap get their own type, `miyagi_full` (
 - Admin token (A22): `ADMIN_TOKEN` must be at least 32 characters, with at least 12 distinct characters, and
   not a well-known value (`test`, `admin`, `changeme`, `password`, `admin-test`, ...). A weak or missing one does
   not stop the server (production would go down on a merge): it logs an ERROR at startup and every `/admin*`
-  route answers 503 `admin_disabled` until it is replaced. Admin tokens are compared in constant time, and the
+  and `/v1/social/admin/*` route answers 503 `admin_disabled` until it is replaced. Admin tokens are compared in constant time, and the
   lockout above stops guessing.
 - No `/docs` or `/openapi.json`.
 
@@ -1112,5 +1112,6 @@ the engine skips to its next fallback, so the video watch needs at least one of 
 steps per day, and weekly leagues (groups of 30, top 7 move up, nobody moves down). Auth: the signed-in learner's
 Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Its own tables in the same
 SQLite file; `/v1/account/delete` removes a user's social rows. Admin: `GET /v1/social/admin/reports`,
-`POST /v1/social/admin/hide/{id}` (X-Admin-Token). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
+`POST /v1/social/admin/hide/{id}` (X-Admin-Token), behind the same lockout, admin rate limit and body limit as `/admin*`
+(`ADMIN_PREFIXES` in `app.py`). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
 `tests/test_social.py`.

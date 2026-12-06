@@ -9,7 +9,8 @@ from __future__ import annotations
 import pytest
 
 pytest.importorskip("jwt")
-from test_session import OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
+from test_ratelimit import assert_rate_limited, xff  # noqa: E402
+from test_session import ADMIN, OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
 
 
 def H(sub: str = USER) -> dict:
@@ -49,3 +50,72 @@ def test_account_delete_removes_social(make_cloud):
     assert r.status_code == 200
     assert app_mod.social_store.profile(USER) is None
     assert client.get("/v1/social/friends", headers=H(OTHER)).json()["incoming"] == []
+
+
+# ---- admin routes: the same guard as /admin* (app.py ADMIN_PREFIXES) ----------------------------------------------------
+
+def wrong(i: int) -> dict:
+    return {"X-Admin-Token": f"wrong-guess-{i}-{'x' * 30}"}
+
+
+def test_six_wrong_tokens_on_social_admin_lock_out_every_admin_route(make_cloud):
+    client, _ = make_cloud()
+    ip = xff("192.0.2.80")
+    for i in range(5):
+        assert client.get("/v1/social/admin/reports", headers={**wrong(i), **ip}).status_code == 401
+    # The 6th wrong token is refused before the handler; then the right token too, on social's admin routes and /admin.
+    assert_rate_limited(client.get("/v1/social/admin/reports", headers={**wrong(5), **ip}), "admin_lockout")
+    assert_rate_limited(client.get("/v1/social/admin/reports", headers={**ADMIN, **ip}), "admin_lockout")
+    assert_rate_limited(client.post("/v1/social/admin/hide/u_abcdefghij", headers={**ADMIN, **ip}), "admin_lockout")
+    assert_rate_limited(client.get("/admin/usage", headers={**ADMIN, **ip}), "admin_lockout")
+    # Another network is not locked out.
+    assert client.get("/v1/social/admin/reports", headers={**ADMIN, **xff("192.0.2.81")}).status_code == 200
+
+
+def test_wrong_tokens_on_admin_lock_out_social_admin(make_cloud):
+    client, _ = make_cloud()
+    ip = xff("192.0.2.82")
+    for i in range(5):
+        assert client.get("/admin/usage", headers={**wrong(i), **ip}).status_code == 401
+    assert_rate_limited(client.get("/v1/social/admin/reports", headers={**ADMIN, **ip}), "admin_lockout")
+
+
+def test_social_admin_lockout_holds_with_rate_limits_off(make_cloud):
+    client, _ = make_cloud(RATE_LIMIT_ENABLED="0")
+    ip = xff("192.0.2.83")
+    for i in range(5):
+        client.post("/v1/social/admin/hide/u_abcdefghij", headers={**wrong(i), **ip})
+    assert_rate_limited(client.get("/v1/social/admin/reports", headers={**ADMIN, **ip}), "admin_lockout")
+
+
+def test_social_admin_shares_the_20_an_hour_admin_limit(make_cloud):
+    client, _ = make_cloud()
+    ip = xff("192.0.2.84")
+    for _ in range(10):
+        assert client.get("/admin/usage", headers={**ADMIN, **ip}).status_code == 200
+    for _ in range(10):
+        assert client.get("/v1/social/admin/reports", headers={**ADMIN, **ip}).status_code == 200
+    assert_rate_limited(client.get("/v1/social/admin/reports", headers={**ADMIN, **ip}), "admin")
+    assert_rate_limited(client.get("/admin/usage", headers={**ADMIN, **ip}), "admin")
+    # Learners' social routes keep their own, wider bucket.
+    assert client.get("/v1/social/me", headers={**H(), **ip}).status_code == 200
+
+
+def test_social_admin_is_off_with_a_weak_admin_token_and_takes_small_bodies(make_cloud):
+    client, _ = make_cloud()
+    big = client.post("/v1/social/admin/hide/u_abcdefghij", headers=ADMIN, content=b"x" * (5 * 1024))
+    assert big.status_code == 413
+    client, _ = make_cloud(ADMIN_TOKEN="admin")
+    r = client.get("/v1/social/admin/reports", headers={"X-Admin-Token": "admin"})
+    assert r.status_code == 503 and r.json()["error"]["type"] == "admin_disabled"
+
+
+def test_every_admin_route_is_behind_the_admin_guard(make_cloud):
+    """A route with an `admin` path segment that _is_admin misses would skip the lockout and the admin limit."""
+    _, app_mod = make_cloud()
+    routes = [getattr(r, "path", "") for r in app_mod.app.routes]  # the app's own routes
+    routes += [app_mod.SOCIAL_PREFIX + r.path for r in app_mod.social_router.routes]  # its one included router
+    paths = [p for p in routes if "admin" in p.split("/")]
+    assert "/admin/usage" in paths and "/v1/social/admin/reports" in paths
+    assert [p for p in paths if not app_mod._is_admin(p)] == []
+    assert not app_mod._is_admin("/v1/social/administrator") and not app_mod._is_admin("/v1/social/me")
