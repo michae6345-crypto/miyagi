@@ -31,6 +31,7 @@ import {
   Rocket,
   Sheet,
   Sprout,
+  SquareTerminal,
   Table2,
   type LucideIcon
 } from 'lucide-react'
@@ -66,6 +67,9 @@ const ICON: Record<string, LucideIcon> = {
   fusion: Cuboid,
   excel: Sheet,
   figma: PenTool,
+  terminal: SquareTerminal,
+  onshape: Cuboid,
+  solidworks: Cuboid,
   // how new
   new: Sprout,
   dabbled: Footprints,
@@ -97,8 +101,9 @@ const INK = color.onPastel
  *   tile   two per row: an icon chip and the words
  *   app    three per row: the app's real logo on a white chip (Logo.tsx) and its name
  */
-function Tile({ q, option, on, shape, n, onTap }: { q: string; option: QuizOption; on: boolean; shape: 'row' | 'tile' | 'app'; n: number; onTap: () => void }): ReactNode {
+function Tile({ q, option, on, shape, n, onTap }: { q: string; option: QuizOption; on: boolean; shape: 'row' | 'tile' | 'app' | 'app4'; n: number; onTap: () => void }): ReactNode {
   const I = iconFor(q, option.id)
+  if (shape === 'app4') return <StackTile option={option} on={on} n={n} onTap={onTap} icon={I} />
   const app = shape === 'app'
   const chip = app ? 30 : 32
   return (
@@ -135,6 +140,47 @@ function Tile({ q, option, on, shape, n, onTap }: { q: string; option: QuizOptio
       </span>
       <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 18, height: 18, borderRadius: radius2.round, background: on ? INK : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px rgba(20,20,20,.22)` }}>
         {on && <Check size={12} strokeWidth={3} style={{ color: TILE[option.tone] }} />}
+      </span>
+    </motion.button>
+  )
+}
+
+/** Four per row (the apps question, 16 apps): the logo on top, the name under it, the check in the corner. */
+function StackTile({ option, on, n, onTap, icon: I }: { option: QuizOption; on: boolean; n: number; onTap: () => void; icon: LucideIcon }): ReactNode {
+  return (
+    <motion.button
+      type="button"
+      data-quiz-tile={option.id}
+      data-on={on || undefined}
+      aria-pressed={on}
+      aria-label={option.label}
+      aria-keyshortcuts={n <= 9 ? String(n) : undefined}
+      className="relative flex cursor-pointer flex-col items-center justify-center text-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+      style={{
+        gap: 4,
+        minHeight: 56,
+        padding: '7px 6px 6px',
+        borderRadius: radius2.chip,
+        border: 0,
+        background: TILE[option.tone],
+        color: INK,
+        outlineColor: color.text,
+        boxShadow: on ? `inset 0 0 0 2.5px ${INK}` : 'inset 0 0 0 1px rgba(20,20,20,.06)',
+        transition: 'box-shadow 140ms ease'
+      }}
+      whileTap={{ scale: press.scale }}
+      transition={spring}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onTap}
+    >
+      <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 26, height: 26, borderRadius: radius2.control, background: brand.surface }}>
+        <AppLogo id={option.id} size={17} fallback={<I size={15} strokeWidth={2} />} />
+      </span>
+      <span className="min-w-0 max-w-full truncate" style={{ fontSize: 12.5, lineHeight: '15px', fontWeight: 650 }}>
+        {option.label}
+      </span>
+      <span aria-hidden className="absolute grid place-items-center" style={{ top: 6, right: 6, width: 15, height: 15, borderRadius: radius2.round, background: on ? INK : 'transparent', boxShadow: on ? undefined : `inset 0 0 0 1.5px rgba(20,20,20,.22)` }}>
+        {on && <Check size={10} strokeWidth={3} style={{ color: TILE[option.tone] }} />}
       </span>
     </motion.button>
   )
@@ -232,7 +278,7 @@ export function Quiz({ chrome = 'flow', again = false, onDone }: { chrome?: 'win
 
   // A single-answer question with three or four tiles reads best as one column of wide rows (Duolingo's level list).
   const cols = q.cols ?? (q.multi ? 2 : 1)
-  const shape = q.id === 'apps' ? 'app' : cols === 1 ? 'row' : 'tile'
+  const shape = q.id === 'apps' || q.id === 'wish' ? (cols === 4 ? 'app4' : 'app') : cols === 1 ? 'row' : 'tile'
   if (saving) return <QuizLoading chrome={chrome} again={again} until={saving} onDone={onDone} />
   return (
     <div data-onb-chrome={chrome} data-quiz={q.id} className="flex h-full w-full flex-col">

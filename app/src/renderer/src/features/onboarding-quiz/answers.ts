@@ -20,9 +20,9 @@ export type WhyId = 'school' | 'work' | 'project' | 'fun'
 export type TileTone = 'sky' | 'lilac' | 'pink' | 'seafoam' | 'peach' | 'sand'
 
 export type QuizOption<Id extends string = string> = { id: Id; label: string; tone: TileTone }
-export type QuestionId = 'topics' | 'apps' | 'level' | 'why'
+export type QuestionId = 'topics' | 'apps' | 'level' | 'why' | 'wish'
 /** cols: tiles per row (default 2 for a multi question, 1 for a single one). */
-export type Question = { id: QuestionId; title: string; lede: string; multi: boolean; options: ReadonlyArray<QuizOption>; cols?: 1 | 2 | 3 }
+export type Question = { id: QuestionId; title: string; lede: string; multi: boolean; options: ReadonlyArray<QuizOption>; cols?: 1 | 2 | 3 | 4 }
 
 export const TOPICS: ReadonlyArray<QuizOption<TopicId>> = [
   { id: 'code', label: 'Coding', tone: 'sky' },
@@ -52,12 +52,37 @@ export const QUIZ_APPS: readonly QuizApp[] = [
   { id: 'freecad', label: 'FreeCAD', tone: 'sand', tools: ['freecad'] },
   { id: 'fusion', label: 'Fusion', tone: 'pink', tools: ['fusion'] },
   { id: 'excel', label: 'Excel', tone: 'seafoam', tools: ['excel'] },
-  { id: 'sheets', label: 'Google Sheets', tone: 'seafoam', tools: ['sheets'] },
+  { id: 'sheets', label: 'Sheets', tone: 'seafoam', tools: ['sheets'] },
   { id: 'figma', label: 'Figma', tone: 'lilac', tools: ['figma'] },
   { id: 'unity', label: 'Unity', tone: 'sky', tools: ['unity'] },
   { id: 'godot', label: 'Godot', tone: 'sky', tools: ['godot'] },
   { id: 'xcode', label: 'Xcode', tone: 'lilac', tools: ['xcode'] },
-  { id: 'arduino', label: 'Arduino', tone: 'seafoam', tools: ['arduino'] }
+  { id: 'arduino', label: 'Arduino', tone: 'seafoam', tools: ['arduino'] },
+  { id: 'terminal', label: 'Terminal', tone: 'sand', tools: ['terminal'], code: true },
+  { id: 'docker', label: 'Docker', tone: 'sky', tools: ['docker'] },
+  { id: 'rstudio', label: 'RStudio', tone: 'lilac', tools: ['rstudio'] },
+  { id: 'onshape', label: 'Onshape', tone: 'sand', tools: ['onshape'] }
+]
+
+/**
+ * Apps miyagi doesn't teach yet, for the last question ("What should we add next?"): the learner's picks are a
+ * vote for which integration to build next (docs/INTEGRATIONS.md "Next apps, ranked"). When one of these ships (it
+ * gets a plan in plans/catalog.json), MOVE its entry up into QUIZ_APPS with its catalog tools: the test
+ * "every app miyagi teaches is in the questionnaire" fails until it's moved. Logos: logos/<id>.svg, as above.
+ */
+export const UPCOMING_APPS: ReadonlyArray<QuizOption<AppId>> = [
+  { id: 'photoshop', label: 'Photoshop', tone: 'sky' },
+  { id: 'illustrator', label: 'Illustrator', tone: 'peach' },
+  { id: 'premiere', label: 'Premiere Pro', tone: 'lilac' },
+  { id: 'davinci', label: 'DaVinci', tone: 'sand' },
+  { id: 'canva', label: 'Canva', tone: 'seafoam' },
+  { id: 'powerpoint', label: 'PowerPoint', tone: 'peach' },
+  { id: 'word', label: 'Word', tone: 'sky' },
+  { id: 'notion', label: 'Notion', tone: 'sand' },
+  { id: 'chrome', label: 'Chrome', tone: 'sky' },
+  { id: 'unreal', label: 'Unreal Engine', tone: 'lilac' },
+  { id: 'autocad', label: 'AutoCAD', tone: 'pink' },
+  { id: 'solidworks', label: 'SolidWorks', tone: 'sand' }
 ]
 /** The tiles of the apps question (the registry above, as options). */
 export const APP_OPTIONS: ReadonlyArray<QuizOption<AppId>> = QUIZ_APPS
@@ -77,14 +102,16 @@ export const WHYS: ReadonlyArray<QuizOption<WhyId>> = [
 
 export const QUESTIONS: readonly Question[] = [
   { id: 'topics', title: 'What do you want to learn?', lede: 'Pick as many as you like.', multi: true, options: TOPICS },
-  { id: 'apps', title: 'Which apps do you use?', lede: 'Or want to. Pick any.', multi: true, options: APP_OPTIONS, cols: 3 },
+  { id: 'apps', title: 'Which apps do you use?', lede: 'Or want to. Pick any.', multi: true, options: APP_OPTIONS, cols: 4 },
   { id: 'level', title: 'How new are you to this?', lede: 'There’s no wrong answer.', multi: false, options: LEVELS },
-  { id: 'why', title: 'What’s it for?', lede: 'So miyagi knows what matters.', multi: false, options: WHYS }
+  { id: 'why', title: 'What’s it for?', lede: 'So miyagi knows what matters.', multi: false, options: WHYS },
+  { id: 'wish', title: 'What should we add next?', lede: 'We’re adding apps. Vote for any.', multi: true, options: UPCOMING_APPS, cols: 4 }
 ]
 
 // ---- the answers ---------------------------------------------------------------------------------------------------
 
-export type QuizAnswers = { topics: TopicId[]; apps: AppId[]; level?: LevelId; why?: WhyId }
+/** wish: apps the learner wants miyagi to teach next (UPCOMING_APPS ids); absent = not answered. */
+export type QuizAnswers = { topics: TopicId[]; apps: AppId[]; level?: LevelId; why?: WhyId; wish?: AppId[] }
 export const NO_ANSWERS: QuizAnswers = { topics: [], apps: [] }
 
 const ids = <T extends string>(list: ReadonlyArray<QuizOption<T>>): readonly T[] => list.map((o) => o.id)
@@ -100,17 +127,20 @@ export function cleanAnswers(raw: unknown): QuizAnswers {
   const out: QuizAnswers = { topics: cleanList(o.topics, ids(TOPICS)), apps: cleanList(o.apps, ids(APP_OPTIONS)) }
   const level = cleanOne(o.level, ids(LEVELS))
   const why = cleanOne(o.why, ids(WHYS))
+  const wish = cleanList(o.wish, ids(UPCOMING_APPS))
   if (level) out.level = level
   if (why) out.why = why
+  if (wish.length) out.wish = wish
   return out
 }
 
-export const isEmpty = (a: QuizAnswers): boolean => !a.topics.length && !a.apps.length && !a.level && !a.why
+export const isEmpty = (a: QuizAnswers): boolean => !a.topics.length && !a.apps.length && !a.level && !a.why && !a.wish?.length
 
 /** What one question's answer is now (its ids, a single answer as a list of one). */
 export function picked(a: QuizAnswers, q: QuestionId): string[] {
   if (q === 'topics') return [...a.topics]
   if (q === 'apps') return [...a.apps]
+  if (q === 'wish') return [...(a.wish ?? [])]
   const v = a[q]
   return v ? [v] : []
 }
@@ -124,6 +154,13 @@ export function toggle(a: QuizAnswers, q: QuestionId, id: string): QuizAnswers {
   if (q === 'apps') {
     const next = a.apps.includes(id as AppId) ? a.apps.filter((x) => x !== id) : [...a.apps, id as AppId]
     return { ...a, apps: cleanList(next, ids(APP_OPTIONS)) }
+  }
+  if (q === 'wish') {
+    const cur = a.wish ?? []
+    const wish = cleanList(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id], ids(UPCOMING_APPS))
+    const out: QuizAnswers = { ...a, wish }
+    if (!wish.length) delete out.wish
+    return out
   }
   const out = { ...a }
   if (q === 'level') {
@@ -141,6 +178,11 @@ export function toggle(a: QuizAnswers, q: QuestionId, id: string): QuizAnswers {
 /** Skip: this question unanswered. */
 export function clearQuestion(a: QuizAnswers, q: QuestionId): QuizAnswers {
   if (q === 'topics' || q === 'apps') return { ...a, [q]: [] }
+  if (q === 'wish') {
+    const out = { ...a }
+    delete out.wish
+    return out
+  }
   const out = { ...a }
   delete out[q]
   return out

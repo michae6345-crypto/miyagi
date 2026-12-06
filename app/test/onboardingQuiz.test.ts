@@ -10,6 +10,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import quizMain, { cleanQuizFile } from '../src/main/features/onboarding-quiz'
+import { APPS } from '../src/renderer/src/features/apps/model'
+
+/** Apps whose logo file isn't in logos/ yet (their tile shows a neutral glyph). Keep this list short. */
+const NO_LOGO_YET = ['fusion', 'terminal', 'onshape', 'solidworks']
 import { PLANS, planById } from '../src/renderer/src/features/plans/catalog'
 import {
   APP_OPTIONS,
@@ -20,6 +24,7 @@ import {
   loadingLines,
   newer,
   QUIZ_APPS,
+  UPCOMING_APPS,
   LEVELS,
   mergePins,
   NO_ANSWERS,
@@ -41,10 +46,10 @@ const a = (x: Partial<QuizAnswers>): QuizAnswers => ({ ...NO_ANSWERS, ...x })
 const top = (x: Partial<QuizAnswers>): string | undefined => recommend(a(x), PLANS)?.plans[0]
 
 describe('the questions', () => {
-  test('two to four screens, each with big tiles of a few words', () => {
-    assert.ok(QUESTIONS.length >= 2 && QUESTIONS.length <= 4)
+  test('a few screens, each with big tiles of a few words', () => {
+    assert.ok(QUESTIONS.length >= 2 && QUESTIONS.length <= 5)
     for (const q of QUESTIONS) {
-      assert.ok(q.options.length >= 3 && q.options.length <= 12, q.id)
+      assert.ok(q.options.length >= 3 && q.options.length <= 16, q.id)
       for (const o of q.options) assert.ok(o.label.split(' ').length <= 4, o.label)
       assert.equal(new Set(q.options.map((o) => o.id)).size, q.options.length, `${q.id}: ids are unique`)
     }
@@ -65,13 +70,44 @@ describe('the questions', () => {
     for (const a of QUIZ_APPS) {
       for (const t of a.tools) assert.ok(tools.has(t), `${a.id}: catalog has tool ${t}`)
       // Fusion's logo is still to come (the source was rate-limited): its tile falls back to a glyph.
-      if (a.id !== 'fusion') assert.ok(existsSync(join(dir, `${a.id}.svg`)), `logos/${a.id}.svg`)
+      if (!NO_LOGO_YET.includes(a.id)) assert.ok(existsSync(join(dir, `${a.id}.svg`)), `logos/${a.id}.svg`)
     }
+  })
+
+  test('every app miyagi teaches is in the questionnaire (add a QUIZ_APPS entry when you add an app)', () => {
+    const asked = new Set(QUIZ_APPS.flatMap((a) => a.tools))
+    // Every tool a catalog plan works in…
+    for (const p of PLANS) assert.ok(asked.has(p.tool.id), `plans/catalog.json teaches ${p.tool.label} (${p.tool.id}) in "${p.title}": add it to QUIZ_APPS in onboarding-quiz/answers.ts, with logos/<id>.svg`)
+    // …and every app in the sidebar.
+    for (const app of APPS) assert.ok(asked.has(app.id), `apps/model.ts lists ${app.id}: add it to QUIZ_APPS in onboarding-quiz/answers.ts, with logos/<id>.svg`)
+  })
+
+  test('an upcoming app that ships moves up to the apps question', () => {
+    const teaches = new Set(PLANS.map((p) => p.tool.id))
+    const asked = new Set(QUIZ_APPS.map((a) => a.id))
+    for (const u of UPCOMING_APPS) {
+      assert.ok(!asked.has(u.id), `${u.id} is in both QUIZ_APPS and UPCOMING_APPS`)
+      assert.ok(!teaches.has(u.id), `${u.label} has catalog plans now: move it from UPCOMING_APPS to QUIZ_APPS`)
+      if (!NO_LOGO_YET.includes(u.id)) assert.ok(existsSync(join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos', `${u.id}.svg`)), `logos/${u.id}.svg`)
+    }
+  })
+
+  test('the "teach next" votes are kept, cleaned and skippable', () => {
+    let x = toggle(NO_ANSWERS, 'wish', 'photoshop')
+    x = toggle(x, 'wish', 'canva')
+    assert.deepEqual(x.wish, ['photoshop', 'canva'])
+    assert.deepEqual(toggle(x, 'wish', 'nope').wish, ['photoshop', 'canva'])
+    assert.equal(toggle(toggle(NO_ANSWERS, 'wish', 'canva'), 'wish', 'canva').wish, undefined)
+    assert.equal(clearQuestion(x, 'wish').wish, undefined)
+    assert.deepEqual(cleanAnswers({ wish: ['canva', 'blender', 'x'] }).wish, ['canva'])
+    assert.ok(!isEmpty(a({ wish: ['notion'] })))
+    // A vote alone changes nothing on Home: those apps have no lessons yet.
+    assert.equal(recommend(a({ wish: ['photoshop'] }), PLANS), undefined)
   })
 
   test('a logo file holds no script (they render as <img>, but keep them clean)', () => {
     const dir = join(__dirname, '../src/renderer/src/features/onboarding-quiz/logos')
-    for (const a of QUIZ_APPS) {
+    for (const a of [...QUIZ_APPS, ...UPCOMING_APPS]) {
       const f = join(dir, `${a.id}.svg`)
       if (!existsSync(f)) continue
       const svg = readFileSync(f, 'utf8')

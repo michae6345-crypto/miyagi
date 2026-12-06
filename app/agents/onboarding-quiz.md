@@ -34,7 +34,8 @@ rolls a newer one back. The flow waits for that (at most 500 ms) before deciding
 app ids, a level, a reason, `seen`, a timestamp; no names and nothing typed.
 
 ## Adding an integration
-One entry in `answers.ts` QUIZ_APPS (id, label, tone, the catalog tool ids it means, `code: true` if it needs VS Code
+A test keeps the questionnaire in step with the app: it fails when catalog.json or apps/model.ts gains an app the quiz
+doesn't offer, and when an UPCOMING_APPS app gets plans (move it up). One entry in `answers.ts` QUIZ_APPS (id, label, tone, the catalog tool ids it means, `code: true` if it needs VS Code
 setup) plus its logo at `logos/<id>.svg`. Tests check every entry has its catalog tools and logo file.
 
 ## Loading steps
@@ -45,10 +46,12 @@ a screen would otherwise snap in.
 
 ## The questions
 1. What do you want to learn? (multi) Coding, Data and charts, AI, 3D, CAD and 3D printing, Spreadsheets, Design, Games
-2. Which apps do you use? (multi, real logos, three per row) VS Code, Jupyter, Blender, FreeCAD, Fusion, Excel, Google
-   Sheets, Figma, Unity, Godot, Xcode, Arduino
+2. Which apps do you use? (multi, real logos, four per row, 16) every app the catalog teaches: VS Code, Jupyter,
+   Blender, FreeCAD, Fusion, Excel, Sheets, Figma, Unity, Godot, Xcode, Arduino, Terminal, Docker, RStudio, Onshape
 3. How new are you to this? Brand new, I've dabbled, I know the basics
 4. What's it for? School, Work, A project, For fun
+5. What should we add next? (multi, a vote) Photoshop, Illustrator, Premiere Pro, DaVinci, Canva, PowerPoint, Word,
+   Notion, Chrome, Unreal Engine, AutoCAD, SolidWorks (UPCOMING_APPS). Saved as `wish`; changes nothing on Home.
 
 Each screen: a progress bar, the title and one line, the tiles, Continue (white, the one primary), quiet Back and
 Skip. Skip leaves that question unanswered. Enter = Continue, 1–8 taps a tile.
@@ -81,7 +84,9 @@ Add `&clean&size=1000x760` for a bare window. Shots: `agents/shots/quiz-*.png`.
 
 ## Core requests
 0. Fusion's logo file is missing (the download source rate-limited us); drop `fusion.svg` into logos/.
-1. **The engine should know the answers** (so a lesson's explanations match the level, and `learn` can rank sources by
+1. **The "add next" votes are only on the learner's Mac.** To rank integrations by them, send counts (no identity)
+   through the funnel/telemetry path, behind the existing consent.
+2. **The engine should know the answers** (so a lesson's explanations match the level, and `learn` can rank sources by
    the learner's apps). Suggest a contract field, e.g. `prefs.profile {topics, apps, level, why}` sent on connect, or
    a `learner.profile` command. Main already has them (userData/quiz.json); it only needs to send them.
 2. **`openOnboarding({quiz: true})`** in core/surfaces.ts, so Settings in another window can reopen the questions
