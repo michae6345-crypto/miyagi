@@ -272,25 +272,33 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
 }
 
 function Rank({ rank }: { rank: number | null }): ReactNode {
-  if (rank === 1 || rank === 2 || rank === 3) return <Medal rank={rank} />
+  // One column width for medals and plain ranks, so every name lines up.
+  if (rank === 1 || rank === 2 || rank === 3)
+    return (
+      <span className="inline-grid shrink-0 place-items-center" style={{ width: 46 }}>
+        <Medal rank={rank} />
+      </span>
+    )
   const medal = rankColor(rank)
   return (
-    <span
-      className="inline-grid shrink-0 place-items-center"
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: '50%',
-        fontSize: 15,
-        fontWeight: 700,
-        fontVariantNumeric: 'tabular-nums',
-        // White under every number: a white disc, and the medal colors sit on a white ring.
-        background: medal ?? v4c.card,
-        boxShadow: medal ? `0 0 0 3px ${v4c.card}, ${v4c.e1}` : v4c.e1,
-        color: medal ? color.onPastel : rank ? color.text : color.faint
-      }}
-    >
-      {rank ?? '–'}
+    <span className="inline-grid shrink-0 place-items-center" style={{ width: 46 }}>
+      <span
+        className="inline-grid shrink-0 place-items-center"
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: '50%',
+          fontSize: 15,
+          fontWeight: 700,
+          fontVariantNumeric: 'tabular-nums',
+          // White under every number: a white disc, and the medal colors sit on a white ring.
+          background: medal ?? v4c.card,
+          boxShadow: medal ? `0 0 0 3px ${v4c.card}, ${v4c.e1}` : v4c.e1,
+          color: medal ? color.onPastel : rank ? color.text : color.faint
+        }}
+      >
+        {rank ?? '–'}
+      </span>
     </span>
   )
 }

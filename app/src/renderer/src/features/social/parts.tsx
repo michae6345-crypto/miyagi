@@ -81,7 +81,7 @@ export const rankColor = (rank: number | null): string | undefined => (rank && r
  * A podium rank as a tiny rosette: a scalloped disc in the medal's color, two ribbon tails under it, a little leaf on
  * top (bon's sprout), and the number on white in the middle. It pops in once on the spring; still with reduced motion.
  */
-export function Medal({ rank, size = 38 }: { rank: 1 | 2 | 3; size?: number }): ReactNode {
+export function Medal({ rank, size = 46 }: { rank: 1 | 2 | 3; size?: number }): ReactNode {
   const m = MEDAL[rank - 1]
   const reduce = useReducedMotion() ?? false
   const bumps = Array.from({ length: 12 }, (_, i) => {
