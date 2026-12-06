@@ -1,4 +1,25 @@
-* @michae6345-crypto
-/app/ @adrian-erlikhman
-/vscode-ext/ @adrian-erlikhman
-# server/finder/ server/diagrams/ demo/ -> add third teammate
+# Who reviews what (docs/ARCHITECTURE.md, "Who owns what"). The last matching line wins.
+# GitHub requests these reviewers on a PR only once the repo has GitHub Pro (CODEOWNERS is ignored on a private repo on
+# the free plan). Until then, add the reviewer by hand: gh pr edit <n> --add-reviewer <login>. Michael merges every PR.
+
+# Everything else: the engine (server/), contracts (shared/), cloud/, cli/, evals/, demo/, web/, scripts/, tools/,
+# CI (.github/), the docs, vscode-ext/ and blender-addon/.
+*                                   @michae6345-crypto
+
+# The app's UI: Adrian. The renderer (src/renderer/), the brand kit, the mock scenarios, the briefs (agents/), the
+# screenshot baselines and the app's tests, except the plumbing below.
+/app/                               @adrian-erlikhman
+
+# The app's plumbing: Michael. The main process, the preload bridge, the wire format, building, signing and shipping,
+# the dependencies and the e2e harness configs.
+/app/src/main/                      @michae6345-crypto
+/app/src/preload/                   @michae6345-crypto
+/app/src/common/                    @michae6345-crypto
+/app/scripts/                       @michae6345-crypto
+/app/build/                         @michae6345-crypto
+/app/native/                        @michae6345-crypto
+/app/package.json                   @michae6345-crypto
+/app/package-lock.json              @michae6345-crypto
+/app/electron-builder.yml           @michae6345-crypto
+/app/SHIP.md                        @michae6345-crypto
+/app/e2e/*.config.ts                @michae6345-crypto
