@@ -46,7 +46,7 @@ STATES = (OK, MISSING, UNKNOWN)
 ROWS = ("screen", "accessibility", "companion", "engine", "keys")
 REQUIRED = frozenset({"screen", "accessibility", "companion", "engine"})
 COMPANION_ID = "miyagi.companion"  # vscode-ext/package.json publisher.name
-MIN_COMPANION = (0, 0, 7)  # older companions refuse the engine's calls (403); vscode-ext/package.json ships 0.0.9
+MIN_COMPANION = (0, 0, 7)  # older companions refuse the engine's calls (403); vscode-ext/package.json ships 0.0.10
 
 
 def _state(v: Any) -> str:

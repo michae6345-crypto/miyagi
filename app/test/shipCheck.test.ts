@@ -89,6 +89,8 @@ describe('the engine bundle carries the demo', () => {
   test('the VS Code companion: everything extension.js needs is a top-level file the .vsix packs', () => {
     const pkg = JSON.parse(read('vscode-ext/package.json')) as { name: string; publisher: string; version: string; main: string; icon?: string; dependencies?: object }
     assert.ok(pkg.name && pkg.publisher && /^\d+\.\d+\.\d+$/.test(pkg.version))
+    // The version the companion reports (/health, ready) is the one the .vsix is named for and the app compares.
+    assert.equal(/^const VERSION = '([^']+)';$/m.exec(read('vscode-ext/extension.js'))?.[1], pkg.version, 'extension.js VERSION = package.json version')
     assert.equal(pkg.main.replace(/^\.\//, ''), 'extension.js', 'bundleCompanion packs extension.js')
     assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0, 'no npm dependencies (the .vsix has no node_modules)')
     for (const f of ['extension.js', ...(pkg.icon ? [pkg.icon] : [])]) assert.ok(tracked(`vscode-ext/${f}`), `vscode-ext/${f} tracked`)
