@@ -1,0 +1,29 @@
+/* onboarding quiz (Dec 6): quiz.js. One centered 480 column like the app's setup pages; pastel option tiles. */
+.qflow { justify-content: flex-start; padding-top: clamp(48px, 9vh, 110px); }
+.qbox { width: 480px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.qbox h1 { font-size: 32px; margin-top: 0; letter-spacing: -.025em; }
+.qbox p { color: var(--muted); font-size: 14.5px; margin-top: 8px; }
+.qbar { width: 100%; height: 6px; border-radius: 99px; background: var(--hair2); overflow: hidden; margin-bottom: 18px; }
+.qbar i { display: block; height: 100%; border-radius: 99px; background: var(--ink); }
+.qgrid { display: grid; gap: 8px; width: 100%; margin-top: 18px; }
+.qt { --t: #C5E4F9; position: relative; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 9px 12px 9px 10px; border-radius: 14px; background: var(--t); color: #141414; text-align: left; box-shadow: inset 0 0 0 1px rgba(20,20,20,.06); }
+.qt.sky { --t: #C5E4F9; } .qt.lilac { --t: #D9D2FF; } .qt.pink { --t: #F9C5D5; } .qt.seafoam { --t: #BFEBE6; } .qt.peach { --t: #FBD5BE; } .qt.sand { --t: #E9DFC6; }
+.qt.on { box-shadow: inset 0 0 0 2.5px #141414; }
+.qt b { flex: 1; min-width: 0; font-size: 15px; line-height: 19px; font-weight: 650; }
+.qchip { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 8px; background: rgba(20,20,20,.08); }
+.qchip.w { background: #FFFFFF; }
+.qic { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.qck { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(20,20,20,.22); }
+.qck.on { background: #141414; box-shadow: none; color: var(--t); }
+.qck .qic { stroke-width: 3; }
+.qt.app { flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 7px 6px 6px; text-align: center; }
+.qt.app .qchip { width: 26px; height: 26px; }
+.qt.app b { flex: none; max-width: 100%; font-size: 12.5px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qt.app .qck { position: absolute; top: 6px; right: 6px; width: 15px; height: 15px; }
+.qgo { width: 100%; height: 44px; margin-top: 20px; font-size: 15px; font-weight: 600; border-radius: 10px; }
+.qquiet { display: flex; gap: 12px; margin-top: 10px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.qquiet span { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; }
+.qlines { list-style: none; padding: 0; margin: 18px 0 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
+.qlines li { display: flex; align-items: center; gap: 8px; }
+.qlines li span { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--hair2); }
+.qlines .qic { stroke-width: 3; }

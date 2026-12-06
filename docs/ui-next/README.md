@@ -22,6 +22,10 @@ The live pages, redone on Nov 23 to use the whole window (`mock/v4.js`, `mock/v4
 - for a new learner: `home-empty`, `library-empty`, `progress-empty`
 - behind those: `plan` (a preset plan), `course` (a playlist as a plan), `lesson`, `lesson-blender`
 - setup: `onboard-1`, `onboard-2`, `onboard-3`
+- setup, the quick questions (Dec 6, `mock/quiz.js`, after consent and before permissions): `onboard-quiz-1` to
+  `onboard-quiz-5` (what to learn, which apps, how new, why, what to add next), `onboard-quiz-loading`, and
+  `onboard-quiz-blank` (nothing picked). The app is the source of truth: `app/src/renderer/src/features/onboarding-quiz/`
+  (`answers.ts`); keep `quiz.js` in step when its apps change. App tiles use the makers' real logos (`mock/assets/logos/`).
 
 From Nov 22, unchanged: `plan-playlist`, `plan-goal`, `skills-cad`. The two plan dialogs now sit on the wider catalog.
 
