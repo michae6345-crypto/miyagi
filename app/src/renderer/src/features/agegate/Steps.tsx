@@ -12,10 +12,11 @@
  * The picked date lives only in Birthday's own state (gone when it unmounts): it is never stored, sent or logged;
  * only the result leaves (AgeFirst → store.saveAge). Neutral chrome only (BRAND.md): white primary, no hue.
  */
-import { motion } from 'motion/react'
-import { ChevronDown } from 'lucide-react'
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, ChevronDown } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { color, font, radius2, spring, surface, type2 } from '../../core/theme'
+import { fade } from '../../core/ui/motion'
 import { PrimaryButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { TextLink } from '../account/ui'
@@ -76,37 +77,135 @@ function Agree(): ReactNode {
   )
 }
 
+/**
+ * One birthday picker: a button that opens a short list (Dec 6: the browser's own <select> list drew a gray Windows
+ * menu with a blue highlight; this one looks like the rest of miyagi on every computer). A listbox, by the APG pattern:
+ * Enter, Space or ↓ opens it; ↑ ↓ Home End move; Enter or Space picks; Esc or Tab closes; typing jumps ("2" → 2, "20"
+ * → 20, "j" → January). The list grows from the button on the house spring and closes on a click outside.
+ */
 function Picker({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: readonly { v: string; t: string }[] }): ReactNode {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const typed = useRef({ text: '', at: 0 })
+  const picked = options.findIndex((o) => o.v === value)
+  const shown = picked >= 0 ? options[picked].t : label
+
+  const show = (at = picked >= 0 ? picked : 0): void => {
+    setActive(at)
+    setOpen(true)
+  }
+  const choose = (i: number): void => {
+    const o = options[i]
+    if (o) onChange(o.v)
+    setOpen(false)
+  }
+  // Keep the active option in view, and close on a click anywhere else.
+  useEffect(() => {
+    if (!open) return
+    list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [open, active])
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent): void => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+
+  /** Typing jumps to the first option that starts with what was typed in the last 700 ms. */
+  const jump = (ch: string): void => {
+    const now = Date.now()
+    const text = (now - typed.current.at < 700 ? typed.current.text : '') + ch.toLowerCase()
+    typed.current = { text, at: now }
+    const i = options.findIndex((o) => o.t.toLowerCase().startsWith(text))
+    if (i >= 0) open ? setActive(i) : choose(i)
+  }
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>): void => {
+    const k = e.key
+    if (!open) {
+      if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') {
+        e.preventDefault()
+        show()
+      } else if (k.length === 1 && /\S/.test(k)) jump(k)
+      return
+    }
+    const last = options.length - 1
+    if (k === 'ArrowDown') setActive((i) => Math.min(last, i + 1))
+    else if (k === 'ArrowUp') setActive((i) => Math.max(0, i - 1))
+    else if (k === 'Home') setActive(0)
+    else if (k === 'End') setActive(last)
+    else if (k === 'PageDown') setActive((i) => Math.min(last, i + 6))
+    else if (k === 'PageUp') setActive((i) => Math.max(0, i - 6))
+    else if (k === 'Enter' || k === ' ') choose(active)
+    else if (k === 'Escape') setOpen(false)
+    else if (k === 'Tab') return setOpen(false)
+    else if (k.length === 1 && /\S/.test(k)) return jump(k)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
   return (
-    <label className="relative flex min-w-0 flex-1">
-      <span className="sr-only">{label}</span>
-      <select
+    <div ref={box} className="relative flex min-w-0 flex-1">
+      <button
+        type="button"
         data-age-pick={label.toLowerCase()}
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-[44px] w-full min-w-0 cursor-pointer appearance-none pl-[14px] pr-[34px] outline-none"
-        style={{
-          borderRadius: radius2.row,
-          background: surface.well,
-          boxShadow: `inset 0 0 0 1px ${surface.border}`,
-          fontSize: type2.body,
-          color: value ? color.text : color.label,
-          fontFamily: font.ui
-        }}
+        aria-label={value ? `${label}, ${shown}` : label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={onKey}
+        className="flex h-[44px] w-full min-w-0 cursor-pointer items-center justify-between gap-[6px] pl-[14px] pr-[12px] text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ borderRadius: radius2.row, background: surface.well, border: 0, boxShadow: `inset 0 0 0 1px ${open ? color.label : surface.border}`, fontSize: type2.body, color: value ? color.text : color.label, fontFamily: font.ui, outlineColor: color.text, transition: 'box-shadow .12s' }}
       >
-        {/* The empty first choice: nothing is picked until the learner picks it. */}
-        <option value="" disabled>
-          {label}
-        </option>
-        {options.map((o) => (
-          <option key={o.v} value={o.v}>
-            {o.t}
-          </option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden size={14} strokeWidth={1.8} className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2" style={{ color: color.label }} />
-    </label>
+        <span className="truncate">{shown}</span>
+        <motion.span aria-hidden className="flex shrink-0" animate={{ rotate: open ? 180 : 0 }} transition={spring} style={{ color: color.label }}>
+          <ChevronDown size={14} strokeWidth={1.8} />
+        </motion.span>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            ref={list}
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={label}
+            className="absolute left-0 z-20 m-0 list-none overflow-y-auto p-[6px]"
+            style={{ top: 50, minWidth: '100%', maxHeight: 264, borderRadius: radius2.card, background: surface.sheet, boxShadow: `${surface.shadow}, inset 0 0 0 1px ${surface.border}`, transformOrigin: '50% 0%', scrollbarWidth: 'thin', scrollbarColor: `${color.faint} transparent` }}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1, transition: { ...spring, opacity: fade.in } }}
+            exit={{ opacity: 0, transition: fade.out }}
+          >
+            {options.map((o, i) => {
+              const on = o.v === value
+              return (
+                <li
+                  key={o.v}
+                  id={`${id}-${i}`}
+                  data-i={i}
+                  role="option"
+                  aria-selected={on}
+                  onPointerEnter={() => setActive(i)}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => choose(i)}
+                  className="flex cursor-pointer items-center justify-between gap-[10px] whitespace-nowrap"
+                  style={{ height: 34, padding: '0 10px', borderRadius: radius2.control, fontSize: type2.body, color: color.text, background: i === active ? surface.rowHover : 'transparent', fontWeight: on ? 600 : 400 }}
+                >
+                  {o.t}
+                  {on && <Check aria-hidden size={14} strokeWidth={2.4} style={{ color: color.text }} />}
+                </li>
+              )
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 
