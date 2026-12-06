@@ -2,6 +2,9 @@
  * Feature: plans. A plan's or lesson's picture: a small illustrated scene per kind of work, drawn in SVG so it scales
  * from a 56 px row icon to a 340 px card.
  *
+ * Where a real screenshot of the app exists (plans/shots, see `shotFor`), the picture is that screenshot; otherwise
+ * the drawing below.
+ *
  * Color (the founder, Dec 6: "they can be colored, which could help"): each picture sits on one of the brand's soft
  * pastels, with ink and white objects and the other pastels as accents. The pastel is picked per plan (`seed`, its id),
  * so a grid of plans doesn't read as one gray wall. Flat shading only: no gradients, no glow, no green (green still
@@ -850,17 +853,49 @@ function Scene({ art, p, seed }: { art: Art; p: Pal; seed?: string }): ReactNode
   }
 }
 
+// ---- real screenshots --------------------------------------------------------------------------------------------
+
+/**
+ * Real screenshots of the real apps (the founder, Dec 6: "take actual photos or screenshots from the actual
+ * software"), one per plan: plans/shots/<plan-id>.webp, captured from the app itself with that plan's project in it.
+ * A plan without one keeps its drawing. Vite resolves the glob; outside Vite (the tests) there are none.
+ */
+const SHOTS: Record<string, string> = (() => {
+  try {
+    const found = import.meta.glob<string>('./shots/*.webp', { eager: true, query: '?url', import: 'default' })
+    return Object.fromEntries(Object.entries(found).map(([path, url]) => [path.replace(/^.*\/(.+)\.webp$/, '$1'), url]))
+  } catch {
+    return {}
+  }
+})()
+
+/** For a picture with no plan of its own (a saved lesson, a cover): the screenshot of the plan its kind stands for. */
+const ART_SHOT: Partial<Record<Art, string>> = { code: 'intro-python', mug: 'blender-materials', lamp: 'intro-blender', plate: 'intro-cad', web: 'intro-javascript', table: 'pandas', plot: 'plotting', network: 'neural-networks', terminal: 'intro-terminal', game: 'intro-godot', database: 'intro-sql', git: 'intro-git', containers: 'intro-docker' }
+
+/** The screenshot for this picture, if there is one. A catalog plan only ever shows its own (never another app's). */
+export function shotFor(seed: string | undefined, art: Art): string | undefined {
+  if (seed && SHOTS[seed]) return SHOTS[seed]
+  if (seed && planById(seed)) return undefined
+  const stand = ART_SHOT[art]
+  return stand ? SHOTS[stand] : undefined
+}
+
 /**
  * The picture. `w` sets the width; height follows a 16:9 card (or `h`). `seed` (a plan's id) picks its pastel, so
  * neighbouring plans differ; without one, the kind's own pastel.
  */
 export function Thumb({ art, w, h, radius, seed }: { art: Art; w: number | string; h?: number; radius?: number; seed?: string }): ReactNode {
   const p = pal(hueOf(seed, art))
+  const shot = shotFor(seed, art)
   return (
-    <span aria-hidden data-thumb={art} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: p.bg }}>
-      <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="mg-thumb-svg absolute inset-0 h-full w-full">
-        <Scene art={art} p={p} seed={seed} />
-      </svg>
+    <span aria-hidden data-thumb={art} data-shot={shot ? '' : undefined} className="relative block shrink-0 overflow-hidden" style={{ width: w, height: h, aspectRatio: h ? undefined : '16 / 9', borderRadius: radius ?? radius2.control, background: p.bg }}>
+      {shot ? (
+        <img src={shot} alt="" loading="lazy" decoding="async" draggable={false} className="mg-thumb-svg absolute inset-0 h-full w-full" style={{ objectFit: 'cover' }} />
+      ) : (
+        <svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" className="mg-thumb-svg absolute inset-0 h-full w-full">
+          <Scene art={art} p={p} seed={seed} />
+        </svg>
+      )}
     </span>
   )
 }
