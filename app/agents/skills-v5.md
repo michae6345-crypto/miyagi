@@ -32,7 +32,7 @@ The founder, Dec 6: "the skills section is super hard to navigate... see how we 
 ## Where
 - `features/skills/v5/model.ts` (pure: `keepGoing`, `groupsOf`, `lessonsFor`, `actionFor`, `practiceList`, `counts`, `planForTrack`), `v5/views.tsx` (home, topic, skill pages, empty-state cards), `v5/parts.tsx` (ring, tile, skill path), `v5/act.ts` (what the buttons do).
 - `SkillsView.tsx` routes home → topic → skill; `store.ts` gains `group` / `openGroup`. `SkillsHeaderTools` renders nothing now (the page has its own primary).
-- Retired: `flat/` (Path, Map, List, peek, the layered layout and its test), `ListView.tsx`, `Goal.tsx`, `proof.ts`. `go.ts` (showSkill from chips elsewhere) still works: a skill opens its page; one not in the graph shows "X isn't one of your skills yet" with Learn X.
+- Retired: `flat/` (Path, Map, List, peek, the layered layout and its test), `ListView.tsx`, `Goal.tsx`. `proof.ts` stays: a mastered skill's page shows **Your proof** (the check it passed and the learner's own code, `proof.get`). `go.ts` (showSkill from chips elsewhere) still works: a skill opens its page; one not in the graph shows "X isn't one of your skills yet" with Learn X.
 - Tests: `test/skillsV5.test.ts` (new); `test/lessonCard.test.ts` skills cases now describe the skill page (a lesson stop opens THAT lesson's card, a saved lesson by its library id, Continue still starts the saved lesson in one click, a topic stop opens the skill page).
 - Stage: `?scenario=home-dashboard&window=library&page=skills` (also `scenario=skills`, `ui-v4`, `fresh-user` for the empty state, `&appearance=dark`).
 - Shots: `agents/shots/skills-v5-*.png` (`before-*` = the old page).

@@ -25,6 +25,7 @@ import { START_HERE, planById, type CatalogPlan } from '../../plans/catalog'
 import { openPlan } from '../../plans/store'
 import { Thumb, artFor } from '../../plans/Thumb'
 import type { SkillGraph, SkillGraphNode } from '../model'
+import { useSkillProof } from '../proof'
 import { openLesson, runAction } from './act'
 import { actionFor, actionLabel, counts, groupsOf, keepGoing, lessonsFor, practiceList, stateWord, type SkillAction, type SkillGroup } from './model'
 import { BackLink, GroupThumb, GroupTile, Ring, SkillPath } from './parts'
@@ -271,6 +272,7 @@ export function SkillPage({ ctx, n, back, onBack, onSkill }: { ctx: Ctx; n: Skil
           onOpen={(i, el) => openLesson(lessons[i], el)}
         />
       </section>
+      <Proof n={n} />
       {opens.length > 0 && <Chips title="Opens next" ids={opens.map((m) => m.id)} g={g} onSkill={onSkill} />}
     </Page>
   )
@@ -314,6 +316,31 @@ export function StartCards(): ReactNode {
           </motion.button>
         ))}
       </Shelf>
+    </section>
+  )
+}
+
+/** What you're good at, shown: the newest proof behind a passed skill (proof.get, ui-v4): the check and your own code. */
+function Proof({ n }: { n: SkillGraphNode }): ReactNode {
+  const proof = useSkillProof(n.id, n.state === 'mastered' || n.proofIds.length > 0 || !!n.steps?.some((s) => s.passed))
+  if (!proof) return null
+  return (
+    <section aria-labelledby="skill-proof" className="flex flex-col" style={{ gap: 10 }} data-skills-proof>
+      <h3 id="skill-proof" style={h2}>
+        Your proof
+      </h3>
+      <span className="flex items-center" style={{ gap: 10, fontSize: type2.body, fontWeight: 600, color: color.text }}>
+        <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: 24, height: 24, borderRadius: 999, background: color.green, color: color.onGreen }}>
+          <Check size={14} strokeWidth={3} />
+        </span>
+        {proof.check}
+      </span>
+      {proof.text && (
+        <pre className="m-0 overflow-x-auto" style={{ font: '13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace', background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}`, borderRadius: 12, padding: '12px 14px', color: color.text, maxHeight: 240 }}>
+          {proof.text}
+        </pre>
+      )}
+      {(proof.lessonTitle || proof.file) && <span style={{ fontSize: type2.sm, color: color.label }}>{[proof.lessonTitle, proof.file].filter(Boolean).join(' · ')}</span>}
     </section>
   )
 }
