@@ -16,7 +16,7 @@ import { Segmented } from '../../core/ui/controls'
 import { setPage } from '../shell/store'
 import { PageFrame } from '../shell/ui'
 import { daysLeft, type Board, type Entry } from './model'
-import { Avatar, Gate, LeagueBadge, leagueColor, Note, useMyBon } from './parts'
+import { Avatar, Gate, LeagueBadge, leagueColor, Note, rankColor, useMyBon } from './parts'
 import { loadBoard, loadSocial, setGlobal, useSocial } from './store'
 
 type Tab = 'league' | 'friends'
@@ -239,7 +239,7 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
               background: e.you ? `color-mix(in srgb, ${tint} 55%, transparent)` : undefined
             }}
           >
-            <Rank rank={e.rank} tint={tint} />
+            <Rank rank={e.rank} />
             <Avatar bon={e.you ? mine : e.bon} size={42} mood={e.reps ? 'happy' : 'calm'} />
             <span
               className="min-w-0 flex-1 truncate"
@@ -271,20 +271,20 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
   )
 }
 
-function Rank({ rank, tint }: { rank: number | null; tint: string }): ReactNode {
-  const top = rank !== null && rank <= 3
+function Rank({ rank }: { rank: number | null }): ReactNode {
+  const fill = rankColor(rank)
   return (
     <span
       className="inline-grid shrink-0 place-items-center"
       style={{
-        width: 28,
-        height: 28,
+        width: 30,
+        height: 30,
         borderRadius: '50%',
         fontSize: 15,
         fontWeight: 700,
         fontVariantNumeric: 'tabular-nums',
-        background: top ? tint : undefined,
-        color: top ? color.onPastel : rank ? color.text : color.faint
+        background: fill,
+        color: fill ? color.onPastel : rank ? color.text : color.faint
       }}
     >
       {rank ?? '–'}

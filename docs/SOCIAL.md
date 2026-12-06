@@ -228,3 +228,16 @@ You get a seat when you join or pass a step; last week settles lazily on your fi
 | Seeing your data | `GET /v1/social/export`: profile, friends, both sides of your chats, blocks, activity, reports you filed. |
 | Under 13 | Never reaches sign-in (the age gate). |
 | Still to do for launch | Privacy policy section (what's above, and that chats aren't end-to-end encrypted); a "Download my data" row in Settings (settings lane); counsel's look at teen chat for the launch regions. |
+
+## 11. Going live (Dec 6)
+
+- **App:** `app/src/main/features/social.ts` is the bridge: every `social:*` call goes to `<cloud>/v1/social` with the
+  signed-in learner's access token (one refresh on a 401), answers `{error}` when signed out / offline / on an older
+  cloud. It counts each `step.passed` that `counted` and wasn't `assisted`, `skipped` or `already` per local day
+  (userData/social-activity.json, 14 days) and posts the changed days to `/activity` at most once a minute while signed
+  in. Tests: `app/test/socialMain.test.ts`.
+- **Cloud:** branch `claude/social-cloud` = `claude/eng-proxy` (what Render runs: `/healthz` reports its commit) + social.
+  Merging it into `claude/eng-proxy` deploys it. Full proxy suite: 659 passed. Adds `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR`
+  (6000) because chat polling would hit the 100/h per-IP limit.
+- **Ranks 1 to 4** each have their own color (butter, sky, peach, lilac), not medals.
+- **Still for launch:** the privacy policy's Social section; Settings rows (global/leagues, blocked, download my data).
