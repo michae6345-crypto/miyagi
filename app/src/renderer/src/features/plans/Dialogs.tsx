@@ -229,7 +229,7 @@ function PlaylistDialog(): ReactNode {
         ) : (
           <>
             <div className="flex items-center gap-[14px]">
-              <Thumb art={artFor(plan)} w={96} h={54} />
+              <Thumb art={artFor(plan)} seed={plan?.id} w={96} h={54} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate" style={{ fontSize: type2.body, fontWeight: 600 }}>
                   {info.title}

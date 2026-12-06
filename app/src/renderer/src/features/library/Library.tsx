@@ -381,7 +381,7 @@ function MyPlanCard({ p }: { p: MyPlan }): ReactNode {
   const minutesLeft = p.minutesLeft ?? p.lessons.filter((l) => l.state !== 'done').reduce((n, l) => n + (l.minutes ?? Math.round((l.seconds ?? 0) / 60)), 0)
   return (
     <button type="button" data-my-plan={p.id} onClick={() => showPlan(p.catalogId && planById(p.catalogId) ? p.catalogId : p.id)} className="mg-v4-row flex min-w-0 cursor-pointer items-center gap-[18px] text-left" style={{ background: 'none', border: 0, padding: 0, borderRadius: radius2.card, color: color.text }}>
-      <Thumb art={artForState(p)} w={132} h={74} radius={radius2.card} />
+      <Thumb art={artForState(p)} seed={p.catalogId ?? p.id} w={132} h={74} radius={radius2.card} />
       <span className="flex min-w-0 flex-1 flex-col" style={{ gap: 2 }}>
         <span className="truncate" style={{ fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
           {p.title}
@@ -454,7 +454,7 @@ function ShortLessons({ wide }: { wide: boolean }): ReactNode {
           return (
             <TableRow key={plan.id} template={t} height={48} label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} data={{ 'data-short': plan.id }}>
               <span className="flex min-w-0 items-center gap-[12px]">
-                <Thumb art={artFor(plan)} w={56} h={32} radius={radius2.keycap} />
+                <Thumb art={artFor(plan)} seed={plan.id} w={56} h={32} radius={radius2.keycap} />
                 <span className="truncate" style={{ fontWeight: 600 }}>
                   {l.title}
                 </span>

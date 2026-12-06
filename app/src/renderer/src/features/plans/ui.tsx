@@ -196,7 +196,7 @@ export function PlanCard({ plan }: { plan: CatalogPlan }): ReactNode {
   return (
     <button type="button" data-plan-card={plan.id} onClick={() => showPlan(plan.id)} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
       <span className="block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
-        <Thumb art={artFor(plan)} w="100%" radius={radius2.card} />
+        <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
       </span>
       <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
         {plan.title}
