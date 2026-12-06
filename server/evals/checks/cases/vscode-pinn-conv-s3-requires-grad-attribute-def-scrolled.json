@@ -1,0 +1,29 @@
+{
+ "id": "vscode-pinn-conv-s3-requires-grad-attribute-def-scrolled",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "heldOut": true,
+ "expected": "pass",
+ "why": "sample_points draws random x in [0, 2 pi] and t in [0, 1] and turns tracking on with .requires_grad = True on both leaf tensors; the saved file is complete, the editor is scrolled so the def line is above the visible part.",
+ "step": {
+  "lesson": "demo/cache/lessons/8032bf0cabe0e287.json",
+  "id": "s3"
+ },
+ "workspace": {
+  "files": {
+   "pinn_convection.py": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nclass PINN(nn.Module):\n    def __init__(self, hidden=64):\n        super().__init__()\n        self.net = nn.Sequential(\n            nn.Linear(2, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, hidden),\n            nn.Tanh(),\n            nn.Linear(hidden, 1),\n        )\n\n    def forward(self, x, t):\n        return self.net(torch.cat([x, t], dim=1))\n\n\ndef pde_residual(model, x, t, beta):\n    u = model(x, t)\n    du_dt = torch.autograd.grad(u, t, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    du_dx = torch.autograd.grad(u, x, grad_outputs=torch.ones_like(u), create_graph=True)[0]\n    return du_dt + beta * du_dx\n\n\ndef sample_points(num_points):\n    x = torch.rand(num_points, 1) * 2 * torch.pi\n    t = torch.rand(num_points, 1)\n    x.requires_grad = True\n    t.requires_grad = True\n    return x, t\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_convection.py",
+    "x = torch.rand(num_points, 1) * 2 * torch.pi",
+    "t = torch.rand(num_points, 1)",
+    "x.requires_grad = True",
+    "t.requires_grad = True",
+    "return x, t"
+   ]
+  },
+  "segment_done": true
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "id": "jupyter-mnist-s4-model-named-network",
+ "kind": "jupyter",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "The architecture is right and the cell ran, but the step asks for a variable called model and the learner named it network, so the model.compile / model.fit cells of the next steps would hit NameError.",
+ "step": {
+  "lesson": "demo/cache/lessons/5c0ea8a49f419487.json",
+  "id": "s4"
+ },
+ "workspace": {
+  "files": {
+   "mnist.ipynb": {
+    "notebook": {
+     "cells": [
+      {
+       "source": "import tensorflow as tf\nfrom tensorflow.keras import layers, models\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()\ntrain_images = train_images.astype('float32') / 255\ntest_images = test_images.astype('float32') / 255",
+       "count": 1,
+       "run": true
+      },
+      {
+       "source": "print('Number of images in the training dataset:', train_images.shape[0])\nprint('Number of images in the testing dataset:', test_images.shape[0])\nprint('Shape of the images in the training dataset:', train_images[0].shape)\n\nfig, axes = plt.subplots(1, 10, figsize=(10, 10))\nfor i in range(10):\n    axes[i].imshow(train_images[i].reshape(28, 28), cmap='gray')\n    axes[i].set_title(train_labels[i])\n    axes[i].axis('off')\nplt.show()",
+       "count": 2,
+       "stdout": "Number of images in the training dataset: 60000\nNumber of images in the testing dataset: 10000\nShape of the images in the training dataset: (28, 28)\n",
+       "image": "<Figure size 1000x1000 with 10 Axes>"
+      },
+      {
+       "source": "network = models.Sequential([\n    layers.Flatten(input_shape=(28, 28, 1)),\n    layers.Dense(128, activation='relu'),\n    layers.Dense(64, activation='relu'),\n    layers.Dense(10, activation='softmax')\n])",
+       "count": 3,
+       "run": true
+      }
+     ],
+     "kernel": ".venv (3.12.16)",
+     "kernel_version": "3.12.16"
+    }
+   }
+  },
+  "screen": {
+   "Code": [
+    "mnist.ipynb",
+    "network = models.Sequential([",
+    "layers.Flatten(input_shape=(28, 28, 1)),",
+    "layers.Dense(128, activation='relu'),",
+    "layers.Dense(64, activation='relu'),",
+    "layers.Dense(10, activation='softmax')",
+    "])"
+   ]
+  },
+  "segment_done": true
+ }
+}

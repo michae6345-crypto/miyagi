@@ -103,6 +103,15 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   `np.dot(X, W)` as `X @ W`, `X.shape[0]` as `len(X)`, curly OCR quotes as straight ones). Every rewrite keeps what
   the program does; a file that doesn't parse gets only the text-level view. Screen, file, the editor buffer
   (`orchestrator/editor_text.check_on_editor`) and `orchestrator/code_gate` all read it.
+- `py_align.py` (MIC-82): a Python code check that misses in every py_canon spelling also reads the learner's code in
+  the step's own names and operand order (`X_train` for `x_train` where both are made by the same statement, `i` for
+  `epoch`, `b + a` for `a + b`, keyword order, `n += 1` for `n = n + 1`), the step's code read after the lesson's
+  earlier steps' (`with_lesson_code`). Renames are anchored by role and scope, never a swap of two of the step's
+  names, never a capture of a global a function reads, never a def / class name, attribute or a name the step's
+  words give; `+` is reordered only where an operand is provably a number. `code_context(step, check)` is the
+  check as every grading path reads it (`_sigs`, `_ref`, `_pinned`); the session passes its file and buffer reads
+  through it. `py_align.deviation` -> gate row `<step>-as-step`: the step's statement with another of the lesson's
+  variables, a value its words state, or another name where it names one.
 - `model_files.py`: scene dumps read for the objects the step names, float noise rounded (dumps only, never code),
   "every / all" over every
   instance of a key, empty STL / OBJ exports, DXF numbers only from numeric group codes.

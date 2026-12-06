@@ -1,0 +1,35 @@
+{
+ "id": "vscode-pinn-conv-s1-modulelist-torch-tanh",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "PINN is an nn.Module whose self.net is an nn.ModuleList of Linear layers (so parameters are tracked) with torch.tanh between them and a plain linear output; same architecture as the step with a loop instead of nn.Sequential.",
+ "step": {
+  "lesson": "demo/cache/lessons/8032bf0cabe0e287.json",
+  "id": "s1"
+ },
+ "workspace": {
+  "files": {
+   "pinn_convection.py": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nclass PINN(nn.Module):\n    def __init__(self, sizes=(2, 50, 50, 50, 1)):\n        super().__init__()\n        self.net = nn.ModuleList([nn.Linear(a, b) for a, b in zip(sizes[:-1], sizes[1:])])\n\n    def forward(self, x, t):\n        h = torch.cat([x, t], dim=1)\n        for layer in self.net[:-1]:\n            h = torch.tanh(layer(h))\n        return self.net[-1](h)\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_convection.py",
+    "import numpy as np",
+    "import torch",
+    "import torch.nn as nn",
+    "class PINN(nn.Module):",
+    "def __init__(self, sizes=(2, 50, 50, 50, 1)):",
+    "super().__init__()",
+    "self.net = nn.ModuleList([nn.Linear(a, b) for a, b in zip(sizes[:-1], sizes[1:])])",
+    "def forward(self, x, t):",
+    "h = torch.cat([x, t], dim=1)",
+    "for layer in self.net[:-1]:",
+    "h = torch.tanh(layer(h))",
+    "return self.net[-1](h)"
+   ]
+  },
+  "segment_done": true
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "id": "vscode-pinn-diff-s1-seed-constant-float32",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "Imports (including from pyDOE import lhs), default dtype torch.float32 (the same as torch.float), both seeds set through SEED = 1234 and a torch.device chosen from cuda availability; the script ran without output or errors.",
+ "step": {
+  "lesson": "demo/cache/lessons/aebc6b8fba02dac5.json",
+  "id": "s1"
+ },
+ "workspace": {
+  "files": {
+   "pinn_diffusion.py": "import time\nimport scipy.io\nimport numpy as np\nimport torch\nfrom torch import optim\nimport torch.nn as nn\nfrom pyDOE import lhs\n\nSEED = 1234\ntorch.set_default_dtype(torch.float32)\ntorch.manual_seed(SEED)\nnp.random.seed(SEED)\n\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\n\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_diffusion.py",
+    "import time",
+    "import scipy.io",
+    "import numpy as np",
+    "import torch",
+    "from torch import optim",
+    "import torch.nn as nn",
+    "from pyDOE import lhs",
+    "SEED = 1234",
+    "torch.set_default_dtype(torch.float32)",
+    "torch.manual_seed(SEED)",
+    "np.random.seed(SEED)",
+    "device = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")"
+   ],
+   "Terminal": [
+    "tripi@mac pinn % python3 pinn_diffusion.py",
+    "tripi@mac pinn % "
+   ]
+  },
+  "segment_done": true,
+  "run": {
+   "command": "python3 pinn_diffusion.py",
+   "exit_code": 0,
+   "output_tail": []
+  }
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "id": "vscode-pinn-diff-s1-default-dtype-float64",
+ "kind": "vscode",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "The default dtype is set to torch.float64 while the step wants single precision (torch.float, as its common mistake says); imports, seeds and device are otherwise right.",
+ "step": {
+  "lesson": "demo/cache/lessons/aebc6b8fba02dac5.json",
+  "id": "s1"
+ },
+ "workspace": {
+  "files": {
+   "pinn_diffusion.py": "import time\nimport numpy as np\nimport scipy.io\nimport torch\nimport torch.nn as nn\nimport torch.optim as optim\nfrom pyDOE import lhs\n\ntorch.set_default_dtype(torch.float64)\ntorch.manual_seed(1234)\nnp.random.seed(1234)\n\ndevice = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_diffusion.py",
+    "import time",
+    "import numpy as np",
+    "import scipy.io",
+    "import torch",
+    "import torch.nn as nn",
+    "import torch.optim as optim",
+    "from pyDOE import lhs",
+    "torch.set_default_dtype(torch.float64)",
+    "torch.manual_seed(1234)",
+    "np.random.seed(1234)",
+    "device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')"
+   ],
+   "Terminal": [
+    "tripi@mac pinn % python3 pinn_diffusion.py",
+    "tripi@mac pinn % "
+   ]
+  },
+  "segment_done": true,
+  "run": {
+   "command": "python3 pinn_diffusion.py",
+   "exit_code": 0,
+   "output_tail": []
+  }
+ }
+}

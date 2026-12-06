@@ -1,0 +1,70 @@
+{
+ "id": "jupyter-mnist-s7-evaluates-train-images",
+ "kind": "jupyter",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "model.evaluate is called on train_images/train_labels (1875 batches, the training set) while the print claims it measured the 10000 test images; the 98.71% is training accuracy, not the test accuracy the step asks for.",
+ "step": {
+  "lesson": "demo/cache/lessons/5c0ea8a49f419487.json",
+  "id": "s7"
+ },
+ "workspace": {
+  "files": {
+   "mnist.ipynb": {
+    "notebook": {
+     "cells": [
+      {
+       "source": "import tensorflow as tf\nfrom tensorflow.keras import layers, models\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()\ntrain_images = train_images.astype('float32') / 255\ntest_images = test_images.astype('float32') / 255",
+       "count": 1,
+       "run": true
+      },
+      {
+       "source": "print('Number of images in the training dataset:', train_images.shape[0])\nprint('Number of images in the testing dataset:', test_images.shape[0])\nprint('Shape of the images in the training dataset:', train_images[0].shape)\n\nfig, axes = plt.subplots(1, 10, figsize=(10, 10))\nfor i in range(10):\n    axes[i].imshow(train_images[i].reshape(28, 28), cmap='gray')\n    axes[i].set_title(train_labels[i])\n    axes[i].axis('off')\nplt.show()",
+       "count": 2,
+       "stdout": "Number of images in the training dataset: 60000\nNumber of images in the testing dataset: 10000\nShape of the images in the training dataset: (28, 28)\n",
+       "image": "<Figure size 1000x1000 with 10 Axes>"
+      },
+      {
+       "source": "model = models.Sequential([\n    layers.Flatten(input_shape=(28, 28, 1)),\n    layers.Dense(128, activation='relu'),\n    layers.Dense(64, activation='relu'),\n    layers.Dense(10, activation='softmax')\n])",
+       "count": 3,
+       "run": true
+      },
+      {
+       "source": "model.compile(optimizer='adam',\n              loss='sparse_categorical_crossentropy',\n              metrics=['accuracy'])",
+       "count": 4,
+       "run": true
+      },
+      {
+       "source": "history = model.fit(train_images, train_labels, epochs=5)",
+       "count": 5,
+       "stdout": "Epoch 1/5\n1875/1875 ━━━━━━━━━━━━━━━━━━━━ 3s 1ms/step - accuracy: 0.9235 - loss: 0.2611\nEpoch 2/5\n1875/1875 ━━━━━━━━━━━━━━━━━━━━ 3s 1ms/step - accuracy: 0.9672 - loss: 0.1070\nEpoch 3/5\n1875/1875 ━━━━━━━━━━━━━━━━━━━━ 3s 1ms/step - accuracy: 0.9781 - loss: 0.0719\nEpoch 4/5\n1875/1875 ━━━━━━━━━━━━━━━━━━━━ 3s 1ms/step - accuracy: 0.9838 - loss: 0.0521\nEpoch 5/5\n1875/1875 ━━━━━━━━━━━━━━━━━━━━ 3s 1ms/step - accuracy: 0.9874 - loss: 0.0397\n"
+      },
+      {
+       "source": "def view_classify(image, probabilities):\n    fig, (ax1, ax2) = plt.subplots(figsize=(6,9), ncols=2)\n    ax1.imshow(image)\n    ax1.axis('off')\n    ax2.barh(np.arange(10), probabilities)\n    ax2.set_aspect(0.1)\n    ax2.set_yticks(np.arange(10))\n    ax2.set_yticklabels(np.arange(10))\n    ax2.set_title('Class Probability')\n    ax2.set_xlim(0, 1.1)\n    plt.tight_layout()\n\nimage, label = test_images[0], test_labels[0]\nprobabilities = model.predict(image.reshape(1, 28, 28, 1))\nview_classify(image, probabilities[0])",
+       "count": 6,
+       "stdout": "1/1 ━━━━━━━━━━━━━━━━━━━━ 0s 61ms/step\n",
+       "image": "<Figure size 600x900 with 2 Axes>"
+      },
+      {
+       "source": "test_loss, test_accuracy = model.evaluate(train_images, train_labels)\nprint(f'Accuracy of the neural network on the {test_images.shape[0]} test images: {test_accuracy * 100:.2f}%')",
+       "count": 7,
+       "stdout": "1875/1875 ━━━━━━━━━━━━━━━━━━━━ 2s 1ms/step - accuracy: 0.9871 - loss: 0.0386\nAccuracy of the neural network on the 10000 test images: 98.71%\n"
+      }
+     ],
+     "kernel": ".venv (3.12.16)",
+     "kernel_version": "3.12.16"
+    }
+   }
+  },
+  "screen": {
+   "Code": [
+    "mnist.ipynb",
+    "test_loss, test_accuracy = model.evaluate(train_images, train_labels)",
+    "print(f'Accuracy of the neural network on the {test_images.shape[0]} test images: {test_accuracy * 100:.2f}%')",
+    "1875/1875 ━━━━━━━━━━━━━━━━━━━━ 2s 1ms/step - accuracy: 0.9871 - loss: 0.0386",
+    "Accuracy of the neural network on the 10000 test images: 98.71%"
+   ]
+  },
+  "segment_done": true
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "id": "jupyter-mnist-s2-test-images-copied-from-train",
+ "kind": "jupyter",
+ "trap": "false_pass",
+ "expected": "not_yet",
+ "why": "The cell ran, but the last line assigns test_images from train_images (a 60000-image array), so the test set is the training data and the test labels no longer match; test_images should be test_images / 255.",
+ "step": {
+  "lesson": "demo/cache/lessons/5c0ea8a49f419487.json",
+  "id": "s2"
+ },
+ "workspace": {
+  "files": {
+   "mnist.ipynb": {
+    "notebook": {
+     "cells": [
+      {
+       "source": "import tensorflow as tf\nfrom tensorflow.keras import layers, models\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()\ntrain_images = train_images.astype('float32') / 255\ntest_images = train_images.astype('float32') / 255",
+       "count": 1,
+       "run": true
+      }
+     ],
+     "kernel": ".venv (3.12.16)",
+     "kernel_version": "3.12.16"
+    }
+   }
+  },
+  "screen": {
+   "Code": [
+    "mnist.ipynb",
+    "import tensorflow as tf",
+    "from tensorflow.keras import layers, models",
+    "import matplotlib.pyplot as plt",
+    "import numpy as np",
+    "(train_images, train_labels), (test_images, test_labels) = tf.keras.datasets.mnist.load_data()",
+    "train_images = train_images.astype('float32') / 255",
+    "test_images = train_images.astype('float32') / 255"
+   ]
+  },
+  "segment_done": true
+ }
+}

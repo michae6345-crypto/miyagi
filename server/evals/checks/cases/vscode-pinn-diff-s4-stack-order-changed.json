@@ -1,0 +1,41 @@
+{
+ "id": "vscode-pinn-diff-s4-stack-order-changed",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "heldOut": true,
+ "expected": "pass",
+ "why": "X_train and Y_train are both vstacked in the same order (bottom, top, left), so every row keeps its label; the Nu = 100 points are drawn without replacement with one index array used for X_train_Nu and Y_train_Nu. The order of the stack is the learner's choice.",
+ "step": {
+  "lesson": "demo/cache/lessons/aebc6b8fba02dac5.json",
+  "id": "s4"
+ },
+ "workspace": {
+  "files": {
+   "pinn_diffusion.py": "import time\nimport numpy as np\nimport scipy.io\nimport torch\nimport torch.nn as nn\nimport torch.optim as optim\nfrom pyDOE import lhs\n\ntorch.set_default_dtype(torch.float)\ntorch.manual_seed(1234)\nnp.random.seed(1234)\n\ndevice = torch.device('cuda' if torch.cuda.is_available() else 'cpu')\n\ndef f_real(x, t):\n    return torch.exp(-t) * torch.sin(np.pi * x)\n\nx = torch.linspace(-1, 1, 200)\nt = torch.linspace(0, 1, 100)\nX, T = torch.meshgrid(x, t, indexing='ij')\ny_real = f_real(X, T)\n\nX_test = torch.hstack((X.transpose(1, 0).flatten()[:, None], T.transpose(1, 0).flatten()[:, None]))\ny_test = y_real.transpose(1, 0).flatten()[:, None]\nlb = X_test[0]\nub = X_test[-1]\n\nleft_X = torch.hstack((X[:, 0][:, None], T[:, 0][:, None]))\nleft_Y = torch.sin(np.pi * left_X[:, 0]).unsqueeze(1)\nbottom_X = torch.hstack((X[0, :][:, None], T[0, :][:, None]))\nbottom_Y = torch.zeros(bottom_X.shape[0], 1)\ntop_X = torch.hstack((X[-1, :][:, None], T[-1, :][:, None]))\ntop_Y = torch.zeros(top_X.shape[0], 1)\n\nX_train = torch.vstack((bottom_X, top_X, left_X))\nY_train = torch.vstack((bottom_Y, top_Y, left_Y))\n\nNu = 100\nrng = np.random.default_rng(1234)\nidx = rng.choice(X_train.shape[0], Nu, replace=False)\nX_train_Nu = X_train[idx, :]\nY_train_Nu = Y_train[idx, :]\n\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_diffusion.py",
+    "X_test = torch.hstack((X.transpose(1, 0).flatten()[:, None], T.transpose(1, 0).flatten()[:, None]))",
+    "y_test = y_real.transpose(1, 0).flatten()[:, None]",
+    "lb = X_test[0]",
+    "ub = X_test[-1]",
+    "left_X = torch.hstack((X[:, 0][:, None], T[:, 0][:, None]))",
+    "left_Y = torch.sin(np.pi * left_X[:, 0]).unsqueeze(1)",
+    "bottom_X = torch.hstack((X[0, :][:, None], T[0, :][:, None]))",
+    "bottom_Y = torch.zeros(bottom_X.shape[0], 1)",
+    "top_X = torch.hstack((X[-1, :][:, None], T[-1, :][:, None]))",
+    "top_Y = torch.zeros(top_X.shape[0], 1)",
+    "X_train = torch.vstack((bottom_X, top_X, left_X))",
+    "Y_train = torch.vstack((bottom_Y, top_Y, left_Y))",
+    "Nu = 100",
+    "rng = np.random.default_rng(1234)",
+    "idx = rng.choice(X_train.shape[0], Nu, replace=False)",
+    "X_train_Nu = X_train[idx, :]",
+    "Y_train_Nu = Y_train[idx, :]"
+   ]
+  },
+  "segment_done": true
+ }
+}

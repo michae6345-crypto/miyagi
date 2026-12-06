@@ -1,0 +1,36 @@
+{
+ "id": "vscode-pinn-conv-s1-attribute-named-layers",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "The network is stored as self.layers (an nn.Sequential of Linear and Tanh with a linear last layer) instead of self.net and forward uses it consistently; the attribute name is the learner's choice.",
+ "step": {
+  "lesson": "demo/cache/lessons/8032bf0cabe0e287.json",
+  "id": "s1"
+ },
+ "workspace": {
+  "files": {
+   "pinn_convection.py": "import numpy as np\nimport torch\nimport torch.nn as nn\n\nclass PINN(nn.Module):\n    def __init__(self, width=50):\n        super().__init__()\n        self.layers = nn.Sequential(\n            nn.Linear(2, width), nn.Tanh(),\n            nn.Linear(width, width), nn.Tanh(),\n            nn.Linear(width, 1),\n        )\n\n    def forward(self, x, t):\n        return self.layers(torch.cat((x, t), 1))\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "pinn_convection.py",
+    "import numpy as np",
+    "import torch",
+    "import torch.nn as nn",
+    "class PINN(nn.Module):",
+    "def __init__(self, width=50):",
+    "super().__init__()",
+    "self.layers = nn.Sequential(",
+    "nn.Linear(2, width), nn.Tanh(),",
+    "nn.Linear(width, width), nn.Tanh(),",
+    "nn.Linear(width, 1),",
+    ")",
+    "def forward(self, x, t):",
+    "return self.layers(torch.cat((x, t), 1))"
+   ]
+  },
+  "segment_done": true
+ }
+}

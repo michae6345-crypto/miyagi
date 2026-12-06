@@ -76,6 +76,70 @@ Inline steps follow lessons in Adrian's catalog plans (`docs/ui-next/catalog/pla
 Jupyter ("Run order and what the kernel keeps", "Install a package and draw a chart", "Restart and run all") and
 PyTorch ("Write the training loop"), written in the shape the lesson builder gives the MNIST lesson.
 
+## Round 6: generated lessons' code checks in the learner's own spelling (Nov 28 2026, `claude/eng-check-generalize`, MIC-82)
+
+36 new cases on the generated lessons' code steps (the MNIST video lesson, both PyTorch PINN video lessons, the
+calculator text lesson), 18 pass / 18 not_yet, written by a separate agent that never saw the fix and never ran the
+evaluator (so no case was picked for being wrong). One third of each verdict held out by `sha256("mic82-r6:" + id)`
+before any case was opened: 24 train, 12 held out. Done-but-different: other variable / parameter / loop names,
+commutative operands the other way round, keyword arguments in another order, `x += 1` for `x = x + 1`, other quoting,
+code partly scrolled off. Near misses: non-commutative operands swapped, a variable in another's role, a value the
+instructions fix changed, a rename not done, the right line commented out, unsaved code, a typo'd name.
+
+Independent review: a fresh-context reviewer, 3 rounds (6 + 4 + 1 findings, all reproduced, all fixed; regression
+tests at the end of `server/checks/tests/test_py_align.py`). Protocol as before: fixes tuned on the train set only; the held-out score was read after each change, never a held-out
+row. `--held-out` was not used.
+
+| set | before (main 75b53cf4) | after |
+|---|---|---|
+| train, earlier (307) | acc 1.000 | acc 1.000 (no verdict changed) |
+| held-out, earlier (135) | acc 0.430, prec 0.292, rec 0.447, FP 51, FN 26 | acc 0.452, prec 0.304, rec 0.447, FP 48, FN 26 |
+| train, round 6 (24) | acc 0.375, prec 0.412, rec 0.583, FP 10, FN 5 | acc 0.667, prec 0.643, rec 0.750, FP 5, FN 3 |
+| held-out, round 6 (12) | acc 0.250, prec 0.286, rec 0.333, FP 5, FN 4 | the same |
+| held-out, all (147) | acc 0.415, prec 0.291, rec 0.434, FP 56, FN 30 | acc 0.435, prec 0.303, rec 0.434, FP 53, FN 30 |
+
+Honest generalisation: the 3 earlier held-out cases that turned right are false passes caught by the new deviation
+row; no held-out case got worse; the 12 blind round-6 held-out cases did not move. Before any fix, 51 of the 77
+earlier held-out wrong verdicts were false passes on which every check row passed (the check is too weak, not a
+spelling problem), and only 13 of the 77 come from generated lessons.
+
+Why so little moves: only 16 of the 47 code-check steps in `demo/cache/lessons/` carry the step's own Python `code`
+(the MNIST video lesson and the two text lessons). Both PINN video lessons (21 steps) and the React lesson have
+none, so nothing can say what the learner's `self.layers` or `lb` stands for there: the lesson builder has to keep
+each code step's code for any of this to reach those lessons.
+
+What changed:
+
+- `server/checks/py_align.py` (new): the learner's Python read in the step's own names and operand order, on top of
+  py_canon. A learner name takes a step name only where both are bound by statements that unify (an assignment, a
+  parameter of the same-named function, a loop / `with` / `except` / import alias target), so roles decide, never a
+  swap of two names; a name the step's code binds keeps its meaning; renames are per scope (main()'s `a` is not
+  add()'s `a`), and never onto a name the function reads as a global; commutative operands (`+` only where the
+  learner's code proves an operand a number, or the step's code does and the learner's says nothing else about it:
+  `def add(p, q): return q + p` with no numbers anywhere stays Not yet; never strings / lists; never two calls
+  swapped), keyword
+  order, `x += v` / `-=` / `*=` for `x = x op v` (never `/=`, `//=`, `**=`, `@=`: in place they can raise or alias).
+  The step's code is read after the lesson's earlier steps' code (`with_lesson_code`), so `X_train` made in s2 reads
+  as `x_train` in s5. Never renamed: def / class names, attributes, keyword names, names the step's words give (the
+  name a naming phrase gives, "called add", "rename x to total", or a lone identifier in backticks).
+- `py_align.deviation` + gate row `<step>-as-step` ("The code does what the step says"): a statement of the step's
+  own code missing as such while one of the learner's is that statement with another of the lesson's variables
+  (`test_images = train_images / 255`, a guard on `a` for `b`), a value the step's words state (`epochs=2` for the
+  instructions' `epochs=5`; a word only when written as code: "accuracy metrics" doesn't fix `'accuracy'`), or
+  another name where the step names one. Print lines, bare expressions and imports never count; a statement any of
+  the step's files has as such is there (the test file's `add(10, 20)` is no deviation); bounded work per call.
+- Every grading path reads it: evaluate_gate (screen, file, notebook), screen_check_on_file, the companion buffer
+  (`editor_text.check_on_editor`) and the session's code gate (`code_gate.review`). The session now hands those reads
+  the check with the step's code (`code_context`); before, the app's VS Code path graded the raw step check, so even
+  the step's own parameter names (`_sigs`) never reached it.
+
+Still wrong on train (`baseline.json` → `known_wrong`), all but one in steps with no step code:
+`vscode-calc-s1-unsaved-file-empty` (FP: screen shows code the disk lacks; the session's unsaved hold owns this,
+evaluate_gate doesn't model it), `vscode-pinn-conv-s2-derivative-roles-swapped`, `vscode-pinn-diff-s1-default-dtype-float64`,
+`vscode-pinn-diff-s3-lb-ub-swapped`, `vscode-pinn-diff-s7-learning-rate-1e-2` (FP, no step code),
+`jupyter-mnist-s4-fully-qualified-keras-layers` (FN: `tf.keras.Sequential` for `models.Sequential`, a module path),
+`vscode-pinn-conv-s1-attribute-named-layers`, `vscode-pinn-diff-s7-adam-keywords-reordered` (FN, no step code).
+
 ## Round 5: Jupyter notebooks and ML training runs (Nov 24 2026, `claude/eng-evals-r5-0`)
 
 17 new cases (11 train, 6 held out), no engine change (the runner already scores `heldOut` apart). Steps: the MNIST

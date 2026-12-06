@@ -1,0 +1,26 @@
+{
+ "id": "vscode-calc-s1-swapped-operands-other-names",
+ "kind": "vscode",
+ "trap": "false_fail",
+ "expected": "pass",
+ "why": "add(x, y) returns y + x: addition is commutative, so this is the same working function with other parameter names, and print(add(2, 3)) is there and saved.",
+ "step": {
+  "lesson": "demo/cache/lessons/text-43e26ca1d86c37ed.json",
+  "id": "s1"
+ },
+ "workspace": {
+  "files": {
+   "calculator.py": "def add(x, y):\n    return y + x\n\nprint(add(2, 3))\n"
+  },
+  "editor": "Code",
+  "screen": {
+   "Code": [
+    "calculator.py",
+    "def add(x, y):",
+    "return y + x",
+    "print(add(2, 3))"
+   ]
+  },
+  "segment_done": true
+ }
+}

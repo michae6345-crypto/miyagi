@@ -4874,6 +4874,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         timeouts in this lesson its other slow-capable patterns stop running)."""
         from server.safety import regex_worker
 
+        step = self._with_lesson_code(step)  # a name an earlier step made anchors the learner's own (py_align)
         snap = RunContext(workdir=ctx.workdir, runs=[_run_copy(r) for r in ctx.runs], editor=ctx.editor,
                           step_started_at=ctx.step_started_at, lesson_started_at=ctx.lesson_started_at,
                           screen={k: list(v) if isinstance(v, list) else v for k, v in ctx.screen.items()}
@@ -4990,7 +4991,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                     # "Wrong folder?" card decides (both already hold the pass)
                     stale = btext is None and bool(self._dirty_step_file(step) or self._other_folder(step))
                     results, code_rows = (results, []) if stale else code_gate.review(
-                        step, results, code_gate.read(cpath, btext), Path(cfile).name,
+                        self._with_lesson_code(step), results, code_gate.read(cpath, btext), Path(cfile).name,
                         syntax=again or f"{sid}-syntax" in self.check_state,
                         whole=again or f"{sid}-code" in self.check_state, shown=self.check_state)
                     if code_rows:
@@ -7623,6 +7624,24 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         """A helper from E3's server.checks (None when the checks run on the stubs)."""
         return getattr((getattr(self.m, "real", None) or {}).get("checks"), name, None)
 
+    def _with_lesson_code(self, step: dict) -> dict:
+        """``step`` with the lesson's earlier steps' Python code (server.checks.with_lesson_code), for the checks
+        to read the learner's own names for what those steps made; ``step`` itself on the stubs."""
+        fn = self._checks_fn("with_lesson_code")
+        try:
+            return fn(step, self.steps) if fn is not None else step
+        except Exception:  # noqa: BLE001 - never a reason for a check not to run
+            return step
+
+    def _code_context(self, step: dict, check: dict) -> dict:
+        """``check`` with the step's code to read the learner's against (server.checks.code_context: the step's
+        parameter names, its code after the earlier steps'), as evaluate_gate gives it its own checks."""
+        fn = self._checks_fn("code_context")
+        try:
+            return fn(self._with_lesson_code(step), check) if fn is not None else check
+        except Exception:  # noqa: BLE001
+            return check
+
     def _check_files(self, step: dict, check: dict) -> list[Path]:
         """The lesson files a VS Code screen check can be about: the check's own file, then the step's (targets,
         checks, step file), where they are in the lesson folder. In lesson mode a nested one is found too (a folder
@@ -7700,7 +7719,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         find, windows = self._checks_fn("search_screen"), self._checks_fn("scan_windows")
         if on_file is None or text_of is None:
             return gate
-        defs = {c.get("id"): c for c in step.get("checks") or []}
+        defs = {c.get("id"): self._code_context(step, c) for c in step.get("checks") or []}
         shown: Any = ...  # computed once, on first need
         carded = False
         buffers: dict[Path, str | None] = {}  # VS Code's unsaved text per file: asked once per evaluation
