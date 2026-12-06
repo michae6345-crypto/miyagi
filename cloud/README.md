@@ -12,6 +12,9 @@ Stack: Python 3.12, FastAPI, uvicorn, httpx, PyJWT, SQLite (stdlib). `app.py` (m
 auth, caps, forwarding, admin), `store.py` (the database seam) and `supabase_auth.py` (account links).
 No other dependencies: the rate limiter is plain ASGI, not slowapi.
 
+**Deploying:** `claude/eng-proxy` is production (Render deploys every push). Changes go through
+`claude/eng-proxy-next` and staging first, and only Michael promotes them: `DEPLOY.md`.
+
 ## Endpoints
 
 | Route | Auth | What it does |
@@ -35,7 +38,7 @@ No other dependencies: the rate limiter is plain ASGI, not slowapi.
 | `POST /admin/alerts/test` | `X-Admin-Token` | Sends one test alert to `ALERT_WEBHOOK_URL` (once a UTC day, like every alert). `{alerts, sent}`. |
 | `GET /admin`, `POST /admin` | admin token typed into a form | The same report as HTML. The token is posted in the form body, never in the URL. |
 | `POST /admin/tokens/{prefix}/disable` and `/enable` | `X-Admin-Token` | Turn one install token off or on, by the first 8+ hex characters of its hash. |
-| `POST /admin/identities/ban` and `/unban` | `X-Admin-Token` | Body `{"email": "..."}` or `{"user_id": "..."}` (exactly one), optional `"reason"`. Bans the person by identity hash (survives account deletion and a new Supabase id): `/v1/link` and `/v1/session` answer 403 `account_banned`, model and other install calls 403 `permission_error`. Ban also disables the install tokens linked to that identity or user, and works by `user_id` for users linked before identities were recorded (`banned_users`: a banned user id stays refused after an email change). Unban does not re-enable tokens. Banning by email alone does not stop an already-linked user whose identity was not recorded (linked before this version) until they next link or call `/v1/session`; ban by `user_id` for immediate effect. Answers carry `known`; for a `user_id` request, false means the cloud has not seen that user id (an email request is always true). Carry-over of the day's spend and month's builds applies to OAuth (Google) sign-ins only: email/password users get none (sign-in is Google-only today). Not covered: anonymous (unlinked) installs, whose anonymous caps apply, and `/v1/events` and `/v1/funnel`, which skip ban checks. `GET /admin/identities` lists bans (12-hex id prefix, reason). Deleting an account keeps disabled install tokens disabled and carries that day's usage and month's builds over to the same identity. |
+| `POST /admin/identities/ban` and `/unban` | `X-Admin-Token` | Body `{"email": "..."}` or `{"user_id": "..."}` (exactly one), optional `"reason"`. Bans the person by identity hash (survives account deletion and a new Supabase id): `/v1/link`, `/v1/session` and every learner route under `/v1/social` answer 403 `account_banned`, model and other install calls 403 `permission_error`. Ban also disables the install tokens linked to that identity or user, and works by `user_id` for users linked before identities were recorded (`banned_users`: a banned user id stays refused after an email change). Unban does not re-enable tokens. Banning by email alone does not stop an already-linked user whose identity was not recorded (linked before this version) until they next link or call `/v1/session`; ban by `user_id` for immediate effect. Answers carry `known`; for a `user_id` request, false means the cloud has not seen that user id (an email request is always true). Carry-over of the day's spend and month's builds applies to OAuth (Google) sign-ins only: email/password users get none (sign-in is Google-only today). Not covered: anonymous (unlinked) installs, whose anonymous caps apply, and `/v1/events` and `/v1/funnel`, which skip ban checks. `GET /admin/identities` lists bans (12-hex id prefix, reason). Deleting an account keeps disabled install tokens disabled and carries that day's usage and month's builds over to the same identity. |
 | `POST /admin/tokens/{prefix}/plan` | `X-Admin-Token` | Body `{"plan": "free"}` or `{"plan": "pro"}`. Pro installs skip the per-install caps. |
 | `GET /admin/lessons/pending` | `X-Admin-Token` | Uploaded lessons waiting for review: video, schema, 16-hex body hash, uploader prefix, size, and what to read before approving: the `libraries` it installs, every `commands` entry it suggests or runs, its `files`, and `full`, the path of the whole body. |
 | `GET /admin/lessons/{video_id}/candidates/{hash}` | `X-Admin-Token` | The whole body of the candidates whose body hash starts with `hash` (8+ hex; `?schema=N` optional): every instruction, code block, solution, hint and explanation learners would receive, plus the review summary. Read it before approving. |
@@ -180,8 +183,8 @@ how much of it still overlaps: O(1) per key):
 | Per client IP | `RATE_LIMIT_PER_IP_PER_HOUR` | 100 | Every `/v1/*` and `/admin*` request but `/v1/social/*`. `/healthz` is never limited. |
 | Social per IP | `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR` | 6000 | `/v1/social/*` (chat polling); social.py also limits each account's writes. |
 | Per install token | `RATE_LIMIT_PER_TOKEN_PER_HOUR` | 2400 | Above a normal lesson's busiest hour (scene looks alone are up to 720 an hour, plus the judge, screen picks, coach cards and events); 600 stopped real lessons. `/v1/anthropic/*`, `/v1/gemini/*`, `/v1/lessons/*`, `/v1/events`, counted per token instead of per IP, but only when the presented token (Bearer, `x-api-key` or `x-goog-api-key`) is a known, enabled one. A missing or unknown token counts against the IP, so guessing tokens is IP-limited, and a school behind one IP is not limited to 100 calls. |
-| Admin per IP | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | 20 | Every `/admin*` request (on top of the IP limit). |
-| Admin lockout | `ADMIN_LOCKOUT_FAILURES` | 5 | Wrong admin tokens (header or form) from one IP within an hour. Then every `/admin*` request from that IP gets 429 `admin_lockout`, the right token included, until the oldest of those failures is an hour old. Each failure logs a WARNING with the network's keyed hash (`n1:...`), never the IP or what was presented. Holds even with `RATE_LIMIT_ENABLED=0`. |
+| Admin per IP | `ADMIN_RATE_LIMIT_PER_IP_PER_HOUR` | 20 | Every admin request: `/admin*` and `/v1/social/admin/*` (on top of the IP or social limit). |
+| Admin lockout | `ADMIN_LOCKOUT_FAILURES` | 5 | Wrong admin tokens (header or form) from one IP within an hour. Then every admin request (`/admin*` and `/v1/social/admin/*`) from that IP gets 429 `admin_lockout`, the right token included, until the oldest of those failures is an hour old. Each failure logs a WARNING with the network's keyed hash (`n1:...`), never the IP or what was presented. Holds even with `RATE_LIMIT_ENABLED=0`. |
 
 `RATE_LIMIT_ENABLED=1` (the default) turns the limiter on. Over a limit the answer is a 429 in `error()`'s shape:
 
@@ -714,7 +717,7 @@ cap is gone. New installs over the daily cap get their own type, `miyagi_full` (
   request: method, path, status, latency, model, token counts, token-hash prefix, and `rl=` for a rate-limit 429.
   Uvicorn's access log is turned off because it would print query strings.
 - Body size limit: `MAX_GEMINI_BODY_MB` (2) on `/v1/gemini/*`; 4 KB on `/v1/install`, `/v1/register` and every
-  `/admin` route; 16 KB on `/v1/link` and `/v1/session`; 32 KB on `/v1/events`; `MAX_BODY_MB` (2) elsewhere. `Guard` checks it on
+  admin route (`/admin*`, `/v1/social/admin/*`); 16 KB on `/v1/link` and `/v1/session`; 32 KB on `/v1/events`; `MAX_BODY_MB` (2) elsewhere. `Guard` checks it on
   `Content-Length` and while reading chunked bodies, before any route buffers the body, and the small routes read
   their body under `BODY_READ_TIMEOUT_S` (408 after) and validate it themselves instead of through a FastAPI body
   parameter (which read up to 2 MB with no time limit before the handler ran). Body bytes in memory are bounded in
@@ -723,7 +726,7 @@ cap is gone. New installs over the daily cap get their own type, `miyagi_full` (
 - Admin token (A22): `ADMIN_TOKEN` must be at least 32 characters, with at least 12 distinct characters, and
   not a well-known value (`test`, `admin`, `changeme`, `password`, `admin-test`, ...). A weak or missing one does
   not stop the server (production would go down on a merge): it logs an ERROR at startup and every `/admin*`
-  route answers 503 `admin_disabled` until it is replaced. Admin tokens are compared in constant time, and the
+  and `/v1/social/admin/*` route answers 503 `admin_disabled` until it is replaced. Admin tokens are compared in constant time, and the
   lockout above stops guessing.
 - No `/docs` or `/openapi.json`.
 
@@ -1110,7 +1113,12 @@ the engine skips to its next fallback, so the video watch needs at least one of 
 
 `social.py` (mounted in `app.py`): invite codes, friend requests, one-to-one chat (90 days), blocks, reports (a year),
 steps per day, and weekly leagues (groups of 30, top 7 move up, nobody moves down). Auth: the signed-in learner's
-Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Its own tables in the same
+Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Only an explicit `18+` age band
+is an adult: no band or an unknown one counts as under 18 (first name only, no global board, no leagues). Its own tables in the same
 SQLite file; `/v1/account/delete` removes a user's social rows. Admin: `GET /v1/social/admin/reports`,
-`POST /v1/social/admin/hide/{id}` (X-Admin-Token). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
+`POST /v1/social/admin/hide/{id}` (off the global board), `POST /v1/social/admin/suspend/{id}` (the server refuses their
+chat sends, friend requests and accepts, and league joins with 403 `suspended`, and takes them off the global board and this week's group at once;
+`DELETE` lifts it) (X-Admin-Token), behind the same lockout, admin rate limit and body limit as `/admin*`
+(`ADMIN_PREFIXES` in `app.py`). Token checks (a JWKS fetch can take 5 s) and SQLite run in worker threads, never on the
+event loop the AI routes share (`signed_in` / `db` in `social.py`, at most `WORKER_THREADS` = 8 at a time). Full spec and privacy checklist: `docs/SOCIAL.md`. Tests:
 `tests/test_social.py`.

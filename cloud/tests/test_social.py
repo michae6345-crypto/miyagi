@@ -6,11 +6,15 @@ verifier stands in for Supabase, a fake clock for time.
 
 from __future__ import annotations
 
+import ast
+import asyncio
 import importlib
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -106,6 +110,8 @@ def test_app_mounts_social(tmp_path, monkeypatch):
 def test_profile_defaults_and_names(env):
     c, clock, _ = env
     me = c.get("/v1/social/me", headers=H("sam")).json()
+    assert me["name"] == "Sam" and me["band"] == ""  # no band yet: counted as under 18, first name only
+    me = c.patch("/v1/social/me", json={"band": "18+"}, headers=H("sam")).json()
     assert me["name"] == "Sam R." and me["initial"] == "S" and me["global"] is False
     assert me["id"].startswith("u_") and "sub-" not in str(me) and len(me["code"]) == 8
     assert c.get("/v1/social/me", headers=H("ana")).json()["name"] == "Ana"
@@ -147,13 +153,13 @@ def test_request_accept_and_lists(env):
     assert r.json()["state"] == "requested"
     sam_view = c.get("/v1/social/friends", headers=H("sam")).json()
     maya_view = c.get("/v1/social/friends", headers=H("maya")).json()
-    assert [x["name"] for x in sam_view["outgoing"]] == ["Maya O."] and not sam_view["friends"]
-    assert [x["name"] for x in maya_view["incoming"]] == ["Sam R."]
+    assert [x["name"] for x in sam_view["outgoing"]] == ["Maya"] and not sam_view["friends"]  # no band: first names
+    assert [x["name"] for x in maya_view["incoming"]] == ["Sam"]
     sam_id = maya_view["incoming"][0]["id"]
     # The sender can't accept their own request.
     assert c.post(f"/v1/social/friends/{r.json()['friend']['id']}/accept", headers=H("sam")).status_code == 404
     assert c.post(f"/v1/social/friends/{sam_id}/accept", headers=H("maya")).json()["state"] == "friends"
-    assert [x["name"] for x in c.get("/v1/social/friends", headers=H("sam")).json()["friends"]] == ["Maya O."]
+    assert [x["name"] for x in c.get("/v1/social/friends", headers=H("sam")).json()["friends"]] == ["Maya"]
 
 
 def test_entering_their_code_accepts_their_request(env):
@@ -254,6 +260,7 @@ def test_report_keeps_context_for_admin(env):
     reps = c.get("/v1/social/admin/reports", headers={"X-Admin-Token": ADMIN}).json()["reports"]
     assert reps[0]["target"] == eve and reps[0]["reason"] == "harassment"
     assert reps[0]["context"] == [{"id": bad["id"], "by": "reported", "text": "rude thing", "at": NOW, "flagged": True}]
+    assert reps[0]["target_suspended"] is False
 
 
 # ---- activity and boards --------------------------------------------------------------------------------------------------
@@ -284,8 +291,8 @@ def test_friends_board(env):
     post_days(c, "eve", [("2026-12-02", 40)])
     post_days(c, "ana", [("2026-11-25", 30)])  # last week only
     b = c.get("/v1/social/leaderboard?board=friends", headers=H("sam")).json()
-    assert [(e["name"], e["rank"], e["reps"], e["you"]) for e in b["entries"]] == [
-        ("Maya O.", 1, 12, False), ("Leo P.", 2, 8, False), ("Sam R.", 2, 8, True), ("Ana", None, 0, False)]
+    assert [(e["name"], e["rank"], e["reps"], e["you"]) for e in b["entries"]] == [  # no bands: first names
+        ("Maya", 1, 12, False), ("Leo", 2, 8, False), ("Sam", 2, 8, True), ("Ana", None, 0, False)]
     assert b["you"] == {"rank": 2, "reps": 8, "of": 3}
     last = c.get("/v1/social/leaderboard?board=friends&week=last", headers=H("sam")).json()
     assert last["entries"][0]["name"] == "Ana" and last["week"]["start"] == "2026-11-23"
@@ -376,7 +383,7 @@ def test_export_has_your_data_and_nobody_elses_secrets(env):
     c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
     post_days(c, "sam", [("2026-12-01", 4)])
     out = c.get("/v1/social/export", headers=H("sam")).json()
-    assert out["profile"]["name"] == "Sam R." and out["friends"][0]["id"] == maya
+    assert out["profile"]["name"] == "Sam" and out["friends"][0]["id"] == maya
     assert out["chats"][maya][0]["text"] == "hi" and out["activity"] == [{"day": "2026-12-01", "reps": 4}]
     assert "sub-" not in str(out)  # no account id, ours or theirs
     assert out["kept"] == {"messages_days": 90, "reports_days": 365}
@@ -443,3 +450,278 @@ def test_league_is_opt_in_and_never_for_teens(env):
     assert [e["name"] for e in b["entries"]] == ["Maya O."]
     c.patch("/v1/social/me", json={"global": False}, headers=H("maya"))
     assert c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"] == []
+
+
+# ---- off the event loop (every AI request in the proxy shares it) ------------------------------------------------------
+
+def test_a_hanging_token_check_does_not_stall_the_event_loop(tmp_path):
+    """A JWKS fetch can take up to 5 s. While one learner's token check hangs, the loop keeps serving other requests."""
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    class HangingVerifier(FakeVerifier):
+        def verify(self, token: str) -> dict:
+            entered.set()
+            release.wait(3)  # bounded: on the loop this would block every request for 3 s, then the check below fails
+            finished.set()
+            return super().verify(token)
+
+    router, _ = social.make_router(str(tmp_path / "s.db"), HangingVerifier(), lambda r: False, clock=Clock())
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+
+    @app.get("/ping")
+    async def ping():
+        return {"token_check_finished": finished.is_set()}
+
+    async def main():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+            slow = asyncio.create_task(c.get("/v1/social/me", headers=H("sam")))
+            assert await asyncio.to_thread(entered.wait, 3)
+            assert (await c.get("/ping")).json() == {"token_check_finished": False}  # served while the check hangs
+            release.set()
+            assert (await slow).status_code == 200
+
+    asyncio.run(main())
+
+
+def test_sqlite_and_token_checks_never_run_on_the_event_loop(tmp_path):
+    threads: set[int] = set()
+
+    class RecordingVerifier(FakeVerifier):
+        def verify(self, token: str) -> dict:
+            threads.add(threading.get_ident())
+            return super().verify(token)
+
+    router, store = social.make_router(str(tmp_path / "s.db"), RecordingVerifier(), lambda r: r.headers.get("x-admin-token") == ADMIN,
+                                       clock=Clock())
+    q = store.q
+
+    def recording_q(sql: str, args: tuple = ()):
+        threads.add(threading.get_ident())
+        return q(sql, args)
+
+    store.q = recording_q  # every query the router runs goes through st.q
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+    loop_thread: list[int] = []
+
+    @app.get("/loop")
+    async def loop():
+        loop_thread.append(threading.get_ident())
+        return {}
+
+    with TestClient(app) as c:
+        maya = befriend(c, "sam", "maya")
+        c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
+        sam = c.get("/v1/social/me", headers=H("sam")).json()["id"]
+        c.post("/v1/social/reports", json={"id": sam, "reason": "spam"}, headers=H("maya"))
+        post_days(c, "sam", [("2026-12-01", 3)])
+        for board in ("friends", "global", "league"):
+            assert c.get(f"/v1/social/leaderboard?board={board}", headers=H("sam")).status_code == 200
+        for path in ("/v1/social/chats", f"/v1/social/chats/{maya}", "/v1/social/friends", "/v1/social/blocks", "/v1/social/export"):
+            assert c.get(path, headers=H("sam")).status_code == 200
+        assert c.get("/v1/social/admin/reports", headers={"X-Admin-Token": ADMIN}).status_code == 200
+        assert c.post(f"/v1/social/admin/hide/{sam}", headers={"X-Admin-Token": ADMIN}).status_code == 200
+        c.get("/loop")
+    assert threads and loop_thread and loop_thread[0] not in threads
+
+
+def _own_calls(fn: ast.AST):
+    """The calls a function's body makes itself: not its decorators, not inside the functions and lambdas it defines."""
+    todo = list(fn.body)
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Call):
+            yield node
+        todo.extend(ast.iter_child_nodes(node))
+
+
+def test_route_handlers_hand_their_blocking_work_to_a_thread():
+    """Static: a route handler's own body calls only signed_in / db (which run the work in a thread), admin_ok (in
+    memory) and err. A token check, a query or a store method called straight from a handler fails here."""
+    tree = ast.parse((CLOUD / "social.py").read_text())
+    make = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "make_router")
+    handlers = [n for n in ast.walk(make) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and getattr(d.func.value, "id", "") == "r"
+                        for d in n.decorator_list)]
+    assert len(handlers) >= 20
+    for h in handlers:
+        assert isinstance(h, ast.AsyncFunctionDef), f"{h.name}: a sync handler would run in the default thread pool"
+        called = {getattr(c.func, "id", None) or ast.unparse(c.func) for c in _own_calls(h)}
+        assert called <= {"signed_in", "db", "admin_ok", "err"}, (h.name, called)
+
+
+# ---- moderation: suspend ------------------------------------------------------------------------------------------------
+
+AH = {"X-Admin-Token": ADMIN}
+
+
+def test_suspended_learner_cannot_send_chat(env):
+    c, _, _ = env
+    sam = befriend(c, "eve", "sam")
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    assert c.post(f"/v1/social/admin/suspend/{eve}").status_code == 401
+    assert c.post("/v1/social/admin/suspend/u_nobody2345", headers=AH).status_code == 404
+    assert c.post(f"/v1/social/admin/suspend/{eve}", headers=AH).json() == {"ok": True, "suspended": True}
+    for body in ({"text": "still here"}, {"text": "retry", "client_id": "c1"}):
+        r = c.post(f"/v1/social/chats/{sam}", json=body, headers=H("eve"))
+        assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get(f"/v1/social/chats/{sam}", headers=H("eve")).json()["messages"] == []
+    # The people they talked to can still write to them, and block or report them.
+    assert c.post(f"/v1/social/chats/{eve}", json={"text": "bye"}, headers=H("sam")).status_code == 200
+    c.post("/v1/social/reports", json={"id": eve, "reason": "spam"}, headers=H("sam"))
+    assert c.get("/v1/social/admin/reports", headers=AH).json()["reports"][0]["target_suspended"] is True
+    # Lifted: they can send again.
+    assert c.delete(f"/v1/social/admin/suspend/{eve}", headers=AH).json() == {"ok": True, "suspended": False}
+    assert c.post(f"/v1/social/chats/{sam}", json={"text": "sorry"}, headers=H("eve")).status_code == 200
+
+
+def test_suspended_learner_leaves_and_cannot_join_the_leagues(env):
+    c, _, _ = env
+    join(c, "maya", 5)
+    join(c, "eve", 9)
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Eve M.", "Maya O."]
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    c.post(f"/v1/social/admin/suspend/{eve}", headers=AH)
+    # Off the boards at once: the league group, the global board.
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=global", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    # Joining is refused server-side, whatever the app sends; steps don't seat them either.
+    r = c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H("eve"))
+    assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get("/v1/social/me", headers=H("eve")).json()["global"] is False
+    post_days(c, "eve", [("2026-12-02", 20)])
+    mine = c.get("/v1/social/leaderboard?board=league", headers=H("eve")).json()
+    assert mine["league"] is None and mine["entries"] == []
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    # Lifted: they may opt in again.
+    c.delete(f"/v1/social/admin/suspend/{eve}", headers=AH)
+    assert c.patch("/v1/social/me", json={"global": True}, headers=H("eve")).json()["global"] is True
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Eve M.", "Maya O."]
+
+
+# The social_profiles table as it shipped on Dec 5 (013f84f9), before the suspended column.
+DEC5_PROFILES = """CREATE TABLE social_profiles (
+    account TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, band TEXT NOT NULL DEFAULT '',
+    global INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL, name_at REAL NOT NULL DEFAULT 0, bon_skin TEXT NOT NULL DEFAULT 'sand',
+    bon_level INTEGER NOT NULL DEFAULT 1)"""
+
+
+def test_a_database_from_before_suspend_gets_the_column(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(DEC5_PROFILES)
+    old.execute("INSERT INTO social_profiles (account, pid, name, code, created_at) VALUES ('sub-eve', 'u_eveeveeve2', 'Eve', 'EVE23456', 1)")
+    old.commit()
+    old.close()
+    store = social.SocialStore(path)
+    assert store.profile("sub-eve")["suspended"] == 0
+    assert store.suspend("u_eveeveeve2", True, "2026-11-30") and store.profile("sub-eve")["suspended"] == 1
+    social.SocialStore(path)  # a second start finds the column and changes nothing
+    assert store.profile("sub-eve")["suspended"] == 1
+
+
+# ---- age: only an explicit 18+ is an adult ---------------------------------------------------------------------------------
+
+def names(c, who: str, board: str) -> list[str]:
+    return [e["name"] for e in c.get(f"/v1/social/leaderboard?board={board}", headers=H(who)).json()["entries"]]
+
+
+def test_no_band_counts_as_under_18(env):
+    """The app sends no band today: the server must not read that as an adult."""
+    c, _, _ = env
+    me = c.get("/v1/social/me", headers=H("sam")).json()
+    assert me["band"] == "" and me["name"] == "Sam" and me["global"] is False  # first name only
+    r = c.patch("/v1/social/me", json={"global": True}, headers=H("sam"))
+    assert r.status_code == 403 and r.json()["error"] == "teen_global"
+    join(c, "maya", 3)
+    post_days(c, "sam", [("2026-12-01", 9)])
+    out = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+    assert out["league"] is None and out["entries"] == [] and out["you"] is None
+    assert names(c, "maya", "global") == ["Maya O."] and names(c, "maya", "league") == ["Maya O."]
+    # The 18+ path stays: an explicit band, then the opt-in (one PATCH or two).
+    me = c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H("sam")).json()
+    assert me["name"] == "Sam R." and me["global"] is True
+    assert names(c, "maya", "global") == ["Sam R.", "Maya O."] and names(c, "maya", "league") == ["Sam R.", "Maya O."]
+
+
+def test_opted_in_without_a_band_drops_off_every_public_board(env):
+    """Learners who opted in while an empty band still counted as adult (live since Dec 5) keep global = 1 in the file:
+    the server reads them as under 18 everywhere, with no data migration. An unknown band counts the same."""
+    c, _, store = env
+    join(c, "maya", 3)
+    join(c, "sam", 9)
+    assert names(c, "maya", "league") == ["Sam R.", "Maya O."]
+    for band in ("", "adult"):
+        store.q("UPDATE social_profiles SET band = ? WHERE account = 'sub-sam'", (band,))
+        assert names(c, "maya", "global") == ["Maya O."] and names(c, "maya", "league") == ["Maya O."]
+        me = c.get("/v1/social/me", headers=H("sam")).json()
+        assert me["global"] is False and me["name"] == "Sam"
+        mine = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+        assert mine["league"] is None and mine["entries"] == []
+        assert c.get("/v1/social/leaderboard?board=global", headers=H("sam")).json()["you"] is None
+
+
+def test_clearing_the_band_turns_global_off(env):
+    c, _, store = env
+    join(c, "maya", 1)
+    join(c, "sam", 4)
+    me = c.patch("/v1/social/me", json={"band": ""}, headers=H("sam")).json()
+    assert me["global"] is False and me["name"] == "Sam"
+    assert store.profile("sub-sam")["global"] == 0
+    assert names(c, "maya", "league") == ["Maya O."]
+
+
+# ---- the proxy's account ban (app.py passes the same check /v1/link uses) ----------------------------------------------
+
+def test_a_banned_account_is_refused_on_every_learner_route(tmp_path):
+    router, store = social.make_router(str(tmp_path / "s.db"), FakeVerifier(), lambda r: False, clock=Clock(),
+                                       banned=lambda claims: claims["sub"] == "sub-eve")
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+    with TestClient(app) as c:
+        maya = c.get("/v1/social/me", headers=H("maya")).json()
+        pid = maya["id"]
+        calls = {  # every learner route, each with a body it would accept
+            ("GET", "/me"): None, ("PATCH", "/me"): {"name": "Eve"}, ("POST", "/me/code"): None,
+            ("GET", "/friends"): None, ("POST", "/friends"): {"code": maya["code"]},
+            ("POST", "/friends/{pid}/accept"): None, ("DELETE", "/friends/{pid}"): None,
+            ("POST", "/blocks/{pid}"): None, ("DELETE", "/blocks/{pid}"): None, ("GET", "/blocks"): None,
+            ("GET", "/chats"): None, ("GET", "/chats/{pid}"): None, ("POST", "/chats/{pid}"): {"text": "hi"},
+            ("POST", "/chats/{pid}/read"): {"upto": 1}, ("POST", "/reports"): {"id": pid, "reason": "spam"},
+            ("POST", "/activity"): {"days": [{"day": "2026-12-01", "reps": 3}]}, ("GET", "/leaderboard"): None,
+            ("GET", "/export"): None,
+        }
+        routes = {(m, rt.path) for rt in router.routes for m in rt.methods if not rt.path.startswith("/admin")}
+        assert routes == set(calls)  # a new learner route must be added here
+        for (method, path), body in calls.items():
+            r = c.request(method, "/v1/social" + path.replace("{pid}", pid), json=body, headers=H("eve"))
+            assert r.status_code == 403 and r.json()["error"] == "account_banned", (method, path, r.text)
+        assert store.profile("sub-eve") is None  # never given a profile, code or public id
+        assert c.get("/v1/social/me", headers=H("maya")).status_code == 200  # others are untouched
+
+
+
+def test_suspended_learner_cannot_make_new_friends(env):
+    c, _, _ = env
+    eve = c.get("/v1/social/me", headers=H("eve")).json()
+    maya = c.get("/v1/social/me", headers=H("maya")).json()
+    sam = c.get("/v1/social/me", headers=H("sam")).json()
+    c.post("/v1/social/friends", json={"code": eve["code"]}, headers=H("sam"))  # sam asked eve before the suspension
+    c.post(f"/v1/social/admin/suspend/{eve['id']}", headers=AH)
+    for code in (maya["code"], sam["code"], "ZZZZZZZZ"):  # a new request, accepting by code, a wrong code: all refused
+        r = c.post("/v1/social/friends", json={"code": code}, headers=H("eve"))
+        assert r.status_code == 403 and r.json()["error"] == "suspended"
+    r = c.post(f"/v1/social/friends/{sam['id']}/accept", headers=H("eve"))
+    assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get("/v1/social/friends", headers=H("maya")).json()["incoming"] == []
+    assert c.get("/v1/social/friends", headers=H("eve")).json()["friends"] == []
+    # Lifted: the request sam sent is still there to accept, and new requests work.
+    c.delete(f"/v1/social/admin/suspend/{eve['id']}", headers=AH)
+    assert c.post(f"/v1/social/friends/{sam['id']}/accept", headers=H("eve")).json() == {"state": "friends"}
+    assert c.post("/v1/social/friends", json={"code": maya["code"]}, headers=H("eve")).json()["state"] == "requested"

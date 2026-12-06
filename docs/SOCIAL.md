@@ -70,8 +70,10 @@ never shown to anyone, ever.
 **Global is opt-in.** Off by default. Settings and the Global tab both have the switch. On it, others see your display
 name and this week's steps, nothing else. Leaving removes you at once.
 
-**Under 18** (the age gate's `13-17` band, `features/agegate`):
-- Never on the Global board (the switch is not shown; the cloud refuses `global: true` for a teen record).
+**Under 18** (the age gate's `13-17` band, `features/agegate`). The cloud counts only an explicit `18+` band as an
+adult: no band (the app may send none) or an unknown one is treated as under 18 too.
+- Never on the Global board or in the leagues (the switch is not shown; the cloud refuses `global: true` for any record
+  whose band is not `18+`, and leaves such a record off every public board even if its opt-in flag is set).
 - Friends and chat work, because they only reach people who were given your code.
 - Display name is first name only by default.
 - Recommended, founder to confirm: teen chats are with friends only (always true) and keep the same report and block.
@@ -122,7 +124,7 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | Route | Body / query | Answer |
 |---|---|---|
 | `GET /me` | | `{id, name, initial, code, global, band}`; creates the profile on first call (name from the JWT's `user_metadata.full_name` as "First L.", code minted) |
-| `PATCH /me` | `{name?, global?, band?, bon?: {skin, level}}` | the profile. `global: true` with band `13-17` → 403 `teen_global`. Name rules as in section 4 → 400 `bad_name`; more than once a day → 429 `name_wait` |
+| `PATCH /me` | `{name?, global?, band?, bon?: {skin, level}}` | the profile. `global: true` with any band but `18+` (`13-17`, or none) → 403 `teen_global`; a suspended learner → 403 `suspended`. Any band but `18+` turns `global` off. Name rules as in section 4 → 400 `bad_name`; more than once a day → 429 `name_wait` |
 | `POST /me/code` | | `{code}`: a new invite code |
 | `GET /friends` | | `{friends: [{id, name, initial, week, since}], incoming: [{id, name, initial, at}], outgoing: [{id, name, initial, at}]}` |
 | `POST /friends` | `{code}` | `{state: 'requested'\|'friends'}` ('friends' when they had already asked you). 404 `no_code`, 409 `self`, 429 `slow_down`. Blocked either way → the same 404 as a wrong code |
@@ -141,6 +143,10 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | `GET /leaderboard` | `?board=friends\|global&week=this\|last` | `{week: {start, end}, entries: [{rank, id, name, initial, reps, you}], you: {rank, reps, of, top_pct?}}`. Global: top 50 + you; a teen or non-joined account gets the list and `you: null` |
 | `GET /admin/reports` | `X-Admin-Token` | the open reports with their message snapshot |
 | `POST /admin/hide/{id}` | `X-Admin-Token` | off the global board |
+| `POST /admin/suspend/{id}`, `DELETE` to lift | `X-Admin-Token` | suspended: the cloud refuses their chat sends, friend requests and accepts, and league joins (403 `suspended`) and takes them off the global board and this week's group at once |
+
+An account banned by the proxy (`/admin/identities/ban`, by email or user id) gets 403 `account_banned` on every learner
+route, and is never given a profile.
 
 Polling at launch (no websockets): the app asks `GET /chats` every 20 s while the Friends page is open, every 2 min
 otherwise while signed in, and `GET /chats/{id}?after=` every 4 s while a chat is open. Fine for launch numbers on one
@@ -203,7 +209,7 @@ words". So:
   Sprout, Leaf, Blossom, Grove, Bonsai, shown as a badge row; each week you're grouped with up to 30 learners in your
   league; the top 7 with at least one step move up next Monday ("Promotion zone" line under the 7th); your row washed in
   the league's color; "You moved up to Sprout" the week after; days left. **Unlike Duolingo, nobody moves down**
-  (calm). Leagues are the opt-in global board: off by default, never for 13-17. Friends is the second tab, same list.
+  (calm). Leagues are the opt-in global board: off by default, never for 13-17 (or anyone without an `18+` band). Friends is the second tab, same list.
 - **Each bon wears the color its owner picked** ("they all look the same" with one color), grown to their level. Only
   the bon is colored: rows, chat and cards stay neutral, and the leagues color the page (badges, promotion line, your row).
 - **Few words**: no ledes, no explainers; "Sprout League", "Top 7 move up · 3 days", "23 steps".
@@ -219,7 +225,7 @@ You get a seat when you join or pass a step; last week settles lazily on your fi
 |---|---|
 | Strangers finding people (teens above all) | No search, no directory, no contacts upload. Only someone you gave your 8-character code can ask. Codes rotate ("New code"). Wrong codes lock out after 10 an hour (31^8 codes). |
 | Identity leaking | Others see a display name, a bon and this week's steps. Never email, photo, Google id, Supabase id (a random public id instead), screen, code or lessons. Teens: first name only, server-enforced. |
-| Global exposure | Global board opt-in, off by default, never for 13-17 (cloud refuses), leave any time, admin can hide anyone. |
+| Global exposure | Global board opt-in, off by default, never for 13-17 or a missing band (cloud refuses; only `18+` is adult), leave any time, admin can hide anyone or suspend them (no chat sends, no new friends, no leagues). |
 | Unwanted contact | Messages only between mutual friends. Block removes the friendship both ways, hides the chat and stops requests; a blocked person's code entry looks exactly like a wrong code. Decline is silent. |
 | Harmful messages | Report (with a 20-message snapshot only of that chat) to an admin queue; also-block on by default. Links never clickable. Control and bidi characters stripped. 30 messages a minute. |
 | Tracking | No online status, no last seen, no read receipts sent to the other side, no typing indicator. |

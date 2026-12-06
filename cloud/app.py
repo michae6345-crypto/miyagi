@@ -741,8 +741,15 @@ class BodyTooLarge(Exception):
     pass
 
 
+SOCIAL_PREFIX = "/v1/social"  # where social.py's router is mounted (below)
+# Every admin surface: the proxy's own /admin* and social's moderation routes. All of them get the same guards: Guard's
+# admin-off switch for a weak ADMIN_TOKEN and its 4 KB body limit, and RateLimit's lockout after ADMIN_LOCKOUT_FAILURES
+# wrong tokens plus the ADMIN_RATE_LIMIT_PER_IP_PER_HOUR bucket. An admin route mounted anywhere else needs its prefix here.
+ADMIN_PREFIXES = ("/admin", SOCIAL_PREFIX + "/admin")
+
+
 def _is_admin(path: str) -> bool:
-    return path == "/admin" or path.startswith("/admin/")
+    return any(path == p or path.startswith(p + "/") for p in ADMIN_PREFIXES)
 
 
 # Routes that only ever take a few hundred bytes (install metadata, an admin form or JSON field): their declared and
@@ -858,8 +865,9 @@ class RateLimit:
     - /v1/anthropic/*, /v1/gemini/*, /v1/lessons/* and /v1/events count against the install token instead
       (RATE_LIMIT_PER_TOKEN_PER_HOUR, 2400), but only when the presented token is a known, enabled one: a missing or
       unknown token counts against the IP, so guessing tokens is IP-limited;
-    - /admin* also counts against ADMIN_RATE_LIMIT_PER_IP_PER_HOUR (20) per IP;
-    - ADMIN_LOCKOUT_FAILURES (5) wrong admin tokens from one IP within an hour lock that IP out of /admin* (429
+    - every admin route (_is_admin: /admin* and /v1/social/admin/*) also counts against ADMIN_RATE_LIMIT_PER_IP_PER_HOUR
+      (20) per IP;
+    - ADMIN_LOCKOUT_FAILURES (5) wrong admin tokens from one IP within an hour lock that IP out of every admin route (429
       admin_lockout, the right token included) until the oldest of them is an hour old. This one holds even with
       RATE_LIMIT_ENABLED=0.
     IPv6 clients are counted by their /64. The counters live in this process's memory: they are per process and per
@@ -2372,9 +2380,18 @@ class _SocialVerifier:
             raise social.BadToken() from e
 
 
+def _social_banned(claims: dict) -> bool:
+    """The account ban /v1/link applies, for /v1/social: the token's email identity (/admin/identities/ban by email,
+    even for a user never linked) or its user id (banned_users, or a recorded identity). Runs in social's worker thread;
+    the store is thread-safe."""
+    id_hash, _ = claims_identity(claims)
+    return store.is_banned(id_hash) or store.user_banned(str(claims.get("sub") or ""))
+
+
 social_router, social_store = social.make_router(store_mod.default_db_path(), _SocialVerifier(),
-                                                 lambda r: admin_ok(r, r.headers.get("x-admin-token")))
-app.include_router(social_router, prefix="/v1/social")
+                                                 lambda r: admin_ok(r, r.headers.get("x-admin-token")),
+                                                 banned=_social_banned)
+app.include_router(social_router, prefix=SOCIAL_PREFIX)  # its /admin/* routes are admin routes (ADMIN_PREFIXES)
 
 
 LINK_MAX_BODY = 16 * 1024  # {"access_token": "<JWT>"}: a Supabase JWT is 1-2 KB
