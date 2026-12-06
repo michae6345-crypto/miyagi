@@ -99,6 +99,12 @@ export const rgbOf = (hex: string): [number, number, number] => {
 /** bon's color as the island's soft pastel: mixed `notchTint.lift` toward white. */
 export const notchPastel = (bon: string): [number, number, number] => rgbOf(bon).map((c) => Math.round(c + (255 - c) * notchTint.lift)) as [number, number, number]
 
+/** The resting pill's fill (Dec 6): black to half its height, then a faint pastel of bon's color at the bottom edge. */
+export function notchRestGradient(bon: string): string {
+  const [r, g, b] = notchPastel(bon)
+  return `linear-gradient(180deg, rgba(${r},${g},${b},0) 0%, rgba(${r},${g},${b},0) 50%, rgba(${r},${g},${b},0.1) 72%, rgba(${r},${g},${b},0.24) 100%)`
+}
+
 /** The fill: notch black at the top, the muted pastel of bon's color at the bottom edge. */
 export function notchGradient(bon: string): string {
   const [r, g, b] = notchPastel(bon)

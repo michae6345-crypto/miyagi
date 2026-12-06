@@ -21,8 +21,8 @@ import { getIslandModes, type IslandMode } from './registry'
 import { perf } from './perf'
 import { NotchContext } from './notchContext'
 import { islandSizeFor, PILL_FALLBACK, type IslandSize } from './islandSize'
-import { color, islandTextOnTint, notchGradient, pill, shadows } from './theme'
-import { gradientOn, panelOf } from './islandTone'
+import { color, islandTextOnTint, notchGradient, notchRestGradient, pill, shadows } from './theme'
+import { gradientOn, panelOf, restTintOn } from './islandTone'
 import { useSkin } from '../features/buddy/skin'
 import {
   EAR_W,
@@ -507,6 +507,7 @@ export function Island({ top, layout }: { top: number; layout: Layout }): ReactN
   const plan = nm ? islandPlan({ nm, coexist, view, open, hovering: hi.light, w: size.w, h: size.h }) : undefined
   const radii = radiiFor(open, size.h)
   const tint = gradientOn(open, size.h, panelOf(mode.id, tones[at]))
+  const restTint = restTintOn(open, panelOf(mode.id, tones[at]))
   const shown = landing && nm ? restSize(nm) : size
   const layers = (
     <NotchContext.Provider value={!!nm}>
@@ -563,7 +564,7 @@ export function Island({ top, layout }: { top: number; layout: Layout }): ReactN
         onPointerDownCapture={press}
       >
         {nm ? (
-          <NotchShape w={shown.w} h={shown.h} rt={radii.top} rb={radii.bottom} tp={radii.taper} tint={tint} bon={bon} open={open} nm={nm} coexist={coexist} shadow={plan!.shadow} scale={open ? 1 : stretch !== 1 ? stretch : hi.light ? HOVER_SCALE : 1} snap={landing || !sized} reduced={!!reduced} lift={justLanded} hit={!yielded && !muted}>
+          <NotchShape w={shown.w} h={shown.h} rt={radii.top} rb={radii.bottom} tp={radii.taper} tint={tint} restTint={restTint} bon={bon} open={open} nm={nm} coexist={coexist} shadow={plan!.shadow} scale={open ? 1 : stretch !== 1 ? stretch : hi.light ? HOVER_SCALE : 1} snap={landing || !sized} reduced={!!reduced} lift={justLanded} hit={!yielded && !muted}>
             {layers}
           </NotchShape>
         ) : (
@@ -583,6 +584,8 @@ export function Island({ top, layout }: { top: number; layout: Layout }): ReactN
             }}
             transition={landing || !sized ? instant : sizeMove(reduced, { ...(isPill ? springOut : spring), ...(justLanded ? { velocity: 0 } : {}) })}
           >
+            {/* The floating pill (no notch) carries the same resting hint of bon's color (Dec 6). */}
+            <motion.div aria-hidden data-notch-rest-tint={restTint && isPill ? true : undefined} className="pointer-events-none absolute inset-0" style={{ background: notchRestGradient(bon) }} initial={false} animate={{ opacity: restTint && isPill ? 1 : 0 }} transition={reduced || !(restTint && isPill) ? instant : { duration: 0.35, ease: 'easeOut' }} />
             {layers}
           </motion.div>
         )}
@@ -605,7 +608,7 @@ export function Island({ top, layout }: { top: number; layout: Layout }): ReactN
  * "passed"). The layer fades in after the shape opens (instant with reduced motion) and is gone at once when a panel
  * that may not have it takes over, so it never lingers behind a warning.
  */
-function NotchShape({ w, h, rt, rb, tp, tint, bon, open, nm, coexist, shadow, scale, snap, reduced, lift, hit, children }: { w: number; h: number; rt: number; rb: number; tp: number; tint: boolean; bon: string; open: boolean; nm: NotchLayout; coexist: boolean; shadow: string; scale: number; snap: boolean; reduced: boolean; lift: boolean; hit: boolean; children: ReactNode }): ReactNode {
+function NotchShape({ w, h, rt, rb, tp, tint, restTint, bon, open, nm, coexist, shadow, scale, snap, reduced, lift, hit, children }: { w: number; h: number; rt: number; rb: number; tp: number; tint: boolean; restTint: boolean; bon: string; open: boolean; nm: NotchLayout; coexist: boolean; shadow: string; scale: number; snap: boolean; reduced: boolean; lift: boolean; hit: boolean; children: ReactNode }): ReactNode {
   const W = useMotionValue(w)
   const H = useMotionValue(h)
   const RT = useMotionValue(rt)
@@ -631,6 +634,8 @@ function NotchShape({ w, h, rt, rb, tp, tint, bon, open, nm, coexist, shadow, sc
     >
       <motion.div data-hit={hit ? true : undefined} className="relative overflow-hidden text-white" style={{ width: W, height: H, background: color.island, clipPath: clip, mask, WebkitMask: mask, ...(tint ? (islandTextOnTint as CSSProperties) : {}) }}>
         <motion.span aria-hidden className="pointer-events-none absolute" style={{ top: 0, height: 1, left: seamLeft, width: seamWidth, background: color.island }} />
+        {/* At rest: a fainter hint of bon's color at the bottom edge (Dec 6), gone at once when the island opens or warns. */}
+        <motion.div aria-hidden data-notch-rest-tint={restTint ? true : undefined} className="pointer-events-none absolute inset-0" style={{ background: notchRestGradient(bon) }} initial={false} animate={{ opacity: restTint ? 1 : 0 }} transition={reduced || !restTint ? instant : { duration: 0.35, ease: 'easeOut', delay: 0.08 }} />
         <motion.div aria-hidden data-notch-gradient={tint ? true : undefined} className="pointer-events-none absolute inset-0" style={{ background: notchGradient(bon) }} initial={false} animate={{ opacity: tint ? 1 : 0 }} transition={reduced || !tint ? instant : { duration: 0.35, ease: 'easeOut', delay: 0.08 }} />
         {children}
       </motion.div>
@@ -658,7 +663,7 @@ function NotchEars({ mode, top, h, notchW }: { mode: IslandMode; top: number; h:
       animate={{ opacity: 1, transition: { ...fade.in, delay: beat } }}
       exit={{ opacity: 0, transition: fade.instant }}
     >
-      <span className="grid place-items-center" style={mark(-1)}>{Left ? <Left /> : <MiyagiMark size={16} />}</span>
+      <span className="grid place-items-center" style={mark(-1)}>{Left ? <Left /> : <MiyagiMark size={16} depth />}</span>
       <span className="grid place-items-center" style={mark(1)}>{Right ? <Right /> : null}</span>
     </motion.div>
   )

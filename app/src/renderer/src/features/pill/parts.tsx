@@ -27,7 +27,7 @@ export function LeadMark({ busy = false }: { busy?: boolean }): ReactNode {
   return (
     <span className="relative mr-[8px] inline-block h-[16px] w-[16px] shrink-0" data-thinking={thinking || undefined}>
       <motion.span className="absolute inset-0" initial={false} animate={{ opacity: thinking ? 0 : 1 }} transition={thinking ? fade.out : fade.in}>
-        <MiyagiMark size={16} className="block" />
+        <MiyagiMark size={16} depth className="block" />
       </motion.span>
       <AnimatePresence initial={false}>
         {thinking && (

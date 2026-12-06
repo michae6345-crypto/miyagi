@@ -173,3 +173,22 @@ test("theme.ts names the island gradient as the brand's one gradient exception (
   assert.match(src, /No gradients[^]*exception[^]*notchGradient/)
   assert.match(src, /Michael's call, Nov 26/)
 })
+
+describe('the resting pill tint (Dec 6, B + color)', () => {
+  test('closed and calm: the hint shows; open: it gives way to the open gradient', async () => {
+    const { restTintOn } = await import('../src/renderer/src/core/islandTone')
+    assert.equal(restTintOn(false, 'home'), true)
+    assert.equal(restTintOn(false, 'other'), true)
+    assert.equal(restTintOn(true, 'home'), false)
+  })
+  test('never behind a warning at rest', async () => {
+    const { restTintOn, BLOCKED_PANELS } = await import('../src/renderer/src/core/islandTone')
+    for (const k of BLOCKED_PANELS) assert.equal(restTintOn(false, k), false, k)
+  })
+  test('the rest fill is black down to half, then a faint pastel of bon', async () => {
+    const { notchRestGradient } = await import('../src/renderer/src/core/theme')
+    const g = notchRestGradient('#D9D2FF')
+    assert.match(g, /,0\) 50%/)
+    assert.match(g, /0\.24\) 100%\)$/)
+  })
+})

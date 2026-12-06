@@ -15,6 +15,7 @@ import treeIcon from '../../assets/brand/tree-icon.svg'
 import treeIconDark from '../../assets/brand/tree-icon-dark.svg'
 import treeSmall from '../../assets/brand/tree-small.svg'
 import treeSmallDark from '../../assets/brand/tree-small-dark.svg'
+import tree3dDark from '../../assets/brand/tree-3d-dark.svg'
 import wordmark from '../../assets/brand/wordmark.svg'
 import wordmarkDark from '../../assets/brand/wordmark-dark.svg'
 import { markLevel } from '../theme'
@@ -29,7 +30,10 @@ const SRC = {
 } as const
 
 /** The bonsai. Replaces every sparkle icon in the app (pill, launcher input, …). In color by default. */
-export function MiyagiMark({ size = 16, tone, level = 'auto', mono = false, className }: { size?: number; tone?: Tone; level?: Level; mono?: boolean; className?: string }): ReactNode {
+export function MiyagiMark({ size = 16, tone, level = 'auto', mono = false, depth = false, className }: { size?: number; tone?: Tone; level?: Level; mono?: boolean; depth?: boolean; className?: string }): ReactNode {
+  // `depth`: the 3D cut (lit pads, rounded pot and trunk, a soft shadow; the founder's pick for the pill, Dec 6, option
+  // B). Drawn for the always-dark island and pill only.
+  if (depth) return <img src={tree3dDark} width={size} height={size} alt="" aria-hidden draggable={false} data-mark="3d" style={{ filter: 'drop-shadow(0 1px 1.2px rgba(0,0,0,.6))' }} className={`shrink-0 select-none ${className ?? ''}`} />
   const lvl = level === 'auto' ? markLevel(size) : level
   const one = (t: Tone, show?: string): ReactNode => {
     const filter = mono ? (t === 'dark' ? 'brightness(0) invert(1)' : 'brightness(0)') : undefined
