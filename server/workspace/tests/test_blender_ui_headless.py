@@ -82,7 +82,11 @@ with open(out, "w") as f:
 
 
 def _blender() -> str | None:
-    return BLENDER if os.path.isfile(BLENDER) and os.access(BLENDER, os.X_OK) else None
+    """$MIYAGI_BLENDER (any OS, e.g. a Linux build), else the Mac app."""
+    for cand in (os.environ.get("MIYAGI_BLENDER"), BLENDER):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
 
 
 @pytest.fixture(scope="module")
