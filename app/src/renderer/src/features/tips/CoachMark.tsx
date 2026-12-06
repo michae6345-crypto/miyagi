@@ -37,18 +37,20 @@ type Props = {
   onOff: () => void
   /** The first-lesson walkthrough (Tour.tsx): a step count with Skip and Next in place of the "..." menu and Got it. */
   tour?: { progress: string; last: boolean; onNext: () => void; onSkip: () => void; extra?: { label: string; on?: boolean; onClick?: () => void } }
+  /** bon says it (bon's color, bon beside the title) with the everyday Got it: the first real lesson's reminders. */
+  bon?: boolean
 }
 
 /** Where the mark starts its rise: 6 px away from what it points at. */
 const FROM: Record<CaretSide, { x: number; y: number }> = { top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 } }
 
-export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ title, body, caret, caretAt, menu, onMenu, onGotIt, onOff, tour }, ref) {
+export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ title, body, caret, caretAt, menu, onMenu, onGotIt, onOff, tour, bon = false }, ref) {
   const reduced = useReducedMotion()
   // Dec 6 (Michael: the tour's boxes "a diff color to show how this is different, more so like a one time thing", with
   // bon guiding): in the walkthrough the card wears bon's own color (the skin the learner just picked, skin.ts) with
   // ink text, and bon sits beside its title. Everyday tips keep the dark sheet.
   const skin = useSkin()
-  const guide = !!tour
+  const guide = !!tour || bon
   const sheet = guide ? skin.body : surface.sheet
   const ink = guide ? paper.ink : color.text
   const soft = guide ? paper.muted : color.label
@@ -151,7 +153,7 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
           aria-expanded={menu}
           title="Tip options"
           className="mg-press flex h-[28px] w-[28px] cursor-pointer items-center justify-center"
-          style={{ borderRadius: radius2.control, color: fill.keyText, background: menu ? fill.chipHover : fill.clear }}
+          style={{ borderRadius: radius2.control, color: guide ? paper.muted : fill.keyText, background: menu ? (guide ? paper.group : fill.chipHover) : fill.clear }}
           {...pressMotion()}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
@@ -161,7 +163,7 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
         >
           <MoreHorizontal size={16} strokeWidth={1.8} />
         </motion.button>
-        <QuietButton label="Got it" onClick={onGotIt} />
+        {guide ? <PrimaryButton surface="paper" label="Got it" onClick={onGotIt} /> : <QuietButton label="Got it" onClick={onGotIt} />}
         <AnimatePresence>{menu && <Menu onOff={onOff} focusItem={byKey} />}</AnimatePresence>
       </div>
     </motion.div>

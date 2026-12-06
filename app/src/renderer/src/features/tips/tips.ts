@@ -114,7 +114,8 @@ export const TIPS: Tip[] = [
   {
     id: 'check',
     title: 'Check my work',
-    body: () => ["Press it when you think you're done. miyagi checks your real work."],
+    // Dec 6 (founder, option C): on the first real lesson bon reminds of the two things that matter mid-step.
+    body: () => ['Done? Press it. Stuck? Try ', { option: 'hint' }, ' below.'],
     // Only while the panel is docked open: while it collapses to Mini its exit animation still draws it, and the mark
     // must not follow it away.
     anchor: (c) => {

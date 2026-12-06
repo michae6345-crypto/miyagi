@@ -345,6 +345,7 @@ function TipsLayer({ layout }: { layout: Layout }): ReactNode {
               menu={menu}
               onMenu={setTipMenu}
               onGotIt={gotIt}
+              bon={tip.id === 'check' || tip.id === 'help'}
               onOff={() => {
                 turnTipsOff()
                 setAnchor(undefined)
