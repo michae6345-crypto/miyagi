@@ -11,7 +11,7 @@ import { MiyagiMark } from '../../core/ui/Mark'
 import type { Row as RowData, Summary } from './rows'
 import { statusLine } from './steps'
 import { startLearning, runAction } from './store'
-import { Actions, FLOW_TOP, LiveState, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle } from './v4'
+import { Actions, FLOW_TOP, LiveState, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle, TextAction } from './v4'
 
 /** A row's own fix: its quiet button (and the engine's Copy details beside Retry). */
 function RowFix({ row }: { row: RowData }): ReactNode {
@@ -40,8 +40,8 @@ export function Checklist({ rows, sum, onGuide, onStart, mark = true, again }: {
       {mark && <div data-drag className="absolute inset-x-0 top-0 z-[1] h-[28px]" />}
       <SetupPage view="checklist" top={mark ? 'clamp(44px, 8vh, 72px)' : FLOW_TOP}>
         {mark && (
-          <Rise style={{ marginBottom: 18 }}>
-            <MiyagiMark size={32} />
+          <Rise className="flex justify-center" style={{ marginBottom: 18 }}>
+            <MiyagiMark size={40} />
           </Rise>
         )}
         <SetupTitle title="Review setup" lede={<span data-onb-hint>{sum.hint}</span>} />
@@ -60,15 +60,18 @@ export function Checklist({ rows, sum, onGuide, onStart, mark = true, again }: {
             ))}
           </SetupGroup>
         </Rise>
-        <Actions>
+        <Actions
+          end={
+            onGuide && !sum.allOk ? (
+              <span data-onb-guide>
+                <TextAction label="Walk me through it" onClick={onGuide} />
+              </span>
+            ) : undefined
+          }
+        >
           <span data-onb-primary>
-            <PrimaryButton label={again ? 'Done' : 'Start learning'} disabled={!can} onClick={start} />
+            <PrimaryButton size="lg" block label={again ? 'Done' : 'Start learning'} disabled={!can} onClick={start} />
           </span>
-          {onGuide && !sum.allOk && (
-            <span data-onb-guide>
-              <QuietButton label="Walk me through it" onClick={onGuide} />
-            </span>
-          )}
         </Actions>
       </SetupPage>
     </div>

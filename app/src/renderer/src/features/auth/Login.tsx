@@ -21,16 +21,15 @@
  */
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, type ReactNode } from 'react'
-import { color, copy, duration, elevation, fill, highlight, radius2, spring, tint, v4, v4type } from '../../core/theme'
+import { color, copy, duration, elevation, fill, highlight, radius2, spring, tint, v4c } from '../../core/theme'
 import { Spinner } from '../../core/ui/atoms'
 import { PrimaryButton } from '../../core/ui/buttons'
-import { MiyagiMark } from '../../core/ui/Mark'
 import { StatusGlyph } from '../../core/ui/status'
 import { ease, pressMotion } from '../../core/ui/motion'
 import { AppleGlyph, GoogleGlyph, TextLink } from '../account/ui'
-import { MARK_ID } from '../onboarding/Intro'
 import { AgeFirst } from '../agegate/AgeFirst'
-import { FLOW_TOP, RailRow, RailSection, SetupGroup, SetupPage, SetupRow } from '../onboarding/v4'
+import { SetupGroup, SetupRow, TextAction } from '../onboarding/v4'
+import { Frame } from '../agegate/Steps'
 import { thisDevice } from '../onboarding/device'
 import { Avatar } from './Avatar'
 import { cancelSignIn, continueToSetup, leaveSignIn, openLegal, signInWith, signOut, useAuth } from './store'
@@ -74,12 +73,12 @@ function GoogleButton({ waiting }: { waiting: boolean }): ReactNode {
       aria-busy={waiting || undefined}
       aria-label={waiting ? 'Waiting for Google. Finish signing in in your browser.' : 'Continue with Google'}
       // Waiting keeps the white slab (no held press tint: the shimmer says it is working, not that it is off).
-      className={`${waiting ? '' : 'mg-press mg-press-light cursor-pointer'} relative flex h-[40px] w-[300px] max-w-full items-center justify-center gap-[10px] overflow-hidden`}
+      className={`${waiting ? '' : 'mg-press mg-press-light cursor-pointer'} relative flex h-[52px] w-full items-center justify-center gap-[12px] overflow-hidden`}
       style={{
-        borderRadius: v4.radius.control,
+        borderRadius: radius2.card,
         backgroundColor: color.accent,
         color: color.onAccent,
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: 600,
         boxShadow: waiting ? `${highlight.onLight}, ${highlight.base}` : `${highlight.onLight}, ${highlight.base}, ${elevation.raised}`
       }}
@@ -108,18 +107,18 @@ function GoogleButton({ waiting }: { waiting: boolean }): ReactNode {
 
 function SignedIn({ name, email, initial, onContinue }: { name?: string; email?: string; initial: string; onContinue: () => void }): ReactNode {
   return (
-    <motion.div key="signed-in" data-auth-signed-in initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ y: spring, opacity: fade }} className="flex w-full flex-col items-start">
-      <SetupGroup label="Signed in as">
-        <SetupRow lead={<Avatar initial={initial} size={32} />} name={name ?? email} line={name && email ? email : undefined} />
-      </SetupGroup>
-      <div className="mt-[24px] flex items-center gap-[16px]">
-        <span data-onb-primary>
-          <PrimaryButton label="Continue" onClick={onContinue} />
-        </span>
-        <span style={{ fontSize: 13, color: color.label }}>
-          Not you? <TextLink onClick={signOut}>Sign out</TextLink>
-        </span>
+    <motion.div key="signed-in" data-auth-signed-in initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ y: spring, opacity: fade }} className="flex w-full flex-col items-center">
+      <div className="w-full text-left">
+        <SetupGroup label="Signed in as">
+          <SetupRow lead={<Avatar initial={initial} size={32} />} name={name ?? email} line={name && email ? email : undefined} />
+        </SetupGroup>
       </div>
+      <span data-onb-primary className="mt-[20px] w-full">
+        <PrimaryButton size="lg" block label="Continue" onClick={onContinue} />
+      </span>
+      <span className="mt-[10px]">
+        <TextAction label="Not you? Sign out" onClick={signOut} />
+      </span>
     </motion.div>
   )
 }
@@ -139,7 +138,7 @@ function Failure({ text, onWithout }: { text: string; onWithout: () => void }): 
       key="fail"
       role="alert"
       data-auth-failure={retry ? 'retry' : 'without'}
-      className="flex flex-col items-start gap-[6px] text-left"
+      className="flex flex-col items-center gap-[6px] text-center"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: duration.fast } }}
@@ -149,11 +148,7 @@ function Failure({ text, onWithout }: { text: string; onWithout: () => void }): 
         <StatusGlyph state="notyet" size={16} still />
         <span>{line}</span>
       </span>
-      <span style={{ fontSize: 13 }}>
-        <TextLink weight={500} onClick={retry ? () => void signInWith('google') : onWithout}>
-          {retry ? 'Try again' : 'Continue without an account'}
-        </TextLink>
-      </span>
+      <TextAction label={retry ? 'Try again' : 'Continue without an account'} onClick={retry ? () => void signInWith('google') : onWithout} />
     </motion.div>
   )
 }
@@ -202,81 +197,62 @@ function SignIn({ onContinue }: { onContinue?: () => void }): ReactNode {
   }
   const inFlow = !!onContinue
 
-  // v4 (Nov 24, Adrian's ui-next onboard-1; features/onboarding v4.tsx): the step on the left, top-anchored, a quiet
-  // rail on the right saying what Google shares (said once: under the button instead when the rail drops, < 860).
+  // Dec 6 (Michael: "sign in with Google should be centered and big in the middle"): the birthday screen's own frame
+  // (agegate Steps.tsx Frame), so the two read as one: the tree, the title, one line, then Continue with Google big and
+  // full width, what Google shares in one faint line, Continue without an account as quiet text, the legal line as the
+  // footer. No rail.
   return (
     <motion.section
       data-auth-login
       data-auth-state={user ? 'signed-in' : waiting ? 'waiting' : note ? 'failed' : 'idle'}
       className="absolute inset-0"
+      style={{ background: v4c.page }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: duration.slow, delay: 0.08, ease: ease.out }}
     >
-      <SetupPage
-        labelledBy="auth-title"
-        animate={false}
-        // The standalone login window has no step strip above it: the traffic lights' strip (28) and the same room.
-        top={inFlow ? FLOW_TOP : 'clamp(56px, 12vh, 120px)'}
-        rail={
+      <Frame
+        title={user ? "You're signed in" : `Sign in to ${copy.name}`}
+        line={`Your lesson history and skills stay on ${thisDevice()}.`}
+        footer={
           user ? undefined : (
-            <RailSection first title="Google shares with miyagi">
-              <RailRow title="Your name" />
-              <RailRow title="Your email" />
-              <RailRow title="Your photo" />
-            </RailSection>
+            <span style={{ fontSize: 12.5, color: color.faint }}>
+              By continuing you agree to the <TextLink onClick={() => openLegal('terms')}>Terms</TextLink> and <TextLink onClick={() => openLegal('privacy')}>Privacy</TextLink>.
+            </span>
           )
         }
       >
-        <motion.div layoutId={MARK_ID} transition={spring} style={{ marginBottom: 18 }}>
-          <MiyagiMark size={40} />
-        </motion.div>
-        <h1 id="auth-title" className="m-0" style={{ ...v4type.title, color: color.text }}>
-          {user ? "You're signed in" : `Sign in to ${copy.name}`}
-        </h1>
-        <p className="m-0" style={{ ...v4type.lede, color: color.label, marginTop: 6 }}>
-          {`Your lesson history and skills stay on ${thisDevice()}.`}
-        </p>
-
-        <div className="mt-[28px] flex w-full flex-col items-start">
+        <div className="mt-[32px] flex w-full flex-col items-center">
           <AnimatePresence mode="wait" initial={false}>
             {user ? (
               <SignedIn key="in" name={user.name} email={user.email} initial={user.avatarInitial} onContinue={done} />
             ) : (
-              <motion.div key="out" className="flex w-full flex-col items-start" exit={{ opacity: 0, y: -6, transition: { duration: duration.fast } }}>
+              <motion.div key="out" className="flex w-full flex-col items-center" exit={{ opacity: 0, y: -6, transition: { duration: duration.fast } }}>
                 <GoogleButton waiting={waiting} />
-                <div className="mt-[8px] flex min-h-[20px] w-full flex-col items-start justify-start">
+                <div className="mt-[10px] flex min-h-[20px] w-full flex-col items-center justify-start">
                   <AnimatePresence mode="wait" initial={false}>
                     {waiting ? (
-                      <motion.span key="wait" data-auth-waiting className="flex items-center gap-[8px]" style={{ fontSize: 13, color: color.label }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
+                      <motion.span key="wait" data-auth-waiting className="flex items-center gap-[4px]" style={{ fontSize: 13, color: color.label }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
                         Finish in your browser
-                        <span aria-hidden>·</span>
-                        <TextLink onClick={cancelSignIn}>Cancel</TextLink>
+                        <TextAction label="Cancel" onClick={cancelSignIn} />
                       </motion.span>
                     ) : note ? (
                       <Failure key="fail" text={note} onWithout={done} />
                     ) : (
-                      // What signing in shares, plainly (age-delete lane). The rail says it on a wide page; here when it drops.
-                      <motion.span key="shares" data-auth-shares className="mg-onb4-narrow" style={{ fontSize: 13, color: color.label }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
-                        Google shares your name, email and photo with miyagi.
+                      <motion.span key="shares" data-auth-shares style={{ fontSize: 13, color: color.faint }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade}>
+                        Google shares your name, email and photo.
                       </motion.span>
                     )}
                   </AnimatePresence>
                 </div>
-                <motion.span className="mt-[8px]" initial={false} animate={{ opacity: waiting ? 0.4 : 1 }} transition={fade} style={{ fontSize: 13.5, color: color.label }}>
-                  <TextLink weight={500} onClick={waiting ? () => undefined : done}>
-                    Continue without an account
-                  </TextLink>
+                <motion.span className="mt-[18px]" initial={false} animate={{ opacity: waiting ? 0.4 : 1 }} transition={fade}>
+                  <TextAction label="Continue without an account" disabled={waiting} onClick={done} />
                 </motion.span>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-
-        <span className="mt-[28px]" style={{ fontSize: 12.5, color: color.faint }}>
-          <TextLink onClick={() => openLegal('terms')}>Terms</TextLink> and <TextLink onClick={() => openLegal('privacy')}>Privacy</TextLink>
-        </span>
-      </SetupPage>
+      </Frame>
     </motion.section>
   )
 }

@@ -20,13 +20,12 @@
  */
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { color, type2 } from '../../core/theme'
 import { beat, enter, fade } from '../../core/ui/motion'
-import { TextLink } from '../account/ui'
+import { BackLink } from '../onboarding/v4'
 import { loadAuth, useAuth } from '../auth/store'
 import { ageCleared, bandRecord, blockActive, decide, todayOf, type Birth } from './age'
 import { Blocked } from './Blocked'
-import { Birthday, COPY, Guardian } from './Steps'
+import { Birthday, Guardian } from './Steps'
 import { loadAge, saveAge, useAge } from './store'
 
 export type AgeView = 'birthday' | 'guardian' | 'blocked' | 'through'
@@ -130,8 +129,8 @@ export function AgeFirst({ children }: { children: ReactNode }): ReactNode {
             {view === 'through' && children}
             {view === 'through' && ran && !user && (
               // Below the standalone login window's traffic lights; in the flow, under the step strip.
-              <span data-age-back className="absolute left-[24px] top-[44px]" style={{ fontSize: type2.sm, color: color.label }}>
-                <TextLink onClick={back}>{COPY.back}</TextLink>
+              <span data-age-back className="absolute left-[24px] top-[40px]">
+                <BackLink onClick={back} />
               </span>
             )}
           </motion.div>

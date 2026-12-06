@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { color, spring } from '../../core/theme'
-import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
+import { PrimaryButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { TextLink } from '../account/ui'
 import { openLegal } from '../auth/store'
@@ -27,7 +27,7 @@ import { AGREE, AGREE_FAILED, AGREE_NEEDED, CONSENT_ROWS, CONSENT_TITLE, CONTINU
 import { bridge } from '../../bridge'
 import { MARK_ID } from './Intro'
 import { agree } from './store'
-import { Actions, FLOW_TOP, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle } from './v4'
+import { Actions, FLOW_TOP, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle, TextAction } from './v4'
 
 export function Consent({ onDone, chrome = 'flow', enterDelay = 0 }: { onDone: () => void; chrome?: 'window' | 'flow'; enterDelay?: number }): ReactNode {
   const [busy, setBusy] = useState(false)
@@ -71,8 +71,8 @@ export function Consent({ onDone, chrome = 'flow', enterDelay = 0 }: { onDone: (
       {chrome === 'window' && <header data-drag className="mg-flow-head mg-lights-pad shrink-0" />}
       <div className="relative min-h-0 flex-1">
         <SetupPage view="consent" labelledBy="onb-consent-title" top={chrome === 'flow' ? FLOW_TOP : undefined} enterDelay={enterDelay}>
-          <motion.div layoutId={MARK_ID} className="relative" style={{ width: 40, height: 40, marginBottom: 18 }} transition={{ layout: spring }}>
-            <MiyagiMark size={40} />
+          <motion.div layoutId={MARK_ID} className="relative" style={{ width: 48, height: 48, marginBottom: 18 }} transition={{ layout: spring }}>
+            <MiyagiMark size={48} />
           </motion.div>
           <SetupTitle id="onb-consent-title" title={CONSENT_TITLE} />
           <Rise style={{ marginTop: 22 }} data={{ 'data-consent-rows': true }}>
@@ -83,8 +83,8 @@ export function Consent({ onDone, chrome = 'flow', enterDelay = 0 }: { onDone: (
             </SetupGroup>
           </Rise>
           <Rise style={{ marginTop: 16 }}>
-            <span className="flex flex-col gap-[2px]" style={{ fontSize: 12.5, lineHeight: '18px', color: color.label }}>
-              <label data-consent-agree className="flex cursor-pointer items-center gap-[10px]" style={{ minHeight: 28, color: color.text }}>
+            <span className="flex flex-col items-center gap-[2px]" style={{ fontSize: 13, lineHeight: '18px', color: color.label }}>
+              <label data-consent-agree className="flex cursor-pointer items-center justify-center gap-[10px]" style={{ minHeight: 28, color: color.text }}>
                 <input
                   type="checkbox"
                   data-consent-check
@@ -110,13 +110,17 @@ export function Consent({ onDone, chrome = 'flow', enterDelay = 0 }: { onDone: (
               </span>
             </span>
           </Rise>
-          <Actions style={{ marginTop: 12 }}>
+          <Actions
+            style={{ marginTop: 14 }}
+            end={
+              // age-delete lane: never a trap. Not now quits miyagi cleanly (agegate:quit); nothing was agreed or sent.
+              <span data-consent-not-now>
+                <TextAction label="Not now" disabled={busy} onClick={() => void bridge.invoke('agegate:quit').catch(() => undefined)} />
+              </span>
+            }
+          >
             <span data-onb-primary data-label={CONTINUE}>
-              <PrimaryButton label={CONTINUE} busy={busy} disabled={busy || !checked} onClick={() => void go()} />
-            </span>
-            {/* age-delete lane: never a trap. Not now quits miyagi cleanly (agegate:quit); nothing was agreed or sent. */}
-            <span data-consent-not-now>
-              <QuietButton label="Not now" disabled={busy} onClick={() => void bridge.invoke('agegate:quit').catch(() => undefined)} />
+              <PrimaryButton size="lg" block label={CONTINUE} busy={busy} disabled={busy || !checked} onClick={() => void go()} />
             </span>
           </Actions>
         </SetupPage>

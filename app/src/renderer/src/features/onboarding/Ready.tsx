@@ -1,17 +1,14 @@
 /**
- * Feature: onboarding. The end of setup: "You're ready". One calm v4 page (v4.tsx): the bonsai, one line, and a
- * sample lesson row that offers a short tour (features/tips TourLayer.tsx: five coach marks over a sample panel, nothing
+ * Feature: onboarding. The end of setup: "You're ready". One calm centered v4 page (v4.tsx): the bonsai, one line, and
+ * one big Show me around that starts a short tour (features/tips TourLayer.tsx: five coach marks over a sample panel, nothing
  * real starts, no engine needed). The primary is "Show me around"; "Skip" goes straight to home. Either way setup is
  * finished and the learner lands on Home: no lesson is ever started from here.
  * `again`: setup opened again over home; the primary is Done (back to home, no tour offered).
  * Before it, once: Pick your buddy's color (BuddyStep.tsx).
  */
-import { NotebookText } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { color, v4, v4c } from '../../core/theme'
-import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
+import { PrimaryButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
-import { RowChev } from '../shell/ui'
 import { isSkinChosen } from '../buddy/skin'
 import { declineTour, startTour } from '../tips/tourStore'
 import { BuddyStep } from './BuddyStep'
@@ -19,7 +16,7 @@ import { thisDevice } from './device'
 import { LauncherHint } from './parts'
 import type { Row as RowData, Summary } from './rows'
 import { startLearning } from './store'
-import { Actions, FLOW_TOP, LiveState, RailRow, RailSection, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle } from './v4'
+import { Actions, FLOW_TOP, Rise, SetupPage, SetupTitle, TextAction } from './v4'
 
 /**
  * `onStart`: home (the one-window flow hands over to it; the setup window opens the Library). `onTour`: the same, after
@@ -50,7 +47,7 @@ export function Ready(props: ReadyProps): ReactNode {
   return <ReadyScreen {...props} />
 }
 
-function ReadyScreen({ rows, onStart, onTour, again, mark, chrome = mark === false ? 'flow' : 'window' }: ReadyProps): ReactNode {
+function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? 'flow' : 'window' }: ReadyProps): ReactNode {
   const home = onStart ?? startLearning
   const tour = (): void => {
     startTour()
@@ -61,67 +58,40 @@ function ReadyScreen({ rows, onStart, onTour, again, mark, chrome = mark === fal
     declineTour()
     home()
   }
-  // v4 (Nov 24): the same top-anchored page as every setup step, left-aligned. The tree, the title and one line, the
-  // sample lesson as the one row to open, then the ONE primary (Show me around; Done when setup is opened again) with
-  // Skip beside it, and the launcher's key. The rail lists what was set up, each with its live check (said once, here).
-  const done = rows?.filter((r) => r.state === 'passed') ?? []
+  // Dec 6 (Michael: "I like You're ready, miyagi is set up"; the sample lesson row was cluttered and it wasn't obvious
+  // what to do): one centered column. The tree, the title and its line, then ONE big obvious action, Show me around
+  // (bon walks a sample step, tips TourLayer), with Skip as quiet text under it, and the launcher's key at the foot.
+  // No sample-lesson row and no setup rail: every row on it was already green.
   return (
     <div data-onb-chrome={chrome} className="flex h-full w-full flex-col">
       {chrome === 'window' && <header data-drag className="mg-flow-head mg-lights-pad shrink-0" />}
       <div className="relative min-h-0 flex-1">
-        <SetupPage
-          view="ready"
-          top={chrome === 'flow' ? FLOW_TOP : undefined}
-          enterDelay={0.05}
-          rail={
-            rows && rows.length > 0 ? (
-              <RailSection first title="Set up" right={`${done.length} of ${rows.length}`}>
-                {rows.map((r) => (
-                  <RailRow key={r.id} title={r.label} right={<LiveState state={r.state} word={r.word} still />} />
-                ))}
-              </RailSection>
-            ) : undefined
-          }
-        >
-          <Rise data={{ 'data-onb-stage': true }} style={{ marginBottom: 18 }}>
-            <MiyagiMark size={48} />
+        <SetupPage view="ready" top={chrome === 'flow' ? FLOW_TOP : undefined} enterDelay={0.05}>
+          <Rise data={{ 'data-onb-stage': true }} className="flex justify-center" style={{ marginBottom: 18 }}>
+            <MiyagiMark size={56} />
           </Rise>
           <SetupTitle title="You’re ready" lede={`miyagi is set up on ${thisDevice()}.`} />
-          {!again && (
-            <Rise style={{ marginTop: 26 }}>
-              <SetupGroup label="Try it">
-                <SetupRow
-                  name="Sample lesson"
-                  line="A one-minute tour. Nothing real starts."
-                  lead={
-                    <span aria-hidden className="grid h-[36px] w-[36px] shrink-0 place-items-center" style={{ borderRadius: v4.radius.control, background: v4c.fill }}>
-                      <NotebookText size={18} strokeWidth={1.6} color={color.text} />
-                    </span>
-                  }
-                  right={<RowChev />}
-                  onClick={tour}
-                  data={{ 'data-onb-lesson': 'sample' }}
-                />
-              </SetupGroup>
-            </Rise>
-          )}
-          <Actions>
+          <Actions
+            style={{ marginTop: 32 }}
+            end={
+              again ? undefined : (
+                <span data-onb-secondary>
+                  <TextAction label="Skip for now" onClick={skip} />
+                </span>
+              )
+            }
+          >
             {again ? (
               <span data-onb-primary>
-                <PrimaryButton label="Done" onClick={home} />
+                <PrimaryButton size="lg" block label="Done" onClick={home} />
               </span>
             ) : (
-              <>
-                <span data-onb-primary>
-                  <PrimaryButton label="Show me around" onClick={tour} />
-                </span>
-                <span data-onb-secondary>
-                  <QuietButton label="Skip" onClick={skip} />
-                </span>
-              </>
+              <span data-onb-primary data-onb-lesson="sample">
+                <PrimaryButton size="lg" block label="Show me around" onClick={tour} />
+              </span>
             )}
           </Actions>
-          <Rise data={{ 'data-onb-launcher-hint': true }} style={{ marginTop: 28 }}>
+          <Rise data={{ 'data-onb-launcher-hint': true }} className="flex justify-center" style={{ marginTop: 28 }}>
             <LauncherHint lead="Open miyagi anytime" />
           </Rise>
         </SetupPage>

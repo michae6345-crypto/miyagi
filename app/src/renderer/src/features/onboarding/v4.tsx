@@ -2,13 +2,13 @@
  * Feature: onboarding. The v4 setup look (Adrian's ui-next mock, `onboard-1` / `onboard-2`, Nov 24), shared by every
  * first-run screen: Sign in (features/auth), consent, guided setup, the buddy's color, You're ready, Review setup.
  *
- *   SetupPage   the page: cream (v4 page), top-anchored (never centered vertically), the step on the left and a quiet
- *               rail on the right with one hairline between them; one column, no rail, under 860 (onb-v4.css)
+ *   SetupPage   the page (Dec 6, Michael: "hella tight and centered"): one centered column, 460 at most, centered
+ *               vertically like the birthday screen; the rail stacks under the step with a hairline above (onb-v4.css)
  *   SetupTitle  the v4 page title (32 / 600) and its one-line lede
  *   SetupGroup  a hairline box of SetupRows (mock .group / .srow): a name, one line under it, the state on the right
  *   LiveState   the live check: the status glyph and its word (green only once passed)
  *   RailSection / RailRow  the rail's label and its 48 px rows; `n` puts a numbered ring in front (a how-to)
- *   Actions     the one primary and anything quiet beside it, left-aligned under the step
+ *   Actions     the one primary, full width, and a centered row of quiet text actions under it (TextAction, BackLink)
  *
  * Tokens only (v4c, v4type, color): no new colors. Neutral chrome; green only for passed; no pastel here.
  */
@@ -85,13 +85,13 @@ export function SetupTitle({ title, lede, id = 'onb-title' }: { title: ReactNode
   return (
     <>
       <Rise>
-        <h1 id={id} className="m-0" style={{ ...v4type.title, color: color.text }}>
+        <h1 id={id} className="m-0 text-center" style={{ ...v4type.title, color: color.text, textWrap: 'balance' }}>
           {title}
         </h1>
       </Rise>
       {lede && (
         <Rise>
-          <p className="m-0" style={{ ...v4type.lede, color: color.label, marginTop: 6 }}>
+          <p className="m-0 text-center" style={{ ...v4type.lede, color: color.label, marginTop: 8, textWrap: 'balance' }}>
             {lede}
           </p>
         </Rise>
@@ -202,16 +202,33 @@ export function RailRow({ title, detail, n, right, lead }: { title: ReactNode; d
   )
 }
 
-/** The actions under a step: the one primary first, quiet ones beside it; `end` sits at the far right (Back). */
+/**
+ * The actions under a step (Dec 6, centered): the one primary full width, then a row of quiet text actions under it
+ * (`end`: Back, which sits in that row too). Pass the primary with size="lg".
+ */
 export function Actions({ children, end, style }: { children: ReactNode; end?: ReactNode; style?: CSSProperties }): ReactNode {
   return (
-    <Rise style={{ marginTop: 24, ...style }}>
-      <div className="flex w-full flex-wrap items-center gap-[8px]">
+    <Rise style={{ marginTop: 28, ...style }}>
+      <div className="mg-onb4-actions">
         {children}
-        {end && <span className="ml-auto flex items-center">{end}</span>}
+        {end && <span className="mg-onb4-quiet">{end}</span>}
       </div>
     </Rise>
   )
+}
+
+/** A quiet action as text, no box, no underline (Skip, Not now, Set up later); goes in Actions' quiet row. */
+export function TextAction({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }): ReactNode {
+  return (
+    <button type="button" className="mg-onb4-text outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid" style={{ outlineColor: color.text }} disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+      {label}
+    </button>
+  )
+}
+
+/** The quiet row under the primary: text actions side by side, centered. */
+export function QuietRow({ children }: { children: ReactNode }): ReactNode {
+  return <span className="mg-onb4-quiet">{children}</span>
 }
 
 /** Back, as quiet text with its chevron (chrome: the label gray, ink on hover), never a second boxed button. */
@@ -221,8 +238,8 @@ export function BackLink({ onClick }: { onClick: () => void }): ReactNode {
       type="button"
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
-      className="mg-v4-link inline-flex h-[32px] cursor-pointer items-center gap-[4px] rounded-[6px] px-[6px] outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
-      style={{ ...v4type.body, fontWeight: 500, color: color.label, outlineColor: color.text, background: 'none', border: 0 }}
+      className="mg-onb4-text outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid"
+      style={{ outlineColor: color.text }}
     >
       <ChevronLeft aria-hidden size={15} strokeWidth={1.8} />
       Back

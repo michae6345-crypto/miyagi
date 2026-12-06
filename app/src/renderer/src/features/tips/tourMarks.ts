@@ -15,7 +15,8 @@ export type TourTarget = 'island' | 'steps' | 'check' | 'help' | 'keys'
 export type TourMark = { id: string; title: string; body: BodyPart[]; target: TourTarget; side: Side }
 
 export const TOUR: readonly TourMark[] = [
-  { id: 'pill', title: 'This is miyagi', body: ['It waits at the top of your screen. Point at it for your step.'], target: 'island', side: 'below' },
+  // Dec 6 (Michael): bon guides the tour, so the first card is bon saying hello (CoachMark draws bon on tour cards).
+  { id: 'pill', title: 'Hi, I’m bon', body: ['I’ll show you around. miyagi waits up here. Point at it anytime.'], target: 'island', side: 'below' },
   { id: 'steps', title: 'One step at a time', body: ['The dots show where you are in the lesson.'], target: 'steps', side: 'left' },
   { id: 'check', title: 'Check my work', body: ['Done with a step? Press it. miyagi checks your real work.'], target: 'check', side: 'left' },
   { id: 'help', title: 'Stuck?', body: ['Try ', { option: 'hint' }, ' first, then ', { option: 'explain' }, '.'], target: 'help', side: 'left' },

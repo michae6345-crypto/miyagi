@@ -13,9 +13,10 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { MoreHorizontal } from 'lucide-react'
 import { forwardRef, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { actionTone, color, duration, elevation, fill, highlight, radius2, spring, surface, type2 } from '../../core/theme'
-import { PrimaryButton } from '../../core/ui/atoms'
-import { QuietButton } from '../../core/ui/buttons'
+import { actionTone, color, duration, elevation, fill, highlight, paper, radius2, spring, surface, type2 } from '../../core/theme'
+import { Character } from '../buddy/Character'
+import { useSkin } from '../buddy/skin'
+import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { Keycap } from '../../core/ui/Keycap'
 import { pressMotion } from '../../core/ui/motion'
 import type { CaretSide } from './place'
@@ -43,6 +44,14 @@ const FROM: Record<CaretSide, { x: number; y: number }> = { top: { x: 0, y: 6 },
 
 export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ title, body, caret, caretAt, menu, onMenu, onGotIt, onOff, tour }, ref) {
   const reduced = useReducedMotion()
+  // Dec 6 (Michael: the tour's boxes "a diff color to show how this is different, more so like a one time thing", with
+  // bon guiding): in the walkthrough the card wears bon's own color (the skin the learner just picked, skin.ts) with
+  // ink text, and bon sits beside its title. Everyday tips keep the dark sheet.
+  const skin = useSkin()
+  const guide = !!tour
+  const sheet = guide ? skin.body : surface.sheet
+  const ink = guide ? paper.ink : color.text
+  const soft = guide ? paper.muted : color.label
   const titleId = useId()
   const bodyId = useId()
   const from = reduced ? { x: 0, y: 0 } : FROM[caret]
@@ -70,34 +79,52 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
       aria-describedby={bodyId}
       className="pointer-events-auto relative"
       style={{
-        width: MARK_W,
-        padding: '14px 14px 12px 16px',
+        width: guide ? MARK_W + 24 : MARK_W,
+        padding: guide ? '16px 16px 14px 16px' : '14px 14px 12px 16px',
         borderRadius: radius2.chip,
-        background: surface.sheet,
-        boxShadow: `${highlight.top}, inset 0 0 0 1px ${surface.border}, ${elevation.overlay}`
+        background: sheet,
+        boxShadow: guide ? elevation.overlay : `${highlight.top}, inset 0 0 0 1px ${surface.border}, ${elevation.overlay}`
       }}
       initial={{ opacity: 0, ...from }}
       animate={{ opacity: 1, x: 0, y: 0 }}
       exit={{ opacity: 0, transition: { duration: duration.fast } }}
       transition={{ ...spring, opacity: { duration: duration.slow } }}
     >
-      <Caret side={caret} at={caretAt} />
-      <div id={titleId} className="font-semibold" style={{ fontSize: type2.sm, lineHeight: '18px', color: color.text }}>
-        {title}
+      <Caret side={caret} at={caretAt} fill={sheet} lined={!guide} />
+      <div className="flex items-center gap-[8px]">
+        {guide && (
+          <span aria-hidden data-tour-bon className="-my-[6px] -ml-[4px] flex shrink-0">
+            <Character size={34} mood="happy" />
+          </span>
+        )}
+        <div id={titleId} className="font-semibold" style={{ fontSize: guide ? type2.body : type2.sm, lineHeight: guide ? '20px' : '18px', color: ink }}>
+          {title}
+        </div>
       </div>
-      <div id={bodyId} className="mt-[4px]" style={{ fontSize: type2.sm, lineHeight: '20px', color: color.label, textWrap: 'pretty' }}>
+      <div id={bodyId} className="mt-[4px]" style={{ fontSize: type2.sm, lineHeight: '20px', color: soft, textWrap: 'pretty' }}>
         {body.map((part, i) => (
-          <Part key={i} part={part} />
+          <Part key={i} part={part} on={guide ? 'paper' : 'dark'} />
         ))}
       </div>
       {tour && (
-        <div data-tour-footer className="relative mt-[12px] flex items-center justify-between gap-[8px]">
-          <span className="tabular-nums" style={{ fontSize: type2.xs, color: color.faint }}>
+        <div data-tour-footer className="relative mt-[14px] flex items-center justify-between gap-[8px]">
+          <span className="tabular-nums" style={{ fontSize: type2.xs, color: paper.label }}>
             {tour.progress}
           </span>
-          <span className="flex items-center gap-[4px]">
-            {!tour.last && <QuietButton label="Skip" onClick={tour.onSkip} />}
-            <PrimaryButton label={tour.last ? 'Done' : 'Next'} onClick={tour.onNext} />
+          <span className="flex items-center gap-[2px]">
+            {!tour.last && (
+              <button
+                type="button"
+                data-tour-skip
+                className="mg-press h-[32px] cursor-pointer rounded-[8px] px-[10px]"
+                style={{ fontSize: type2.sm, fontWeight: 500, color: paper.muted, background: 'none', border: 0 }}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={tour.onSkip}
+              >
+                Skip tour
+              </button>
+            )}
+            <PrimaryButton surface="paper" label={tour.last ? 'Done' : 'Next'} onClick={tour.onNext} />
           </span>
         </div>
       )}
@@ -127,12 +154,12 @@ export const CoachMark = forwardRef<HTMLDivElement, Props>(function CoachMark({ 
   )
 })
 
-function Part({ part }: { part: BodyPart }): ReactNode {
+function Part({ part, on = 'dark' }: { part: BodyPart; on?: 'dark' | 'paper' }): ReactNode {
   if (typeof part === 'string') return part
   if ('key' in part) {
     return (
       <span className="inline-flex align-[-4px]">
-        <Keycap k={part.key} size="sm" />
+        <Keycap k={part.key} size="sm" on={on} />
       </span>
     )
   }
@@ -148,7 +175,7 @@ function Part({ part }: { part: BodyPart }): ReactNode {
 }
 
 /** The caret: a small square of the sheet, turned 45°, half outside the edge facing the target, its two outer edges lined. */
-function Caret({ side, at }: { side: CaretSide; at: number }): ReactNode {
+function Caret({ side, at, fill: bg = surface.sheet, lined = true }: { side: CaretSide; at: number; fill?: string; lined?: boolean }): ReactNode {
   const half = CARET / 2
   const pos =
     side === 'top'
@@ -171,7 +198,7 @@ function Caret({ side, at }: { side: CaretSide; at: number }): ReactNode {
     <span
       aria-hidden
       className="pointer-events-none absolute"
-      style={{ width: CARET, height: CARET, background: surface.sheet, transform: 'rotate(45deg)', boxShadow: edges[side], [corner[side]]: 2, ...pos }}
+      style={{ width: CARET, height: CARET, background: bg, transform: 'rotate(45deg)', boxShadow: lined ? edges[side] : undefined, [corner[side]]: 2, ...pos }}
     />
   )
 }

@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
 import { useCapability } from '../../core/lesson'
 import { color, fill, radius2, spring, status as tone, v4c } from '../../core/theme'
-import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
+import { PrimaryButton } from '../../core/ui/buttons'
 import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
 import { Dots } from './Dots'
 import { MARK_ID } from './Intro'
@@ -36,7 +36,7 @@ import { stepGroup, stepRail, waitLabel } from './setupRail'
 import { canSkip, firstOpen, guidedRows, nextOpen, STEP_COPY, statusLine, type StepId } from './steps'
 import { runAction, setGuidedStep, skipStep, useOnboarding } from './store'
 import { ease, fade, stagger as motionStagger } from '../../core/ui/motion'
-import { Actions, BackLink, FLOW_TOP, LiveState, RailRow, RailSection, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle } from './v4'
+import { Actions, BackLink, FLOW_TOP, LiveState, RailRow, RailSection, Rise, SetupGroup, SetupPage, SetupRow, SetupTitle, TextAction } from './v4'
 
 /** How long a step that just turned green stays up before the walk moves on. */
 export const ADVANCE_MS = 1100
@@ -358,15 +358,27 @@ export function Guided({
   )
   const hasBack = idx !== undefined && idx > 0
   const actions = (primaryNode && !primaryInRow) || secondary || hasBack ? (
-    <Actions end={hasBack ? <span data-onb-back><BackLink onClick={back} /></span> : undefined}>
+    <Actions
+      end={
+        secondary || hasBack ? (
+          <>
+            {secondary && (
+              <span data-onb-secondary>
+                <TextAction label={secondary.label} onClick={secondary.onClick} />
+              </span>
+            )}
+            {hasBack && (
+              <span data-onb-back>
+                <BackLink onClick={back} />
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+    >
       {primary && !primaryInRow && (
         <span data-onb-primary data-label={primary.label}>
-          <PrimaryButton label={primary.label} onClick={primary.onClick} busy={primary.busy} disabled={primary.disabled} />
-        </span>
-      )}
-      {secondary && (
-        <span data-onb-secondary>
-          <QuietButton label={secondary.label} onClick={secondary.onClick} />
+          <PrimaryButton size="lg" block label={primary.label} onClick={primary.onClick} busy={primary.busy} disabled={primary.disabled} />
         </span>
       )}
     </Actions>
