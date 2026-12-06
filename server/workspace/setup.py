@@ -14,6 +14,7 @@ Items: {tool, label, kind, why, needed, installed, ok, version, min_version, ins
 from __future__ import annotations
 
 import contextlib
+import glob
 import hashlib
 import json
 import logging
@@ -77,6 +78,14 @@ CATALOG: dict[str, dict] = {
     "zapier": {"label": "Zapier", "kind": "web_app", "url": "https://zapier.com/app/home"},
     "google-sheets": {"label": "Google Sheets", "kind": "web_app", "url": "https://sheets.google.com"},
     "jupyter": {"label": "Jupyter", "kind": "python_package", "module": "jupyter", "pip": "jupyter", "url": "https://jupyter.org/install"},
+    # SQL courses (Luke Barousse's, Dec 1). The installers learners follow put psql off PATH: EDB's in
+    # /Library/PostgreSQL/<v>/bin, Homebrew's postgresql@<v> is keg-only, Postgres.app keeps it in its bundle. Without
+    # these paths a Mac that has Postgres read as missing and was offered a second one. No Homebrew: the download page.
+    "postgresql": {"label": "PostgreSQL", "kind": "app", "app": "Postgres", "bin": "psql", "formula": "postgresql@16",
+                   "url": "https://www.postgresql.org/download/macosx/",
+                   "paths": ("/Library/PostgreSQL/*/bin/psql", "/Applications/Postgres.app/Contents/Versions/*/bin/psql",
+                             "/opt/homebrew/opt/postgresql@*/bin/psql", "/usr/local/opt/postgresql@*/bin/psql",
+                             "/opt/homebrew/bin/psql", "/usr/local/bin/psql")},
 }
 ALIASES = {
     "visual-studio-code": "vscode", "visual studio code": "vscode", "code": "vscode", "vs code": "vscode",
@@ -84,6 +93,8 @@ ALIASES = {
     "openai": "openai-platform", "openai agent builder": "openai-platform", "agent builder": "openai-platform",
     "openai platform": "openai-platform", "botpress studio": "botpress", "zapier agents": "zapier",
     "sheets": "google-sheets", "google sheets": "google-sheets",
+    "postgres": "postgresql", "postgres.app": "postgresql", "psql": "postgresql", "postgresql@16": "postgresql",
+    "postgresql 16": "postgresql", "postgresql server": "postgresql",
     "golang": "go", "jdk": "java", "openjdk": "java", "docker desktop": "docker", "unity hub": "unity",
 }
 # Free desktop apps with an allowlisted Homebrew cask, free web apps, and GNU Octave (apps.py). Never overrides an
@@ -429,6 +440,8 @@ def check(item: dict, *, workdir: Path | str | None = None, run: Runner = _run) 
             b = best_python()
         elif binary and re.fullmatch(r"[\w.+\-/]+", binary):
             b = shutil.which(binary)
+        if not b and not installed:  # a known install outside PATH (catalog "paths", e.g. PostgreSQL's psql)
+            b = next((hit for pat in cat.get("paths", ()) for hit in sorted(glob.glob(pat), reverse=True)), None)
         if b and not installed:
             code, out = run([b, "--version"])
             if code == 0 or binary != "python3":  # our python pick must run: one that can't print its version isn't there
