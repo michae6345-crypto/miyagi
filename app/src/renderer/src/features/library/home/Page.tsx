@@ -13,10 +13,10 @@
  *   first   the one thing left to set up · ask · Start here (one lesson, one Start lesson) · Or try a short one ·
  *           How a lesson works. One column, no rail.
  */
-import { Flag } from 'lucide-react'
+import { CircleCheck, Eye, Flag, MousePointerClick } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { openOnboarding } from '../../../core/surfaces'
-import { color, fill } from '../../../core/theme'
+import { brand, color, fill } from '../../../core/theme'
 import { QuietButton } from '../../../core/ui/buttons'
 import { setPage } from '../../shell/store'
 import { openBrowsePlans, openPlan } from '../../plans/store'
@@ -275,7 +275,12 @@ export function SetupNote({ label, line }: { label: string; line: string }): Rea
   )
 }
 
-const HOW = ['miyagi shows one step.', 'You do it in the real app.', 'It checks your work, then the next.']
+/** How a lesson works, as three tiles: miyagi shows one step, you do it in the real app, it checks your work. */
+const HOW = [
+  { icon: Eye, label: 'See one step', tone: brand.pastel.sky },
+  { icon: MousePointerClick, label: 'Do it in the app', tone: brand.pastel.peachLight },
+  { icon: CircleCheck, label: 'Get it checked', tone: brand.pastel.lilac }
+] as const
 
 /**
  * A new learner's Home: one lesson to start (`featured`, the card with the page's one primary), a few short ones that
@@ -309,16 +314,17 @@ export function FirstRunPage({ ask, featured, lessons, onLesson, setup, notice }
           )}
           <section aria-labelledby="home-how" data-home-how>
             <Sec id="home-how">How a lesson works</Sec>
-            <ol className="mg-h4-list m-0 list-none p-0">
-              {HOW.map((t, i) => (
-                <li key={i} className="mg-h4-row flex items-center gap-[10px]" style={{ minHeight: 33, fontSize: 13.5, color: color.text }}>
-                  <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 16, height: 16, borderRadius: 999, boxShadow: `inset 0 0 0 1px ${fill.chipBorder}`, fontSize: 10.5, fontWeight: 600, color: color.label }}>
-                    {i + 1}
+            {/* Three colored tiles, a few words each (Dec 6: more color, less text for a first-time learner). */}
+            <Shelf className="grid grid-cols-3 gap-[12px]">
+              {HOW.map(({ icon: I, label, tone }, i) => (
+                <div key={i} className="flex flex-col items-start gap-[10px]" style={{ padding: 14, borderRadius: 14, background: tone, color: color.onPastel }}>
+                  <span aria-hidden className="grid place-items-center" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(20,20,20,.08)' }}>
+                    <I size={18} strokeWidth={2} />
                   </span>
-                  {t}
-                </li>
+                  <span style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.25 }}>{label}</span>
+                </div>
               ))}
-            </ol>
+            </Shelf>
           </section>
         </>
       }
