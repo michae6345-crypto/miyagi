@@ -1,0 +1,14 @@
+{
+  "name": "miyagi",
+  "id": "0000000000000000000",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "devAllowedDomains": ["http://localhost:8787", "http://127.0.0.1:8787"],
+    "reasoning": "Sends the layers of the current page to the miyagi app running on this computer (localhost only), so miyagi can check the learner's lesson. Nothing is sent anywhere else."
+  }
+}

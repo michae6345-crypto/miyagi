@@ -87,7 +87,12 @@ describe('quick integrations (Dec 6): Terminal, Jupyter in the browser, Godot, D
     assert.ok(words(integrationFor('terminal').how) <= 12)
     assert.match(integrationFor('jupyter').how, /browser/)
   })
-  test('RStudio and Arduino stay screen only, and say so', () => {
-    for (const t of ['rstudio', 'arduino']) assert.match(integrationFor(t, t).how, /screen only/)
+  test('second pass: Unity, Xcode, RStudio and Arduino say what is read; Figma stays screen only until its plugin ships', () => {
+    for (const t of ['unity', 'xcode', 'rstudio', 'arduino']) {
+      assert.notEqual(integrationFor(t).depth, 'screen', t)
+      assert.ok(words(integrationFor(t).how) <= 12, t)
+    }
+    assert.match(integrationFor('figma', 'Figma').how, /screen only/)
+    assert.equal(appForTool('figma'), undefined)
   })
 })

@@ -34,7 +34,7 @@ from typing import Any, Literal, TypedDict
 from server.safety import regex_worker
 from server.safety.patterns import MAX_PATTERN_LEN, pattern_problem, safe_compile  # noqa: F401 - re-exported
 
-from . import blocks, code_equiv, godot, model_files, py_canon, sheets
+from . import app_files, blocks, code_equiv, model_files, py_canon, sheets
 from .code_text import code_view, lang_of, signatures, strip_comments
 from .notebook import Notebook, find_notebook, read_notebook
 from .screen import extract_metrics, screen_lines, screen_text, search_screen, search_wrapped
@@ -176,6 +176,31 @@ def _sheet_sibling(workdir: str, path: str) -> str | None:
     return str(other) if os.path.realpath(other).startswith(root + os.sep) else None
 
 
+def _app_home(workdir: str, path: str) -> str | None:
+    """Dec 6: where an app keeps a file the check names bare, inside the lesson folder: an Arduino sketch in its own
+    folder (Blink.ino -> Blink/Blink.ino, Arduino's rule), a Unity scene / script / prefab under Assets/ (one match
+    only, the newest; at most 2000 files looked at). None: nowhere else."""
+    if not path or os.path.exists(path):
+        return None
+    root = os.path.realpath(workdir or ".")
+    name = os.path.basename(path)
+    low = name.lower()
+    if low.endswith(".ino"):
+        cand = os.path.join(os.path.dirname(path), name[:-4], name)
+        return cand if os.path.isfile(cand) and os.path.realpath(cand).startswith(root + os.sep) else None
+    if low.endswith((".unity", ".prefab", ".cs", ".mat", ".asset")) and os.path.isdir(os.path.join(root, "Assets")):
+        found, seen = [], 0
+        for dirpath, dirnames, filenames in os.walk(os.path.join(root, "Assets")):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            seen += len(filenames)
+            found += [os.path.join(dirpath, f) for f in filenames if f == name]
+            if seen > 2000:
+                break
+        found = [f for f in found if os.path.realpath(f).startswith(root + os.sep)]
+        return max(found, key=os.path.getmtime) if found else None
+    return None
+
+
 def _exists_case_aside(workdir: str, path: str) -> bool:
     """``path`` (already _resolve'd into the lesson folder) exists, letter case aside, as on the Mac's default
     case-insensitive volume the learner works on: the lesson's gitgoing/index.html is the GitGoing/index.html that
@@ -206,14 +231,9 @@ def _exists_case_aside(workdir: str, path: str) -> bool:
 def _refresh_scene(rel: str, path: str) -> None:
     """A Blender scene dump (mug.scene.json) is brought up to date from the learner's Blender before a check reads it
     (server/checks/scene_refresh.py; off unless the engine turned it on). Dec 6: so is docker-state.txt, from the
-    local Docker Engine (server/workspace/docker_state.py, off unless enabled). Any other file is read as it is."""
-    if os.path.basename(str(rel or "").strip()).lower() == "docker-state.txt":
-        try:
-            from server.workspace import docker_state
-
-            docker_state.refresh(os.path.abspath(path))
-        except Exception:  # noqa: BLE001  the check reads whatever is on disk
-            pass
+    local Docker Engine, and the other live app state files in server/checks/app_files.py (off unless enabled). Any other file is read as it is."""
+    if app_files.is_state_file(rel):  # docker-state.txt, arduino-build.txt, browser-state.txt, figma-state.txt
+        app_files.refresh_state(rel, path)
         return
     if not str(rel or "").strip().lower().endswith(".scene.json"):
         return
@@ -359,10 +379,12 @@ def read_for_scan(path: str | os.PathLike) -> str:
         if not os.path.isfile(path):
             raise FileNotFoundError(path)
         return sheets.sheet_view(path) or ""
+    # Dec 6: an app file a reader claims (Godot, Unity, Xcode, video projects and exports, PSD: server/checks/app_files)
+    # reads as its view, after the raw text when it is text
+    if (app_text := app_files.scan_text(path)) is not None:
+        return app_text
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
-    if godot.is_godot(path):  # Dec 6: a Godot scene / project also reads resolved (node paths, script paths, signals)
-        return godot.with_view(path, text)
     if not os.fspath(path).lower().endswith(".ipynb") or len(text) <= FILE_SCAN_CHARS:
         return text
     try:
@@ -436,6 +458,8 @@ def _file_exists(check: dict, ctx: RunContext) -> CheckResult:
     _refresh_scene(rel, path)
     if not os.path.exists(path) and (other := _sheet_sibling(ctx.workdir, path)):
         return _result(check, "pass", f"{os.path.basename(other)} saved")  # the same workbook in another format
+    if other := _app_home(ctx.workdir, path):
+        return _result(check, "pass", f"{os.path.relpath(other, ctx.workdir)} exists")  # Blink/Blink.ino, Assets/...
     if os.path.exists(path):
         # an export with nothing in it, or an open shell where the step prints it, is not the model saved
         if why := model_files.empty_mesh(path) or (check.get("_print") and model_files.open_mesh(path)):
@@ -674,6 +698,8 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
             path, rel = live, os.path.basename(live)
     if not os.path.exists(path) and (other := _sheet_sibling(ctx.workdir, path)):
         path, rel = other, os.path.basename(other)  # budget.xlsx asked, LibreOffice saved budget.ods
+    elif other := _app_home(ctx.workdir, path):
+        path = other  # Blink.ino asked, Arduino keeps Blink/Blink.ino; Main.unity under Assets/Scenes
     try:
         full = read_for_scan(path)
     except FileNotFoundError:

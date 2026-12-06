@@ -48,7 +48,7 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your screen | During a lesson, screenshots and screen text. Text from password apps dropped. | Anthropic |
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
-| Your apps | Terminal commands if allowed, browser notebooks, Godot scenes, Docker state. | Read on this Mac, then sent as your code |
+| Your apps | Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
 | Lesson videos | The video’s text and what you want to learn, to Anthropic. | Anthropic |
 | Your sign-in | Google sign-in through Supabase. The session stays encrypted here. | Supabase |
@@ -114,6 +114,18 @@ During a lesson in these apps, miyagi also reads, on this Mac:
 - **Godot.** The scenes, resources, scripts and project settings saved in the lesson folder.
 - **Docker.** The names, images, state, exit codes, published ports and compose services of your containers, and
   the names of your images, volumes and networks. Never their environment, files, logs or command lines.
+- **Project files saved in the lesson folder** for Unity (scenes, prefabs, scripts), Xcode (the project's targets,
+  files and build settings; whether a development team is set, never which), RStudio (R scripts and notebooks),
+  Arduino (the sketch, and whether it builds: miyagi runs `arduino-cli compile` on it, nothing is uploaded to a
+  board), Photoshop (a saved PSD's layers: names, sizes, text, effects; never the pixels) and video editors (a saved
+  Shotcut, Kdenlive, OpenShot, Premiere, Final Cut or DaVinci Resolve timeline; an exported video's length, size and
+  codecs, never its frames).
+- **Chrome, only miyagi's own profile** (`~/.miyagi/chrome-profile`, never your usual Chrome): for pages on your own
+  computer (localhost or a file), the page's address, title, elements, text and console messages, through Chrome's
+  developer tools on this Mac. Any other site in that profile is listed by its address only. Password fields are
+  never read.
+- **Figma, only while you run the miyagi plugin** in the Figma app: the current page's layers (names, sizes, colors,
+  text, layout) are sent to miyagi on this Mac. Nothing goes to Figma's servers from miyagi.
 
 What the checks read can be part of the step's code sent to Anthropic when miyagi helps, as above.
 

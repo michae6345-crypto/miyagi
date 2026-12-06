@@ -316,3 +316,34 @@ def test_godot_and_docker_guides():
     assert app_lesson.scene_guide("Docker for beginners") == app_lesson.DOCKER_GUIDE
     assert "docker-state.txt" in app_lesson.DOCKER_GUIDE and "node Main/Player" in app_lesson.GODOT_GUIDE
     assert app_lesson.scene_guide("Dockerfile? no: Python lists") == ""
+
+
+def test_app_state_checks_stay_in_app_lessons():
+    """Dec 6: an app lesson keeps a check that reads the app's state (a PSD's layers, figma-state.txt, a video
+    timeline), and such a check never makes the lesson a code lesson."""
+    g = {"lesson": {"title": "Photoshop basics"}, "steps": [
+        {"id": "s1", "title": "Add a text layer", "checks": [
+            {"id": "c1", "type": "file_contains", "file": "poster.psd", "pattern": r"^layer .*: text"},
+            {"id": "c2", "type": "file_contains", "file": "figma-state.txt", "pattern": "frame Home"},
+            {"id": "c3", "type": "file_contains", "file": "notes.txt", "pattern": "x"}]}]}
+    assert app_lesson.app_state_file("poster.psd") and app_lesson.app_state_file("docker-state.txt")
+    assert not app_lesson.app_state_file("main.py") and not app_lesson.app_state_file("Blink.ino")
+    assert app_lesson._kept(g["steps"][0]["checks"][0], "photoshop") and app_lesson._kept(g["steps"][0]["checks"][1], "figma")
+    g["steps"][0]["checks"].pop()
+    assert not app_lesson.has_code(g)
+
+
+def test_second_pass_guides(monkeypatch):
+    """Dec 6: Photoshop, video editors, Unity, Xcode and Arduino lessons are told what their checks read; Figma's guide
+    waits until its plugin ships (live_reader)."""
+    from server.lesson import app_guides
+
+    assert app_lesson.scene_guide("Photoshop basics") == app_guides.PSD_GUIDE
+    assert app_lesson.scene_guide("Edit a vlog in DaVinci Resolve") == app_guides.VIDEO_GUIDE
+    assert app_lesson.scene_guide("Unity for beginners") == app_guides.UNITY_GUIDE
+    assert app_lesson.scene_guide("Build a SwiftUI app in Xcode") == app_guides.XCODE_GUIDE
+    assert app_lesson.scene_guide("Arduino blink") == app_lesson.ARDUINO_GUIDE
+    monkeypatch.delenv("MIYAGI_LIVE_READERS", raising=False)
+    assert app_lesson.scene_guide("Figma basics") == ""
+    monkeypatch.setenv("MIYAGI_LIVE_READERS", "figma")
+    assert app_lesson.scene_guide("Figma basics") == app_lesson.FIGMA_GUIDE

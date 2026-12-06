@@ -18,6 +18,10 @@
  *             main/features/shellHook.ts), the lesson's notebook open in a browser Jupyter and its kernel state
  *             (server/workspace/jupyter_live.py, localhost only), Godot files in the lesson folder
  *             (server/checks/godot.py), Docker's containers / images / compose services (server/workspace/docker_state.py)
+ *             Second pass: Unity / Xcode / RStudio / Arduino / Photoshop / video project files in the lesson folder
+ *             (server/checks/app_files.py), arduino-cli compile (workspace/arduino_build.py), miyagi's own Chrome
+ *             profile on localhost pages only (workspace/browser_state.py), the miyagi Figma plugin (figma-plugin/,
+ *             workspace/figma_state.py)
  *   searches  server/finder/* (YouTube, DuckDuckGo, GitHub, arXiv; Bright Data only with its key; Claude ranks)
  *   videos    server/lesson/gemini.py watch_video (builder.py, progressive.py): the YouTube link, the learner's goal
  *             (what they want to learn) and the YouTube page text (title, description, chapters); step_detail re-sends
@@ -95,7 +99,7 @@ export const FACTS: readonly Fact[] = [
   { id: 'screen', label: 'Your screen', line: 'During a lesson, screenshots and screen text. Text from password apps dropped.', where: 'To Anthropic', leaves: true },
   { id: 'code', label: 'Your code', line: 'The step’s code, when miyagi checks your work or helps.', where: 'To Anthropic', leaves: true },
   { id: 'editor', label: 'Your editor', line: 'miyagi reads VS Code here to follow your step.', where: 'Read on this Mac', leaves: false },
-  { id: 'apps', label: 'Your apps', line: 'Terminal commands if allowed, browser notebooks, Godot scenes, Docker state.', where: 'Read on this Mac', leaves: false },
+  { id: 'apps', label: 'Your apps', line: 'Terminal if allowed, notebooks, project files, Docker, local Chrome pages, Figma plugin.', where: 'Read on this Mac', leaves: false },
   { id: 'searches', label: 'Your searches', line: 'What you ask to learn goes to search sites and the AI.', where: 'To search sites', leaves: true },
   VIDEOS,
   { id: 'account', label: 'Your sign-in', line: 'Google sign-in through Supabase. The session stays encrypted here.', where: 'To Supabase', leaves: true },

@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 14px; font: 12px/1.4 Inter, -apple-system, system-ui, sans-serif; color: #222; background: #fff; }
+  .row { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #bbb; flex: none; }
+  .ok .dot { background: #1bc47d; }
+  .bad .dot { background: #f24822; }
+  #detail { margin-top: 6px; color: #666; }
+  @media (prefers-color-scheme: dark) { body { background: #2c2c2c; color: #eee; } #detail { color: #aaa; } }
+</style>
+</head>
+<body>
+<div id="status" class="row"><span class="dot"></span><span id="label">Connecting to miyagi…</span></div>
+<div id="detail">Sends this page's layers to miyagi on this Mac.</div>
+<script>
+  // Only network call in the plugin: the current page's layers, to the miyagi engine on this computer. Figma blocks
+  // every other host (manifest.json networkAccess). The engine answers the CORS preflight for Origin: null.
+  var URLS = ["http://localhost:8787/figma/state", "http://127.0.0.1:8787/figma/state"];
+  var RETRY_MS = 3000;
+  var last = null;
+  var retry = null;
+
+  function show(ok, label, detail) {
+    document.getElementById("status").className = "row " + (ok ? "ok" : "bad");
+    document.getElementById("label").textContent = label;
+    document.getElementById("detail").textContent = detail;
+  }
+
+  async function post(body) {
+    for (var i = 0; i < URLS.length; i++) {
+      try {
+        var r = await fetch(URLS[i], { method: "POST", headers: { "Content-Type": "application/json" }, body: body });
+        var reply = await r.json().catch(function () { return {}; });
+        return { status: r.status, reply: reply };
+      } catch (e) { /* try the next address */ }
+    }
+    return null;
+  }
+
+  async function deliver() {
+    if (retry) { clearTimeout(retry); retry = null; }
+    if (last === null) return;
+    var res = await post(last);
+    if (res && res.status === 200 && res.reply && res.reply.ok) {
+      show(true, "Connected to miyagi", (res.reply.nodes || 0) + " layers sent. Keep this open while you work.");
+    } else if (res) {
+      show(false, "miyagi refused this page", (res.reply && res.reply.error) || ("HTTP " + res.status));
+      retry = setTimeout(deliver, RETRY_MS);
+    } else {
+      show(false, "miyagi is not running", "Open miyagi on this Mac. Retrying…");
+      retry = setTimeout(deliver, RETRY_MS);
+    }
+  }
+
+  onmessage = function (event) {
+    var msg = event.data && event.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === "state") {
+      last = JSON.stringify(msg.payload);
+      deliver();
+    } else if (msg.type === "error") {
+      show(false, "Couldn't read this page", msg.message || "");
+    }
+  };
+</script>
+</body>
+</html>

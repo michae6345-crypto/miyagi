@@ -21,7 +21,11 @@ export const APP_BUNDLES: Readonly<Record<string, readonly string[]>> = {
   fusion: ['Autodesk Fusion.app', 'Autodesk Fusion 360.app'],
   excel: ['Microsoft Excel.app'],
   godot: ['Godot.app', 'Godot_mono.app'],
-  docker: ['Docker.app']
+  docker: ['Docker.app'],
+  unity: ['Unity Hub.app'],
+  xcode: ['Xcode.app'],
+  rstudio: ['RStudio.app'],
+  arduino: ['Arduino IDE.app']
 }
 
 export type InstalledDeps = { platform: string; home: string; exists: (p: string) => boolean }

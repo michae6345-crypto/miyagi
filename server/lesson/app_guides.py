@@ -1,0 +1,82 @@
+"""Check-writing guides for the saved-file readers (Dec 6, integrations; server/checks/app_files.py): what a
+file_contains check on the app's saved file reads, so the lesson builder writes checks against the real view. Chosen
+by the lesson title (app_lesson.scene_guide falls through to guide_for). Each starts with a newline, like SCENE_GUIDE.
+"""
+from __future__ import annotations
+
+import re
+
+PSD_GUIDE = r"""
+Photoshop lessons: grade the saved document. Ask the learner to save as "<name>.psd" in the lesson folder; a
+file_contains check on it reads its layers (top first, as the Layers panel shows), never the pixels:
+  document: 1200x800 px, RGB, 8-bit, 3 channels
+  layers: 7
+  layer Header: group (open)
+  layer Header/Title: text "Summer Sale", at (100, 40) size 600 x 120, opacity 100%, normal, visible, fonts: Arial-BoldMT
+  layer Badge: shape, solid color fill, at (900, 30) size 200 x 200, opacity 80%, multiply, visible
+  layer Brightness/Contrast 1: adjustment brightness/contrast, opacity 100%, normal, visible
+  layer Photo: smart object, at (0, 200) size 1200 x 600, opacity 100%, normal, visible, effects: drop shadow, stroke
+  layer Tint: pixel, ..., clipped, fill 50%, layer mask
+- Each step that changes layers ends with "Save (Cmd+S)." and gets file_contains checks on the .psd in `checks`:
+  "^layer [^:]*: text \"", ": adjustment (levels|curves)", "multiply", "effects: .*drop shadow", "layer mask",
+  "^document: 1080x1080". Layer names are the learner's unless the step names them."""
+
+VIDEO_GUIDE = r"""
+Video editing lessons: grade the saved project and the export. Ask the learner to save the project in the lesson
+folder (Shotcut / Kdenlive .mlt / .kdenlive, OpenShot .osp, Premiere .prproj; Final Cut Pro and DaVinci Resolve:
+File > Export > XML as "<name>.fcpxml"). A file_contains check on the project reads its timeline:
+  project: 1920x1080, 30 fps
+  timeline Main: 1 video track, 1 audio track, duration 00:00:12.500
+  clip V1 #1: intro.mp4, in 00:00:00.000, out 00:00:05.000, at 00:00:00.000, duration 00:00:05.000
+  transition V1: dissolve 00:00:01.000 between clip 1 and 2
+  title "Hello world"
+  effect on clip V1 #2: brightness
+  marker 00:00:03.000 "Cut here"
+A check on the exported video ("<name>.mp4" / ".mov") reads its file facts, never its frames:
+  file: 12.5 s, 2 tracks
+  video: 1920x1080, h264 (avc1), 30 fps, duration 00:00:12.500
+  audio: aac (mp4a)
+- A step that edits the timeline ends with "Save the project." and checks the project file: "^clip V1 #2: ",
+  "^transition .*dissolve", "^title \"", "effect on clip .*: (brightness|color)". An export step checks the video:
+  "^video: 1920x1080", "^audio: ". Never a time only the video's footage has (precision_checks)."""
+
+UNITY_GUIDE = r"""
+Unity lessons: grade the saved project. miyagi opens the lesson folder as the Unity project; scenes, prefabs and C#
+scripts are files under Assets/ (a check may name a scene or script bare: "Main.unity", "PlayerController.cs"). A
+file_contains check on a scene or prefab reads its YAML AND a resolved view:
+  gameobject Player (path Level/Player)
+  Player: Transform position (0, 1, 0) scale (1, 1, 1)
+  Player: component Rigidbody
+  Player: script Assets/Scripts/PlayerController.cs
+  Player: script field speed = 5
+  prefab instance of Assets/Prefabs/Coin.prefab at (2, 0, 0)
+- A step that changes the scene ends with "Save the scene (Cmd+S)." and gets file_contains checks in `checks`:
+  "^gameobject Player\b", "^Player: component Rigidbody$", "^Player: script .*PlayerController\.cs$". A script step
+  checks the .cs code as usual."""
+
+XCODE_GUIDE = r"""
+Xcode lessons: the Swift files are code (checks read them as usual). A file_contains check on
+"<Name>.xcodeproj/project.pbxproj" reads the project, resolved:
+  target MyApp (application)
+  MyApp: source ContentView.swift
+  MyApp: package dependency swift-algorithms
+  MyApp Debug: PRODUCT_BUNDLE_IDENTIFIER = com.example.MyApp
+- Ask the learner to create the project inside the lesson folder. Checks on targets, added files, packages and build
+  settings go on project.pbxproj: "^target \S+ \(application\)", ": source DetailView\.swift$"."""
+
+_GUIDES = (
+    (re.compile(r"\bphotoshop\b|\.psd\b", re.I), PSD_GUIDE),
+    (re.compile(r"\b(premiere|final cut|davinci|resolve|shotcut|kdenlive|openshot|imovie|video edit\w*)\b", re.I),
+     VIDEO_GUIDE),
+    (re.compile(r"\bunity\b", re.I), UNITY_GUIDE),
+    (re.compile(r"\b(xcode|swiftui)\b", re.I), XCODE_GUIDE),
+)
+
+
+def guide_for(title: str) -> str:
+    """The guide for the app the title names, else ""."""
+    t = str(title or "")
+    for rx, guide in _GUIDES:
+        if rx.search(t):
+            return guide
+    return ""

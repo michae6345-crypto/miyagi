@@ -67,6 +67,22 @@ def work_app(graph: dict) -> str | None:
     return None
 
 
+def app_state_file(f) -> bool:
+    """Dec 6: a file whose check reads an app's state, not code the learner types: a live state file the engine writes
+    (docker-state.txt, arduino-build.txt, browser-state.txt, figma-state.txt) or a saved app file a reader turns into
+    a view (a .psd's layers, a video project's timeline, an exported .mp4, a Unity / Godot scene, an Xcode project:
+    server/checks/app_files.py). Kept in app lessons like Blender's scene dump."""
+    f = str(f or "").strip()
+    if not f:
+        return False
+    try:
+        from server.checks import app_files
+
+        return app_files.is_state_file(f) or (app_files.reader_for(f) is not None and not CODE_FILE.search(f))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _code_file(f) -> bool:
     """A file the learner writes code in (app.py, settings.json), never a scene dump (mug.scene.json)."""
     f = str(f or "").strip()
@@ -88,7 +104,8 @@ def has_code(graph: dict) -> bool:
         # a file whose text a check reads is one the learner edits (notes.txt, a G-code file...): never stripped
         for c in (st.get("checks") or []) + (st.get("precision_checks") or []):
             f = str((c.get("file") or st.get("file") or "") if isinstance(c, dict) else "").strip()
-            if f and c.get("type") == "file_contains" and not APP_DOC.search(f) and not SCENE_DUMP.search(f):
+            if f and c.get("type") == "file_contains" and not APP_DOC.search(f) and not SCENE_DUMP.search(f) \
+                    and not app_state_file(f):
                 return True
     return False
 
@@ -107,7 +124,8 @@ def _kept(c, app: str) -> bool:
     f = str(c.get("file") or "").strip()
     if c.get("type") != "file_contains":
         return False
-    return (app == "blender" and bool(SCENE_DUMP.search(f))) or (app in SHEET_APPS and bool(SHEET_FILE.search(f)))
+    return (app == "blender" and bool(SCENE_DUMP.search(f))) or (app in SHEET_APPS and bool(SHEET_FILE.search(f))) \
+        or app_state_file(f)  # Dec 6: a PSD's layers, a video timeline, figma-state.txt ... (app_state_file)
 
 
 def adapt(graph: dict, *, force: bool = False) -> dict:
@@ -291,7 +309,53 @@ Engine has now (miyagi writes the file fresh before the check reads it):
   sets one with --name; match the image or the port instead."""
 
 
+ARDUINO_GUIDE = r"""
+Arduino lessons: the sketch is code (checks read "<Name>.ino" as usual; miyagi keeps it in "<Name>/<Name>.ino", Arduino's
+rule, and a check may name it bare). Whether it builds: a file_contains check on "arduino-build.txt" reads arduino-cli's
+compile of the lesson's sketch, fresh before the check reads it:
+  arduino-cli: 1.1.1
+  sketch Blink: Blink/Blink.ino
+  board: arduino:avr:uno
+  build: ok                                     ("build: failed", then "error: Blink.ino:5:3: error: ...")
+  program storage: 924 bytes (2%)
+- A step that changes the sketch gets its code checks on the .ino AND "^build: ok$" on arduino-build.txt, in `checks`.
+  Nothing is uploaded to a board: a step about the LED blinking on the board stays a screen / learner-confirmed step."""
+
+FIGMA_GUIDE = r"""
+Figma lessons: grade the design itself. The learner runs the miyagi plugin in Figma (Plugins > Development > miyagi);
+a file_contains check on "figma-state.txt" reads the current page, fresh:
+  figma: file "Landing page", page "Page 1"     ("figma: not connected ..." until the plugin runs)
+  frame Home: 1440 x 1024 at (0, 0), fill #FFFFFF, auto layout vertical, gap 24, padding 32
+  Home/Header/Title: text "Welcome" Inter Bold 32, 180 x 38 at (24, 21), fill #FFFFFF
+  Home/Button: instance of Button/Primary 120 x 40 at (32, 136), corner radius 8
+  Home/Logo: rectangle 40 x 40 at (0, 0), fill #FF5A5F, hidden
+- Step 1 of every Figma lesson asks the learner to run the miyagi plugin; its check is "^figma: file ".
+- A step that changes the design: file_contains checks on figma-state.txt in `checks`, short regexes on what any
+  learner's version has: "^frame \S+: .*auto layout vertical", ": text \"[^\"]+\" Inter", "instance of Button",
+  "corner radius 8". Layer names are the learner's unless the step names them."""
+
+BROWSER_GUIDE = r"""
+Web pages: a file_contains check on "browser-state.txt" reads the learner's page in miyagi's own Chrome (localhost and
+file pages only), fresh: "page 1: http://localhost:5173/ \"My App\" (complete)", "page 1 element: button#save.primary
+\"Save\"", "page 1 text: ...", "page 1 console error: Uncaught TypeError: ... (app.js:12)", "page 1 errors: none". Use it
+for what the page shows and its console: "^page \d+ element: h1 \"Welcome\"", "^page \d+ errors: none$"."""
+
+# Readers built and tested but not live for learners yet: a lesson is only told to write checks against them once
+# what feeds them ships. Figma: the plugin (figma-plugin/) is not packaged with the app yet. Browser: no "Open in
+# Chrome" button starts miyagi's own Chrome profile yet. MIYAGI_LIVE_READERS="figma,browser" turns them on (dev).
+NOT_LIVE_YET = frozenset({"figma", "browser"})
+
+
+def live_reader(name: str) -> bool:
+    import os
+
+    on = {x.strip() for x in os.environ.get("MIYAGI_LIVE_READERS", "").split(",") if x.strip()}
+    return name not in NOT_LIVE_YET or name in on
+
+
 _DOCKER = re.compile(r"\bdocker\b", re.I)
+_FIGMA = re.compile(r"\bfigma\b", re.I)
+_ARDUINO = re.compile(r"\barduino\b", re.I)
 
 
 def scene_guide(title: str) -> str:
@@ -304,7 +368,22 @@ def scene_guide(title: str) -> str:
         return SHEET_GUIDE
     if app == "godot":
         return GODOT_GUIDE
-    return DOCKER_GUIDE if _DOCKER.search(str(title or "")) else ""
+    t = str(title or "")
+    if app in ("arduino-ide", "arduino") or _ARDUINO.search(t):
+        return ARDUINO_GUIDE
+    if (app == "figma" or _FIGMA.search(t)) and live_reader("figma"):
+        return FIGMA_GUIDE
+    return extra_guide(t) or (DOCKER_GUIDE if _DOCKER.search(t) else "")
+
+
+def extra_guide(title: str) -> str:
+    """Guides for the saved-file readers (Unity, Xcode, Photoshop, video editors): app_guides.guide_for(title)."""
+    try:
+        from server.lesson import app_guides
+
+        return app_guides.guide_for(title)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _blender_step(st) -> bool:

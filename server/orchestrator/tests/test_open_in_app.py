@@ -664,3 +664,68 @@ def test_godot_argv_elsewhere():
     assert O.godot_open_argv(Path("/l"), platform="linux", which=lambda n: "/usr/bin/godot4" if n == "godot4" else None) \
         == ["/usr/bin/godot4", "--path", "/l", "-e"]
     assert O.godot_open_argv(Path("/l"), platform="linux", which=lambda n: None) is None
+
+
+# ------------------------------------------------------------------ RStudio, Arduino IDE, Unity (Dec 6, integrations)
+
+def app_row(tool: str, **kw) -> dict:
+    return {"tool": tool, "label": tool, "kind": "app", "needed": True, "why": "The lesson is done in it.",
+            "min_version": "", "installed": True, "ok": True, "version": "1", "binary": "", "setupKind": "free_app",
+            "where": "/Applications/x.app", "install": {"method": "download", "command": "", "url": ""}, **kw}
+
+
+def file_graph(file: str, title: str) -> dict:
+    g = graph(tool="x", steps=[
+        {"id": "s1", "index": 1, "title": "Write it", "file": file, "instructions": "Type it. Save.",
+         "checks": [{"id": "c1", "type": "file_contains", "label": "typed", "file": file, "pattern": "x"}],
+         "targets": [], "explanations": [], "hints": [], "common_mistakes": []}])
+    g["lesson"].pop("app")
+    g["lesson"]["title"] = title
+    return g
+
+
+@pytest.mark.parametrize("tool,file,title,made,argv_tail", [
+    ("rstudio", "hello.R", "Run your first R script", "hello.R", ["open", "-a", "RStudio"]),
+    ("arduino-ide", "Blink.ino", "Blink an LED", "Blink/Blink.ino", ["open", "-a", "Arduino IDE"]),
+])
+def test_open_in_rstudio_and_arduino(rig, monkeypatch, tool, file, title, made, argv_tail):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    rig.rows["items"] = [app_row(tool)]
+    cards = run(_load(rig, file_graph(file, title)))
+    offers = [c for c in cards if "open_in_app" in (c.get("actions") or [])]
+    assert len(offers) == 1, cards
+    label = O.FILE_APPS[tool]["label"]
+    assert offers[0]["title"] == f"{label} is ready" and offers[0]["setup"]["actionLabels"] == {"open_in_app": f"Open in {label}"}
+    rig.fakes.launched.clear()
+    run(rig.s.action("open_in_app", tool))
+    path = Path(rig.s.workdir).resolve() / made
+    assert path.is_file()
+    assert rig.fakes.launched == [[*argv_tail, str(path)]]
+    if tool == "arduino-ide":
+        assert "void setup()" in path.read_text() and "void loop()" in path.read_text()
+
+
+def test_unity_creates_or_opens_the_project():
+    folder = Path("/l")
+    argv = O.file_app_argv("unity", folder / "Assets/Scenes/Main.unity", folder, platform="darwin", editor="/U/Unity")
+    assert argv == ["/U/Unity", "-createProject", "/l"]  # no Assets/ + ProjectSettings/ yet
+    assert O.file_app_argv("unity", folder, folder, platform="linux", editor=None) is None  # no editor: no button
+
+
+def test_bare_sketch_and_unity_names_are_found(tmp_path):
+    from server.checks import evaluate_step
+    from server.checks.evaluator import RunContext
+
+    (tmp_path / "Blink").mkdir()
+    (tmp_path / "Blink" / "Blink.ino").write_text("void setup() { pinMode(13, OUTPUT); }\n")
+    (tmp_path / "Assets" / "Scenes").mkdir(parents=True)
+    (tmp_path / "Assets" / "Scenes" / "Main.unity").write_text("%YAML 1.1\n--- !u!1 &1\nGameObject:\n  m_Name: Player\n")
+    step = {"id": "s", "checks": [
+        {"id": "a", "type": "file_contains", "file": "Blink.ino", "pattern": r"pinMode\(13"},
+        {"id": "b", "type": "file_exists", "file": "Main.unity"},
+        {"id": "c", "type": "file_contains", "file": "Main.unity", "pattern": "m_Name: Player"},
+        {"id": "d", "type": "file_exists", "file": "Other.unity"}]}
+    got = {r["checkId"]: r["status"] for r in evaluate_step(step, RunContext(workdir=str(tmp_path)))}
+    assert got == {"a": "pass", "b": "pass", "c": "pass", "d": "fail"}

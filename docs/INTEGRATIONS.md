@@ -131,6 +131,37 @@ containers, an exit code, a compose project), new cases in `test_open_in_app.py`
 Not built: **RStudio** and **Arduino**. Their catalog lessons are mostly `run` steps whose evidence is RStudio's
 console or the board, so a file reader alone would not move them off screen only (see "Next apps").
 
+## Built this round: second pass (Dec 6, same branch)
+
+Everything else on the list that can run on the Mac alone, plus video editors. Shared wiring:
+`server/checks/app_files.py` (which saved files get a view, which live state files are refreshed before a check reads
+them), `server/lesson/app_guides.py` (what the lesson builder is told each check reads), `app_lesson.app_state_file`
+(an app-only lesson keeps checks on these files instead of dropping every file check).
+
+| App | Before | After | What it reads now | Verified with |
+|---|---|---|---|---|
+| Video editors: Shotcut, Kdenlive, OpenShot, Premiere, Final Cut Pro, DaVinci Resolve | 1 | 3 | The saved timeline (`server/checks/video_project.py`: tracks, clips with in/out/position, transitions, titles, effects, markers; Final Cut and Resolve through their FCPXML export) and the exported video (`server/checks/media.py`: length, size, codecs, fps). | see the agent notes below |
+| Photoshop | 1 | 3 | A saved `.psd` / `.psb` (`server/checks/psd.py`): every layer with its group path, kind (pixel, text with its words, shape, adjustment, smart object), bounds, opacity, blend mode, visibility, mask, effects. Never pixels. | GIMP 2.10 and ImageMagick 6.9 PSDs, psd-tools as a reference reader; text, shape, adjustment and smart-object blocks are synthetic |
+| Unity | 1 | 3 (+ Open in Unity) | Scenes and prefabs resolved (`server/checks/unity.py`): game objects by path, transforms, components, scripts by path, prefab instances, build scenes. | fixtures modelled on Unity 2022 LTS (no Unity here) |
+| Xcode | 1 | 3 | `project.pbxproj` resolved (`server/checks/xcode.py`): targets, sources, resources, packages, build settings, schemes. | fixtures modelled on Xcode 15 (no Xcode here) |
+| RStudio | 1 | 3 (+ Open in RStudio) | The R scripts / R Markdown in the lesson folder (code checks, as for any code file). Console runs are still the screen. | Open in RStudio flow tested |
+| Arduino IDE | 1 | 4 for the build (+ Open in Arduino IDE) | The sketch (code), and `arduino-build.txt`: `arduino-cli compile` of it (ok / failed with the compiler's errors, flash and RAM use), recompiled in the background when the sketch changes. Nothing is uploaded to a board. | a stand-in CLI printing arduino-cli 1.1's output (no arduino-cli here) |
+| Chrome DevTools | 1 | 4, **not live yet** | `browser-state.txt` (`server/workspace/browser_state.py`): pages in miyagi's OWN Chrome profile, localhost / file pages only: URL, title, element outline, text, console errors (replayed by Chrome on connect). | real Chromium, live |
+| Figma | 1 | 4, **not live yet** | `figma-plugin/` (a development plugin) posts the current page's layers to `POST /figma/state` on this Mac; `figma-state.txt` (`server/workspace/figma_state.py`). | plugin code run under node with a fake Figma API; not in real Figma |
+
+Not live yet, on purpose: the lesson builder is not told about Chrome or Figma checks (`app_lesson.NOT_LIVE_YET`,
+`MIYAGI_LIVE_READERS` turns them on for development), and the app still calls Figma screen only, until (a) the
+plugin is packaged with the app and the learner is shown where it is, and (b) an "Open in Chrome" button starts
+miyagi's Chrome profile. Both need app/core work (Core requests below).
+
+`/figma/state` is the one write route without the engine token: Figma's plugin iframe can't send it and sends
+`Origin: null`. It is answered inside `RequestGuard` before any other route, only for a loopback client and a local
+Host, Origin none / `null` / `*.figma.com`, at most 5 MB, and only replaces the Figma document the checks read
+(`test_hardening.py::test_figma_plugin_route_is_the_one_tokenless_write`).
+
+Still not built (need a founder call): **Google Sheets** (a new OAuth scope), **Notion** and **Onshape** (OAuth
+integrations; their data lives only in their clouds).
+
 ## Verified with the real apps (Dec 6, Linux cloud container)
 
 | Integration | Real app used | Result |
@@ -175,5 +206,10 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
   learner's machine; a stricter version would read only containers started after the lesson began.
 
 ## Core requests (app)
+
+- Package `figma-plugin/` with the app and show the learner where to import it from (electron-builder
+  extraResources + a Figma setup card); then drop "figma" from `app_lesson.NOT_LIVE_YET` and give Figma its depth line.
+- An "Open in Chrome" action that runs `server.workspace.browser_state.launch_argv(url)` through the workspace
+  launcher (a setup-card action in `shared/contracts/`); then drop "browser" from `NOT_LIVE_YET`.
 
 - `godotengine.org/download` on main's setup list (`main/safeOpen.ts SETUP_PAGES`), so Godot gets a Get button.

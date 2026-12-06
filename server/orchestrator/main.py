@@ -45,6 +45,7 @@ import contextlib
 import functools
 import hmac
 import ipaddress
+import json
 import logging
 import math
 import os
@@ -352,6 +353,10 @@ class RequestGuard:
         method, path = scope.get("method", "GET"), scope.get("path", "")
         origin = headers.get("origin")
         refused: JSONResponse | None = None
+        if path == FIGMA_PATH and method in ("POST", "OPTIONS") and host_allowed(headers.get("host")) \
+                and client_is_loopback(scope):
+            await _figma_state(method, origin, scope, receive, send)  # answered here, never reaches another route
+            return
         if not host_allowed(headers.get("host")):
             log.warning("refused %s %s for host %s", method, path, _shown(headers.get("host")))
             refused = _refuse(REFUSED_HOST, 403)
@@ -374,6 +379,43 @@ class RequestGuard:
             await refused(scope, receive, send)
             return
         await self.app(scope, receive, send)
+
+
+FIGMA_PATH = "/figma/state"
+FIGMA_MAX_BYTES = 5 * 1024 * 1024
+
+
+async def _figma_state(method: str, origin: str | None, scope: dict, receive: Any, send: Any) -> None:
+    """Dec 6 (integrations): the miyagi Figma plugin (figma-plugin/) posts the current page's layers here from Figma's
+    plugin iframe, which can't send the engine token and sends `Origin: null`. So this ONE route skips the token and the
+    origin list, and only this: this Mac only (loopback client, Host), Origin none / "null" / *.figma.com
+    (server.workspace.figma_state.origin_ok), POST of JSON up to 5 MB, or the CORS preflight. It only replaces the
+    Figma document the checks read (figma-state.txt) and returns nothing else; the worst a local page could do is make
+    a Figma check pass or fail until the plugin sends again."""
+    from server.workspace import figma_state
+
+    if method == "OPTIONS":
+        status, reply = figma_state.preflight(origin)
+        body: bytes = b""
+    else:
+        chunks, size, more = [], 0, True
+        while more:
+            msg = await receive()
+            chunk = msg.get("body", b"") or b""
+            size += len(chunk)
+            if size > FIGMA_MAX_BYTES:
+                status, reply = 413, {"ok": False, "error": "too large"}
+                break
+            chunks.append(chunk)
+            more = bool(msg.get("more_body"))
+        else:
+            status, reply = figma_state.handle_post(b"".join(chunks), origin)
+        body = json.dumps({k: v for k, v in reply.items() if k != "headers"}).encode()
+    hdrs = [(k.lower().encode("latin-1"), str(v).encode("latin-1")) for k, v in (reply.get("headers") or {}).items()]
+    if body:
+        hdrs.append((b"content-type", b"application/json"))
+    await send({"type": "http.response.start", "status": status, "headers": hdrs})
+    await send({"type": "http.response.body", "body": body})
 
 
 _warned_companion = False
@@ -2328,6 +2370,9 @@ def _publish_token(port: int) -> str:
     from server.workspace import docker_state, jupyter_live, shell_hook
 
     docker_state.enable()  # docker-state.txt checks read the local Docker Engine (off in tests)
+    from server.checks import app_files
+
+    app_files.enable_all()  # the other live app state files (arduino, browser, figma): off in tests
     jupyter_live.enable()  # a notebook open in a browser Jupyter: read through the local server (off in tests)
     shell_hook.enable()  # Terminal's opt-in hook: its scripts in ~/.miyagi, its log only during a lesson (off in tests)
     if engine_token.write(link, port) is None:

@@ -20,7 +20,7 @@
  */
 import type { CatalogPlan, LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 
-export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet' | 'game' | 'container'
+export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet' | 'game' | 'container' | 'hammer' | 'chip' | 'chart'
 
 export type AppMeta = {
   id: string
@@ -39,7 +39,10 @@ export type AppMeta = {
  * Godot and Docker joined Dec 6 too (quick integrations): Godot lessons are graded on the saved scenes and scripts
  * (server/checks/godot.py, Open in Godot makes the lesson folder the project), Docker lessons on the local Docker
  * Engine's real containers, images and compose services (server/workspace/docker_state.py). No Get button for Godot:
- * godotengine.org is not on main's setup list (a Core request).
+ * godotengine.org is not on main's setup list (a Core request). Unity, Xcode, RStudio, Arduino and Figma joined in the
+ * same round's second pass (saved scenes / projects / scripts; Arduino's build through arduino-cli). Figma and Chrome
+ * have engine readers (figma-plugin/, browser_state.py) but stay screen only here until the plugin ships with the app
+ * and an "Open in Chrome" button exists. No Get button where the download page is not on main's setup list.
  */
 export const APPS: readonly AppMeta[] = [
   { id: 'vscode', tools: ['vscode', 'jupyter', 'terminal'], glyph: 'code', getUrl: 'https://code.visualstudio.com/download' },
@@ -48,7 +51,11 @@ export const APPS: readonly AppMeta[] = [
   { id: 'fusion', tools: ['fusion'], glyph: 'cuboid', fullName: 'Autodesk Fusion' },
   { id: 'excel', tools: ['excel'], glyph: 'sheet', fullName: 'Microsoft Excel' },
   { id: 'godot', tools: ['godot'], glyph: 'game' },
-  { id: 'docker', tools: ['docker'], glyph: 'container', fullName: 'Docker Desktop', getUrl: 'https://www.docker.com/products/docker-desktop' }
+  { id: 'docker', tools: ['docker'], glyph: 'container', fullName: 'Docker Desktop', getUrl: 'https://www.docker.com/products/docker-desktop' },
+  { id: 'unity', tools: ['unity'], glyph: 'game', getUrl: 'https://unity.com/download' },
+  { id: 'xcode', tools: ['xcode'], glyph: 'hammer' },
+  { id: 'rstudio', tools: ['rstudio'], glyph: 'chart' },
+  { id: 'arduino', tools: ['arduino'], glyph: 'chip', fullName: 'Arduino IDE' }
 ]
 
 // ---- how deep each integration goes (docs/INTEGRATIONS.md) --------------------------------------------------------
@@ -70,7 +77,17 @@ const INTEGRATIONS: Readonly<Record<string, Integration>> = {
   freecad: { depth: 'files', how: 'Reading the models you save and export' },
   fusion: { depth: 'files', how: 'Reading the models you save and export' },
   godot: { depth: 'files', how: 'Reading the scenes and scripts you save' },
-  docker: { depth: 'state', how: 'Reading your containers, images and compose services' }
+  docker: { depth: 'state', how: 'Reading your containers, images and compose services' },
+  unity: { depth: 'files', how: 'Reading the scenes, prefabs and scripts you save' },
+  xcode: { depth: 'files', how: 'Reading your project, targets and Swift files' },
+  rstudio: { depth: 'files', how: 'Reading the R scripts and notebooks you save' },
+  arduino: { depth: 'state', how: 'Reading your sketch and whether it builds' },
+  // no catalog plans yet: the lines a lesson in these apps would show
+  photoshop: { depth: 'files', how: 'Reading the layers you save' },
+  shotcut: { depth: 'files', how: 'Reading your saved timeline and exported video' },
+  'premiere-pro': { depth: 'files', how: 'Reading your saved timeline and exported video' },
+  'final-cut-pro': { depth: 'files', how: 'Reading your exported timeline and video' },
+  'davinci-resolve': { depth: 'files', how: 'Reading your exported timeline and video' }
 }
 
 /** What a "soon" app means today (the picker's line under Soon, ≤ 12 words): its lessons run, screen only. */

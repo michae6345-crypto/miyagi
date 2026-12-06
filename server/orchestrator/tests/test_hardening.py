@@ -197,3 +197,24 @@ def test_a_selection_is_never_recorded_and_dropped_while_off(engine, monkeypatch
     assert not engine.engine.selwatch.on() and not engine.engine.selwatch._tasks and not engine.engine.selwatch.held
     assert vscode_ext._latest.get("selection") is None or vscode_ext._latest.get("selection") == before
     assert not any(e.get("type") == "selection" for e in vscode_ext.recent_events(0))
+
+
+def test_figma_plugin_route_is_the_one_tokenless_write(engine, monkeypatch):
+    """Dec 6: the miyagi Figma plugin's iframe can't send the token and sends Origin: null. /figma/state alone takes
+    it, from this Mac only, and only replaces the Figma document the checks read."""
+    from server.workspace import figma_state
+
+    monkeypatch.setattr(main, "ENGINE_TOKEN", TOKEN)
+    figma_state.reset()
+    c = TestClient(engine.app, base_url=BASE, client=LOCAL)
+    doc = {"file": "Landing", "page": "Page 1", "nodes": []}
+    pre = c.options("/figma/state", headers={"Origin": "null", "Access-Control-Request-Method": "POST"})
+    assert pre.status_code == 204 and pre.headers["access-control-allow-origin"] == "*"
+    r = c.post("/figma/state", json=doc, headers={"Origin": "null"})
+    assert r.status_code in (200, 422), r.text  # reached figma_state (422: this minimal doc's shape refused)
+    assert c.post("/figma/state", json=doc, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert c.post("/end", json={}, headers={"Origin": "null"}).status_code == 403  # every other write still guarded
+    lan = TestClient(engine.app, base_url=BASE, client=("192.168.1.20", 50000))
+    assert lan.post("/figma/state", json=doc, headers={"Origin": "null"}).status_code == 403
+    big = b'{"x": "' + b"a" * (5 * 1024 * 1024 + 10) + b'"}'
+    assert c.post("/figma/state", content=big, headers={"Origin": "null", "Content-Type": "application/json"}).status_code == 413

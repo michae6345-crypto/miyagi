@@ -175,6 +175,139 @@ async def _act_godot(s: Any) -> None:
         await _say(s, "Opening the lesson's project in Godot")
 
 
+# ------------------------------------------------------------------ RStudio, Arduino IDE, Unity (Dec 6, integrations)
+# A lesson whose step files are this app's (a .R / .Rmd script, an .ino sketch, a Unity scene or C# script) gets
+# "<App> is ready" / "Open <file> in <App>?" / Open in <App> when the setup scan found the app. The button makes the
+# file (or the Unity project) in the lesson folder when it is missing, then opens it, so the learner's saves land where
+# the checks read them. rows: the setup scan's tool ids that mean this app.
+FILE_APPS: dict[str, dict] = {
+    "rstudio": {"label": "RStudio", "exts": (".r", ".rmd", ".qmd"), "rows": ("rstudio", "r"), "mac_app": "RStudio"},
+    "arduino-ide": {"label": "Arduino IDE", "exts": (".ino",), "rows": ("arduino-ide", "arduino", "arduino-cli"),
+                    "mac_app": "Arduino IDE"},
+    "unity": {"label": "Unity", "exts": (".unity", ".cs", ".prefab"), "rows": ("unity", "unity-hub"), "mac_app": ""},
+}
+_STARTERS = {
+    ".r": "# {title}\n",
+    ".rmd": "---\ntitle: \"{title}\"\noutput: html_document\n---\n",
+    ".qmd": "---\ntitle: \"{title}\"\n---\n",
+    ".ino": "void setup() {{\n  // runs once\n}}\n\nvoid loop() {{\n  // runs again and again\n}}\n",
+}
+
+
+def file_app(s: Any) -> tuple[str, str] | None:
+    """(app id, the step file name) for an RStudio / Arduino / Unity lesson, else None: the first step file (or
+    target / check file) with the app's extension, a bare safe name."""
+    for st in _steps(s):
+        files = [st.get("file")] + [x.get("file") for x in (st.get("checks") or []) + (st.get("targets") or [])
+                                    if isinstance(x, dict)]
+        for f in files:
+            if not isinstance(f, str):
+                continue
+            for app, spec in FILE_APPS.items():
+                ext = next((e for e in spec["exts"] if f.strip().lower().endswith(e)), None)
+                if ext and (name := safe_name(f.strip(), ext)):
+                    return app, name
+    return None
+
+
+def file_app_path(s: Any) -> Path | None:
+    """Where the step file lives: an Arduino sketch in its own folder (Blink/Blink.ino, Arduino's rule), a Unity file
+    under Assets/, anything else in the lesson folder."""
+    hit = file_app(s)
+    if hit is None:
+        return None
+    app, name = hit
+    if app == "arduino-ide":
+        return _inside(getattr(s, "workdir", None), f"{name[:-4]}/{name}") if name[:-4].strip() else None
+    if app == "unity":
+        sub = "Assets/Scenes" if name.lower().endswith(".unity") else "Assets/Scripts" if name.lower().endswith(".cs") \
+            else "Assets/Prefabs"
+        return _inside(getattr(s, "workdir", None), f"{sub}/{name}")
+    return _inside(getattr(s, "workdir", None), name)
+
+
+def unity_editor(glob_root: str = "/Applications/Unity/Hub/Editor") -> str | None:
+    """The newest Unity editor Unity Hub installed (…/Editor/<version>/Unity.app/Contents/MacOS/Unity)."""
+    import glob
+
+    found = sorted(glob.glob(f"{glob_root}/*/Unity.app/Contents/MacOS/Unity"))
+    return found[-1] if found else None
+
+
+def file_app_argv(app: str, path: Path, folder: Path, platform: str | None = None, editor: str | None = None) -> list[str] | None:
+    import sys
+
+    plat = platform or sys.platform
+    if app == "unity":
+        exe = editor or (unity_editor() if plat == "darwin" else None)
+        if not exe:
+            return None
+        made = (folder / "Assets").is_dir() and (folder / "ProjectSettings").is_dir()
+        return [exe, "-projectPath" if made else "-createProject", str(folder)]
+    if plat == "darwin":
+        return ["open", "-a", FILE_APPS[app]["mac_app"], str(path)]
+    return ["xdg-open", str(path)] if not plat.startswith("win") else ["cmd", "/c", "start", "", str(path)]
+
+
+def _file_app_card(s: Any, items: list[dict]) -> dict | None:
+    hit, path = file_app(s), file_app_path(s)
+    if hit is None or path is None:
+        return None
+    spec = FILE_APPS[hit[0]]
+    row = next((it for it in items or [] if isinstance(it, dict) and str(it.get("tool") or "").lower() in spec["rows"]), None)
+    if row is None or row.get("using") or not (row.get("ok") or row.get("installed") or row.get("haveIt")):
+        return None
+    try:
+        from server.workspace import setup as S
+
+        card = S.setup_card([row])
+    except Exception:  # noqa: BLE001
+        log.exception("open_in_app: %s setup card failed", hit[0])
+        return None
+    word = spec["label"]
+    what = "this lesson's project" if hit[0] == "unity" else path.name
+    card.update(title=f"{word} is ready", body=_short(f"Open {what} in {word}?", f"Open the lesson's file in {word}?"),
+                actions=["open_in_app"])
+    setup = card.setdefault("setup", {})
+    setup["actionLabels"] = {"open_in_app": f"Open in {word}"}
+    setup["holdVideo"] = False
+    return card
+
+
+async def _act_file_app(s: Any) -> None:
+    hit, path = file_app(s), file_app_path(s)
+    if hit is None or path is None:
+        await _say(s, "This lesson has no file to open.")
+        return
+    app, spec = hit[0], FILE_APPS[hit[0]]
+    word = spec["label"]
+    folder = Path(getattr(s, "workdir", "")).expanduser()
+    st = _state(s)
+    async with st["lock"]:
+        last = st["launched"].get(str(path))
+        if last is not None and _now(s) - last < LAUNCH_GRACE_S:
+            await _say(s, f"{word} is opening. Give it a moment.")
+            return
+        if app != "unity" and not path.exists():
+            title = str(((getattr(s, "graph", None) or {}).get("lesson") or {}).get("title") or "miyagi lesson")
+            starter = _STARTERS.get(path.suffix.lower(), "").format(title=title.replace('"', "'"))
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(starter, encoding="utf-8")
+            except OSError:
+                await _say(s, f"Couldn't make {path.name}. Try again.")
+                return
+        argv = file_app_argv(app, path, folder)
+        ws = getattr(s, "workspace", None)
+        if argv is None or ws is None or not ws.run(argv):
+            await _say(s, f"Couldn't start {word}. Try again.")
+            return
+        st["launched"][str(path)] = _now(s)
+        log.info("open_in_app: opened %s in %s", path, word)
+        await _say(s, _short(f"Opening {path.name} in {word}" if app != "unity" else f"Opening the project in {word}",
+                             f"Opening {word}"))
+
+
 def safe_name(raw: Any, suffix: str) -> str | None:
     """raw when it is a bare file name ending in suffix ([A-Za-z0-9 _.-] only), else None: never an absolute path, a
     '..', a slash, a hidden file or an empty stem."""
@@ -350,6 +483,8 @@ def open_card(s: Any, items: list[dict]) -> dict | None:
         return _sheet_card(s, items)
     if is_godot_lesson(s):
         return _godot_card(s, items)
+    if file_app(s) is not None and not is_blender_lesson(s):
+        return _file_app_card(s, items)
     path = blend_path(s)
     if path is None:
         return None
@@ -457,6 +592,9 @@ async def _act(s: Any, text: str | None) -> None:
         return
     if is_godot_lesson(s) and tool in ("", GODOT):
         await _act_godot(s)
+        return
+    if (fa := file_app(s)) is not None and not is_blender_lesson(s) and tool in ("", fa[0], *FILE_APPS[fa[0]]["rows"]):
+        await _act_file_app(s)
         return
     if tool and tool != TOOL:
         await _say(s, OTHER_APP)
