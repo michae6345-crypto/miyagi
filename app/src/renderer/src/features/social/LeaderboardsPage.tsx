@@ -16,7 +16,7 @@ import { Segmented } from '../../core/ui/controls'
 import { setPage } from '../shell/store'
 import { PageFrame } from '../shell/ui'
 import { daysLeft, type Board, type Entry } from './model'
-import { Avatar, Gate, LeagueBadge, leagueColor, Note, rankColor, useMyBon } from './parts'
+import { Avatar, Gate, LeagueBadge, leagueColor, Medal, medalWash, Note, rankColor, useMyBon } from './parts'
 import { loadBoard, loadSocial, setGlobal, useSocial } from './store'
 
 type Tab = 'league' | 'friends'
@@ -225,7 +225,7 @@ function FriendsView({ board }: { board: Board | null | undefined }): ReactNode 
 function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: string }): ReactNode {
   const mine = useMyBon()
   return (
-    <ol data-social-list className="m-0 flex list-none flex-col p-0" style={{ marginTop: 22 }}>
+    <ol data-social-list className="m-0 flex list-none flex-col p-0" style={{ marginTop: 22, gap: 4 }}>
       {entries.map((e, i) => (
         <Fragment key={e.id}>
           <li
@@ -236,7 +236,7 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
               minHeight: 60,
               padding: '0 14px',
               borderRadius: 14,
-              background: e.you ? `color-mix(in srgb, ${tint} 55%, transparent)` : undefined
+              background: e.you ? `color-mix(in srgb, ${tint} 55%, transparent)` : medalWash(e.rank)
             }}
           >
             <Rank rank={e.rank} />
@@ -272,6 +272,7 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
 }
 
 function Rank({ rank }: { rank: number | null }): ReactNode {
+  if (rank === 1 || rank === 2 || rank === 3) return <Medal rank={rank} />
   const medal = rankColor(rank)
   return (
     <span
