@@ -69,7 +69,9 @@ test.describe('home for a demo', () => {
     expect(text).not.toMatch(/(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d+/)
     const rail = page.locator('[data-home-rail]')
     if (await rail.count()) expect((await rail.innerText()).trim()).not.toBe('')
-    await expect(page.locator('[data-home-ready] [data-lesson] [aria-hidden] svg')).toHaveCount(0)
+    // No decorative icons on the lesson cards. The card's picture (plans/Thumb: an aria-hidden span marked data-thumb)
+    // is an SVG too, and it belongs there, so it doesn't count.
+    await expect(page.locator('[data-home-ready] [data-lesson] [aria-hidden]:not([data-thumb]) svg')).toHaveCount(0)
   })
 
   test('a new learner gets one lesson to start, and Start lesson sends its goal', async ({ page }) => {
