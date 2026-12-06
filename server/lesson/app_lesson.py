@@ -128,6 +128,28 @@ def _kept(c, app: str) -> bool:
         or app_state_file(f)  # Dec 6: a PSD's layers, a video timeline, figma-state.txt ... (app_state_file)
 
 
+# Apps whose lessons are written in code (a sketch, a script, a model file): a text lesson in one of them keeps the code
+# builder (code in every step). Every other app app_in_text finds is a GUI app (Blender, Excel, Figma, FreeCAD...).
+CODE_APPS = frozenset({"arduino-ide", "godot", "openscad", "matlab", "unity"})
+
+
+def gui_app(text: str) -> str | None:
+    """Dec 6 (Michael's "Blender viewport" text lesson failed with "no code"): the GUI app a "Just teach me" goal is
+    done in, else None. The goal names the app ("Teach a complete beginner the Blender viewport"), it is not a code
+    app (CODE_APPS) and the goal is not about code ("Automate Excel with Python openpyxl" stays a code lesson)."""
+    t = str(text or "")
+    app = work_app({"lesson": {"title": "", "goal": t, "mode": "lesson"}})
+    if not app or app in CODE_APPS or CODE_TITLE.search(t):
+        return None
+    return app
+
+
+def gradable(c, app: str) -> bool:
+    """Can a check in an app lesson grade the step? It says what passes (a pattern), and adapt keeps it: a screen
+    check, or a file_contains on the app's own state (a Blender scene dump, a workbook, an app state file)."""
+    return isinstance(c, dict) and bool(str(c.get("pattern") or "").strip()) and _kept(c, app)
+
+
 def adapt(graph: dict, *, force: bool = False) -> dict:
     """In place for an app lesson (see the module doc); any other lesson is returned untouched. force: the lesson was
     already judged an app lesson (its step 1 went out as one, builder first-step path): its code check is not redone."""
