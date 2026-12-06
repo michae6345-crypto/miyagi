@@ -201,11 +201,40 @@ def test_a_later_command_line_still_ends_a_run(line):
     (0, ["Predictions:"], "pass"),
     (1, ["Traceback (most recent call last):", "SyntaxError: invalid syntax"], "fail"),
     (None, [], "pending"),                                                     # no exit status, nothing shown
+    (129, ["Predictions:"], "pending"),                                        # its terminal was closed under it
 ])
 def test_t5_cp12_vscode_run_reports_never_pass_an_interrupted_run(code, lines, status):
     from server.checks.evaluator import run_output
 
     assert terminal_run.verdict(code, lines, [r"Predictions"], run_output)[0] == status
+
+
+def test_follow_a_run_whose_terminal_was_closed_ends_and_is_never_typed_again(tmp_path):
+    """Real VS Code 1.149: closing the terminal while the command runs fires no end of it, so Run it for me waited
+    900 s. The companion now ends it (exit 129, terminalClosed): follow() returns at once and doesn't retype it."""
+    import asyncio
+
+    end = {"id": 6, "commandLine": "python3 main.py", "exitCode": 129, "running": False, "terminal": "Miyagi",
+           "cwd": str(tmp_path), "outputTail": ["serving"], "startedAt": 1, "terminalClosed": True}
+
+    class Vx:
+        @staticmethod
+        def recent_events(since):
+            return [{"seq": 1, "type": "command_end", "command": end, "folders": [str(tmp_path)]}][since:]
+
+    resent = []
+
+    async def resend():
+        resent.append(1)
+        return True
+
+    async def no_sleep(_s):
+        return None
+
+    out = asyncio.run(terminal_run.follow(Vx, "python3 main.py", str(tmp_path), 0, same=lambda a, b: a == b,
+                                          alive=lambda: True, resend=resend, sleep=no_sleep))
+    assert out["why"] == "ended" and out["end"]["exitCode"] == 129 and not resent
+    assert terminal_run.interrupted(129)
 
 
 # ------------------------------------------------------------------ T3-CP16: run step "No Python error shown"
@@ -230,6 +259,7 @@ def test_t3_cp16_no_error_row_waits_for_the_run_on_a_hidden_terminal():
 
 
 @pytest.mark.parametrize("code,tail", [(130, ["epoch 0 loss 0.81", "^C"]),
+                                       (129, ["epoch 0 loss 0.81"]),  # its terminal was closed under it
                                        (1, ["Traceback (most recent call last):", "KeyboardInterrupt"])])
 def test_t5_cp12_a_stopped_run_is_not_a_python_error(code, tail):
     """A run the learner (or the venv activation) stopped with ^C prints "Traceback … KeyboardInterrupt": the "No

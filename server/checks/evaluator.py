@@ -2253,9 +2253,10 @@ def _on_run_output(check: dict, ctx: RunContext, absent: bool) -> CheckResult:
 
 
 def _stopped(ctx: RunContext) -> bool:
-    """The step's last run was stopped by Ctrl+C: exit 130, or its output ends with ^C / KeyboardInterrupt
-    (server.orchestrator.terminal_run.interrupted's rule, kept here so the checks import nothing of the engine)."""
-    if ctx.exit_code == 130:
+    """The step's last run was stopped by Ctrl+C: exit 130 (129: its terminal was closed), or its output ends with ^C /
+    KeyboardInterrupt (server.orchestrator.terminal_run.interrupted's rule, kept here so the checks import nothing of
+    the engine)."""
+    if ctx.exit_code in (130, 129):
         return True
     if ctx.exit_code == 0:
         return False

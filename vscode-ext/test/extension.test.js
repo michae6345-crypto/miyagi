@@ -404,6 +404,32 @@ test('cleanOutput strips ANSI/OSC and collapses carriage returns', () => {
   assert.deepEqual(_internal.tailLines('1\n2\n\n'), ['1', '2']);
 });
 
+test('a terminal closed while its command runs ends that command (exit 129, terminalClosed); a late end is ignored', async (t) => {
+  const s = await setup(t);
+  await s.req('POST', '/terminal', { show: true });
+  const term = s.ctl.terminals[0];
+  const other = s.ctl.terminals.length; // a second terminal whose command keeps running
+  s.vscode.window.createTerminal({ name: 'zsh' });
+  const run = s.ctl.startCommand(term, 'python app.py', ['serving\r\n'], s.dir);
+  s.ctl.startCommand(s.ctl.terminals[other], 'sleep 100', [], s.dir);
+  await waitFor(() => s.engine.events.filter((e) => e.type === 'command_start').length === 2);
+  term.exitStatus = { code: undefined, reason: 3 };
+  s.ctl.ev.closeTerminal.fire(term);
+  const ev = await waitFor(() => s.engine.events.find((e) => e.type === 'command_end'));
+  assert.equal(ev.command.commandLine, 'python app.py');
+  assert.equal(ev.command.exitCode, 129);
+  assert.equal(ev.command.running, false);
+  assert.equal(ev.command.terminalClosed, true);
+  assert.deepEqual(ev.command.outputTail, ['serving']);
+  assert.ok(s.engine.events.find((e) => e.type === 'terminal' && e.closed === 'Miyagi'));
+  const st = (await s.req('GET', '/state')).body.lastCommand;
+  assert.equal(st.commandLine, 'sleep 100', 'the other terminal\'s later command stays the last one');
+  assert.equal(st.running, true);
+  run.end(undefined); // VS Code reporting it after all: no second command_end
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(s.engine.events.filter((e) => e.type === 'command_end').length, 1);
+});
+
 // t9 V11: mnist.ipynb opened as raw JSON in a text editor. A notebook opens in the notebook editor, the engine's line
 // (a line of the .ipynb JSON) selects its cell, and /apply + /save never go through a raw JSON text buffer.
 const NB = JSON.stringify({

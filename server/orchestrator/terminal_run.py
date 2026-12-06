@@ -39,13 +39,15 @@ ACT_GRACE_S = 1.0  # a failed end: how long to look for an activation that ran r
 UNSEEN_S = 12.0  # VS Code reported nothing from that window at all (no shell integration): stop watching
 LIVE_PASS_S = 4.0  # the step's command still running this long (a server, an input() loop): the run row passes
 SIGINT_EXIT = 130  # 128 + SIGINT: the shell's status for ^C (Python exits that way on KeyboardInterrupt too)
+SIGHUP_EXIT = 129  # 128 + SIGHUP: its terminal closed under it (the companion's command_end with terminalClosed)
 _INTERRUPT = re.compile(r"^\s*\^C|^\s*KeyboardInterrupt\b")
 _ACTIVATE = re.compile(r"\bactivate\b")  # `source …/.venv/bin/activate`, `conda activate x`
 
 
 def interrupted(code: Any, lines: Iterable[Any] | None = ()) -> bool:
-    """Stopped before it finished: exit 130 (Ctrl+C), or ^C / KeyboardInterrupt at the end of its output."""
-    if code == SIGINT_EXIT:
+    """Stopped before it finished: exit 130 (Ctrl+C) or 129 (its terminal was closed), or ^C / KeyboardInterrupt at
+    the end of its output."""
+    if code in (SIGINT_EXIT, SIGHUP_EXIT):
         return True
     if code == 0:
         return False
@@ -207,6 +209,8 @@ async def follow(vx: Any, cmd: str, workdir: str, seq: int, *, same: Callable[[s
             code, tail = end.get("exitCode"), end.get("outputTail") or []
             end_t = end_t or now
             quick = not retried and now - sent <= RETRY_WINDOW_S
+            if end.get("terminalClosed"):
+                return out("ended")  # the learner closed the terminal: never type it again into a new one
             if quick and (interrupted(code, tail) or (activated and code not in (0, None))):
                 last = end
                 if await again("was interrupted" if interrupted(code, tail) else "ran before the .venv was activated"):
