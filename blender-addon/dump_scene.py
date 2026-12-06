@@ -61,7 +61,11 @@ def main(argv: list[str] | None = None) -> int:
         print("dump_scene.py: Blender could not open the .blend", file=sys.stderr)
         return 3
     mod = load_scene_dump()
-    write_atomic(rest[0], mod.to_json(mod.dump(bpy.context)))
+    doc = mod.dump(bpy.context)
+    if bpy.data.filepath:
+        # The file as saved, just read: nothing is unsaved. Blender 4.x in --background reports every file dirty.
+        doc["is_dirty"] = False
+    write_atomic(rest[0], mod.to_json(doc))
     return 0
 
 

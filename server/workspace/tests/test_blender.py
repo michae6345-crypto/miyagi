@@ -327,6 +327,21 @@ def test_scene_dump_edit_mode_uvs_come_from_the_edit_mesh(scene_dump, monkeypatc
     assert scene_dump._uv(me) is None
 
 
+def test_cli_dump_of_a_saved_file_is_never_dirty(tmp_path, monkeypatch):
+    """Blender 4.x --background reports every file it opened as dirty; the file just read has nothing unsaved."""
+    cli = _load("miyagi_dump_cli_dirty", ADDON / "dump_scene.py")
+    bpy = types.ModuleType("bpy")
+    bpy.data = types.SimpleNamespace(filepath=str(tmp_path / "mug.blend"), is_dirty=True)
+    bpy.context = object()
+    monkeypatch.setitem(sys.modules, "bpy", bpy)
+    fake = types.SimpleNamespace(dump=lambda ctx: {"dump": "dump_scene.py 1", "is_dirty": True},
+                                 to_json=lambda doc: json.dumps(doc))
+    monkeypatch.setattr(cli, "load_scene_dump", lambda: fake)
+    out = tmp_path / "mug.scene.json"
+    assert cli.main(["blender", "-b", str(tmp_path / "mug.blend"), "--", str(out)]) == 0
+    assert json.loads(out.read_text())["is_dirty"] is False
+
+
 def test_scene_dump_socket_values(scene_dump):
     assert scene_dump._socket_value(True) is True
     assert scene_dump._socket_value(3) == 3
