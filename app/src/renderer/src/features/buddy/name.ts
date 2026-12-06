@@ -36,7 +36,7 @@ export const NAME: string | undefined = fromStage() ?? PICKED
 export const words = {
   /** Setup's step. */
   stepTitle: NAME ? `Meet ${NAME}` : 'Pick your buddy’s color',
-  stepBody: NAME ? 'It points things out and answers when you ask. Pick its color.' : 'It points things out and answers when you ask.',
+  stepBody: 'Your buddy while you learn. It shows you where to look.',
   stepLater: 'You can change it later in Settings.',
   /** Settings > General. */
   group: NAME ?? 'Buddy',
