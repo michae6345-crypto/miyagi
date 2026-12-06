@@ -24,8 +24,10 @@ const MIN_TARGET = 24
 
 export const skinTitle = (name: SkinName): string => name.charAt(0).toUpperCase() + name.slice(1)
 
-export function BuddyPreview({ size = 132 }: { size?: number }): ReactNode {
-  const name = useSkinName()
+/** `value`: show this color instead of the saved one (Settings' staged pick, waiting for Apply). */
+export function BuddyPreview({ size = 132, value }: { size?: number; value?: SkinName }): ReactNode {
+  const saved = useSkinName()
+  const name = value ?? saved
   const picks = useSkinPicks()
   const reduced = useReducedMotion() ?? false
   const [beam, setBeam] = useState(false)
@@ -59,14 +61,17 @@ export function BuddyPreview({ size = 132 }: { size?: number }): ReactNode {
     <div ref={body} data-part="buddy-preview" style={{ width: size, height: size }}>
       {/* A new color lands with a small hop. */}
       <motion.div key={name} initial={reduced || picks === 0 ? false : { y: size * 0.08, scale: 0.9 }} animate={{ y: 0, scale: 1 }} transition={spring}>
-        <Character size={size} mood={beam ? 'happy' : 'calm'} look={beam ? undefined : look} />
+        <Character size={size} mood={beam ? 'happy' : 'calm'} look={beam ? undefined : look} skin={value ? SKINS[value] : undefined} />
       </motion.div>
     </div>
   )
 }
 
-export function BuddySwatches({ size = 30, gap = 14, name: showName = true }: { size?: number; gap?: number; name?: boolean }): ReactNode {
-  const name = useSkinName()
+/** `value` + `onPick`: a controlled picker (Settings stages the pick until Apply); left out, a pick saves at once (setup). */
+export function BuddySwatches({ size = 30, gap = 14, name: showName = true, value, onPick }: { size?: number; gap?: number; name?: boolean; value?: SkinName; onPick?: (s: SkinName) => void }): ReactNode {
+  const saved = useSkinName()
+  const name = value ?? saved
+  const choose = onPick ?? pickSkin
   const group = useRef<HTMLDivElement>(null)
   // Arrow keys move the pick, like any radio group.
   const onKey = (e: KeyboardEvent): void => {
@@ -75,7 +80,7 @@ export function BuddySwatches({ size = 30, gap = 14, name: showName = true }: { 
     e.preventDefault()
     const i = PICKS.indexOf(name)
     const next = PICKS[(Math.max(0, i) + step + PICKS.length) % PICKS.length]
-    pickSkin(next)
+    choose(next)
     group.current?.querySelector<HTMLElement>(`[data-swatch="${next}"]`)?.focus()
   }
   return (
@@ -95,7 +100,7 @@ export function BuddySwatches({ size = 30, gap = 14, name: showName = true }: { 
               data-no-drag
               data-swatch={p}
               data-on={on || undefined}
-              onClick={() => pickSkin(p)}
+              onClick={() => choose(p)}
               className="flex shrink-0 cursor-pointer items-center justify-center p-0"
               style={{
                 // The button is the hit area (at least MIN_TARGET); the dot inside is drawn at `size`.

@@ -7,7 +7,8 @@
  * Brand over the mock: "Connected" is a white tick and the word, never green (green only means passed); buttons are
  * the quiet outline; nothing pastel. The trim pass is kept: no Language (one option), no "Export my progress" twice.
  */
-import { stagePrefs, useStagedPrefs } from '../draft'
+import { stagePrefs, useStagedOther, useStagedPrefs } from '../draft'
+import { pickSkin, useSkinName } from '../../buddy/skin'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { openLibrary, openOnboarding } from '../../../core/surfaces'
@@ -122,13 +123,15 @@ function PanelLink({ label, to }: { label: string; to: Parameters<typeof setPage
 // ---- General ---------------------------------------------------------------------------------------------------------
 
 function BuddyRow(): ReactNode {
+  // bon's color is picked in setup; here a new pick waits for Apply like every other setting (founder, Dec 6).
+  const [pick, setPick] = useStagedOther('bon-color', [useSkinName(), pickSkin])
   return (
     <Row
       label={buddyWords.row}
       right={
         <span data-settings-buddy className="flex shrink-0 items-center gap-[10px]">
-          <BuddyPreview size={26} />
-          <BuddySwatches size={18} gap={1} name={false} />
+          <BuddyPreview size={26} value={pick} />
+          <BuddySwatches size={18} gap={1} name={false} value={pick} onPick={setPick} />
         </span>
       }
     />
