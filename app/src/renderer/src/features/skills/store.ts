@@ -52,6 +52,8 @@ type State = {
   tools: boolean
   /** The Map's zoom (round 3): one card per track, the skills, or the skills with their steps. */
   zoom: MapZoom
+  /** v5: the topic (a graph track id) whose page is open; `selected` then a skill's page over it. */
+  group?: string
 }
 
 const KEY = { view: 'miyagi.skills.view', goal: 'miyagi.skills.goal', acked: 'miyagi.skills.acked', played: 'miyagi.skills.played' } as const
@@ -114,6 +116,16 @@ export function setView(view: SkillsView): void {
 export const setZoom = (zoom: MapZoom): void => set({ zoom })
 export const setQuery = (query: string): void => set({ query })
 export const select = (id?: string): void => set({ selected: id })
+/** v5: open a topic's page (closes any skill page); undefined goes back to the Skills home. */
+export const openGroup = (group?: string): void => set({ group, selected: undefined })
+/** v5: one step back: the skill page, then the topic page. False when already home. */
+export function goBack(): boolean {
+  const s = get()
+  if (s.selected) set({ selected: undefined })
+  else if (s.group) set({ group: undefined })
+  else return false
+  return true
+}
 export const openPicker = (): void => set({ picker: true, selected: undefined })
 export const closePicker = (): void => set({ picker: false })
 export const showTools = (tools: boolean): void => set({ tools })

@@ -70,9 +70,10 @@ const { Lessons } = require('../src/renderer/src/features/library/Library') as t
 const { HomePage } = require('../src/renderer/src/features/library/home/Page') as typeof import('../src/renderer/src/features/library/home/Page')
 const { useLibrary } = require('../src/renderer/src/features/library/store') as typeof import('../src/renderer/src/features/library/store')
 const { useDash } = require('../src/renderer/src/features/dashboard/store') as typeof import('../src/renderer/src/features/dashboard/store')
-const { PathView, Peek } = require('../src/renderer/src/features/skills/flat/views') as typeof import('../src/renderer/src/features/skills/flat/views')
+const { SkillPage, GroupPage } = require('../src/renderer/src/features/skills/v5/views') as typeof import('../src/renderer/src/features/skills/v5/views')
+const { groupsOf } = require('../src/renderer/src/features/skills/v5/model') as typeof import('../src/renderer/src/features/skills/v5/model')
+const { PrimaryButton } = require('../src/renderer/src/core/ui/buttons') as typeof import('../src/renderer/src/core/ui/buttons')
 const { buildSkillGraph } = require('../src/renderer/src/features/skills/model') as typeof import('../src/renderer/src/features/skills/model')
-const { QuietButton } = require('../src/renderer/src/core/ui/buttons') as typeof import('../src/renderer/src/core/ui/buttons')
 const { useShell } = require('../src/renderer/src/features/shell/store') as typeof import('../src/renderer/src/features/shell/store')
 const model = require('../src/renderer/src/features/lesson-card/model') as typeof import('../src/renderer/src/features/lesson-card/model')
 const card = require('../src/renderer/src/features/lesson-card/Card') as typeof import('../src/renderer/src/features/lesson-card/Card')
@@ -158,14 +159,9 @@ const click = (el: El | undefined): void => {
   ;(el!.props.onClick as (e: unknown) => void)({ stopPropagation: () => {}, preventDefault: () => {}, currentTarget: null, target: null })
 }
 
-const clickWith = (el: El | undefined, over: Record<string, unknown>): void => {
-  assert.ok(el, 'the element to click is there')
-  ;(el!.props.onClick as (e: unknown) => void)({ stopPropagation: () => {}, preventDefault: () => {}, currentTarget: null, target: null, detail: 1, ...over })
-}
-/** The lesson link (its button) with this text, inside `within`. */
-const linkIn = (within: El | El[] | undefined, text: string): El | undefined =>
-  walk(within as React.ReactNode).find((e) => e.type === 'button' && e.props['data-lesson-card-link'] !== undefined && e.props.children === text)
-const rowOf = (els: El[], id: string): El | undefined => els.find((e) => e.type === 'tr' && e.props['data-skills-row'] === id)
+/** A lesson stop on a skill page's path (plans/Path LessonPath), by its lesson's title. */
+const stopOf = (els: El[], title: string): El | undefined => els.find((e) => e.type === 'button' && e.props['data-plan-lesson'] !== undefined && String(e.props['aria-label']).includes(`: ${title}`))
+const ctxOf = (g: import('../src/renderer/src/features/skills/model').SkillGraph) => ({ g, items: [], next: [], now: Date.now() })
 type GraphLesson = import('../src/renderer/src/features/skills/model').SkillGraphLesson
 /** The ui-v4 skill graph, with these skills' lessons replaced. */
 const graph = (lessons: Record<string, GraphLesson[]> = {}): import('../src/renderer/src/features/skills/model').SkillGraph => {
@@ -598,30 +594,29 @@ describe('entry points open the card for the right lesson', () => {
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
     assert.equal(sends.length, 0)
   })
-  test('Skills table: the Lesson cell opens THAT lesson card; the row itself still opens the peek', () => {
+  test('Skill page: a lesson stop opens THAT lesson card; a topic stop opens the skill page', () => {
     useLibrary.setState({ items: [] })
-    const opened: string[] = []
-    const els = walk(h(PathView, { g: graph(), query: '', onOpen: (id: string) => opened.push(id) }))
+    const g = graph()
+    const els = walk(h(SkillPage, { ctx: ctxOf(g), n: g.byId['np.broadcast'], back: 'Skills', onBack: () => {}, onSkill: () => assert.fail('a lesson stop opened a skill') }))
     // ui-v4's pick is Broadcasting, to continue at "The forward pass": a catalog lesson (Neural networks, lesson 4).
-    const row = rowOf(els, 'np.broadcast')
-    let stopped = false
-    clickWith(linkIn(row, 'The forward pass, step 5'), { stopPropagation: () => (stopped = true) })
-    assert.equal(stopped, true) // the link stops at itself: the row's peek does not open too
+    click(stopOf(els, 'The forward pass'))
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: 'neural-networks', index: 3 })
     assert.equal(planById('neural-networks')!.lessons[3].title, 'The forward pass')
-    assert.deepEqual(opened, [])
-    // The row's own click is what it was: the skill's peek.
-    click(row)
+    // The skill's own stop on its topic's path opens the skill's page (not a lesson).
+    const opened: string[] = []
+    const topic = groupsOf(g).find((x) => x.id === g.byId['np.broadcast'].track)!
+    const stops = walk(h(GroupPage, { ctx: ctxOf(g), group: topic, onBack: () => {}, onSkill: (id: string) => opened.push(id) }))
+    click(stops.find((e) => e.type === 'button' && e.props['data-skill-card'] === 'np.broadcast'))
     assert.deepEqual(opened, ['np.broadcast'])
   })
-  test('Skills table: a skill whose lesson is saved opens the saved lesson card by its library id', () => {
+  test('Skill page: a skill whose lesson is saved opens the saved lesson card by its library id', () => {
     useLibrary.setState({ items: [] })
     const g2 = graph({ 'nn.layer': [{ lessonId: 'lc-c-strings', libraryId: 'lc_c_strings', title: 'Strings', stepIds: [], inProgress: true }] })
-    const els = walk(h(PathView, { g: g2, query: '', onOpen: () => assert.fail('the row opened') }))
-    click(linkIn(rowOf(els, 'nn.layer'), 'Strings'))
+    const els = walk(h(SkillPage, { ctx: ctxOf(g2), n: g2.byId['nn.layer'], back: 'Skills', onBack: () => {}, onSkill: () => assert.fail('a lesson stop opened a skill') }))
+    click(stopOf(els, 'Strings'))
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
   })
-  test('Skills peek: each lesson opens its own card; Continue still starts the saved lesson in one click', async () => {
+  test('Skill page: each lesson opens its own card; Continue still starts the saved lesson in one click', async () => {
     useLibrary.setState({ items: [] })
     const g2 = graph({
       'nn.layer': [
@@ -629,15 +624,15 @@ describe('entry points open the card for the right lesson', () => {
         { lessonId: 'lesson-fwd', title: 'The forward pass', stepIds: [], inProgress: false }
       ]
     })
-    const els = walk(h(Peek, { g: g2, id: 'nn.layer', now: Date.now(), onClose: () => {}, onOpen: () => assert.fail('a lesson link opened a skill') }))
-    click(linkIn(els, 'Strings'))
+    const els = walk(h(SkillPage, { ctx: ctxOf(g2), n: g2.byId['nn.layer'], back: 'Skills', onBack: () => {}, onSkill: () => assert.fail('a lesson stop opened a skill') }))
+    click(stopOf(els, 'Strings'))
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_strings' })
-    click(linkIn(els, 'The forward pass'))
+    click(stopOf(els, 'The forward pass'))
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: 'neural-networks', index: 3 })
     store.closeLessonCard(false)
     // Continue (nn.layer is practicing) is the skill's start, never the card: library.start on the lesson in progress.
-    const go = els.find((e) => e.type === QuietButton && e.props.label === 'Continue')
-    assert.ok(go, 'the peek still has its Continue')
+    const go = els.find((e) => e.type === PrimaryButton && e.props.label === 'Continue')
+    assert.ok(go, 'the skill page has its Continue')
     mock.timers.enable({ apis: ['setTimeout'] })
     try {
       click(go)
