@@ -1110,7 +1110,8 @@ the engine skips to its next fallback, so the video watch needs at least one of 
 
 `social.py` (mounted in `app.py`): invite codes, friend requests, one-to-one chat (90 days), blocks, reports (a year),
 steps per day, and weekly leagues (groups of 30, top 7 move up, nobody moves down). Auth: the signed-in learner's
-Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Its own tables in the same
+Supabase access token as the Bearer token, checked by the same verifier as `/v1/link`. Only an explicit `18+` age band
+is an adult: no band or an unknown one counts as under 18 (first name only, no global board, no leagues). Its own tables in the same
 SQLite file; `/v1/account/delete` removes a user's social rows. Admin: `GET /v1/social/admin/reports`,
 `POST /v1/social/admin/hide/{id}` (off the global board), `POST /v1/social/admin/suspend/{id}` (the server refuses their
 chat sends and league joins with 403 `suspended`, and takes them off the global board and this week's group at once;

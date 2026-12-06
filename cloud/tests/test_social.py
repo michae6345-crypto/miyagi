@@ -110,6 +110,8 @@ def test_app_mounts_social(tmp_path, monkeypatch):
 def test_profile_defaults_and_names(env):
     c, clock, _ = env
     me = c.get("/v1/social/me", headers=H("sam")).json()
+    assert me["name"] == "Sam" and me["band"] == ""  # no band yet: counted as under 18, first name only
+    me = c.patch("/v1/social/me", json={"band": "18+"}, headers=H("sam")).json()
     assert me["name"] == "Sam R." and me["initial"] == "S" and me["global"] is False
     assert me["id"].startswith("u_") and "sub-" not in str(me) and len(me["code"]) == 8
     assert c.get("/v1/social/me", headers=H("ana")).json()["name"] == "Ana"
@@ -151,13 +153,13 @@ def test_request_accept_and_lists(env):
     assert r.json()["state"] == "requested"
     sam_view = c.get("/v1/social/friends", headers=H("sam")).json()
     maya_view = c.get("/v1/social/friends", headers=H("maya")).json()
-    assert [x["name"] for x in sam_view["outgoing"]] == ["Maya O."] and not sam_view["friends"]
-    assert [x["name"] for x in maya_view["incoming"]] == ["Sam R."]
+    assert [x["name"] for x in sam_view["outgoing"]] == ["Maya"] and not sam_view["friends"]  # no band: first names
+    assert [x["name"] for x in maya_view["incoming"]] == ["Sam"]
     sam_id = maya_view["incoming"][0]["id"]
     # The sender can't accept their own request.
     assert c.post(f"/v1/social/friends/{r.json()['friend']['id']}/accept", headers=H("sam")).status_code == 404
     assert c.post(f"/v1/social/friends/{sam_id}/accept", headers=H("maya")).json()["state"] == "friends"
-    assert [x["name"] for x in c.get("/v1/social/friends", headers=H("sam")).json()["friends"]] == ["Maya O."]
+    assert [x["name"] for x in c.get("/v1/social/friends", headers=H("sam")).json()["friends"]] == ["Maya"]
 
 
 def test_entering_their_code_accepts_their_request(env):
@@ -289,8 +291,8 @@ def test_friends_board(env):
     post_days(c, "eve", [("2026-12-02", 40)])
     post_days(c, "ana", [("2026-11-25", 30)])  # last week only
     b = c.get("/v1/social/leaderboard?board=friends", headers=H("sam")).json()
-    assert [(e["name"], e["rank"], e["reps"], e["you"]) for e in b["entries"]] == [
-        ("Maya O.", 1, 12, False), ("Leo P.", 2, 8, False), ("Sam R.", 2, 8, True), ("Ana", None, 0, False)]
+    assert [(e["name"], e["rank"], e["reps"], e["you"]) for e in b["entries"]] == [  # no bands: first names
+        ("Maya", 1, 12, False), ("Leo", 2, 8, False), ("Sam", 2, 8, True), ("Ana", None, 0, False)]
     assert b["you"] == {"rank": 2, "reps": 8, "of": 3}
     last = c.get("/v1/social/leaderboard?board=friends&week=last", headers=H("sam")).json()
     assert last["entries"][0]["name"] == "Ana" and last["week"]["start"] == "2026-11-23"
@@ -381,7 +383,7 @@ def test_export_has_your_data_and_nobody_elses_secrets(env):
     c.post(f"/v1/social/chats/{maya}", json={"text": "hi"}, headers=H("sam"))
     post_days(c, "sam", [("2026-12-01", 4)])
     out = c.get("/v1/social/export", headers=H("sam")).json()
-    assert out["profile"]["name"] == "Sam R." and out["friends"][0]["id"] == maya
+    assert out["profile"]["name"] == "Sam" and out["friends"][0]["id"] == maya
     assert out["chats"][maya][0]["text"] == "hi" and out["activity"] == [{"day": "2026-12-01", "reps": 4}]
     assert "sub-" not in str(out)  # no account id, ours or theirs
     assert out["kept"] == {"messages_days": 90, "reports_days": 365}
@@ -622,3 +624,54 @@ def test_a_database_from_before_suspend_gets_the_column(tmp_path):
     assert store.suspend("u_eveeveeve2", True, "2026-11-30") and store.profile("sub-eve")["suspended"] == 1
     social.SocialStore(path)  # a second start finds the column and changes nothing
     assert store.profile("sub-eve")["suspended"] == 1
+
+
+# ---- age: only an explicit 18+ is an adult ---------------------------------------------------------------------------------
+
+def names(c, who: str, board: str) -> list[str]:
+    return [e["name"] for e in c.get(f"/v1/social/leaderboard?board={board}", headers=H(who)).json()["entries"]]
+
+
+def test_no_band_counts_as_under_18(env):
+    """The app sends no band today: the server must not read that as an adult."""
+    c, _, _ = env
+    me = c.get("/v1/social/me", headers=H("sam")).json()
+    assert me["band"] == "" and me["name"] == "Sam" and me["global"] is False  # first name only
+    r = c.patch("/v1/social/me", json={"global": True}, headers=H("sam"))
+    assert r.status_code == 403 and r.json()["error"] == "teen_global"
+    join(c, "maya", 3)
+    post_days(c, "sam", [("2026-12-01", 9)])
+    out = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+    assert out["league"] is None and out["entries"] == [] and out["you"] is None
+    assert names(c, "maya", "global") == ["Maya O."] and names(c, "maya", "league") == ["Maya O."]
+    # The 18+ path stays: an explicit band, then the opt-in (one PATCH or two).
+    me = c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H("sam")).json()
+    assert me["name"] == "Sam R." and me["global"] is True
+    assert names(c, "maya", "global") == ["Sam R.", "Maya O."] and names(c, "maya", "league") == ["Sam R.", "Maya O."]
+
+
+def test_opted_in_without_a_band_drops_off_every_public_board(env):
+    """Learners who opted in while an empty band still counted as adult (live since Dec 5) keep global = 1 in the file:
+    the server reads them as under 18 everywhere, with no data migration. An unknown band counts the same."""
+    c, _, store = env
+    join(c, "maya", 3)
+    join(c, "sam", 9)
+    assert names(c, "maya", "league") == ["Sam R.", "Maya O."]
+    for band in ("", "adult"):
+        store.q("UPDATE social_profiles SET band = ? WHERE account = 'sub-sam'", (band,))
+        assert names(c, "maya", "global") == ["Maya O."] and names(c, "maya", "league") == ["Maya O."]
+        me = c.get("/v1/social/me", headers=H("sam")).json()
+        assert me["global"] is False and me["name"] == "Sam"
+        mine = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+        assert mine["league"] is None and mine["entries"] == []
+        assert c.get("/v1/social/leaderboard?board=global", headers=H("sam")).json()["you"] is None
+
+
+def test_clearing_the_band_turns_global_off(env):
+    c, _, store = env
+    join(c, "maya", 1)
+    join(c, "sam", 4)
+    me = c.patch("/v1/social/me", json={"band": ""}, headers=H("sam")).json()
+    assert me["global"] is False and me["name"] == "Sam"
+    assert store.profile("sub-sam")["global"] == 0
+    assert names(c, "maya", "league") == ["Maya O."]

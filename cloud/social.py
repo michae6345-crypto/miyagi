@@ -9,8 +9,10 @@ What it keeps: a display name, an invite code, the age band the app reports ("13
 friend graph, blocks, messages (90 days), steps passed per day (capped), reports. Never an email. Logs carry no names,
 no message text, no ids.
 
-Calm rules the API enforces, not just the UI: a teen is never on the global board; a block hides both ways and is never
-told; a declined request looks like a pending one to its sender; a wrong code and a blocked code answer the same 404.
+Calm rules the API enforces, not just the UI: only a learner whose band is "18+" counts as an adult; no band, an
+unknown one or "13-17" counts as under 18 (first name only, never on the global board or in the leagues), so an app that
+sends no band never puts a child on a public board. A block hides both ways and is never told; a declined request looks
+like a pending one to its sender; a wrong code and a blocked code answer the same 404.
 """
 
 from __future__ import annotations
@@ -118,7 +120,8 @@ GLOBAL_TOP = 50
 NAME_MAX = 24
 NAME_EVERY_S = 86400
 TEEN = "13-17"
-BANDS = ("", TEEN, "18+")
+ADULT = "18+"
+BANDS = ("", TEEN, ADULT)
 REPORT_REASONS = ("spam", "harassment", "other")
 # The bon colors a learner can pick in the app (features/buddy palette.ts PICKS) and its growth levels (growth.ts).
 BON_SKINS = ("sand", "butter", "peach", "pink", "lilac", "sky", "mint")
@@ -187,8 +190,13 @@ def default_name(claims: dict, teen: bool = False) -> str:
     return clean_name(f"{first} {initial}.") or first
 
 
+def adult(row: sqlite3.Row) -> bool:
+    """Only an explicit "18+" band is an adult. An empty band (the app may send none) or an unknown one counts as under 18."""
+    return row["band"] == ADULT
+
+
 def teen_name(name: str) -> str:
-    """A 13-17 learner is shown by first name only, whatever they type (docs/SOCIAL.md section 4)."""
+    """An under-18 learner (any band but 18+) is shown by first name only, whatever they type (docs/SOCIAL.md section 4)."""
     first = name.split(" ")[0].rstrip(".")
     return clean_name(first) or "Learner"
 
@@ -536,7 +544,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
         return await anyio.to_thread.run_sync(run, limiter=threads)
 
     def card(row: sqlite3.Row) -> dict:
-        name = teen_name(row["name"]) if row["band"] == TEEN else row["name"]
+        name = row["name"] if adult(row) else teen_name(row["name"])
         return {"id": row["pid"], "name": name, "initial": initial_of(name),
                 "bon": {"skin": row["bon_skin"], "level": int(row["bon_level"])}}
 
@@ -545,10 +553,10 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
 
     def may_join(row: sqlite3.Row) -> bool:
         """Whether this learner may be in the leagues and on the global board, if they opt in."""
-        return row["band"] != TEEN and not row["hidden"] and not row["suspended"]
+        return adult(row) and not row["hidden"] and not row["suspended"]
 
     def view(row: sqlite3.Row) -> dict:
-        return card(row) | {"code": row["code"], "global": bool(row["global"]) and row["band"] != TEEN, "band": row["band"]}
+        return card(row) | {"code": row["code"], "global": bool(row["global"]) and adult(row), "band": row["band"]}
 
     # ---- me ------------------------------------------------------------------
     @r.get("/me")
@@ -562,15 +570,15 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             if body.band is not None:
                 if body.band not in BANDS:
                     return err(400, "bad_band", "Unknown age band.")
-                # A teen band turns global off at once (and names show as first name only, card()); an adult band never
-                # turns global on by itself.
-                st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN 0 ELSE global END WHERE account = ?",
-                     (body.band, body.band, TEEN, sub))
-                if body.band == TEEN:
+                # Any band but 18+ turns global off at once (and names show as first name only, card()); an adult band
+                # never turns global on by itself.
+                st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN global ELSE 0 END WHERE account = ?",
+                     (body.band, body.band, ADULT, sub))
+                if body.band != ADULT:
                     st.leave_week(sub, week_bounds(clock())[0])
                 row = st.profile(sub)
             if body.global_ is not None:
-                if body.global_ and row["band"] == TEEN:
+                if body.global_ and not adult(row):
                     return err(403, "teen_global", "The global board is for learners 18 and over.")
                 if body.global_ and row["suspended"]:
                     return err(403, "suspended", "You can't join the leagues right now.")
@@ -838,7 +846,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
                 people = [sub] + [f for f in st.friends_of(sub) if not st.blocked_either(sub, f)]
             else:
                 people = [x["account"] for x in st.q("SELECT account FROM social_profiles WHERE global = 1 AND hidden = 0 AND suspended = 0 "
-                                                     "AND band != ?", (TEEN,))]
+                                                     "AND band = ?", (ADULT,))]
             reps = st.week_reps(people, start, end)
             names = {p: st.profile(p) for p in people}
             order = sorted(people, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
@@ -849,7 +857,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             of = sum(1 for _, n, _ in ranked if n > 0)
             you_row = next((e for e in entries if e["you"]), None)
             you = None
-            if board == "friends" or (mine["global"] and mine["band"] != TEEN):
+            if board == "friends" or (mine["global"] and adult(mine)):
                 you = {"rank": you_row["rank"] if you_row else None, "reps": you_row["reps"] if you_row else st.week_reps([sub], start, end).get(sub, 0), "of": of}
                 if board == "global" and you_row and you_row["rank"] and you_row["rank"] > GLOBAL_TOP:
                     pct = top_pct(you_row["rank"], of)
@@ -865,7 +873,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
 
     def league_board(sub: str) -> dict:
         """Your league this week: the badge row, your group of up to 30 ranked by steps, the promotion line, and how last
-        week ended for you. Not in the leagues (not joined, a teen, hidden, suspended): the league ladder and no group."""
+        week ended for you. Not in the leagues (not joined, under 18, hidden, suspended): the league ladder and no group."""
         start, end = week_bounds(clock())
         mine = st.profile(sub)
         joined = bool(mine["global"]) and may_join(mine)
@@ -876,8 +884,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
         seat = st.join_week(sub, start)
         members = [x["account"] for x in st.q("SELECT c.account FROM social_cohort c JOIN social_profiles p ON p.account = c.account "
                                               "WHERE c.week = ? AND c.tier = ? AND c.cohort = ? AND p.global = 1 AND p.hidden = 0 "
-                                              "AND p.suspended = 0 AND p.band != ?",
-                                              (start, seat["tier"], seat["cohort"], TEEN))]
+                                              "AND p.suspended = 0 AND p.band = ?",
+                                              (start, seat["tier"], seat["cohort"], ADULT))]
         reps = st.week_reps(members, start, end)
         names = {p: st.profile(p) for p in members}
         order = sorted(members, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
