@@ -17,7 +17,7 @@ import { usePtt } from '../ptt/store'
 export type TipId = 'check' | 'help' | 'mini' | 'pill' | 'launcher' | 'menubar' | 'circle'
 
 /** A piece of a tip's body: text, a keycap (by platform key name), or an option's pastel chip. */
-export type BodyPart = string | { key: 'launcher' | 'ptt' | 'ptt_alt' } | { option: 'hint' | 'show_me' | 'explain' }
+export type BodyPart = string | { key: 'launcher' | 'ptt' | 'ptt_alt' | 'dismiss' } | { option: 'hint' | 'show_me' | 'explain' }
 
 export type Side = 'below' | 'above' | 'left'
 

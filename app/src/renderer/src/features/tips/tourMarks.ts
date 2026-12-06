@@ -1,5 +1,5 @@
 /**
- * Feature: tips. The first-lesson walkthrough: five short marks over a sample lesson panel (TourLayer.tsx). Pure data.
+ * Feature: tips. The first-lesson walkthrough: seven short marks over a sample lesson panel (TourLayer.tsx). Pure data.
  * Copy: calm, 12 words or fewer, lowercase miyagi, the same on a Mac and a PC ("top of your screen", never "the
  * notch"). Keys are drawn from the platform (never typed), option names as their pastel chips (same mapping as the
  * real panel).
@@ -11,15 +11,19 @@
  */
 import type { BodyPart, Side } from './tips'
 
-export type TourTarget = 'island' | 'steps' | 'check' | 'help' | 'keys'
+export type TourTarget = 'island' | 'step' | 'steps' | 'check' | 'help' | 'hide' | 'keys'
 export type TourMark = { id: string; title: string; body: BodyPart[]; target: TourTarget; side: Side }
 
 export const TOUR: readonly TourMark[] = [
   // Dec 6 (Michael): bon guides the tour, so the first card is bon saying hello (CoachMark draws bon on tour cards).
   { id: 'pill', title: 'Hi, I’m bon', body: ['I’ll show you around. miyagi waits up here. Point at it anytime.'], target: 'island', side: 'below' },
-  { id: 'steps', title: 'One step at a time', body: ['The dots show where you are in the lesson.'], target: 'steps', side: 'left' },
-  { id: 'check', title: 'Check my work', body: ['Done with a step? Press it. miyagi checks your real work.'], target: 'check', side: 'left' },
-  { id: 'help', title: 'Stuck?', body: ['Try ', { option: 'hint' }, ' first, then ', { option: 'explain' }, '.'], target: 'help', side: 'left' },
+  // Dec 6 (founder: "make sure this is helpful and comprehensive"): every part of the panel a learner will use, each
+  // mark pointing at exactly that part (the dots, the step, the button, the options, the two keys).
+  { id: 'step', title: 'Your step', body: ['Read it here. Then do it in your real app.'], target: 'step', side: 'left' },
+  { id: 'steps', title: 'One step at a time', body: ['These dots show how far you are.'], target: 'steps', side: 'left' },
+  { id: 'check', title: 'Check my work', body: ['Done? Press it. miyagi checks what you really did.'], target: 'check', side: 'left' },
+  { id: 'help', title: 'Stuck?', body: [{ option: 'hint' }, ' nudges, ', { option: 'explain' }, ' tells why, ', { option: 'show_me' }, ' shows you.'], target: 'help', side: 'left' },
+  { id: 'hide', title: 'Need room?', body: ['Press ', { key: 'dismiss' }, ' to hide this. miyagi keeps watching.'], target: 'hide', side: 'left' },
   { id: 'ask', title: 'Ask anytime', body: ['Press ', { key: 'launcher' }, ' in any app to ask miyagi.'], target: 'keys', side: 'left' }
 ]
 
