@@ -64,9 +64,13 @@ const LEAGUE_ICON: readonly LucideIcon[] = [Bean, Sprout, Leaf, Flower2, Trees]
 /** A league's color: its pastel. */
 export const leagueColor = (tier: number): string => SKINS[LEAGUE_SKIN[Math.max(0, Math.min(LEAGUE_SKIN.length - 1, tier))]].body
 
-/** The top four ranks each get their own color (founder, Dec 6): 1 butter, 2 sky, 3 peach, 4 lilac. Not medals. */
-const RANK_SKIN: readonly SkinName[] = ['butter', 'sky', 'peach', 'lilac']
-export const rankColor = (rank: number | null): string | undefined => (rank && rank <= RANK_SKIN.length ? SKINS[RANK_SKIN[rank - 1]].body : undefined)
+/**
+ * The podium (founder, Dec 6): gold, silver and bronze for 1st to 3rd, colors of their own (not the app's pastels or
+ * the league's), flat with no gradient or glow, ink numbers, each on a white ring. Every other rank sits on a white disc.
+ * The one place these three colors are used; green is still only "passed".
+ */
+const MEDAL: readonly string[] = ['#F2C94C', '#C3C9D2', '#D7965B']
+export const rankColor = (rank: number | null): string | undefined => (rank && rank <= MEDAL.length ? MEDAL[rank - 1] : undefined)
 
 /** A league's badge: a rounded shield of its color with its glyph (the top league: the bonsai). Locked ones are ghosts. */
 export function LeagueBadge({ tier, size = 44, state = 'on' }: { tier: number; size?: number; state?: 'on' | 'done' | 'locked' }): ReactNode {

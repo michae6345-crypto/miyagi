@@ -239,5 +239,5 @@ You get a seat when you join or pass a step; last week settles lazily on your fi
 - **Cloud:** branch `claude/social-cloud` = `claude/eng-proxy` (what Render runs: `/healthz` reports its commit) + social.
   Merging it into `claude/eng-proxy` deploys it. Full proxy suite: 659 passed. Adds `SOCIAL_RATE_LIMIT_PER_IP_PER_HOUR`
   (6000) because chat polling would hit the 100/h per-IP limit.
-- **Ranks 1 to 4** each have their own color (butter, sky, peach, lilac), not medals.
+- **Podium:** 1st to 3rd in gold, silver and bronze (their own colors, not the theme's; flat, on a white ring); every other rank number sits on a white disc.
 - **Still for launch:** the privacy policy's Social section; Settings rows (global/leagues, blocked, download my data).
