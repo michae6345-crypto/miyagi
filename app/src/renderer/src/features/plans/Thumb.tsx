@@ -870,7 +870,8 @@ const SHOTS: Record<string, string> = (() => {
 })()
 
 /** For a picture with no plan of its own (a saved lesson, a cover): the screenshot of the plan its kind stands for. */
-const ART_SHOT: Partial<Record<Art, string>> = { code: 'intro-python', mug: 'blender-materials', lamp: 'intro-blender', plate: 'intro-cad', web: 'intro-javascript', table: 'pandas', plot: 'plotting', network: 'neural-networks', terminal: 'intro-terminal', game: 'intro-godot', database: 'intro-sql', git: 'intro-git', containers: 'intro-docker' }
+// Only kinds that mean one app: a spreadsheet picture could be Excel, Sheets or pandas, so 'table' borrows nothing.
+const ART_SHOT: Partial<Record<Art, string>> = { mug: 'blender-materials', lamp: 'intro-blender', plate: 'intro-cad', plot: 'plotting', network: 'neural-networks', game: 'intro-godot' }
 
 /** The screenshot for this picture, if there is one. A catalog plan only ever shows its own (never another app's). */
 export function shotFor(seed: string | undefined, art: Art): string | undefined {
