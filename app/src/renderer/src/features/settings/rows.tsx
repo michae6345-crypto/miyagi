@@ -11,9 +11,10 @@
  * reset tips, check for updates and install them automatically (features/updates Settings.tsx), what's new
  * (features/whatsnew Page.tsx), open-source licenses (LicensesView.tsx), send feedback.
  */
+import { discardDraft, stageLocal, stagePrefs, useStagedLocal, useStagedOther, useStagedPrefs } from './draft'
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { setPrefs, usePrefs, type Appearance } from '../../core/prefs'
+import type { Appearance } from '../../core/prefs'
 import { color, fill, radius2, type2 } from '../../core/theme'
 import { QuietButton, Toggle } from '../../core/ui/atoms'
 import { useDash } from '../dashboard/store'
@@ -28,7 +29,7 @@ import { checkNow, setAuto, useUpdates } from '../updates/store'
 import { WN_COPY, WN_KEYWORDS } from '../whatsnew/log'
 import { openWhatsNewPage } from '../whatsnew/pageOpen'
 import { openLicenses } from './licenses'
-import { CODE_SIZES, DENSITIES, MOTIONS, START_PAGES, TEXT_SIZES, progressJson, resetLocal, setLocal, useLocal, type Findable } from './local'
+import { CODE_SIZES, DENSITIES, MOTIONS, START_PAGES, TEXT_SIZES, progressJson, resetLocal, type Findable } from './local'
 import { RATE_OPTIONS, VOLUMES, useVideoPref } from './videoPrefs'
 import type { PanelId } from './panels'
 import { Badge, Group, Plain, Row, Seg } from './ui'
@@ -70,7 +71,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Start page',
     caption: 'The page the home window opens on.',
     keywords: 'home default open launch library',
-    control: { kind: 'select', options: START_PAGES.map((p) => ({ value: p, label: cap(p) })), use: () => [useLocal((s) => s.startPage), (v) => setLocal({ startPage: v as never })] }
+    control: { kind: 'select', options: START_PAGES.map((p) => ({ value: p, label: cap(p) })), use: () => [useStagedLocal((s) => s.startPage), (v) => stageLocal({ startPage: v as never })] }
   },
   {
     id: 'language',
@@ -94,7 +95,7 @@ export const SETTINGS: readonly Setting[] = [
     // Eyuel's test, Nov 28: light mode was hard to find. The caption names both words; the keywords catch how people ask.
     caption: 'Light, dark, or match your Mac.',
     keywords: 'theme light dark mode night day system appearance colors color scheme',
-    control: { kind: 'segmented', options: APPEARANCES, use: () => [usePrefs((s) => s.appearance), (v) => setPrefs({ appearance: v as Appearance })] }
+    control: { kind: 'segmented', options: APPEARANCES, use: () => [useStagedPrefs((s) => s.appearance), (v) => stagePrefs({ appearance: v as Appearance })] }
   },
   {
     id: 'text-size',
@@ -103,7 +104,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Text size',
     caption: 'Scales the home window and its pages.',
     keywords: 'font zoom bigger smaller accessibility appearance',
-    control: { kind: 'segmented', options: opts(TEXT_SIZES), use: () => [useLocal((s) => s.textSize), (v) => setLocal({ textSize: v as never })] }
+    control: { kind: 'segmented', options: opts(TEXT_SIZES), use: () => [useStagedLocal((s) => s.textSize), (v) => stageLocal({ textSize: v as never })] }
   },
   {
     id: 'density',
@@ -112,7 +113,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Density',
     caption: 'Compact fits more rows on screen.',
     keywords: 'spacing rows tight comfortable appearance',
-    control: { kind: 'segmented', options: opts(DENSITIES), use: () => [useLocal((s) => s.density), (v) => setLocal({ density: v as never })] }
+    control: { kind: 'segmented', options: opts(DENSITIES), use: () => [useStagedLocal((s) => s.density), (v) => stageLocal({ density: v as never })] }
   },
   {
     id: 'reduce-motion',
@@ -121,7 +122,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Reduce motion',
     caption: 'Fewer movements. Also follows your Mac’s setting.',
     keywords: 'animation accessibility transitions',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.motion === 'reduce'), (v) => setLocal({ motion: v ? 'reduce' : MOTIONS[0] })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.motion === 'reduce'), (v) => stageLocal({ motion: v ? 'reduce' : MOTIONS[0] })] }
   },
   {
     id: 'sidebar-compact',
@@ -130,7 +131,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Compact sidebar',
     caption: 'Icons only, at any window size.',
     keywords: 'navigation collapse narrow icons',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.sidebarCompact), (v) => setLocal({ sidebarCompact: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.sidebarCompact), (v) => stageLocal({ sidebarCompact: v })] }
   },
   {
     id: 'sidebar-status',
@@ -139,7 +140,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Show setup status',
     caption: 'The ready line under the pages.',
     keywords: 'navigation ready health',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.sidebarStatus), (v) => setLocal({ sidebarStatus: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.sidebarStatus), (v) => stageLocal({ sidebarStatus: v })] }
   },
   // ---- Lessons ----
   {
@@ -149,7 +150,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Confirm before skipping a step',
     caption: 'The button asks for a second press.',
     keywords: 'skip step safety',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.confirmSkip), (v) => setLocal({ confirmSkip: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.confirmSkip), (v) => stageLocal({ confirmSkip: v })] }
   },
   {
     id: 'time-left',
@@ -158,7 +159,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Show time left',
     caption: 'An estimate beside your step count.',
     keywords: 'minutes progress estimate steps panel',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.timeLeft), (v) => setLocal({ timeLeft: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.timeLeft), (v) => stageLocal({ timeLeft: v })] }
   },
   {
     id: 'tips',
@@ -167,7 +168,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Show tips as you learn',
     caption: 'Short first-time hints. Each shows once.',
     keywords: 'coach tour hints onboarding',
-    control: { kind: 'toggle', use: () => [useTips((s) => !s.off), (v) => (v ? turnTipsOn() : turnTipsOff())] }
+    control: { kind: 'toggle', use: () => useStagedOther('tips', [useTips((s) => !s.off), (v: boolean) => (v ? turnTipsOn() : turnTipsOff())]) }
   },
   {
     id: 'speed',
@@ -176,7 +177,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Playback speed',
     caption: 'Where your next video starts.',
     keywords: 'rate faster slower',
-    control: { kind: 'select', options: RATE_OPTIONS.map((r) => ({ value: String(r), label: `${r}x` })), use: () => { const [v, set] = useVideoPref('rate'); return [String(v), (x) => set(Number(x))] } }
+    control: { kind: 'select', options: RATE_OPTIONS.map((r) => ({ value: String(r), label: `${r}x` })), use: () => { const [v, set] = useVideoPref('rate'); return useStagedOther('video-rate', [String(v), (x: string) => set(Number(x))]) } }
   },
   {
     id: 'video-volume',
@@ -185,7 +186,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Video volume',
     caption: 'Where your next video starts.',
     keywords: 'loud quiet sound audio',
-    control: { kind: 'select', options: VOLUMES.map((v) => ({ value: String(v), label: v === 0 ? 'Muted' : `${v}%` })), use: () => { const [v, set] = useVideoPref('volume'); return [String(v), (x) => set(Number(x))] } }
+    control: { kind: 'select', options: VOLUMES.map((v) => ({ value: String(v), label: v === 0 ? 'Muted' : `${v}%` })), use: () => { const [v, set] = useVideoPref('volume'); return useStagedOther('video-volume', [String(v), (x: string) => set(Number(x))]) } }
   },
   { id: 'hint-style', panel: 'lessons', group: COMING, label: 'Hint style', caption: 'Start with a nudge, or go straight to an example.', keywords: 'hint show example nudge', control: { kind: 'soon', text: 'Nudge first' } },
   { id: 'auto-advance', panel: 'lessons', group: COMING, label: 'Move on after a passed check', caption: 'The video continues on its own.', keywords: 'auto advance next', control: { kind: 'soon', text: 'Off' } },
@@ -200,7 +201,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Code sample size',
     caption: 'Text size inside lesson cards.',
     keywords: 'font monospace',
-    control: { kind: 'segmented', options: opts(CODE_SIZES), use: () => [useLocal((s) => s.codeSize), (v) => setLocal({ codeSize: v as never })] }
+    control: { kind: 'segmented', options: opts(CODE_SIZES), use: () => [useStagedLocal((s) => s.codeSize), (v) => stageLocal({ codeSize: v as never })] }
   },
   {
     id: 'line-numbers',
@@ -209,7 +210,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Line numbers',
     caption: 'Number the lines of every sample.',
     keywords: 'gutter',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.lineNumbers), (v) => setLocal({ lineNumbers: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.lineNumbers), (v) => stageLocal({ lineNumbers: v })] }
   },
   {
     id: 'wrap-code',
@@ -218,7 +219,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Wrap long lines',
     caption: 'Otherwise a long line scrolls sideways.',
     keywords: 'overflow scroll',
-    control: { kind: 'toggle', use: () => [useLocal((s) => s.wrapCode), (v) => setLocal({ wrapCode: v })] }
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.wrapCode), (v) => stageLocal({ wrapCode: v })] }
   },
   // ---- Notifications ----
   { id: 'reminders', panel: 'notifications', group: 'Reminders', label: 'Review reminders', caption: 'A daily nudge at a time you pick, only when something is due.', keywords: 'daily time quiet hours pause notify', control: { kind: 'value', text: '' } },
@@ -230,7 +231,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Sounds',
     caption: 'A soft tick when a step passes.',
     keywords: 'audio chime tick',
-    control: { kind: 'segmented', options: [{ value: 'off', label: 'Off' }, { value: 'subtle', label: 'Subtle' }], use: () => [useSound((s) => s.mode), (v) => setSoundMode(v as 'off' | 'subtle')] }
+    control: { kind: 'segmented', options: [{ value: 'off', label: 'Off' }, { value: 'subtle', label: 'Subtle' }], use: () => useStagedOther('sound-mode', [useSound((s) => s.mode) as string, (v: string) => setSoundMode(v as 'off' | 'subtle')]) }
   },
   {
     id: 'sound-taps',
@@ -239,7 +240,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Sound on the main button',
     caption: 'A small click on each primary press.',
     keywords: 'audio tap press',
-    control: { kind: 'toggle', use: () => [useSound((s) => s.taps), (v) => setSoundTaps(v)], off: () => useSound((s) => s.mode === 'off') }
+    control: { kind: 'toggle', use: () => useStagedOther('sound-taps', [useSound((s) => s.taps), (v: boolean) => setSoundTaps(v)]), off: () => useSound((s) => s.mode === 'off') }
   },
   // ---- Storage and data ----
   {
@@ -267,7 +268,7 @@ export const SETTINGS: readonly Setting[] = [
     label: 'Restore default settings',
     caption: 'Text size, density, sidebar and code samples.',
     keywords: 'reset preferences defaults',
-    control: { kind: 'button', label: 'Restore', run: () => (resetLocal(), 'Done') }
+    control: { kind: 'button', label: 'Restore', run: () => (discardDraft(), resetLocal(), 'Done') }
   },
   { id: 'clear-cache', panel: 'storage', group: COMING, label: 'Lesson cache', caption: 'Clear downloaded lesson files.', keywords: 'clear delete disk space', control: { kind: 'soon', text: 'Clear' } },
   // ---- About ----
@@ -300,7 +301,7 @@ export const SETTINGS: readonly Setting[] = [
     keywords: 'auto automatic update upgrade install background restart',
     control: {
       kind: 'toggle',
-      use: () => [useUpdates((u) => !!u.view?.auto?.on && !!u.view?.auto?.able), (v) => void setAuto(v)],
+      use: () => useStagedOther('auto-update', [useUpdates((u) => !!u.view?.auto?.on && !!u.view?.auto?.able), (v: boolean) => void setAuto(v)]),
       off: () => !useUpdates.getState().view?.auto?.able
     }
   },

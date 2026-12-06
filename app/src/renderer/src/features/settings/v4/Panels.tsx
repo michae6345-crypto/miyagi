@@ -7,9 +7,9 @@
  * Brand over the mock: "Connected" is a white tick and the word, never green (green only means passed); buttons are
  * the quiet outline; nothing pastel. The trim pass is kept: no Language (one option), no "Export my progress" twice.
  */
+import { stagePrefs, useStagedPrefs } from '../draft'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { setPrefs, usePrefs } from '../../../core/prefs'
 import { openOnboarding } from '../../../core/surfaces'
 import { color, copy, fill, highlight, radius2, type2 } from '../../../core/theme'
 import { Keycap, QuietButton, StatusGlyph, Toggle } from '../../../core/ui/atoms'
@@ -133,7 +133,7 @@ function BuddyRow(): ReactNode {
 }
 
 export function General4(): ReactNode {
-  const launchAtLogin = usePrefs((s) => s.launchAtLogin)
+  const launchAtLogin = useStagedPrefs((s) => s.launchAtLogin)
   // The launcher key would not register (another app owns it, main/shortcutKeys.ts): say so here.
   const launcherTaken = useTaken((s) => s.launcher) === 'none'
   return (
@@ -154,7 +154,7 @@ export function General4(): ReactNode {
               tight
               label="Launch at login"
               caption="miyagi waits in the pill until you need it."
-              right={<Toggle label="Launch at login" on={launchAtLogin} onChange={(v) => setPrefs({ launchAtLogin: v })} />}
+              right={<Toggle label="Launch at login" on={launchAtLogin} onChange={(v) => stagePrefs({ launchAtLogin: v })} />}
             />
             <SettingRowById id="start-page" caption="" />
             <IslandRow label={`Where ${copy.name} lives`} />
@@ -248,7 +248,7 @@ const fact = (id: string): (typeof FACTS)[number] | undefined => FACTS.find((f) 
 
 export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: KeysView) => void }): ReactNode {
   const d = useYourData(live)
-  const share = usePrefs((s) => s.shareTelemetry)
+  const share = useStagedPrefs((s) => s.shareTelemetry)
   const account = useAccount((s) => s.account)
   const authEmail = useAuth((s) => s.user?.email)
   const email = account?.email ?? authEmail
@@ -289,7 +289,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
               tight
               label="Share crash reports and usage"
               caption="Errors and lesson counts. Never your code or screen."
-              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => setPrefs({ shareTelemetry: v })} />}
+              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => stagePrefs({ shareTelemetry: v })} />}
             />
           </Group>
           <Group label="Account">
