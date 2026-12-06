@@ -16,12 +16,13 @@
  *     keeps on this Mac (main/features/accountDelete/wipe.ts), the keys leave settings.ts's memory, the session signs
  *     out, and a moment later a built app starts again from the first-run screen (account:restart).
  */
+import { stagePrefs, useStagedPrefs } from '../draft'
 import { motion } from 'motion/react'
 import { Activity } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_PREFS } from '../../../../../common/prefs'
 import { bridge } from '../../../bridge'
-import { setPrefs, usePrefs } from '../../../core/prefs'
+import { setPrefs } from '../../../core/prefs'
 import { PrimaryButtonV2, QuietButton, Toggle } from '../../../core/ui/atoms'
 import { color, type2 } from '../../../core/theme'
 import { pressMotion } from '../../../core/ui/motion'
@@ -42,7 +43,7 @@ type Step = 'idle' | 'confirm' | 'deleting' | 'done' | 'pending' | 'email' | 'of
 const RESTART_MS = 2600
 
 export function Privacy({ onDeleted }: { onDeleted: (v: KeysView) => void }): ReactNode {
-  const share = usePrefs((s) => s.shareTelemetry)
+  const share = useStagedPrefs((s) => s.shareTelemetry)
   return (
     <>
       <PageHeader title="Privacy" caption="What miyagi sees, and where it goes." />
@@ -55,7 +56,7 @@ export function Privacy({ onDeleted }: { onDeleted: (v: KeysView) => void }): Re
           icon={Activity}
           label="Share crash reports and usage"
           caption="Errors and lesson counts. Never your code or screen."
-          right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => setPrefs({ shareTelemetry: v })} />}
+          right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => stagePrefs({ shareTelemetry: v })} />}
         />
       </Group>
 

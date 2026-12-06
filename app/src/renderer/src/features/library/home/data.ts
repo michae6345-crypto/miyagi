@@ -123,7 +123,13 @@ export function lessonMeta(i: Pick<LibraryItem, 'tools' | 'steps' | 'estMinutes'
   return [i.tools.map((t) => TOOL_WORD[t] ?? t).join(', '), `${i.steps} ${i.steps === 1 ? 'step' : 'steps'}`, i.estMinutes ? `${i.estMinutes} min` : ''].filter(Boolean).join(' · ')
 }
 
-export const coverFor = (tools: readonly string[]): CoverKind => coverForTool(tools[0])
+export const coverFor = (tools: readonly string[], title = ''): CoverKind => {
+  // The subject beats the tool: a neural network lesson in Jupyter shows a network, not a chart (Dec 6 pictures).
+  if (/neural|network|convolution|layer|tensorflow|pytorch/i.test(title)) return 'net'
+  if (/plot|chart|matplotlib|graph/i.test(title)) return 'plot'
+  if (/csv|pandas|table|sales|spreadsheet|dataframe/i.test(title)) return 'table'
+  return coverForTool(tools[0])
+}
 /** A lesson's or plan's cover from its tool id (LessonTool or a catalog PlanToolId). */
 export const coverForTool = (tool?: string): CoverKind => (tool && TOOL_COVER[tool]) || 'code'
 
@@ -191,7 +197,7 @@ export function nextRows(items: LibraryItem[], data: DashData | undefined, skip:
   return items
     .filter((i) => i.ready && !i.progress && !skip.has(i.id) && !done.has(i.id))
     .slice(0, max)
-    .map((i) => ({ id: i.id, title: i.title, skill: skillOf(i), meta: lessonMeta(i), cover: coverFor(i.tools) }))
+    .map((i) => ({ id: i.id, title: i.title, skill: skillOf(i), meta: lessonMeta(i), cover: coverFor(i.tools, i.title) }))
 }
 
 /** Step passes from activity.recent; with an engine before ui-v4 the finished lessons, newest first. */
@@ -220,7 +226,7 @@ export type FirstRow = ShortLesson & { saved?: boolean }
 export function firstLessons(items: LibraryItem[], done: Set<string>, picks: ShortLesson[], max = 3): FirstRow[] {
   const saved: FirstRow[] = items
     .filter((i) => i.ready && !i.progress && !done.has(i.id))
-    .map((i) => ({ id: i.id, title: i.title, meta: lessonMeta(i), cover: coverFor(i.tools), goal: '', saved: true }))
+    .map((i) => ({ id: i.id, title: i.title, meta: lessonMeta(i), cover: coverFor(i.tools, i.title), goal: '', saved: true }))
   return [...saved, ...picks].slice(0, max)
 }
 

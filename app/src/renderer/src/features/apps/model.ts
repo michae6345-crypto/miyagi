@@ -253,3 +253,14 @@ export function libraryNavResets(target: string, page: string, view: { kind: str
   if (target !== 'lessons' || view.kind === 'library') return false
   return view.kind === 'app' || page === 'lessons'
 }
+
+/**
+ * The lesson to pick up when the learner opens an app (the founder, Dec 6: "if I click on the app, will the most recent
+ * lesson in that app pop up so I can continue it?"): of the app's saved lessons, the one started but not finished that
+ * was touched last. Undefined when nothing in this app is under way.
+ */
+export function resumeLesson(lessons: readonly LibraryItem[]): LibraryItem | undefined {
+  const going = lessons.filter((i) => !!i.progress && i.progress.total > 0 && i.progress.stepIndex < i.progress.total)
+  const at = (i: LibraryItem): number => (i.updatedAt ? Date.parse(i.updatedAt) || 0 : 0)
+  return going.sort((a, b) => at(b) - at(a))[0]
+}

@@ -64,6 +64,8 @@ Each has a `-dark` version for dark backgrounds, with a lighter bark (`#A07A5C`)
 
 **Pastels for options (Adrian, Sat):** soft pastels add a little color to *options* only: suggestion and quick-action chips, source-kind tiles, the "Best" label. Pink `#F9C5D5`, sky `#C5E4F9`, lilac `#D9D2FF`, peach `#FBD5BE`, seafoam `#BFEBE6` (deeper: pink `#F4A7BF`, sky `#9CCFF2`), with ink text on them. They never mean status, the UI chrome stays black and white, and no gradients or glow. This is the only exception to "no blue, no purple".
 
+**Pictures are colored (Dec 6, the founder: "they can be colored, which could help").** A plan's or lesson's picture (`features/plans/Thumb.tsx`, used on Home, the Library, Browse plans, plan and app pages, the launcher) is a small flat illustration on one of the pastels, picked per plan, with ink and white objects and the other pastels as accents. This is the one place a pastel is neither an option nor a tone: it's art. Still no green in a picture (green means passed), no gradients or glow, no emoji, no app logos.
+
 **The pastel options mapping** (Adrian, Sat: "consistent across all features"). The same action is the same color everywhere. Each option has its own pastel (Adrian, Nov 21; Diagram and Watch used to share Explain's sky):
 
 | Action | Color |

@@ -6,6 +6,7 @@
  * `live` is true only while the surface is on show (permissions poll, Save and Test run). The reduce-motion setting
  * reaches everything under it through MotionConfig.
  */
+import { ApplyBar } from './ApplyBar'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { color, fill, radius2, type2 } from '../../core/theme'
@@ -149,7 +150,7 @@ function Body({ panel, flow, live }: { panel: PanelId; flow: Flow; live: boolean
       return (
         <>
           <PanelRows panel="appearance" />
-          <Note>Changes apply at once, in every miyagi window. The notch pill always stays black.</Note>
+          <Note>Press Apply to use your changes in every miyagi window. The notch pill always stays black.</Note>
         </>
       )
     default:
@@ -202,6 +203,7 @@ export function Content({ panel, onPick, flow, live, big }: { panel: PanelId; on
               </motion.div>
             )}
           </AnimatePresence>
+          <ApplyBar />
         </MotionScope>
       </Flat.Provider>
     </InlineSettings.Provider>

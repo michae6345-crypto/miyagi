@@ -7,12 +7,12 @@
  * Neutral chrome only (Adrian): no pastel, no green. The selected segment and an "on" switch are white, never a hue.
  * Works with reads the engine's health rows when it has them; nothing is shown that the engine didn't say.
  */
+import { stagePrefs, useStagedPrefs } from '../draft'
 import { CodeXml, Compass, NotebookText, Wrench } from 'lucide-react'
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { VOICE_ENABLED } from '../../../../../common/flags'
 import type { IslandPlace } from '../../../../../common/notch'
 import { useLesson } from '../../../core/lesson'
-import { setPrefs, usePrefs } from '../../../core/prefs'
 import { bridge } from '../../../bridge'
 import { useNotchInfo } from '../../../core/notchInfo'
 import { openOnboarding } from '../../../core/surfaces'
@@ -35,7 +35,7 @@ import { actualPlace, islandCaption, islandPlaces, MOVE_WAIT_MS } from '../islan
 /** Where the island lives. macOS only. */
 export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactNode {
   const flat = useContext(Flat)
-  const place = usePrefs((s) => s.island?.place ?? 'notch')
+  const place = useStagedPrefs((s) => s.island?.place ?? 'notch')
   const effective = useNotchInfo((s) => s.notch?.place)
   const island = useNotchInfo((s) => s.notch?.island)
   const mac = bridge.platform.os === 'mac'
@@ -67,7 +67,7 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
   }, [mac])
   if (!mac) return null
   const pick = (p: IslandPlace): void => {
-    setPrefs({ island: { place: p } })
+    stagePrefs({ island: { place: p } })
     setMoving(true)
     setSaved(true)
   }
@@ -90,8 +90,8 @@ export function IslandRow({ label = 'Island' }: { label?: string } = {}): ReactN
 }
 
 export function General({ live }: { live: boolean }): ReactNode {
-  const voiceOnStart = usePrefs((s) => s.voiceOnStart)
-  const launchAtLogin = usePrefs((s) => s.launchAtLogin)
+  const voiceOnStart = useStagedPrefs((s) => s.voiceOnStart)
+  const launchAtLogin = useStagedPrefs((s) => s.launchAtLogin)
   const health = useHealth(live)
   const inLesson = useLesson((s) => s.connected && !!s.lesson && !!s.stepId)
 
@@ -107,7 +107,7 @@ export function General({ live }: { live: boolean }): ReactNode {
           tight
           label="Launch at login"
           caption="miyagi waits in the pill until you need it."
-          right={<Toggle label="Launch at login" on={launchAtLogin} onChange={(v) => setPrefs({ launchAtLogin: v })} />}
+          right={<Toggle label="Launch at login" on={launchAtLogin} onChange={(v) => stagePrefs({ launchAtLogin: v })} />}
         />
         {/* Voice is off for now (common/flags): the row comes back with the flag. */}
         {VOICE_ENABLED && (
@@ -115,7 +115,7 @@ export function General({ live }: { live: boolean }): ReactNode {
             tight
             label="Voice"
             caption="Read lessons out loud when one starts."
-            right={<Toggle label="Voice" on={voiceOnStart} onChange={(v) => setPrefs({ voiceOnStart: v })} />}
+            right={<Toggle label="Voice" on={voiceOnStart} onChange={(v) => stagePrefs({ voiceOnStart: v })} />}
           />
         )}
       </Group>

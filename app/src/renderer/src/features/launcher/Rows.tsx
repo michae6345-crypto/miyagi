@@ -403,7 +403,7 @@ export function PlanRow({
   const line = planLine(plan)
   return (
     <RowShell slot={slot} h={COVER_H} onHover={onHover} onPick={onPick} data={{ 'data-plan': plan.id }}>
-      <ArtThumb art={artForState(plan)} w={ART_W} h={ART_H} radius={v4.radius.row} />
+      <ArtThumb art={artForState(plan)} seed={plan.catalogId ?? plan.id} w={ART_W} h={ART_H} radius={v4.radius.row} />
       <Text title={plan.title} meta={line.next ? `Next · ${line.next}` : `${plan.total} lessons`} />
       <Progress value={line.value} count={line.count} />
       <EnterCue active={active} label={started ? 'Continue' : 'Start'} />

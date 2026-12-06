@@ -1,6 +1,6 @@
 /**
  * Feature: launcher. A cached lesson's picture in the launcher's rows (v4: the Library's rows draw the same art,
- * plans/Thumb), from the tool it runs in and its title. Neutral line art, never a hue (brand). Mirrors the Library's
+ * plans/Thumb), from the tool it runs in and its title. A colored scene per kind of work (plans/Thumb). Mirrors the Library's
  * fallback for a lesson outside any plan. Pure (type imports only), so it is tested offline.
  */
 import type { LibraryItem } from '../../../../../../shared/contracts/events'

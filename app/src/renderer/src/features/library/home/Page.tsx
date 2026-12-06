@@ -6,26 +6,29 @@
  * the rail drops under the main column. With nothing for the rail (a light learner) there is no rail and no hairline:
  * one centered column. Rows and hairlines, no tiles; the only card is Continue (or Start here on the first run).
  *
- *   main    ask · Continue · Plans · Up next · Recently passed
- *   rail    This week (bars + practiced, steps passed, skills mastered) · Goal · Skills · Keep fresh, each only when
- *           it has something in it
+ *   main    ask · Continue (one big card) · Up next and Your plans as picture cards (Dec 6, Duolingo-style pass:
+ *           few words, big targets; Recently passed, Keep fresh and Learn in moved off Home to Progress and the sidebar)
+ *   rail    This week (bars + practiced, steps passed, skills mastered) · Goal · Skills, each only when it has
+ *           something in it
  *   first   the one thing left to set up · ask · Start here (one lesson, one Start lesson) · Or try a short one ·
  *           How a lesson works. One column, no rail.
  */
-import { Flag, RotateCcw } from 'lucide-react'
+import { CircleCheck, Eye, Flag, MousePointerClick } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { openOnboarding } from '../../../core/surfaces'
-import { color, fill } from '../../../core/theme'
+import { brand, color, fill } from '../../../core/theme'
 import { QuietButton } from '../../../core/ui/buttons'
 import { setPage } from '../../shell/store'
 import { openBrowsePlans, openPlan } from '../../plans/store'
-import { showSkill as openSkill } from '../../skills/go'
 import { Pane } from '../layout'
 import { setSection } from '../store'
 import { planRefFromNextId } from '../../lesson-card/model'
 import { openLessonCard } from '../../lesson-card/store'
-import { Bar, Check, Chev, Hollow, RailRow, RowBtn, Sec, T, Tag, WeekChart, hair, muted, rowCss } from './bits'
-import { agoLabel, hoursMinutes, leftLabel, railParts, whenLabel, type FirstRow, type HomeModel } from './data'
+import { Bar, Cover, Hollow, RailRow, Sec, T, WeekChart, hair, muted, rowCss } from './bits'
+import { artForId, Thumb } from '../../plans/Thumb'
+import { motion } from 'motion/react'
+import { liftCard, Shelf } from '../../plans/Motion'
+import { hoursMinutes, leftLabel, railParts, type CoverKind, type FirstRow, type HomeModel } from './data'
 
 /** Pane width where the rail sits beside the main column (a static class string so Tailwind sees it). */
 const TWO = '@min-[960px]/pane:grid-cols-[minmax(0,1fr)_316px] @min-[960px]/pane:gap-x-[40px]'
@@ -66,52 +69,46 @@ function Plans({ m }: { m: HomeModel }): ReactNode {
   return (
     <section aria-labelledby="home-plans" data-home-plans>
       <Sec id="home-plans" link="Browse plans" onLink={openBrowsePlans}>
-        Plans
+        Your plans
       </Sec>
-      <div className="mg-h4-list">
+      <Shelf className="grid gap-[14px] @min-[560px]/pane:grid-cols-2">
         {m.plans.map((p) => (
-          <RowBtn key={p.id} cols="minmax(0,1.25fr) 130px minmax(0,1fr) 14px" label={`${p.title}, ${p.done} of ${p.total}${p.next ? `, next ${p.next}` : ''}`} onClick={() => openPlan(p.id)} data={{ 'data-plan': p.id }}>
-            <b className="line-clamp-2" title={p.title} style={{ fontWeight: 550, color: color.text, lineHeight: 1.3, padding: '6px 0' }}>
-              {p.title}
-            </b>
-            <span className="flex items-center gap-[10px]">
-              <Bar fraction={p.done / p.total} width={72} />
-              <span style={muted}>
-                {p.done} of {p.total}
+          <motion.button key={p.id} type="button" {...liftCard} aria-label={`${p.title}, ${p.done} of ${p.total}${p.next ? `, next ${p.next}` : ''}`} onClick={() => openPlan(p.id)} data-plan={p.id} className="mg-h4-card mg-lift flex w-full min-w-0 cursor-pointer items-center gap-[14px] text-left">
+            <Thumb art={artForId(p.id)} seed={p.id} w={112} h={63} radius={10} />
+            <span className="flex min-w-0 flex-1 flex-col gap-[8px]">
+              <b className="line-clamp-2" title={p.title} style={{ fontWeight: 600, color: color.text, lineHeight: 1.3 }}>
+                {p.title}
+              </b>
+              <span className="flex items-center gap-[10px]">
+                <Bar fraction={p.done / p.total} green width={72} />
+                <span style={muted}>
+                  {p.done} of {p.total}
+                </span>
               </span>
             </span>
-            <span title={p.next} style={{ ...muted, whiteSpace: 'normal', lineHeight: 1.35, margin: '6px 0', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-              {p.next ? `Next · ${p.next}` : ''}
-            </span>
-            <Chev />
-          </RowBtn>
+          </motion.button>
         ))}
-      </div>
+      </Shelf>
     </section>
   )
 }
 
-/** Lesson rows: the title (two lines at most), the skill it grows, its size. No thumbnail: covers belong to the one card. */
-function LessonRows({ rows, onOpen }: { rows: Array<{ id: string; title: string; skill?: string; meta: string }>; onOpen: (id: string) => void }): ReactNode {
+/** Lesson cards: the picture, the title (two lines at most) and how long. */
+function LessonCards({ rows, onOpen }: { rows: Array<{ id: string; title: string; meta: string; cover: CoverKind }>; onOpen: (id: string) => void }): ReactNode {
   return (
-    <div className="mg-h4-list">
+    <Shelf className="grid grid-cols-2 gap-x-[16px] gap-y-[20px] @min-[860px]/pane:grid-cols-3">
       {rows.map((r) => (
-        <RowBtn key={r.id} cols={r.skill ? 'minmax(0,1fr) auto minmax(204px,max-content) 14px' : 'minmax(0,1fr) minmax(204px,max-content) 14px'} minH={50} label={`${r.title}. ${r.meta}.`} onClick={() => onOpen(r.id)} data={{ 'data-lesson': r.id }}>
-          <b className="line-clamp-2" title={r.title} style={{ fontWeight: 550, color: color.text, lineHeight: 1.3, padding: '6px 0' }}>
+        <motion.button key={r.id} type="button" {...liftCard} aria-label={`${r.title}. ${r.meta}.`} onClick={() => onOpen(r.id)} data-lesson={r.id} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
+          <span className="block w-full">
+            <Cover kind={r.cover} seed={planRefFromNextId(r.id)?.kind === 'plan' ? (planRefFromNextId(r.id) as { planId: string }).planId : undefined} width="100%" radius={12} />
+          </span>
+          <b className="line-clamp-2" title={r.title} style={{ marginTop: 10, fontWeight: 600, color: color.text, lineHeight: 1.3 }}>
             {r.title}
           </b>
-          {r.skill && (
-            <span className="min-w-0">
-              <Tag>{r.skill}</Tag>
-            </span>
-          )}
-          <span className="truncate text-right" title={r.meta} style={muted}>
-            {r.meta}
-          </span>
-          <Chev />
-        </RowBtn>
+          <span style={muted}>{r.meta.split(' · ').slice(-1)[0]}</span>
+        </motion.button>
       ))}
-    </div>
+    </Shelf>
   )
 }
 
@@ -122,7 +119,7 @@ function UpNext({ m }: { m: HomeModel }): ReactNode {
       <Sec id="home-next" link="Library" onLink={() => setSection('library')}>
         Up next
       </Sec>
-      <LessonRows
+      <LessonCards
         rows={m.next}
         onOpen={(id) => {
           // The lesson card (features/lesson-card): a plan lesson ("<planId>:<index>") or a saved lesson.
@@ -130,64 +127,6 @@ function UpNext({ m }: { m: HomeModel }): ReactNode {
           openLessonCard((r?.goal && planRefFromNextId(id)) || { kind: 'library', id })
         }}
       />
-    </section>
-  )
-}
-
-function Passed({ m, now }: { m: HomeModel; now: number }): ReactNode {
-  if (!m.passes.length) return null
-  const th = { textAlign: 'left', fontSize: T.small, fontWeight: 450, color: color.label, height: 32, padding: '0 8px', borderBottom: `1px solid ${hair}` } as const
-  const td = { height: 40, padding: '0 8px', borderBottom: `1px solid ${hair}`, verticalAlign: 'middle' } as const
-  const showSkill = m.passes.some((p) => p.skill)
-  return (
-    <section aria-labelledby="home-passed" data-home-recent>
-      <Sec id="home-passed" link="Progress" onLink={() => setPage('progress')}>
-        Recently passed
-      </Sec>
-      <table className="w-full" style={{ borderCollapse: 'collapse', fontSize: T.body, margin: '0 -8px', width: 'calc(100% + 16px)', tableLayout: 'fixed' }}>
-        <colgroup>
-          <col style={{ width: 140 }} />
-          <col />
-          {showSkill && <col style={{ width: '28%' }} />}
-        </colgroup>
-        <thead>
-          <tr>
-            <th style={th}>When</th>
-            <th style={th}>{m.passes.every((p) => p.lesson) ? 'Lesson' : 'Step'}</th>
-            {showSkill && <th style={th}>Skill</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {m.passes.map((p, i) => {
-            const last = i === m.passes.length - 1
-            const c = last ? { ...td, borderBottom: 0 } : td
-            return (
-              <tr key={p.key} data-pass={p.key}>
-                <td className="truncate" style={{ ...c, color: color.label, whiteSpace: 'nowrap' }}>
-                  {whenLabel(p.at, now)}
-                </td>
-                <td style={c}>
-                  <span className="flex min-w-0 items-center gap-[10px]">
-                    <Check />
-                    <b className="truncate" title={p.step} style={{ fontWeight: 550, color: color.text }}>
-                      {p.step}
-                    </b>
-                  </span>
-                </td>
-                {showSkill && (
-                  <td style={{ ...c, overflow: 'hidden' }}>
-                    {p.skill && (
-                      <Tag label={`Open ${p.skill} in Skills`} onClick={() => openSkill({ label: p.skill })}>
-                        {p.skill}
-                      </Tag>
-                    )}
-                  </td>
-                )}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
     </section>
   )
 }
@@ -291,37 +230,19 @@ function Skills({ m, first }: { m: HomeModel; first?: boolean }): ReactNode {
   )
 }
 
-function Fresh({ m, now, first }: { m: HomeModel; now: number; first?: boolean }): ReactNode {
-  if (!m.fresh.length) return null
-  return (
-    <section aria-labelledby="home-fresh" data-home-review>
-      <Sec id="home-fresh" first={first} link="Progress" onLink={() => setPage('progress')}>
-        Keep fresh
-      </Sec>
-      <div className="mg-h4-list">
-        {m.fresh.slice(0, 3).map((f) => (
-          <RailRow key={f.label} icon={<RotateCcw aria-hidden size={15} strokeWidth={1.8} className="shrink-0" style={{ color: color.label }} />} right={<span style={muted}>{f.at !== undefined ? agoLabel(f.at, now) : 'first review'}</span>}>
-            {f.label}
-          </RailRow>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 // ---- the pages --------------------------------------------------------------------------------------------------------
 
 /** `apps`: Home's "Learn in" block (features/apps LearnIn, MIC-87), at the foot of the rail; given `first` when it leads. */
 export function HomePage({ m, now, ask, cont, notice, apps }: { m: HomeModel; now: number; ask: ReactNode; cont: ReactNode; notice?: ReactNode; apps?: (first: boolean) => ReactNode }): ReactNode {
   const r = railParts(m)
-  const foot = apps?.(!r.any)
-  const rail = r.any || foot ? (
+  // Home keeps to a few big things (Dec 6): Keep fresh, Recently passed and Learn in live on Progress and the sidebar.
+  void apps
+  void now
+  const rail = r.week || r.goal || r.skills ? (
     <>
       <Week m={m} />
       <Goal m={m} first={!r.week} />
       <Skills m={m} first={!r.week && !r.goal} />
-      <Fresh m={m} now={now} first={!r.week && !r.goal && !r.skills} />
-      {foot}
     </>
   ) : undefined
   return (
@@ -332,9 +253,8 @@ export function HomePage({ m, now, ask, cont, notice, apps }: { m: HomeModel; no
           {notice}
           {ask}
           {cont && <div style={{ marginTop: 14 }}>{cont}</div>}
-          <Plans m={m} />
           <UpNext m={m} />
-          <Passed m={m} now={now} />
+          <Plans m={m} />
         </>
       }
       rail={rail}
@@ -355,7 +275,12 @@ export function SetupNote({ label, line }: { label: string; line: string }): Rea
   )
 }
 
-const HOW = ['miyagi shows one step.', 'You do it in the real app.', 'It checks your work, then the next.']
+/** How a lesson works, as three tiles: miyagi shows one step, you do it in the real app, it checks your work. */
+const HOW = [
+  { icon: Eye, label: 'See one step', tone: brand.pastel.sky },
+  { icon: MousePointerClick, label: 'Do it in the app', tone: brand.pastel.peachLight },
+  { icon: CircleCheck, label: 'Get it checked', tone: brand.pastel.lilac }
+] as const
 
 /**
  * A new learner's Home: one lesson to start (`featured`, the card with the page's one primary), a few short ones that
@@ -378,7 +303,7 @@ export function FirstRunPage({ ask, featured, lessons, onLesson, setup, notice }
               <Sec id="home-short" link="Library" onLink={() => setSection('library')}>
                 Or try a short one
               </Sec>
-              <LessonRows
+              <LessonCards
                 rows={lessons}
                 onOpen={(id) => {
                   const r = lessons.find((l) => l.id === id)
@@ -389,16 +314,17 @@ export function FirstRunPage({ ask, featured, lessons, onLesson, setup, notice }
           )}
           <section aria-labelledby="home-how" data-home-how>
             <Sec id="home-how">How a lesson works</Sec>
-            <ol className="mg-h4-list m-0 list-none p-0">
-              {HOW.map((t, i) => (
-                <li key={i} className="mg-h4-row flex items-center gap-[10px]" style={{ minHeight: 33, fontSize: 13.5, color: color.text }}>
-                  <span aria-hidden className="grid shrink-0 place-items-center" style={{ width: 16, height: 16, borderRadius: 999, boxShadow: `inset 0 0 0 1px ${fill.chipBorder}`, fontSize: 10.5, fontWeight: 600, color: color.label }}>
-                    {i + 1}
+            {/* Three colored tiles, a few words each (Dec 6: more color, less text for a first-time learner). */}
+            <Shelf className="grid grid-cols-3 gap-[12px]">
+              {HOW.map(({ icon: I, label, tone }, i) => (
+                <div key={i} className="flex flex-col items-start gap-[10px]" style={{ padding: 14, borderRadius: 14, background: tone, color: color.onPastel }}>
+                  <span aria-hidden className="grid place-items-center" style={{ width: 34, height: 34, borderRadius: 10, background: 'rgba(20,20,20,.08)' }}>
+                    <I size={18} strokeWidth={2} />
                   </span>
-                  {t}
-                </li>
+                  <span style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.25 }}>{label}</span>
+                </div>
               ))}
-            </ol>
+            </Shelf>
           </section>
         </>
       }
