@@ -515,12 +515,12 @@ describe('Start uses the row path, one click', () => {
 
 describe('entry points open the card for the right lesson', () => {
   beforeEach(reset)
-  test('plan table: a row click opens lesson 6 (no inline strip, no start), and the card starts it through the row', () => {
+  test('plan path: a node click opens lesson 6 (no inline strip, no start), and the card starts it through the node', () => {
     const els = walk(h(PlanPage, { id: 'intro-c' }))
-    const rows = els.filter((e) => e.type === ui.TableRow && dataOf(e)['data-plan-lesson'])
+    const rows = els.filter((e) => e.type === 'button' && e.props['data-plan-lesson'])
     assert.equal(rows.length, 10)
-    for (const r of rows) assert.equal(dataOf(r)['aria-haspopup'], 'dialog')
-    click(rows.find((e) => dataOf(e)['data-plan-lesson'] === '6'))
+    for (const r of rows) assert.equal(r.props['aria-haspopup'], 'dialog')
+    click(rows.find((e) => e.props['data-plan-lesson'] === '6'))
     assert.deepEqual(store.useLessonCard.getState().ref, STRINGS)
     assert.equal(sends.length, 0) // inspecting starts nothing
     assert.equal(els.some((e) => e.props['data-plan-lesson-preview'] !== undefined), false)
@@ -532,26 +532,26 @@ describe('entry points open the card for the right lesson', () => {
       mock.timers.reset()
     }
   })
-  test('plan table markup: rows say they open a dialog, never aria-expanded', () => {
+  test('plan path markup: nodes say they open a dialog, never aria-expanded', () => {
     const html = renderToStaticMarkup(h(PlanPage, { id: 'intro-c' }))
-    const rows = html.match(/<div role="row" tabindex="0"[^>]*data-plan-lesson="\d+"[^>]*>/g) ?? []
+    const rows = html.match(/<button type="button" data-plan-lesson="\d+"[^>]*>/g) ?? []
     assert.equal(rows.length, 10)
     for (const r of rows) {
       assert.match(r, /aria-haspopup="dialog"/)
       assert.doesNotMatch(r, /aria-expanded/)
     }
   })
-  test('App page: a first-lessons row opens THAT plan lesson (its plan and its index); nothing starts', () => {
+  test('App page: a first-lessons node opens THAT plan lesson (its plan and its index); nothing starts', () => {
     // The plan the VS Code page starts with: the first Start here plan in one of its tools (apps/model APPS).
     const tools = ['vscode', 'jupyter', 'terminal']
     const plan = START_HERE.map((id) => planById(id)).find((p) => !!p && tools.includes(p.tool.id))!
     assert.ok(plan, 'a Start here plan teaches in VS Code')
     const els = walk(h(AppPage, { id: 'vscode' }))
-    const row = els.find((e) => e.type === ui.TableRow && dataOf(e)['data-app-lesson'] === '2')
-    assert.ok(row, 'the second first-lessons row is there')
-    // The row shows the lesson the card will name.
+    const row = els.find((e) => e.type === 'button' && e.props['data-plan-lesson'] === '2')
+    assert.ok(row, 'the second first-lessons node is there')
+    // The node names the lesson the card will name.
     const title = plan.lessons[1].title
-    assert.ok(walk(row!.props.children).some((e) => e.type === 'span' && e.props.children === title), title)
+    assert.ok(String(row!.props['aria-label']).includes(title), title)
     click(row)
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: plan.id, index: 1 })
     assert.equal(model.cardFor(store.useLessonCard.getState().ref!, src())!.title, title)
@@ -577,8 +577,9 @@ describe('entry points open the card for the right lesson', () => {
     useLibrary.setState({ items: LC_ITEMS })
     const els = walk(h(Lessons))
     // Click a row that is neither first nor in progress, so a card that always opened those would fail.
-    const row = els.find((e) => e.type === ui.TableRow && dataOf(e)['data-lesson'] === 'lc_c_3')
-    assert.ok(row, 'the Functions row renders')
+    const card = els.find((e) => e.props['data-lesson'] === 'lc_c_3')
+    assert.ok(card, 'the Functions card renders')
+    const row = walk(card!.props.children as React.ReactNode).find((e) => e.type === 'button' && typeof e.props.onClick === 'function')
     click(row)
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'library', id: 'lc_c_3' })
     assert.equal(useLibrary.getState().openId, undefined)
@@ -590,7 +591,7 @@ describe('entry points open the card for the right lesson', () => {
       { id: 'lc_c_strings', title: 'Strings', meta: 'VS Code', cover: 'code' }
     ] }
     const els = walk(h(HomePage, { m: m as never, now: Date.now(), ask: null, cont: null }))
-    const rowOf = (id: string): El | undefined => els.find((e) => dataOf(e)['data-lesson'] === id && typeof e.props.onClick === 'function')
+    const rowOf = (id: string): El | undefined => els.find((e) => (dataOf(e)['data-lesson'] ?? e.props['data-lesson']) === id && typeof e.props.onClick === 'function')
     click(rowOf('intro-c:6'))
     assert.deepEqual(store.useLessonCard.getState().ref, { kind: 'plan', planId: 'intro-c', index: 6 })
     click(rowOf('lc_c_strings'))

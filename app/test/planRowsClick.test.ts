@@ -86,29 +86,23 @@ const key = (k: string, self: boolean): { key: string; target: object; currentTa
 
 describe('the plan page draws clickable rows and chips', () => {
   beforeEach(reset)
-  test('a catalog plan the learner has not added: every lesson row is focusable, says it opens, and opens a dialog', () => {
+  test('a catalog plan the learner has not added: every lesson node is a button that says it opens a dialog', () => {
     const html = renderToStaticMarkup(h(PlanPage, { id: 'intro-blender' }))
-    const rows = html.match(/<div role="row" tabindex="0"[^>]*data-plan-lesson="\d+"[^>]*>/g) ?? []
-    assert.equal(rows.length, blender.lessons.length)
-    for (const r of rows) {
-      assert.match(r, /cursor-pointer/)
-      assert.match(r, /mg-v4-row/)
-      assert.match(r, /aria-haspopup="dialog"/)
-      assert.match(r, /\. Open\./)
-    }
+    const nodes = html.match(/<button type="button" data-plan-lesson="\d+"[^>]*>/g) ?? []
+    assert.equal(nodes.length, blender.lessons.length)
+    blender.lessons.forEach((l, i) => {
+      assert.match(nodes[i], /aria-haspopup="dialog"/)
+      assert.ok(nodes[i].includes(`aria-label="Lesson ${i + 1}: ${l.title}`), l.title)
+    })
+    // Nothing passed yet: the first node is the one to press, the rest wait.
+    assert.match(nodes[0], /data-state="current"/)
+    assert.ok(nodes.slice(1).every((n) => /data-state="later"/.test(n)))
   })
-  test('the header Grows list and the rows Grows column are skill buttons', () => {
+  test('the path ends in the plan project, and the page has no wall of skill chips (the lesson card shows them)', () => {
     const html = renderToStaticMarkup(h(PlanPage, { id: 'intro-blender' }))
-    const chips = html.match(/<button type="button" data-skill-chip="[^"]+"/g) ?? []
-    // Every skill of the plan in the header, and every row's skills in the table.
-    const expected = blender.skills.length + blender.lessons.reduce((n, l) => n + l.grows.length, 0)
-    assert.equal(chips.length, expected)
-    assert.ok(chips.some((c) => c.includes('data-skill-chip="bl.transform"')))
-  })
-  test('the project checklist has no empty circles that read as checkboxes', () => {
-    const html = renderToStaticMarkup(h(PlanPage, { id: 'intro-blender' }))
-    const project = html.slice(html.indexOf('data-plan-project'))
-    assert.doesNotMatch(project.slice(0, project.indexOf('</section>')), /lucide-circle/)
+    const end = html.slice(html.indexOf('data-path-node="finale"'))
+    assert.ok(end.includes(blender.project.title))
+    assert.equal((html.match(/data-skill-chip=/g) ?? []).length, 0)
   })
 })
 

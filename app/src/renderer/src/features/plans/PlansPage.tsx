@@ -1,19 +1,16 @@
 /**
- * Feature: plans. Browse plans (Adrian's mock `plans`, -29): the two ways to make a plan, the topic tabs, the four to
- * start with, and every plan in three tables (Coding languages, Apps and tools, Going further). "After" names the plan
- * to finish first (the plan's `needs`). Trim pass (Nov 24): no "Starts with" column and no counts in the top line.
+ * Feature: plans. Browse plans, Duolingo-style (Dec 6): the topic tabs, the four to start with, then every plan as a
+ * picture card in three shelves (Coding languages, Apps and tools, Going further), and at the end the two ways to make
+ * your own (a playlist link or a goal). A card says only its title and how long; the plan page says the rest.
  */
 import { Search, X } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { color, radius2, surface, type2 } from '../../core/theme'
 import { PageHeader } from '../shell/ui'
-import { afterTitles, hoursShort, planById, planMinutes, PLAN_GROUPS, PLANS, START_HERE, TOPIC_TABS, type CatalogPlan, type PlanTopic } from './catalog'
-import { showPlan } from './store'
-import { CardGrid, EntryCards, meta, PlanCard, SectionLabel, TableHead, TableRow, Tabs, useWidth, type Tab } from './ui'
+import { planById, PLAN_GROUPS, PLANS, START_HERE, TOPIC_TABS, type CatalogPlan, type PlanTopic } from './catalog'
+import { CardGrid, EntryCards, meta, PlanCard, Tabs, useWidth, type Tab } from './ui'
 
 type TopicTab = PlanTopic | 'all'
-/** Up to two lines, then an ellipsis. */
-const clamp2 = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as const
 
 export function PlansPage(): ReactNode {
   const [topic, setTopic] = useState<TopicTab>('all')
@@ -26,12 +23,11 @@ export function PlansPage(): ReactNode {
     [topic, q]
   )
   const tabs: Tab<TopicTab>[] = TOPIC_TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === 'all' ? PLANS.length : PLANS.filter((p) => p.topic === t.id).length })).filter((t) => t.count > 0)
-  const cols = w < 640 ? 2 : 4
+  const cols = w < 560 ? 1 : w < 820 ? 2 : 3
 
   return (
     <div ref={ref} data-plans-page className="flex flex-col" style={{ gap: 28 }}>
-      <PageHeader title="Plans" lede="A plan is a set of lessons in order that ends in something you made." />
-      <EntryCards />
+      <PageHeader title="Plans" lede="Pick one. Each ends with something you made." />
       <Tabs
         label="Plan topics"
         tabs={tabs}
@@ -71,8 +67,8 @@ export function PlansPage(): ReactNode {
       />
       {topic === 'all' && !q && (
         <section>
-          <SectionLabel>Start here</SectionLabel>
-          <CardGrid cols={cols}>
+          <GroupHead>Start here</GroupHead>
+          <CardGrid cols={cols === 3 ? 4 : cols}>
             {START_HERE.map((id) => planById(id))
               .filter((p): p is CatalogPlan => !!p)
               .map((p) => (
@@ -84,57 +80,35 @@ export function PlansPage(): ReactNode {
       {PLAN_GROUPS.map((g) => {
         const plans = shown.filter(g.match).sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }))
         if (!plans.length) return null
-        return <PlanTable key={g.id} label={g.label} plans={plans} after={g.after && plans.some((p) => p.needs.length > 0)} width={w} />
+        return (
+          <section key={g.id} data-plan-group={g.label}>
+            <GroupHead>{g.label}</GroupHead>
+            <CardGrid cols={cols}>
+              {plans.map((p) => (
+                <PlanCard key={p.id} plan={p} />
+              ))}
+            </CardGrid>
+          </section>
+        )
       })}
       {!shown.length && (
         <p className="m-0" style={meta}>
           No plans match.
         </p>
       )}
+      <section>
+        <GroupHead>Or make your own</GroupHead>
+        <EntryCards />
+      </section>
     </div>
   )
 }
 
-function PlanTable({ label, plans, after, width }: { label: string; plans: CatalogPlan[]; after: boolean; width: number }): ReactNode {
-  const narrow = width < 760
-  const showAfter = after && !narrow
-  // Plan · Works in · Lessons · Skills · Time · Ends with · After
-  // The Plan column gets room for the longest name (about 210 px, 'Working with language models') before the text
-  // columns share the rest; a name that still doesn't fit wraps to a second line rather than clipping.
-  // Lessons is 56 in both: the head word itself needs 50 (it read "Lesso…" at 48, QA R4-02).
-  const template = narrow ? 'minmax(0,1.6fr) minmax(0,1fr) 56px 52px' : `minmax(150px,224px) minmax(0,0.8fr) 56px 48px 52px minmax(0,1.6fr)${showAfter ? ' minmax(0,1.2fr)' : ''}`
-  const cols = narrow
-    ? [{ label: 'Plan' }, { label: 'Works in' }, { label: 'Lessons', align: 'right' as const }, { label: 'Time', align: 'right' as const }]
-    : [{ label: 'Plan' }, { label: 'Works in' }, { label: 'Lessons', align: 'right' as const }, { label: 'Skills', align: 'right' as const }, { label: 'Time', align: 'right' as const }, { label: 'Ends with' }, ...(showAfter ? [{ label: 'After' }] : [])]
+/** A group's title: big enough that the page reads as a few shelves of pictures. */
+function GroupHead({ children }: { children: ReactNode }): ReactNode {
   return (
-    <section data-plan-group={label}>
-      <SectionLabel count={plans.length}>{label}</SectionLabel>
-      <div role="table" aria-label={label}>
-        <TableHead cols={cols} template={template} />
-        {plans.map((p) => (
-          <TableRow key={p.id} template={template} onClick={() => showPlan(p.id)} label={p.title} height={44} data={{ 'data-plan-row': p.id }}>
-            <span style={{ fontWeight: 600, lineHeight: '18px', ...clamp2 }}>
-              {p.title}
-            </span>
-            <span className="truncate" style={meta}>
-              {p.tool.label}
-            </span>
-            <span style={{ ...meta, textAlign: 'right' }}>{p.lessons.length}</span>
-            {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{p.skills.length}</span>}
-            <span style={{ ...meta, textAlign: 'right' }}>{hoursShort(planMinutes(p))}</span>
-            {!narrow && (
-              <span style={{ ...meta, ...clamp2 }}>
-                {p.project.title}
-              </span>
-            )}
-            {showAfter && (
-              <span style={{ ...meta, ...clamp2 }}>
-                {afterTitles(p)}
-              </span>
-            )}
-          </TableRow>
-        ))}
-      </div>
-    </section>
+    <h2 className="m-0" style={{ fontSize: type2.lg, lineHeight: '24px', fontWeight: 600, color: color.text, marginBottom: 16 }}>
+      {children}
+    </h2>
   )
 }

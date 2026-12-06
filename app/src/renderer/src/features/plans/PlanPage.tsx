@@ -1,26 +1,26 @@
 /**
- * Feature: plans. One plan (Adrian's mock `plan`): the title and line, five facts (works in, length, ends with,
- * checked by, grows), the picture with the one primary action, the lessons as a full-width table, and under it two
- * blocks side by side: the project, and "Rather follow a video" with "After this plan". Trim pass (Nov 24): one note
- * under the project, no "Added" date, no repeated video count.
+ * Feature: plans. One plan, Duolingo-style (the founder, Dec 6: "emulate Duolingo... a lot of writing makes it hard to
+ * navigate"): the picture, the title and one line, how long, the learner's progress and the one action; then the
+ * lessons as a path (plans/Path) that ends in the project; then what to take next, as picture cards, and the videos.
  *
  * The Library page puts it in the shell's v4 frame (features/shell/ui.tsx PageFrame); its title is a PageHeader and
  * the shell's top bar carries the breadcrumb ("Library / Browse plans / Intro to Blender", planTrail).
  *
  * A plan the learner made (from a playlist or a goal) uses the same page with the lessons its PlanState carries. A
  * plan the learner has marks its passed lessons and starts any lesson with plan: {id, index} (store.ts startLesson).
+ * Every node opens the lesson card (features/lesson-card): what passes it, the skills it grows, Start lesson.
  */
-import { Check, Eye, Flag, GitFork, List, Play, SquarePlay, SquareTerminal, ChevronRight } from 'lucide-react'
+import { Play, SquarePlay, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { PlanLessonState, PlanState } from '../../../../../../shared/contracts/events'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { color, radius2, type2 } from '../../core/theme'
+import { color, fill, radius2, type2 } from '../../core/theme'
 import { PageHeader } from '../shell/ui'
-import { aboutHours, checkedBy, nextPlans, planById, planMinutes, playlistInfoFromCatalog, playlistsFor, skillLabel, type CatalogPlan } from './catalog'
+import { aboutHours, checkedBy, nextPlans, planById, playlistInfoFromCatalog, playlistsFor, skillLabel, type CatalogPlan } from './catalog'
 import { addPlaylistPlan, myPlan, removePlan, showPlan, startLesson, startNext, startPlan, usePlans } from './store'
 import { artFor, artForId, Thumb, type Art } from './Thumb'
-import { hair, meta, SectionLabel, SkillChip, TableHead, TableRow, useWidth } from './ui'
-import { rowLabel } from './lessonRow'
+import { CardGrid, hair, meta, PlanCard, useWidth } from './ui'
+import { LessonPath } from './Path'
 import { openLessonCard } from '../lesson-card/store'
 
 /**
@@ -79,95 +79,72 @@ export function PlanPage({ id }: { id: string }): ReactNode {
       </div>
     )
   }
-  const narrow = w < 760
-  // Below 760 the picture shrinks beside the title rather than stacking full width above it (QA R2-01); only a very
-  // narrow column stacks, and then the title, facts and action come first. Beside the picture the title column can be
-  // narrower than a long title (332 px at a 556 px page), so the PageHeader wraps it onto two lines instead of clipping.
-  const stack = w < 520
-  const side = narrow ? 200 : 300
-  const done = mine?.done ?? 0
+  // Below 560 the picture goes full width above the title.
+  const stack = w < 560
+  const done = mine?.done ?? page.lessons.filter((l) => l.passed).length
   const minutes = page.lessons.reduce((n, l) => n + (l.minutes ?? 0), 0)
   const start = (): void => {
     if (mine) startNext(mine)
     else if (plan) startPlan(plan)
   }
+  const onStart = (i: number): void => {
+    if (mine) startLesson(mine, i)
+    else if (plan) startPlan(plan, i)
+  }
   const finished = !!mine && mine.nextIndex === null
-  const action = !mine || finished ? 'Start plan' : done > 0 || mine.lessons.some((l) => l.state === 'in_progress') ? `Continue lesson ${(mine.nextIndex ?? done) + 1}` : 'Start plan'
-
-  const facts: Array<[ReactNode, string, ReactNode]> = [
-    ...(page.tool ? [[<SquareTerminal key="i" size={15} strokeWidth={1.6} />, 'Works in', page.tool] as [ReactNode, string, ReactNode]] : []),
-    [<List key="i" size={15} strokeWidth={1.6} />, 'Length', `${page.lessons.length} lessons · ${aboutHours(minutes)}`],
-    ...(page.ends ? [[<Flag key="i" size={15} strokeWidth={1.6} />, 'Ends with', page.ends] as [ReactNode, string, ReactNode]] : []),
-    ...(page.checked ? [[<Eye key="i" size={15} strokeWidth={1.6} />, 'Checked by', page.checked] as [ReactNode, string, ReactNode]] : []),
-    ...(page.skills.length
-      ? [
-          [
-            <GitFork key="i" size={15} strokeWidth={1.6} />,
-            'Grows',
-            <span key="g" className="flex flex-wrap gap-[6px]">
-              {page.skills.map((s) => (
-                <SkillChip key={s.id} skill={s}>
-                  {s.label}
-                </SkillChip>
-              ))}
-            </span>
-          ] as [ReactNode, string, ReactNode]
-        ]
-      : [])
-  ]
+  const going = !!mine && !finished && (done > 0 || mine.lessons.some((l) => l.state === 'in_progress'))
+  const next = finished ? null : (mine?.nextIndex ?? page.lessons.findIndex((l) => !l.passed))
+  const current = next === null || next < 0 ? null : next
+  const action = going && current !== null ? `Continue lesson ${current + 1}` : finished ? 'Start again' : 'Start plan'
 
   return (
-    <div ref={ref} data-plan-page={page.id} className="flex flex-col" style={{ gap: 32 }}>
-      <div className={stack ? 'flex flex-col' : 'flex items-start'} style={{ gap: narrow ? 24 : 40 }}>
-        <div className="flex min-w-0 flex-1 flex-col" style={{ gap: 20 }}>
+    <div ref={ref} data-plan-page={page.id} className="flex flex-col" style={{ gap: 40 }}>
+      <div className={stack ? 'flex flex-col' : 'flex items-center'} style={{ gap: stack ? 20 : 32 }}>
+        <span className="shrink-0" style={{ width: stack ? '100%' : Math.min(300, Math.round(w * 0.42)) }}>
+          <Thumb art={page.art} seed={page.id} w="100%" radius={radius2.group} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col" style={{ gap: 16 }}>
           <PageHeader title={page.title} lede={page.line} wrap />
-          <dl className="m-0 grid" style={{ gridTemplateColumns: `${narrow ? 120 : 148}px minmax(0,1fr)`, rowGap: 12, alignItems: 'start' }}>
-            {facts.map(([icon, k, v]) => (
-              <div key={k} className="contents">
-                <dt className="flex items-center gap-[10px]" style={{ ...meta, fontSize: type2.md, minHeight: 22 }}>
-                  <span style={{ color: color.faint, display: 'flex' }}>{icon}</span>
-                  {k}
-                </dt>
-                <dd className="m-0" style={{ fontSize: type2.md, lineHeight: '22px', color: color.text }}>
-                  {v}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div className="flex shrink-0 flex-col" style={{ width: stack ? Math.min(w, 300) : side, gap: 12 }}>
-          <Thumb art={page.art} w="100%" radius={radius2.card} />
-          <PrimaryButton label={action} icon={Play} onClick={start} size="lg" block />
-          {mine && <RemoveButton id={mine.id} />}
+          <span className="flex flex-wrap items-center" style={{ ...meta, fontSize: type2.md, gap: '4px 14px' }}>
+            {page.tool && <span>{page.tool}</span>}
+            <span>{page.lessons.length} lessons</span>
+            <span>{aboutHours(minutes)}</span>
+          </span>
+          {mine && <Progress done={done} total={page.lessons.length} />}
+          <span className="flex flex-wrap items-center" style={{ gap: 8 }}>
+            <PrimaryButton label={action} icon={Play} onClick={start} size="lg" />
+            {mine && <RemoveButton id={mine.id} />}
+          </span>
         </div>
       </div>
 
-      <section>
-        <SectionLabel count={page.lessons.length} right={<span style={meta}>{aboutHours(minutes)}</span>}>
-          Lessons
-        </SectionLabel>
-        <LessonTable
-          key={page.id}
-          planId={page.id}
-          lessons={page.lessons}
-          narrow={narrow}
-          onStart={(i) => {
-            if (mine) startLesson(mine, i)
-            else if (plan) startPlan(plan, i)
-          }}
-        />
-      </section>
+      <LessonPath
+        key={page.id}
+        label={`${page.title} lessons`}
+        lessons={page.lessons.map((l) => ({ title: l.title, minutes: l.minutes, passed: l.passed }))}
+        current={current}
+        tag={going ? 'Continue' : 'Start'}
+        finale={page.ends ? { title: page.ends, line: 'On your own, about 45 min' } : undefined}
+        onOpen={(i) => openLessonCard({ kind: 'plan', planId: page.id, index: i }, { start: () => onStart(i), fallback: `[data-plan-lesson="${i + 1}"]` })}
+      />
 
-      {plan && (
-        <div className={narrow ? 'flex flex-col' : 'grid'} style={{ gridTemplateColumns: '1fr 1fr', columnGap: 48, rowGap: 32 }}>
-          <Project plan={plan} />
-          <div className="flex flex-col" style={{ gap: 28 }}>
-            <Videos plan={plan} />
-            <After plan={plan} />
-          </div>
-        </div>
-      )}
+      {plan && <After plan={plan} cols={w < 560 ? 1 : w < 820 ? 2 : 3} />}
+      {plan && <Videos plan={plan} />}
     </div>
+  )
+}
+
+/** "3 of 10" with a bar: how far the learner is. */
+function Progress({ done, total }: { done: number; total: number }): ReactNode {
+  return (
+    <span className="flex items-center" style={{ gap: 12, maxWidth: 360 }} data-plan-progress>
+      <span className="relative flex-1 overflow-hidden" style={{ height: 10, borderRadius: radius2.round, background: fill.track }}>
+        <span className="absolute inset-y-0 left-0" style={{ width: `${total ? (done / total) * 100 : 0}%`, borderRadius: radius2.round, background: done ? color.green : 'transparent' }} />
+      </span>
+      <span style={{ ...meta, fontSize: type2.md, color: color.text, fontWeight: 600 }}>
+        {done} of {total}
+      </span>
+    </span>
   )
 }
 
@@ -189,86 +166,11 @@ function RemoveButton({ id }: { id: string }): ReactNode {
   )
 }
 
-/**
- * The plan's lessons. Every row opens the lesson card (Michael, Nov 28: features/lesson-card): what it passes on, the
- * skills it grows, its steps and size, and Start lesson. The card starts it with this row's own onStart (plan: {id,
- * index}; a plan not added yet is added first: store.ts startPlan). A narrow table drops Passes when and Grows; the
- * card shows them.
- */
-function LessonTable({ planId, lessons, narrow, onStart }: { planId: string; lessons: Row[]; narrow: boolean; onStart: (i: number) => void }): ReactNode {
-  const template = narrow ? '28px minmax(0,1fr) 56px' : '28px minmax(0,1.15fr) minmax(0,2.3fr) minmax(0,0.95fr) 44px 56px'
-  const cols = narrow
-    ? [{ label: '' }, { label: 'Lesson' }, { label: 'Time', align: 'right' as const }]
-    : [{ label: '' }, { label: 'Lesson' }, { label: 'Passes when' }, { label: 'Grows' }, { label: 'Steps', align: 'right' as const }, { label: 'Time', align: 'right' as const }]
-  return (
-    <div role="table" aria-label="Lessons">
-      <TableHead cols={cols} template={template} />
-      {lessons.map((l, i) => {
-        const at = `[data-plan-lesson="${i + 1}"]`
-        return (
-          <TableRow key={`${i}-${l.title}`} template={template} label={rowLabel(l.title, i + 1, false)} height={52} onClick={() => openLessonCard({ kind: 'plan', planId, index: i }, { start: () => onStart(i), fallback: at })} data={{ 'data-plan-lesson': String(i + 1), 'aria-haspopup': 'dialog' }}>
-            <span style={{ ...meta, display: 'flex' }}>
-              {l.passed ? (
-                <span aria-label="Passed" className="flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: radius2.round, background: color.green, color: color.onGreen }}>
-                  <Check size={11} strokeWidth={3} />
-                </span>
-              ) : (
-                i + 1
-              )}
-            </span>
-            <span style={{ fontWeight: 600, lineHeight: '20px' }}>{l.title}</span>
-            {!narrow && <span style={{ ...meta, fontSize: type2.md, lineHeight: '20px' }}>{l.passes ?? ''}</span>}
-            {!narrow && <Grows ids={l.grows} />}
-            {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{l.steps ?? ''}</span>}
-            <span style={{ ...meta, textAlign: 'right' }}>{l.minutes !== undefined ? `${l.minutes} min` : ''}</span>
-          </TableRow>
-        )
-      })}
-    </div>
-  )
-}
-
-/** A lesson's skills as chips that open on Skills (an id the catalog can't name is left out). */
-function Grows({ ids }: { ids: string[] }): ReactNode {
-  const known = ids.map((id) => ({ id, label: skillLabel(id) })).filter((s): s is { id: string; label: string } => !!s.label)
-  return (
-    <span className="flex flex-wrap gap-[4px]">
-      {known.map((s) => (
-        <SkillChip key={s.id} skill={s}>
-          {s.label}
-        </SkillChip>
-      ))}
-    </span>
-  )
-}
-
 function BlockHead({ children }: { children: ReactNode }): ReactNode {
   return (
-    <h2 className="m-0" style={{ fontSize: type2.body, lineHeight: '22px', fontWeight: 600, color: color.text, paddingBottom: 10, borderBottom: hair }}>
+    <h2 className="m-0" style={{ fontSize: type2.lg, lineHeight: '24px', fontWeight: 600, color: color.text, marginBottom: 14 }}>
       {children}
     </h2>
-  )
-}
-
-function Project({ plan }: { plan: CatalogPlan }): ReactNode {
-  return (
-    <section data-plan-project className="flex flex-col">
-      <BlockHead>The project</BlockHead>
-      <span style={{ marginTop: 14, fontSize: type2.md, lineHeight: '20px', fontWeight: 600, color: color.text }}>{plan.project.title}</span>
-      <p className="m-0" style={{ ...meta, fontSize: type2.md, lineHeight: '20px', marginTop: 4, maxWidth: 520 }}>
-        {plan.project.brief}
-      </p>
-      <ul className="m-0 flex list-none flex-col p-0" style={{ marginTop: 12 }}>
-        {plan.project.checks.map((c) => (
-          <li key={c} className="flex items-center gap-[12px]" style={{ minHeight: 34, borderBottom: hair, fontSize: type2.md, color: color.text }}>
-            {/* A plain bullet, not an empty circle: an empty circle read as a checkbox to tick (Nov 25 audit). */}
-            <span aria-hidden style={{ width: 4, height: 4, borderRadius: radius2.round, background: color.faint, flexShrink: 0, marginLeft: 5 }} />
-            {c}
-          </li>
-        ))}
-      </ul>
-      <span style={{ ...meta, marginTop: 12 }}>On your own, about 45 minutes.</span>
-    </section>
   )
 }
 
@@ -313,15 +215,17 @@ function Videos({ plan }: { plan: CatalogPlan }): ReactNode {
   )
 }
 
-function After({ plan }: { plan: CatalogPlan }): ReactNode {
+function After({ plan, cols }: { plan: CatalogPlan; cols: number }): ReactNode {
   const next = nextPlans(plan)
   if (!next.length) return null
   return (
-    <section className="flex flex-col">
+    <section className="flex flex-col" data-plan-after>
       <BlockHead>After this plan</BlockHead>
-      {next.map((p) => (
-        <LinkRow key={p.id} title={p.title} right={`${p.lessons.length} lessons · ${aboutHours(planMinutes(p))}`} onClick={() => showPlan(p.id)} />
-      ))}
+      <CardGrid cols={cols}>
+        {next.slice(0, cols * 2).map((p) => (
+          <PlanCard key={p.id} plan={p} />
+        ))}
+      </CardGrid>
     </section>
   )
 }

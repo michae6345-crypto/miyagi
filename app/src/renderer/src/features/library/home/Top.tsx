@@ -172,19 +172,24 @@ export function Ask({ ideas }: { ideas: Array<{ text: string; tone: Tone }> }): 
   )
 }
 
-export type ContView = { kicker: string; title: string; sub?: string; fraction?: number; cover: CoverKind; building?: boolean }
+export type ContView = { kicker: string; title: string; sub?: string; fraction?: number; cover: CoverKind; building?: boolean; seed?: string }
 
-/** The one card on the page. `action` is the hero's primary (Home.tsx ContAction), so every state keeps its one button.
- *  `menu`: the lesson menu (features/library/LessonMenu), beside the action. */
+/**
+ * The one big card on the page (Dec 6, Duolingo-style pass): a large picture, what's next, a thick progress bar and
+ * the one button. `action` is the hero's primary (Home.tsx ContAction), so every state keeps its one button.
+ * `menu`: the lesson menu (features/library/LessonMenu), beside the action.
+ */
 export function ContinueCard({ view, action, menu }: { view: ContView; action: ReactNode; menu?: ReactNode }): ReactNode {
   const card = useCardSurface()
   const f = view.fraction === undefined ? undefined : Math.max(0, Math.min(1, view.fraction))
   return (
-    <section aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 12, padding: '14px 16px 14px 14px', columnGap: 16, rowGap: 12 }}>
-      <Cover kind={view.cover} width={132} />
-      <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 180 }}>
-        <span style={{ fontSize: T.small, color: color.label, fontVariantNumeric: 'tabular-nums' }}>{view.kicker}</span>
-        <h3 id="home-continue" className="m-0" title={view.title} style={{ margin: '2px 0', fontSize: 17, lineHeight: 1.3, fontWeight: 640, letterSpacing: '-0.01em', color: color.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+    <section aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 16, padding: 16, columnGap: 22, rowGap: 16 }}>
+      <span className="shrink-0" style={{ width: 'min(240px, 100%)' }}>
+        <Cover kind={view.cover} seed={view.seed} width="100%" radius={12} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 200, gap: 10 }}>
+        <span style={{ fontSize: T.small, fontWeight: 600, color: color.label, fontVariantNumeric: 'tabular-nums' }}>{view.kicker}</span>
+        <h3 id="home-continue" className="m-0" title={view.title} style={{ fontSize: 21, lineHeight: 1.25, fontWeight: 650, letterSpacing: '-0.015em', color: color.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', textWrap: 'balance' }}>
           {view.title}
         </h3>
         {view.sub && (
@@ -195,20 +200,16 @@ export function ContinueCard({ view, action, menu }: { view: ContView; action: R
             </span>
           </span>
         )}
-      </div>
-      {menu ? (
-        <div className="ml-auto flex shrink-0 items-center gap-[4px]">
-          <div className="flex flex-col items-end gap-[6px]">{action}</div>
+        {f !== undefined && (
+          <div role="img" aria-label={`${Math.round(f * 100)}% done`} style={{ height: 10, borderRadius: 999, background: fill.track, maxWidth: 320 }}>
+            <div style={{ width: `${f * 100}%`, height: '100%', borderRadius: 999, background: color.text }} />
+          </div>
+        )}
+        <div className="flex items-center gap-[4px]" style={{ marginTop: 4 }}>
+          {action}
           {menu}
         </div>
-      ) : (
-        <div className="ml-auto flex shrink-0 flex-col items-end gap-[6px]">{action}</div>
-      )}
-      {f !== undefined && (
-        <div role="img" aria-label={`${Math.round(f * 100)}% done`} className="absolute inset-x-0 bottom-0" style={{ height: 3, background: fill.chipHover }}>
-          <div style={{ width: `${f * 100}%`, height: '100%', background: color.text }} />
-        </div>
-      )}
+      </div>
     </section>
   )
 }

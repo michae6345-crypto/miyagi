@@ -1,36 +1,30 @@
 /**
- * Feature: apps. One app's page (Adrian's MIC-87 mock `apps-app-*`): everything miyagi has for the app, on the Library
- * page (the shell's top bar reads "Library / Browse plans / Blender").
+ * Feature: apps. One app's page, on the Library page (the shell's top bar reads "Library / Browse plans / Blender").
+ * Duolingo-style pass (the founder, Dec 6: "really hard to navigate... a lot of writing"): few words, big targets.
  *
- *   header    the app's name, four facts (On this Mac, To learn, Checked by, Starts with), the start plan's picture
- *             and the one action:
+ *   header    the start plan's picture, the app's name, one line (on this Mac · plans · lessons) and the one action:
  *               installed / unknown  Start <plan> (Continue <plan> when the learner has it going). It opens the app.
- *               not installed        Get <app> (where main's setup list allows its page) and I have it. The lessons
- *                                    stay visible.
- *   lessons   the start plan's first five lessons with what passes each ("The whole plan" opens it)
- *   yours     the learner's own lessons in this app (the Library's, inferred per lesson: model.ts lessonApp) and
- *             their own plans here
- *   more      the app's other catalog plans
- *   skills    what the app's plans grow, as chips, with a link to Skills
+ *               not installed        Get <app> (where main's setup list allows its page) and I have it.
+ *   path      the start plan's first five lessons as a path (plans/Path); a node opens the lesson card
+ *   yours     the learner's own lessons and plans in this app
+ *   more      the app's other plans, as picture cards
  *   make      make your own in this app: from a video, or from a goal (the two plan dialogs)
  *
- * Data: the plans catalog, the Library's items, the learner's plans. A click never starts a lesson from here except the
- * one Start button; rows open the plan or the lesson card (features/lesson-card).
+ * A click never starts a lesson from here except the one Start button; nodes and rows open the lesson card or plan.
  */
-import { ArrowUpRight, Check, Eye, Flag, List, Monitor, Play, SquarePlay, Sprout, ChevronRight } from 'lucide-react'
+import { ArrowUpRight, Check, Play, SquarePlay, Sprout, ChevronRight } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import type { LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 import { color, radius2, surface, type2 } from '../../core/theme'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { useLibrary } from '../library/store'
 import { openLessonCard } from '../lesson-card/store'
-import { rowLabel } from '../plans/lessonRow'
-import { aboutHours, afterTitles, checkedBy, endsWith, hoursShort, planMinutes, PLANS, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
+import { PLANS, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { openDialog, showPlan, showPlans, startNext, startPlan, usePlans } from '../plans/store'
 import { artFor, Thumb } from '../plans/Thumb'
-import { meta, MoreLink, SectionLabel, SkillChip, TableHead, TableRow, useWidth } from '../plans/ui'
+import { CardGrid, meta, MoreLink, PlanCard, TableRow, useWidth } from '../plans/ui'
+import { LessonPath } from '../plans/Path'
 import { PageHeader } from '../shell/ui'
-import { setPage } from '../shell/store'
 import { appContent, appMeta, type AppContent, type InstallState } from './model'
 import { getApp, markHave, useAppStates } from './store'
 import { StateLine } from './ui'
@@ -39,14 +33,12 @@ import { StateLine } from './ui'
 const FIRST_LESSONS = 5
 /** Other plans before "Browse plans" takes over. */
 const MORE_MAX = 8
-const SKILLS_MAX = 16
 
 /** The app page's trail after "Library" (the shell's top bar draws it). */
 export function appTrail(id: string): string[] {
   return ['Browse plans', appContent(id, PLANS, [], []).name]
 }
 
-const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1)
 
 export function AppPage({ id }: { id: string }): ReactNode {
   const items = useLibrary((s) => s.items)
@@ -63,51 +55,36 @@ export function AppPage({ id }: { id: string }): ReactNode {
       </div>
     )
   }
-  const narrow = w < 760
-  const stack = w < 520
-  const side = narrow ? 220 : 300
+  const stack = w < 560
   const state = states[id]
   const start = c.start
   const startMine = start ? mine.find((m) => m.catalogId === start.id || m.id === start.id) : undefined
-
-  const facts: Array<[ReactNode, string, ReactNode]> = [
-    [<Monitor key="i" size={15} strokeWidth={1.6} />, 'On this Mac', <StateLine key="s" state={state} />],
-    [<List key="i" size={15} strokeWidth={1.6} />, 'To learn', `${c.plans.length} ${c.plans.length === 1 ? 'plan' : 'plans'} · ${c.lessonCount} lessons · ${aboutHours(c.minutes)}`],
-    ...(start ? [[<Eye key="i" size={15} strokeWidth={1.6} />, 'Checked by', checkedBy(start)] as [ReactNode, string, ReactNode]] : []),
-    ...(start ? [[<Flag key="i" size={15} strokeWidth={1.6} />, 'Starts with', `${start.title}, which ${lower(endsWith(start))}`] as [ReactNode, string, ReactNode]] : [])
-  ]
+  const cols = w < 560 ? 1 : w < 820 ? 2 : 3
 
   return (
-    <div ref={ref} data-app-page={id} data-app-state={state} className="flex flex-col" style={{ gap: 32 }}>
-      <div className={stack ? 'flex flex-col' : 'flex items-start'} style={{ gap: narrow ? 24 : 40 }}>
-        <div className="flex min-w-0 flex-1 flex-col" style={{ gap: 20 }}>
-          <PageHeader title={meta0.fullName ?? c.name} wrap />
-          <dl className="m-0 grid" style={{ gridTemplateColumns: `${narrow ? 120 : 148}px minmax(0,1fr)`, rowGap: 12, alignItems: 'start' }}>
-            {facts.map(([icon, k, v]) => (
-              <div key={k} className="contents">
-                <dt className="flex items-center gap-[10px]" style={{ ...meta, fontSize: type2.md, minHeight: 22 }}>
-                  <span style={{ color: color.faint, display: 'flex' }}>{icon}</span>
-                  {k}
-                </dt>
-                <dd className="m-0" style={{ fontSize: type2.md, lineHeight: '22px', color: color.text }}>
-                  {v}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+    <div ref={ref} data-app-page={id} data-app-state={state} className="flex flex-col" style={{ gap: 40 }}>
+      <div className={stack ? 'flex flex-col' : 'flex items-center'} style={{ gap: stack ? 20 : 32 }}>
         {start && (
-          <div className="flex shrink-0 flex-col" style={{ width: stack ? Math.min(w, 300) : side, gap: 12 }}>
-            <Thumb art={artFor(start)} w="100%" radius={radius2.card} />
-            <Action c={c} state={state} start={start} mine={startMine} />
-          </div>
+          <span className="shrink-0" style={{ width: stack ? '100%' : Math.min(300, Math.round(w * 0.42)) }}>
+            <Thumb art={artFor(start)} seed={start.id} w="100%" radius={radius2.group} />
+          </span>
         )}
+        <div className="flex min-w-0 flex-1 flex-col" style={{ gap: 16 }}>
+          <PageHeader title={meta0.fullName ?? c.name} wrap />
+          <span className="flex flex-wrap items-center" style={{ ...meta, fontSize: type2.md, gap: '4px 14px' }}>
+            <StateLine state={state} />
+            <span>
+              {c.plans.length} {c.plans.length === 1 ? 'plan' : 'plans'}
+            </span>
+            <span>{c.lessonCount} lessons</span>
+          </span>
+          {start && <Action c={c} state={state} start={start} mine={startMine} />}
+        </div>
       </div>
 
-      {start && <FirstLessons plan={start} mine={startMine} narrow={narrow} />}
+      {start && <FirstLessons plan={start} mine={startMine} />}
       <Yours c={c} />
-      <More c={c} narrow={narrow} />
-      <Skills c={c} />
+      <More c={c} cols={cols} />
       <MakeYourOwn name={c.name} />
     </div>
   )
@@ -119,20 +96,18 @@ function Action({ c, state, start, mine }: { c: AppContent; state: InstallState 
     const canGet = !!appMeta(c.id)?.getUrl
     return (
       <div className="flex flex-col" style={{ gap: 8 }} data-app-action="missing">
-        {canGet && <PrimaryButton label={`Get ${c.name}`} icon={ArrowUpRight} onClick={() => getApp(c.id)} size="lg" block />}
-        <QuietButton label="I have it" icon={Check} onClick={() => markHave(c.id)} block />
-        <span style={meta}>Its lessons wait here until you have it.</span>
+        <span className="flex flex-wrap items-center" style={{ gap: 8 }}>
+          {canGet && <PrimaryButton label={`Get ${c.name}`} icon={ArrowUpRight} onClick={() => getApp(c.id)} size="lg" />}
+          <QuietButton label="I have it" icon={Check} onClick={() => markHave(c.id)} />
+        </span>
       </div>
     )
   }
   const going = !!mine && mine.nextIndex !== null && (mine.done > 0 || mine.lessons.some((l) => l.state === 'in_progress'))
   return (
-    <div className="flex flex-col" style={{ gap: 8 }} data-app-action="start">
-      <PrimaryButton label={actionLabel(going, start.title)} title={`${going ? 'Continue' : 'Start'} ${start.title}`} icon={Play} onClick={() => (mine ? startNext(mine) : startPlan(start))} size="lg" block />
-      <span style={meta}>
-        It opens {c.name} and shows the {going ? 'next' : 'first'} step.
-      </span>
-    </div>
+    <span className="flex" data-app-action="start">
+      <PrimaryButton label={actionLabel(going, start.title)} title={`${going ? 'Continue' : 'Start'} ${start.title}: it opens ${c.name}`} icon={Play} onClick={() => (mine ? startNext(mine) : startPlan(start))} size="lg" />
+    </span>
   )
 }
 
@@ -140,51 +115,33 @@ function Action({ c, state, start, mine }: { c: AppContent; state: InstallState 
 const LABEL_MAX = 22
 const actionLabel = (going: boolean, title: string): string => (title.length > LABEL_MAX ? `${going ? 'Continue' : 'Start'} plan` : `${going ? 'Continue' : 'Start'} ${title}`)
 
-function FirstLessons({ plan, mine, narrow }: { plan: CatalogPlan; mine?: PlanState; narrow: boolean }): ReactNode {
-  const template = narrow ? '28px minmax(0,1fr) 56px' : '28px minmax(0,1.15fr) minmax(0,2.1fr) minmax(0,0.95fr) 44px 56px'
-  const cols = narrow
-    ? [{ label: '' }, { label: 'Lesson' }, { label: 'Time', align: 'right' as const }]
-    : [{ label: '' }, { label: 'Lesson' }, { label: 'Passes when' }, { label: 'Grows' }, { label: 'Steps', align: 'right' as const }, { label: 'Time', align: 'right' as const }]
+function FirstLessons({ plan, mine }: { plan: CatalogPlan; mine?: PlanState }): ReactNode {
+  const lessons = plan.lessons.slice(0, FIRST_LESSONS).map((l, i) => ({ title: l.title, minutes: l.minutes, passed: mine?.lessons[i]?.state === 'done' }))
+  const next = mine ? (mine.nextIndex ?? null) : 0
+  const going = !!mine && (mine.done > 0 || mine.lessons.some((l) => l.state === 'in_progress'))
   return (
-    <section data-app-lessons aria-label={plan.title}>
-      <SectionLabel count={plan.lessons.length} right={<MoreLink onClick={() => showPlan(plan.id)}>The whole plan</MoreLink>}>
-        {plan.title}
-      </SectionLabel>
-      <div role="table" aria-label={`${plan.title} lessons`}>
-        <TableHead cols={cols} template={template} />
-        {plan.lessons.slice(0, FIRST_LESSONS).map((l, i) => {
-          const passed = mine?.lessons[i]?.state === 'done'
-          return (
-            <TableRow key={l.title} template={template} label={rowLabel(l.title, i + 1, false)} onClick={() => openLessonCard({ kind: 'plan', planId: plan.id, index: i })} data={{ 'data-app-lesson': String(i + 1), 'aria-haspopup': 'dialog' }}>
-              <span style={{ ...meta, display: 'flex' }}>
-                {passed ? (
-                  <span aria-label="Passed" className="flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: radius2.round, background: color.green, color: color.onGreen }}>
-                    <Check size={11} strokeWidth={3} />
-                  </span>
-                ) : (
-                  i + 1
-                )}
-              </span>
-              <span style={{ fontWeight: 600, lineHeight: '20px' }}>{l.title}</span>
-              {!narrow && <span style={{ ...meta, fontSize: type2.md, lineHeight: '20px' }}>{l.passes}</span>}
-              {!narrow && (
-                <span className="flex flex-wrap gap-[4px]">
-                  {l.grows
-                    .map((g) => skillLabel(g))
-                    .filter((g): g is string => !!g)
-                    .slice(0, 1)
-                    .map((g) => (
-                      <SkillChip key={g}>{g}</SkillChip>
-                    ))}
-                </span>
-              )}
-              {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{l.steps}</span>}
-              <span style={{ ...meta, textAlign: 'right' }}>{l.minutes} min</span>
-            </TableRow>
-          )
-        })}
-      </div>
+    <section data-app-lessons aria-label={plan.title} className="flex flex-col">
+      <SectionHead title={`Start with ${plan.title}`} right={<MoreLink onClick={() => showPlan(plan.id)}>All {plan.lessons.length} lessons</MoreLink>} />
+      <LessonPath
+        label={`${plan.title} lessons`}
+        lessons={lessons}
+        current={next !== null && next < FIRST_LESSONS ? next : null}
+        tag={going ? 'Continue' : 'Start'}
+        onOpen={(i) => openLessonCard({ kind: 'plan', planId: plan.id, index: i })}
+      />
     </section>
+  )
+}
+
+/** A section's title: bigger than the old small gray labels, so the page reads in a few chunks. */
+function SectionHead({ title, right }: { title: string; right?: ReactNode }): ReactNode {
+  return (
+    <div className="flex items-baseline justify-between" style={{ gap: 12, marginBottom: 16 }}>
+      <h2 className="m-0" style={{ fontSize: type2.lg, lineHeight: '24px', fontWeight: 600, color: color.text }}>
+        {title}
+      </h2>
+      {right}
+    </div>
   )
 }
 
@@ -203,7 +160,7 @@ function Yours({ c }: { c: AppContent }): ReactNode {
   const template = 'minmax(0,1fr) 140px 20px'
   return (
     <section data-app-yours aria-label="Your lessons">
-      <SectionLabel count={c.lessons.length + custom.length}>Yours in {c.name}</SectionLabel>
+      <SectionHead title={`Yours in ${c.name}`} />
       <div role="table" aria-label={`Yours in ${c.name}`}>
         {custom.map((m) => (
           <TableRow key={m.id} template={template} label={`Open ${m.title}`} onClick={() => showPlan(m.id)} data={{ 'data-app-myplan': m.id }}>
@@ -230,59 +187,17 @@ function Yours({ c }: { c: AppContent }): ReactNode {
   )
 }
 
-function More({ c, narrow }: { c: AppContent; narrow: boolean }): ReactNode {
+function More({ c, cols }: { c: AppContent; cols: number }): ReactNode {
   const rest = c.plans.slice(1)
   if (!rest.length) return null
-  const shown = rest.slice(0, MORE_MAX)
-  const template = narrow ? 'minmax(0,1fr) 64px 56px' : 'minmax(0,1.3fr) 64px 52px 56px minmax(0,1.6fr) minmax(0,1fr)'
-  const cols = narrow
-    ? [{ label: 'Plan' }, { label: 'Lessons', align: 'right' as const }, { label: 'Time', align: 'right' as const }]
-    : [{ label: 'Plan' }, { label: 'Lessons', align: 'right' as const }, { label: 'Skills', align: 'right' as const }, { label: 'Time', align: 'right' as const }, { label: 'Ends with' }, { label: 'After' }]
   return (
     <section data-app-more aria-label={`More in ${c.name}`}>
-      <SectionLabel count={rest.length} right={rest.length > MORE_MAX ? <MoreLink onClick={showPlans}>Browse plans</MoreLink> : undefined}>
-        More in {c.name}
-      </SectionLabel>
-      <div role="table" aria-label={`More in ${c.name}`}>
-        <TableHead cols={cols} template={template} />
-        {shown.map((p) => (
-          <TableRow key={p.id} template={template} label={`Open ${p.title}`} onClick={() => showPlan(p.id)} data={{ 'data-app-plan': p.id }}>
-            <span className="truncate" style={{ fontWeight: 600 }}>
-              {p.title}
-            </span>
-            <span style={{ ...meta, textAlign: 'right' }}>{p.lessons.length}</span>
-            {!narrow && <span style={{ ...meta, textAlign: 'right' }}>{p.skills.length}</span>}
-            <span style={{ ...meta, textAlign: 'right' }}>{hoursShort(planMinutes(p))}</span>
-            {!narrow && (
-              <span className="truncate" style={{ ...meta, fontSize: type2.md }}>
-                {p.project.title}
-              </span>
-            )}
-            {!narrow && (
-              <span className="truncate" style={{ ...meta, fontSize: type2.md }}>
-                {afterTitles(p)}
-              </span>
-            )}
-          </TableRow>
+      <SectionHead title={`More in ${c.name}`} right={rest.length > MORE_MAX ? <MoreLink onClick={showPlans}>Browse plans</MoreLink> : undefined} />
+      <CardGrid cols={cols}>
+        {rest.slice(0, MORE_MAX).map((p) => (
+          <PlanCard key={p.id} plan={p} />
         ))}
-      </div>
-    </section>
-  )
-}
-
-function Skills({ c }: { c: AppContent }): ReactNode {
-  if (!c.skills.length) return null
-  return (
-    <section data-app-skills aria-label={`Skills in ${c.name}`}>
-      <SectionLabel count={c.skills.length} right={<MoreLink onClick={() => setPage('skills')}>Skills</MoreLink>}>
-        Skills in {c.name}
-      </SectionLabel>
-      <div className="flex flex-wrap gap-[6px]">
-        {c.skills.slice(0, SKILLS_MAX).map((s) => (
-          <SkillChip key={s.id}>{s.label}</SkillChip>
-        ))}
-        {c.skills.length > SKILLS_MAX && <span style={{ ...meta, alignSelf: 'center' }}>and {c.skills.length - SKILLS_MAX} more</span>}
-      </div>
+      </CardGrid>
     </section>
   )
 }
@@ -313,7 +228,7 @@ function MakeYourOwn({ name }: { name: string }): ReactNode {
   )
   return (
     <section data-app-make-own aria-label={`Make your own in ${name}`}>
-      <SectionLabel>Make your own in {name}</SectionLabel>
+      <SectionHead title={`Make your own in ${name}`} />
       <div className="flex flex-wrap gap-[12px]">
         {card(<SquarePlay size={17} strokeWidth={1.7} />, 'From a video', `Paste any ${name} tutorial from YouTube`, () => openDialog('playlist'), 'video')}
         {card(<Sprout size={17} strokeWidth={1.7} />, 'From a goal', `Say what you want to make in ${name}`, () => openDialog('goal'), 'goal')}

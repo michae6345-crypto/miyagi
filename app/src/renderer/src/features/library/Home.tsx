@@ -77,9 +77,9 @@ function splitLine(line: string): { count?: string; sub: string } {
 
 /** A lesson's cover from its tool: a saved lesson's tools, else the plan it belongs to (the live lesson by its title). */
 function lessonCover(title: string | undefined, tools: readonly string[], plans: PlanState[] | undefined): CoverKind {
-  if (tools.length) return coverFor(tools)
+  if (tools.length) return coverFor(tools, title)
   const plan = title ? plans?.find((p) => p.lessons.some((l) => l.title === title)) : undefined
-  return coverForTool(plan?.tool?.id)
+  return title && coverFor([], title) !== 'code' ? coverFor([], title) : coverForTool(plan?.tool?.id)
 }
 
 /** What the Continue card says, or null when there is nothing to continue and nothing to fix. */

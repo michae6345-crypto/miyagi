@@ -6,7 +6,7 @@
 import { ChevronRight, SquarePlay, Sprout } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { color, fill, radius2, surface, type2 } from '../../core/theme'
-import { aboutHours, endsWith, planMinutes, type CatalogPlan } from './catalog'
+import { aboutHours, planMinutes, type CatalogPlan } from './catalog'
 import { showSkill, type SkillRef } from '../skills/go'
 import { openDialog, showPlan } from './store'
 import { Thumb, artFor } from './Thumb'
@@ -191,7 +191,7 @@ export function EntryCards(): ReactNode {
   )
 }
 
-/** A plan as a card: its picture, its title, where it works, how long, and what it ends with. */
+/** A plan as a card: its picture, its title, and how long. Few words (Dec 6): the picture says what it is. */
 export function PlanCard({ plan }: { plan: CatalogPlan }): ReactNode {
   return (
     <button type="button" data-plan-card={plan.id} onClick={() => showPlan(plan.id)} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
@@ -201,9 +201,7 @@ export function PlanCard({ plan }: { plan: CatalogPlan }): ReactNode {
       <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
         {plan.title}
       </span>
-      {/* Wraps between its parts rather than clipping, so a narrow card keeps the plan's length (QA R4-02). */}
-      <span style={meta}>{[plan.tool.label, `${plan.lessons.length} lessons`, aboutHours(planMinutes(plan))].map((part) => part.replace(/ /g, ' ')).join(' · ')}</span>
-      <span style={{ ...meta, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{endsWith(plan)}</span>
+      <span style={meta}>{[`${plan.lessons.length} lessons`, aboutHours(planMinutes(plan)).replace('about ', '')].join(' · ')}</span>
     </button>
   )
 }

@@ -4,14 +4,13 @@
  *
  *   tabs        All · In progress · Ready · Finished · Plans, each with its count (the counts live here, no sentence)
  *   Your plans  the learner's plans: picture, next lesson, lessons left, a progress line ("3 of 8")
- *   tables      In progress / Ready to start / Finished: Lesson · Plan · Works in · Grows · Time · Progress · Opened.
- *               Each column is sized to its content (easing out to the mock's widths when there's room); one every
- *               row lacks is left out. Titles come first: Plan and Grows truncate, then columns drop (Plan, Grows,
- *               Opened, Works in) only when the titles still don't fit (tableCols.ts). Green only on Passed.
+ *   cards       In progress / Ready to start / Finished as picture cards (Dec 6, Duolingo-style pass: the old
+ *               seven-column tables read as a wall of text): the picture, the title and one status line ("Step 3 of
+ *               7", "Ready · 15 min", or a green Passed). A card opens the lesson card; its menu sits on the picture.
  *   Start a plan four catalog plans the learner hasn't added, with All 40 plans
  *
- * First run (no lessons, no plans: -27): one line, the two ways to make a plan, eight plans to start, and five short
- * lessons. Never rows of zeros.
+ * First run (no lessons, no plans): eight plans to start, a few short lessons, then the two ways to make your own.
+ * Never rows of zeros.
  *
  * The same page also hosts Browse plans, a plan's page and an app's page (features/apps AppPage) (features/plans: store.ts `view`), so the shell's Library
  * entry keeps its place; the two "new plan" dialogs sit over it. All three views render in the shell's v4 frame
@@ -25,32 +24,30 @@
  * matches its title against the catalog for the Plan column and uses updatedAt for Opened.
  */
 import { CloudOff, ListPlus, Search, SquarePen, X, Check } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { LibraryItem, PlanLesson, PlanState } from '../../../../../../shared/contracts/events'
 import { cmd } from '../../../../common/wire'
 import { bridge, engineMode } from '../../bridge'
 import { canSend, useLesson } from '../../core/lesson'
 import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
-import { color, copy, fill, radius2, surface, type2 } from '../../core/theme'
+import { alpha, brand, color, copy, fill, radius2, surface, type2 } from '../../core/theme'
 import { Empty, PageFrame, PageHeader, setCrumbs } from '../shell/ui'
 import { useShell } from '../shell/store'
-import { Skeleton, TOOL_NAME } from './parts'
+import { Skeleton } from './parts'
 import { setQuery, useLibrary } from './store'
 import { openLessonCard } from '../lesson-card/store'
 import { LessonMenu } from './LessonMenu'
-import { layoutCols, type ColKey, type ColsLayout } from './tableCols'
-import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, skillLabel, START_HERE, type CatalogPlan } from '../plans/catalog'
+import { aboutHours, FIRST_RUN, NEXT_UP, planById, planForLesson, PLANS, planShort, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { PlanDialogs } from '../plans/Dialogs'
 import { primeSkills, useSkills } from '../skills/store'
-import { showSkill } from '../skills/go'
 import { artForState, PlanPage, planTrail } from '../plans/PlanPage'
 import { PlansPage } from '../plans/PlansPage'
 import { AppPage, appTrail } from '../apps/AppPage'
 import { loadPlans, openDialog, showLibrary, showPlan, showPlans, usePlans, type MyPlan } from '../plans/store'
 import { artFor, Thumb, type Art } from '../plans/Thumb'
-import { SOURCE_ICON, SourceTile } from '../anylink/Card'
+import { SourceTile } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
-import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, SectionLabel, SkillChip, TableHead, TableRow, Tabs, useWidth, type Tab } from '../plans/ui'
+import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, Tabs, useWidth, type Tab } from '../plans/ui'
 
 /** New lesson: the launcher takes a goal or a pasted YouTube link (it builds; the library never does). */
 export const openLauncher = (): void => bridge.emit('launcher:toggle')
@@ -97,52 +94,11 @@ function artOf(i: Item): Art {
   const t = i.tools[0]
   return t === 'terminal' ? 'terminal' : t === 'jupyter' ? (/plot|chart/i.test(i.title) ? 'plot' : /csv|pandas|table|sales/i.test(i.title) ? 'table' : /neural|network|layer/i.test(i.title) ? 'network' : 'code') : t === 'excel' ? 'table' : 'code'
 }
-/** "Today", "Yesterday", "Nov 21". */
-function dayLabel(at: string | undefined): string {
-  if (!at) return ''
-  const d = new Date(at)
-  if (Number.isNaN(d.getTime())) return ''
-  const today = new Date()
-  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86_400_000)
-  if (days <= 0) return 'Today'
-  if (days === 1) return 'Yesterday'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
-/** Skill labels the engine's progress snapshot names (SkillInfo id → label), for ids the catalog doesn't know. */
-function progressLabels(raw: unknown): Map<string, string> {
-  const skills = (raw as { skills?: unknown } | undefined)?.skills
-  const out = new Map<string, string>()
-  // ProgressSnapshot.skills: one entry per track, each with its skills (a flat SkillInfo list reads the same).
-  const add = (list: unknown): void => {
-    if (!Array.isArray(list)) return
-    for (const s of list as { id?: unknown; label?: unknown; skills?: unknown }[]) {
-      if (typeof s?.id === 'string' && typeof s.label === 'string' && s.label.trim()) out.set(s.id, s.label.trim())
-      if (s && Array.isArray(s.skills)) add(s.skills)
-    }
-  }
-  add(skills)
-  return out
-}
-function useKnownSkills(): Map<string, string> {
-  const raw = useSkills((s) => s.raw)
-  return useMemo(() => progressLabels(raw), [raw])
-}
-/** The skills a lesson grows: its own `teaches`, else the plan lesson's skillIds, named by the catalog or the engine's
- *  progress snapshot. An id neither knows is left out (a raw id's last segment read as chips like "Wt" or "Vec"). */
-type Grow = { id: string; label: string }
-const growsOf = (i: Item, known?: Map<string, string>): Grow[] =>
-  (i.teaches?.length ? i.teaches : (i.lesson?.skillIds ?? []))
-    .map((id) => ({ id, label: skillLabel(id) ?? known?.get(id) ?? '' }))
-    .filter((g) => !!g.label)
-    .slice(0, 2)
-/** Works in: the lesson's tool, else its plan's (a Blender or FreeCAD plan lesson has no LessonTool of its own). */
-const toolOf = (i: Item): string => (i.tools[0] ? TOOL_NAME[i.tools[0]] : (i.plan?.tool?.label ?? planOf(i)?.tool.label ?? ''))
-
 /** A short progress line: ink on the track (never green), a fixed width so every row's line lines up. */
-function ProgressLine({ done, total, width = 86 }: { done: number; total: number; width?: number }): ReactNode {
+function ProgressLine({ done, total, width = 86, height = 3 }: { done: number; total: number; width?: number; height?: number }): ReactNode {
   const f = total ? Math.max(0, Math.min(1, done / total)) : 0
   return (
-    <span role="img" aria-label={`${done} of ${total}`} className="relative block shrink-0 overflow-hidden" style={{ width, height: 3, borderRadius: radius2.round, background: fill.track }}>
+    <span role="img" aria-label={`${done} of ${total}`} className="relative block shrink-0 overflow-hidden" style={{ width, height, borderRadius: radius2.round, background: fill.track }}>
       <span className="absolute inset-y-0 left-0 block" style={{ width: `${f * 100}%`, background: color.text, borderRadius: radius2.round }} />
     </span>
   )
@@ -159,217 +115,83 @@ function Passed(): ReactNode {
   )
 }
 
-// ---- lesson tables --------------------------------------------------------------------------------------------------
+// ---- lesson cards ---------------------------------------------------------------------------------------------------
 
-/** The grid's column gap (TableHead / TableRow's default). */
-const GAP = 16
-/** The row's progress line: the mock's 64 px bar, then "4 of 7". */
-const BAR = 64
-/** A chip's side padding (SkillChip: 0 6px) and the gap between two chips. */
-const CHIP_PAD = 12
-const CHIP_GAP = 4
-const HEAD = { plan: 'Plan', tool: 'Works in', grows: 'Grows', time: 'Time', progress: 'Progress', opened: 'Opened' } as const satisfies Record<ColKey, string>
-
-/** Text width in the page's own type (Bricolage); an estimate when there is no canvas. */
-let ctx: CanvasRenderingContext2D | null | undefined
-let family = ''
-function textWidth(t: string, size: number, weight = 400): number {
-  if (!t) return 0
-  if (ctx === undefined) {
-    try {
-      ctx = document.createElement('canvas').getContext('2d')
-      family = getComputedStyle(document.body).fontFamily || 'system-ui'
-    } catch {
-      ctx = null
-    }
-  }
-  if (!ctx) return Math.ceil(t.length * size * (weight >= 600 ? 0.55 : 0.5))
-  ctx.font = `${weight} ${size}px ${family}`
-  return Math.ceil(ctx.measureText(t).width)
-}
-const metaWidth = (t: string): number => textWidth(t, type2.sm)
-const chipWidth = (t: string): number => metaWidth(t) + CHIP_PAD
-
-/** When the lesson was opened (or passed): "Today", "Nov 21". Empty for one not started. */
-function openedOf(i: Item): string {
-  const done = finished(i)
-  if (!done && !inProgress(i)) return ''
-  return dayLabel(done ? (i.lesson?.doneAt ?? i.updatedAt) : (i.lesson?.openedAt ?? i.updatedAt))
-}
-/** The Progress cell's text: "Passed", "2 of 6", "Ready". */
-function progressText(i: Item): string {
-  if (finished(i)) return 'Passed'
-  if (inProgress(i) && i.progress) return `${i.progress.stepIndex} of ${i.progress.total}`
-  return i.ready ? 'Ready' : 'Not ready yet'
+/** The card's one status line: "Step 3 of 7" with a bar, "Ready · 15 min", or a green Passed. */
+function CardStatus({ item }: { item: Item }): ReactNode {
+  if (finished(item)) return <Passed />
+  const p = item.progress
+  if (inProgress(item) && p && p.total > 0)
+    return (
+      <span className="flex items-center gap-[10px]">
+        <ProgressLine done={p.stepIndex} total={p.total} width={72} height={6} />
+        <span style={meta}>
+          Step {Math.min(p.stepIndex + 1, p.total)} of {p.total}
+        </span>
+      </span>
+    )
+  return <span style={meta}>{['Ready', item.estMinutes ? `${item.estMinutes} min` : ''].filter(Boolean).join(' · ')}</span>
 }
 
 /**
- * The tables' layout for the rows on screen: each column sized to its longest cell (the header counts once a row has
- * something), 0 when every row lacks it (left out), and the Lesson column's need from its longest title.
+ * A saved lesson as a picture card (Dec 6: the seven-column tables read as a wall of text). The picture, the title and
+ * one status line; the card opens the lesson card (what it passes, its skills, Start); the menu sits on the picture.
  */
-function measureCols(items: Item[], width: number, known: Map<string, string>): ColsLayout {
-  const max = (k: ColKey, cell: (i: Item) => number): number => {
-    const m = items.reduce((n, i) => Math.max(n, cell(i)), 0)
-    return m > 0 ? Math.max(m, metaWidth(HEAD[k])) + 2 : 0
-  }
-  const title = items.reduce((m, i) => Math.max(m, textWidth(i.title, type2.md, 600) + siteWidth(i)), 0) + 56 + 12 + 4 + MENU_W
-  return layoutCols({
-    width,
-    gap: GAP,
-    title,
-    need: {
-      plan: max('plan', (i) => metaWidth(planName(i))),
-      tool: max('tool', (i) => metaWidth(toolOf(i))),
-      grows: max('grows', (i) => {
-        const g = growsOf(i, known)
-        return g.length ? g.reduce((n, t) => n + chipWidth(t.label), 0) + CHIP_GAP * (g.length - 1) : 0
-      }),
-      time: max('time', (i) => (i.estMinutes ? metaWidth(`${i.estMinutes} min`) : 0)),
-      progress: max('progress', (i) => {
-        const t = progressText(i)
-        return t === 'Passed' ? 18 + 8 + metaWidth(t) : inProgress(i) && i.progress ? BAR + 12 + metaWidth(t) : metaWidth(t)
-      }),
-      opened: max('opened', (i) => metaWidth(openedOf(i)))
-    }
-  })
-}
-
-/** A page lesson's site badge after its title (icon, gap, text, the gap before it), 0 for any other lesson. */
-function siteWidth(i: Item): number {
-  const site = pageSource(i.source)?.site
-  return site ? Math.min(SITE_MAX, metaWidth(site) + 12 + 4) + 10 : 0
-}
-const SITE_MAX = 200
-/** The lesson menu's trigger at the title cell's end, and the gap before it. */
-const MENU_W = 28 + 12
-
-/**
- * Any link: where a page lesson came from, after its title ("docs.python.org", "github.com/pallets/flask"): the kind's
- * glyph and the site in the meta gray. Neutral (a source, not a status); the row's tile carries the kind's pastel.
- */
-function SiteBadge({ item }: { item: Item }): ReactNode {
+function LessonCard({ item }: { item: Item }): ReactNode {
   const page = pageSource(item.source)
-  if (!page?.site) return null
-  const I = SOURCE_ICON[page.kind]
+  const seed = planOf(item)?.id ?? item.plan?.catalogId ?? item.plan?.id ?? item.tools[0] ?? item.id
   return (
-    <span data-site-badge={page.kind} title={page.site} className="flex min-w-0 shrink items-center gap-[4px]" style={{ ...meta, maxWidth: SITE_MAX }}>
-      <I aria-hidden size={12} strokeWidth={1.8} className="shrink-0" />
-      <span className="truncate">{page.site}</span>
-    </span>
+    <div className="group relative flex min-w-0 flex-col" data-lesson={item.id} data-lesson-menu-card="">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${item.title}. Lesson details.`}
+        onClick={() => openLessonCard({ kind: 'library', id: item.id })}
+        className="flex min-w-0 cursor-pointer flex-col text-left outline-offset-4 focus-visible:outline-2"
+        style={{ background: 'none', border: 0, padding: 0, color: color.text, outlineColor: color.text }}
+      >
+        <span className="relative block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+          <Thumb art={artOf(item)} seed={seed} w="100%" radius={radius2.card} />
+          {page && (
+            <span className="absolute" style={{ left: 8, bottom: 8 }}>
+              <SourceTile kind={page.kind} w={28} h={28} radius={radius2.control} glyph={15} />
+            </span>
+          )}
+        </span>
+        <span style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{item.title}</span>
+        <span style={{ marginTop: 4 }}>
+          <CardStatus item={item} />
+        </span>
+      </button>
+      <span className="absolute flex items-center" style={{ top: 6, right: 6, borderRadius: radius2.control, background: alpha(brand.ink, 0.55), color: brand.paper }}>
+        <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library', started: inProgress(item), done: finished(item) }} />
+      </span>
+    </div>
   )
 }
 
-/**
- * A Grows chip in a table cell: SkillChip's look, but it truncates instead of spilling over the next column. It opens
- * that skill on Skills (skills/go.ts); its click and keys stay its own, so the row's preview doesn't open too.
- */
-function GrowChip({ skill, max }: { skill: Grow; max?: number }): ReactNode {
+function LessonCards({ label, items, cols }: { label: string; items: Item[]; cols: number }): ReactNode {
   return (
-    <button
-      type="button"
-      data-skill-chip={skill.id}
-      title={`Open ${skill.label} in Skills`}
-      aria-label={`${skill.label}. Open in Skills.`}
-      onClick={(e) => {
-        e.stopPropagation()
-        showSkill(skill)
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
-      className="inline-block min-w-0 shrink cursor-pointer truncate bg-(--f-chip) text-left outline-offset-1 transition-colors hover:bg-(--f-chip-hover) focus-visible:outline-2"
-      style={{ height: 22, lineHeight: '22px', padding: '0 6px', maxWidth: max, borderRadius: radius2.keycap, border: 0, color: color.text, fontSize: type2.sm, outlineColor: color.text }}
-    >
-      {skill.label}
-    </button>
-  )
-}
-
-/** The chips that fit the column: the first always (it truncates), the next only whole. */
-function Grows({ skills, width }: { skills: Grow[]; width: number }): ReactNode {
-  let used = 0
-  const shown = skills.filter((s, n) => {
-    const w = chipWidth(s.label) + (n ? CHIP_GAP : 0)
-    if (n && used + w > width) return false
-    used += w
-    return true
-  })
-  return (
-    <span className="flex min-w-0 overflow-hidden" style={{ gap: CHIP_GAP }}>
-      {shown.map((g, n) => (
-        <GrowChip key={g.id} skill={g} max={n === 0 ? width : undefined} />
-      ))}
-    </span>
-  )
-}
-
-function LessonTable({ label, items, layout, head }: { label: string; items: Item[]; layout: ColsLayout; head: boolean }): ReactNode {
-  return (
-    <section data-lesson-table={label}>
-      <SectionLabel count={items.length}>{label}</SectionLabel>
-      <div role="table" aria-label={label}>
-        {head && <TableHead template={layout.template} gap={GAP} cols={[{ label: 'Lesson' }, ...layout.cols.map((c) => ({ label: HEAD[c.key], align: c.key === 'opened' ? ('right' as const) : undefined }))]} />}
+    <section data-lesson-table={label} aria-label={label}>
+      <ShelfHead>{label}</ShelfHead>
+      <CardGrid cols={cols}>
         {items.map((i) => (
-          <LessonRow key={i.id} item={i} layout={layout} />
+          <LessonCard key={i.id} item={i} />
         ))}
-      </div>
+      </CardGrid>
     </section>
   )
 }
 
-function LessonRow({ item, layout }: { item: Item; layout: ColsLayout }): ReactNode {
-  const known = useKnownSkills()
-  const page = pageSource(item.source)
-  const done = finished(item)
-  const going = inProgress(item)
-  const cell = (c: { key: ColKey; width: number }): ReactNode => {
-    switch (c.key) {
-      case 'plan':
-        return <span className="truncate" style={meta} title={planName(item) || undefined}>{planName(item)}</span>
-      case 'tool':
-        return <span className="truncate" style={meta}>{toolOf(item)}</span>
-      case 'grows':
-        return <Grows skills={growsOf(item, known)} width={c.width} />
-      case 'time':
-        return <span className="truncate" style={meta}>{item.estMinutes ? `${item.estMinutes} min` : ''}</span>
-      case 'progress':
-        return (
-          <span className="flex min-w-0 items-center gap-[12px]">
-            {done ? (
-              <Passed />
-            ) : going && item.progress ? (
-              <>
-                <ProgressLine done={item.progress.stepIndex} total={item.progress.total} width={BAR} />
-                <span className="whitespace-nowrap" style={meta}>
-                  {progressText(item)}
-                </span>
-              </>
-            ) : (
-              <span className="truncate" style={meta}>{progressText(item)}</span>
-            )}
-          </span>
-        )
-      case 'opened':
-        return <span className="truncate" style={{ ...meta, textAlign: 'right' }}>{openedOf(item)}</span>
-    }
-  }
+/** A shelf's title: big enough that the page reads as a few shelves of pictures, not a form. */
+function ShelfHead({ children, right }: { children: ReactNode; right?: ReactNode }): ReactNode {
   return (
-    <TableRow template={layout.template} gap={GAP} onClick={() => openLessonCard({ kind: 'library', id: item.id })} label={`${item.title}. Lesson details.`} height={48} data={{ 'data-lesson': item.id, 'data-lesson-menu-card': '', 'aria-haspopup': 'dialog' }}>
-      <span className="flex min-w-0 items-center gap-[12px]">
-        {page ? <SourceTile kind={page.kind} w={56} h={32} radius={radius2.keycap} glyph={15} /> : <Thumb art={artOf(item)} w={56} h={32} radius={radius2.keycap} />}
-        <span className="flex min-w-0 items-center gap-[10px]">
-          <span className="truncate" style={{ fontWeight: 600 }} title={layout.titleFits ? undefined : item.title}>
-            {item.title}
-          </span>
-          <SiteBadge item={item} />
-        </span>
-        {/* The lesson menu (Nov 28, v2): at the title cell's end so the columns keep their widths; right-click the row too. */}
-        <span className="ml-auto flex shrink-0 items-center">
-          <LessonMenu target={{ libraryId: item.id, title: item.title, where: 'library', started: going, done }} />
-        </span>
-      </span>
-      {layout.cols.map((c) => (
-        <Fragment key={c.key}>{cell(c)}</Fragment>
-      ))}
-    </TableRow>
+    <div className="flex items-baseline justify-between" style={{ gap: 12, marginBottom: 16 }}>
+      <h2 className="m-0" style={{ fontSize: type2.lg, lineHeight: '24px', fontWeight: 600, color: color.text }}>
+        {children}
+      </h2>
+      {right}
+    </div>
   )
 }
 
@@ -408,7 +230,7 @@ function MyPlanCard({ p }: { p: MyPlan }): ReactNode {
 function YourPlans({ mine, cols }: { mine: MyPlan[]; cols: number }): ReactNode {
   return (
     <section data-your-plans>
-      <SectionLabel right={<MoreLink onClick={showPlans}>Browse plans</MoreLink>}>Your plans</SectionLabel>
+      <ShelfHead right={<MoreLink onClick={showPlans}>Browse plans</MoreLink>}>Your plans</ShelfHead>
       <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, columnGap: 32, rowGap: 20 }}>
         {mine.map((p) => (
           <MyPlanCard key={p.id} p={p} />
@@ -422,7 +244,7 @@ function StartAPlan({ ids, cols }: { ids: string[]; cols: number }): ReactNode {
   const plans = ids.map((id) => planById(id)).filter((p): p is CatalogPlan => !!p)
   return (
     <section data-start-plan>
-      <SectionLabel right={<MoreLink onClick={showPlans}>All {PLANS.length} plans</MoreLink>}>Start a plan</SectionLabel>
+      <ShelfHead right={<MoreLink onClick={showPlans}>All {PLANS.length} plans</MoreLink>}>Start a plan</ShelfHead>
       <CardGrid cols={cols}>
         {plans.map((p) => (
           <PlanCard key={p.id} plan={p} />
@@ -441,49 +263,40 @@ const SHORT = [
   ['intro-terminal', 0]
 ] as const
 
-function ShortLessons({ wide }: { wide: boolean }): ReactNode {
+function ShortLessons({ cols }: { cols: number }): ReactNode {
   const rows = SHORT.map(([id, n]) => ({ plan: planById(id), n })).filter((r): r is { plan: CatalogPlan; n: 0 } => !!r.plan)
-  const t = wide ? 'minmax(0,2fr) minmax(0,1.3fr) minmax(0,1.3fr)' : 'minmax(0,1fr) minmax(0,1fr)'
   return (
     <section data-short-lessons>
-      <SectionLabel>Or one short lesson</SectionLabel>
-      <div role="table" aria-label="Short lessons">
-        <TableHead template={t} cols={[{ label: 'Lesson' }, ...(wide ? [{ label: 'Grows' }] : []), { label: 'Works in', align: 'right' as const }]} />
-        {rows.map(({ plan, n }) => {
+      <ShelfHead>Or one short lesson</ShelfHead>
+      <CardGrid cols={cols}>
+        {rows.slice(0, cols * 2 > 4 ? 6 : 4).map(({ plan, n }) => {
           const l = plan.lessons[n]
           return (
-            <TableRow key={plan.id} template={t} height={48} label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} data={{ 'data-short': plan.id }}>
-              <span className="flex min-w-0 items-center gap-[12px]">
-                <Thumb art={artFor(plan)} seed={plan.id} w={56} h={32} radius={radius2.keycap} />
-                <span className="truncate" style={{ fontWeight: 600 }}>
-                  {l.title}
-                </span>
+            <button key={plan.id} type="button" data-short={plan.id} aria-label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} className="group flex min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
+              <span className="block w-full transition-transform duration-200 group-hover:-translate-y-[2px]">
+                <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
               </span>
-              {wide && (
-                <span>
-                  {skillLabel(l.grows[0]) ? <SkillChip skill={{ id: l.grows[0], label: skillLabel(l.grows[0]) }}>{skillLabel(l.grows[0])}</SkillChip> : <SkillChip>{l.grows[0]}</SkillChip>}
-                </span>
-              )}
-              <span className="truncate" style={{ ...meta, textAlign: 'right' }}>
-                {plan.tool.label} · {l.steps} steps · {l.minutes} min
+              <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
+                {l.title}
               </span>
-            </TableRow>
+              <span style={meta}>{l.minutes} min</span>
+            </button>
           )
         })}
-      </div>
+      </CardGrid>
     </section>
   )
 }
 
-function FirstRun({ cols, wide }: { cols: number; wide: boolean }): ReactNode {
+function FirstRun({ cols }: { cols: number }): ReactNode {
   return (
     <>
-      <p className="m-0" style={{ fontSize: type2.body, color: color.label }}>
-        Nothing here yet. Start a plan, try one lesson, or make your own.
-      </p>
-      <EntryCards />
       <StartAPlan ids={FIRST_RUN} cols={cols} />
-      <ShortLessons wide={wide} />
+      <ShortLessons cols={cols} />
+      <section>
+        <ShelfHead>Or make your own</ShelfHead>
+        <EntryCards />
+      </section>
     </>
   )
 }
@@ -550,14 +363,13 @@ function LibraryList(): ReactNode {
   const going = items.filter(inProgress)
   const done = items.filter(finished)
   const ready = items.filter((i) => !inProgress(i) && !finished(i))
-  const known = useKnownSkills()
   // Grows names an engine skill id through the progress snapshot: paint main's last one, ask once if there is none.
   useEffect(() => {
     void primeSkills().then(() => {
       if (!useSkills.getState().raw && (canSend('progress.get') || engineMode() === 'inline')) bridge.send(cmd('progress.get', {}))
     })
   }, [])
-  const cardCols = w < 640 ? 2 : 4
+  const cardCols = w < 560 ? 1 : w < 820 ? 2 : 3
   const planCols = w < 760 ? 1 : 2
   const fresh = s.loaded && s.items.length === 0 && mine.length === 0
   // Four the learner hasn't added: the mock's order (data tools first once a plan is going), then the rest of Start here.
@@ -575,10 +387,6 @@ function LibraryList(): ReactNode {
     { id: 'plans', label: 'Plans', count: mine.length }
   ] as Tab<LibTab>[]).filter((t) => t.id === 'all' || t.id === tab || total[t.id] > 0)
   const show = (t: LibTab): boolean => tab === 'all' || tab === t
-  // The tables share one layout, made from the rows on screen: a column every row lacks is left out (no lesson from a
-  // plan yet, no dates from the engine), titles get their room first, Plan and Grows give way (tableCols.ts).
-  const onScreen = [...(show('progress') ? going : []), ...(show('ready') ? ready : []), ...(show('finished') ? done : [])]
-  const layout = measureCols(onScreen, w, known)
 
   return (
     <div ref={ref} data-library-v4 className="flex flex-col" style={{ gap: 36 }}>
@@ -593,7 +401,7 @@ function LibraryList(): ReactNode {
           </div>
         </>
       ) : fresh ? (
-        <FirstRun cols={cardCols} wide={w >= 640} />
+        <FirstRun cols={cardCols} />
       ) : (
         <>
           <Tabs label="Library" tabs={tabs} value={tab} onChange={setTab} right={<SearchToggle />} />
@@ -601,9 +409,9 @@ function LibraryList(): ReactNode {
             <Empty mark={<CloudOff aria-hidden size={28} strokeWidth={1.6} style={{ color: color.label }} />} title={`${copy.name} is offline.`} line="Your saved lessons show here when it connects." />
           )}
           {show('plans') && mine.length > 0 && !q && <YourPlans mine={mine} cols={planCols} />}
-          {show('progress') && going.length > 0 && <LessonTable label="In progress" items={going} layout={layout} head />}
-          {show('ready') && ready.length > 0 && <LessonTable label="Ready to start" items={ready} layout={layout} head={tab === 'ready' || going.length === 0} />}
-          {show('finished') && done.length > 0 && <LessonTable label="Finished" items={done} layout={layout} head={tab === 'finished' || (going.length === 0 && ready.length === 0)} />}
+          {show('progress') && going.length > 0 && <LessonCards label="In progress" items={going} cols={cardCols} />}
+          {show('ready') && ready.length > 0 && <LessonCards label="Ready to start" items={ready} cols={cardCols} />}
+          {show('finished') && done.length > 0 && <LessonCards label="Finished" items={done} cols={cardCols} />}
           {q && !going.length && !ready.length && !done.length && (
             <span className="flex items-center gap-[12px]" style={meta}>
               No lessons match.
