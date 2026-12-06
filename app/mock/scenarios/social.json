@@ -1,0 +1,12 @@
+{
+  "name": "social",
+  "on": {
+    "connect": "social_hello"
+  },
+  "segments": {
+    "social_hello": [
+      { "wait": 50, "type": "engine.hello", "payload": { "version": "mock", "contract": "2026-11-20", "capabilities": ["health.get", "panel.state"] } },
+      { "wait": 50, "type": "status", "payload": { "state": "idle" } }
+    ]
+  }
+}

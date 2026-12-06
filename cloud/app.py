@@ -28,7 +28,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from store import PREFIX_LEN, Store, open_store
+import social
+from store import PREFIX_LEN, Store, default_db_path, open_store
 
 VERSION = "0.1.0"
 # Overridable only so local tests can point at a mock upstream.
@@ -489,6 +490,13 @@ async def gemini(target: str, request: Request):
 
 def admin_ok(token: str | None) -> bool:
     return bool(token) and hmac.compare_digest(token.encode(), ADMIN_TOKEN.encode())
+
+
+# --------------------------------------------------------------------------- social (docs/SOCIAL.md, social.py)
+# Friends, friend chat and weekly leaderboards under /v1/social. Auth is the learner's Supabase access token; without
+# supabase_auth.py (the eng-proxy cloud's verifier) every social route answers 503 social_unavailable.
+social_router, social_store = social.make_router(default_db_path(), social.supabase_adapter(), lambda t: admin_ok(t))
+app.include_router(social_router, prefix="/v1/social")
 
 
 @app.get("/admin/usage")
