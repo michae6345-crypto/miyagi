@@ -120,6 +120,16 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   all" needs run counts in order from [1]; a `nan` beside the checked metric in the newest run is divergence; a
   metric inside `tensor(...)` is read (`screen.wrapper_tolerant`).
 
+### Godot, Docker, Jupyter in the browser (Dec 6, docs/INTEGRATIONS.md)
+- `godot.py`: a `.tscn` / `.tres` / `project.godot` reads raw, then `# miyagi view` and the scene resolved
+  (`node Main/Player: CharacterBody2D`, `Main/Player.script = res://player.gd`, `connection Main/Button.pressed ->
+  Main._on_button_pressed`, `main scene: res://main.tscn`). Pure.
+- `docker-state.txt`: `_refresh_scene` brings it up to date from `server.workspace.docker_state` before it is read
+  (off unless the engine enabled it), like a Blender scene dump.
+- A notebook step reads the notebook open in a browser Jupyter first (`server.workspace.jupyter_live`, off unless
+  enabled); its `Notebook.live` / `kernel_state` make a failing output check "pending: the cell is still running"
+  while the kernel is busy.
+
 ### `metric_trend`: thresholds
 The window is the points with `step ≥ latest_step − window` (default 1000; pending below 8 points or < 50 % coverage).
 A trend needs **both** gates (Mann-Kendall test + Sen's slope):

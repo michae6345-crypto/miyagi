@@ -727,6 +727,17 @@ def _session_cost_end(reason: str) -> None:
         log.debug("session cost end failed", exc_info=True)
 
 
+
+def _shell_hook(on: bool) -> None:
+    """Terminal.app / iTerm2's shell hook (server.workspace.shell_hook) logs only while a lesson runs: on at
+    lesson.ready (an empty log), off at lesson.ended (the log deleted). A no-op unless the engine enabled it."""
+    try:
+        from server.workspace import shell_hook
+
+        shell_hook.lesson_started() if on else shell_hook.lesson_ended()
+    except Exception:  # noqa: BLE001
+        log.exception("shell hook switch failed")
+
 class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line that matters
     def __init__(
         self,
@@ -937,6 +948,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             log.info("dropped stale %s card (step gen %s, now %s)", (payload or {}).get("kind"), g, self.step_gen)
             return
         if type_ in ("lesson.ready", "lesson.ended"):  # a new / ended lesson: nothing waits, nothing blocks
+            _shell_hook(type_ == "lesson.ready")  # Terminal's opt-in hook logs commands only while a lesson runs
             if getattr(self, "app_v2", False):  # the v2 app drops each blocker it shows (raw: no re-entry here)
                 for kind in list(getattr(self, "blockers", None) or {}):
                     await self._emit_raw("blocker", {"kind": kind, "clear": True})
@@ -7932,10 +7944,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     def _ext_commands_ended(self, need: dict) -> list[dict]:
         """Commands VS Code reported ended in a terminal of the lesson folder since the step began, oldest first
         ({commandLine, exitCode, outputTail, cwd, ...}): the companion's command_end events, pushed to the engine
-        (no HTTP here). Each event is read once (need["seq"]); other folders' windows don't count."""
+        (no HTTP here). Each event is read once (need["seq"]); other folders' windows don't count. Dec 6: also the
+        commands Terminal.app / iTerm2 ran, from the learner's opt-in shell hook (server.workspace.shell_hook: same
+        shape, source "shell", no output tail), in any folder."""
         try:
             import importlib
 
+            importlib.import_module("server.workspace.shell_hook").pump()  # Terminal.app / iTerm2's hook, if on
             evs = importlib.import_module("server.workspace.vscode_ext").recent_events(need["seq"])
         except Exception:  # noqa: BLE001
             return []
@@ -7947,7 +7962,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 continue
             t = (c.get("startedAt") or 0) / 1000 or float(ev.get("received") or 0)
             cwd = os.path.realpath(str(c["cwd"])) if c.get("cwd") else ""
-            here = (cwd == mine or cwd.startswith(mine + os.sep)
+            here = (ev.get("source") == "shell"  # Terminal.app / iTerm2 (shell_hook): a lesson's terminal is anywhere
+                    or cwd == mine or cwd.startswith(mine + os.sep)
                     or str(self.workdir) in str(c.get("commandLine") or "")  # Run it for me: "cd <lesson> && …"
                     or (not cwd and any(os.path.realpath(str(f)) == mine for f in ev.get("folders") or [])))
             if here and t >= self._step_wall_t0:

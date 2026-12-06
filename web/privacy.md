@@ -48,6 +48,7 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your screen | During a lesson, screenshots and screen text. Text from password apps dropped. | Anthropic |
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
+| Your apps | Terminal commands if allowed, browser notebooks, Godot scenes, Docker state. | Read on this Mac, then sent as your code |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
 | Lesson videos | The video’s text and what you want to learn, to Anthropic. | Anthropic |
 | Your sign-in | Google sign-in through Supabase. The session stays encrypted here. | Supabase |
@@ -99,6 +100,22 @@ a password is replaced, and the values in files like `.env` are hidden (their na
 above is sent as it is.
 
 [CHECK: whether the engine forwards terminal output to Anthropic; if so, list it above.]
+
+### Your apps
+
+During a lesson in these apps, miyagi also reads, on this Mac:
+
+- **Terminal and iTerm2, only if you turn on "Read Terminal commands"** in Settings, Apps. That adds one line to
+  your `~/.zshrc` (or `~/.bash_profile`); turning it off removes it. While a lesson runs, each command you type, its
+  exit code, the folder it ran in and the time go to `~/.miyagi/shell.log`. Nothing is logged between lessons, the
+  file is deleted when the lesson ends, and no command output is recorded.
+- **Jupyter in your browser.** The notebook the lesson uses, if you have it open in JupyterLab or Jupyter Notebook,
+  and whether its kernel is busy, through the Jupyter server on this Mac. No other notebook on that server is read.
+- **Godot.** The scenes, resources, scripts and project settings saved in the lesson folder.
+- **Docker.** The names, images, state, exit codes, published ports and compose services of your containers, and
+  the names of your images, volumes and networks. Never their environment, files, logs or command lines.
+
+What the checks read can be part of the step's code sent to Anthropic when miyagi helps, as above.
 
 ### Lesson videos and YouTube
 

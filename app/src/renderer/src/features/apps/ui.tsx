@@ -2,12 +2,12 @@
  * Feature: apps. Small shared parts: the app's glyph (a neutral line icon in the mark's slot: names only, no maker's
  * marks; MIC-87 note "Marks") and the install state in words.
  */
-import { Box, Check, CodeXml, Cuboid, DraftingCompass, Sheet, type LucideIcon } from 'lucide-react'
+import { Box, Check, CodeXml, Container, Cuboid, DraftingCompass, Gamepad2, Sheet, type LucideIcon } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { color } from '../../core/theme'
 import { appMeta, type AppGlyph, type InstallState } from './model'
 
-const GLYPH: Record<AppGlyph, LucideIcon> = { code: CodeXml, box: Box, compass: DraftingCompass, cuboid: Cuboid, sheet: Sheet }
+const GLYPH: Record<AppGlyph, LucideIcon> = { code: CodeXml, box: Box, compass: DraftingCompass, cuboid: Cuboid, sheet: Sheet, game: Gamepad2, container: Container }
 
 export function AppIcon({ id, size = 16, style }: { id: string; size?: number; style?: CSSProperties }): ReactNode {
   const I = GLYPH[appMeta(id)?.glyph ?? 'box']

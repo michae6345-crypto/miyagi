@@ -255,11 +255,56 @@ folder and opens it in the learner's app; the checks read the SAVED file cell by
   on text that stays on screen once it is open."""
 
 
+# How to grade a Godot step from the saved project (Dec 6, server/checks/godot.py). Starts with a newline too.
+GODOT_GUIDE = r"""
+Godot lessons: grade the saved project. miyagi opens the lesson folder in Godot as the project (project.godot), so the
+learner's scenes (.tscn), resources (.tres) and scripts (.gd) are files in the lesson folder. A check on a .tscn or
+project.godot reads the raw file AND a resolved view of it:
+  node Main/Player: CharacterBody2D            (every node: its full path from the root, and its type)
+  Main/Player.script = res://player.gd         (a node's properties, ExtResource ids resolved to paths)
+  Main/Player.position = Vector2(100, 200)
+  node Main/Enemy: instance of res://enemy.tscn
+  connection Main/Button.pressed -> Main._on_button_pressed
+  main scene: res://main.tscn                  (project.godot; also "project name: <name>", "input action: jump",
+                                                "autoload Global: res://global.gd")
+- A step that adds or changes nodes ends with "Save the scene (Ctrl+S / Cmd+S)." and gets file_contains checks on
+  the scene, in `checks`: "^node \S*Player: CharacterBody2D$", "Player\.script = res://player\.gd",
+  "connection .*\.pressed -> .*_on_.*_pressed". A script step checks the .gd file's code as usual.
+- Node paths start at the scene's root node; match the end of the path ("\S*/Sprite2D: Sprite2D") when the root's
+  name is the learner's choice. Never a position or value only the video's layout has (precision_checks)."""
+
+# How to grade a Docker step from the engine's real state (Dec 6, server/workspace/docker_state.py).
+DOCKER_GUIDE = r"""
+Docker lessons: grade Docker's real state. A file_contains check on "docker-state.txt" reads what the local Docker
+Engine has now (miyagi writes the file fresh before the check reads it):
+  docker: running (engine 27.3.1)               ("docker: not running" when Docker Desktop is closed)
+  container web: running, image nginx:latest, Up 3 minutes, ports 8080->80/tcp
+  container job: exited (1), image alpine:3.20, Exited (1) 2 minutes ago
+  compose shop: service db (container shop-db-1, running), service web (container shop-web-1, running)
+  image nginx:latest
+  volume pgdata
+  network shop_default (bridge)
+- A step that starts, builds, stops or removes something gets one file_contains check on "docker-state.txt" per fact,
+  in `checks`: "^docker: running", "^container \S+: running, image nginx", "ports 8080->80/tcp",
+  "^image my-app:latest$", "^compose \S+: .*service web \(.*running\)", "^volume pgdata$". A removed container:
+  screen_absent is wrong here; use a pattern on what remains. Container names are the learner's unless the step
+  sets one with --name; match the image or the port instead."""
+
+
+_DOCKER = re.compile(r"\bdocker\b", re.I)
+
+
 def scene_guide(title: str) -> str:
     """The check-writing block for the step prompt: Blender's when the lesson title names Blender, the spreadsheet one
-    when it names Excel or LibreOffice, else ""."""
+    when it names Excel or LibreOffice, Godot's for Godot, Docker's for Docker, else ""."""
     app = work_app({"lesson": {"title": str(title or "")}})
-    return SCENE_GUIDE if app == "blender" else SHEET_GUIDE if app in SHEET_APPS else ""
+    if app == "blender":
+        return SCENE_GUIDE
+    if app in SHEET_APPS:
+        return SHEET_GUIDE
+    if app == "godot":
+        return GODOT_GUIDE
+    return DOCKER_GUIDE if _DOCKER.search(str(title or "")) else ""
 
 
 def _blender_step(st) -> bool:

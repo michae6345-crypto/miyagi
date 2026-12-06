@@ -3,7 +3,7 @@
  * line and, on the right, "On this Mac" or where it goes. Read only: the switches live in Privacy.tsx. Neutral chrome,
  * no hue on any row (leaving the Mac is not a warning, it is just said plainly).
  */
-import { Bug, ChartColumn, CodeXml, Folder, Link, Monitor, Search, Server, SquareCode, UserRound, Video, type LucideIcon } from 'lucide-react'
+import { AppWindow, Bug, ChartColumn, CodeXml, Folder, Link, Monitor, Search, Server, SquareCode, UserRound, Video, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { here } from '../here'
 import { Group, Note, Plain, Row } from '../ui'
@@ -13,6 +13,7 @@ const ICON: Record<FactId, LucideIcon> = {
   screen: Monitor,
   code: CodeXml,
   editor: SquareCode,
+  apps: AppWindow,
   searches: Search,
   videos: Video,
   account: UserRound,

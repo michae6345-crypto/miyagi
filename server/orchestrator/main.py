@@ -2308,6 +2308,9 @@ def run() -> None:
         from server import engine_token
 
         engine_token.remove(link, args.port)
+        from server.workspace import shell_hook
+
+        shell_hook.lesson_ended()  # the hook stops logging when the engine quits mid-lesson
 
 
 def _publish_token(port: int) -> str:
@@ -2322,6 +2325,11 @@ def _publish_token(port: int) -> str:
     link = ENGINE_TOKEN or secrets.token_urlsafe(32)
     vscode_ext.set_link_token(link)
     scene_refresh.enable()  # Blender checks read mug.scene.json fresh from the learner's Blender (off in evals/tests)
+    from server.workspace import docker_state, jupyter_live, shell_hook
+
+    docker_state.enable()  # docker-state.txt checks read the local Docker Engine (off in tests)
+    jupyter_live.enable()  # a notebook open in a browser Jupyter: read through the local server (off in tests)
+    shell_hook.enable()  # Terminal's opt-in hook: its scripts in ~/.miyagi, its log only during a lesson (off in tests)
     if engine_token.write(link, port) is None:
         log.warning("could not write the engine token to %s: the VS Code companion and `tut run` go without it",
                     engine_token.token_dir())

@@ -20,7 +20,7 @@
  */
 import type { CatalogPlan, LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 
-export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet'
+export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet' | 'game' | 'container'
 
 export type AppMeta = {
   id: string
@@ -36,13 +36,19 @@ export type AppMeta = {
 /**
  * Supported today (Michael, Nov 25: VS Code, Blender, Fusion, FreeCAD), in the order the sidebar lists them. Excel
  * joined Dec 6 (integrations): the engine grades its lessons on the saved workbook's cells (server/checks/sheets.py).
+ * Godot and Docker joined Dec 6 too (quick integrations): Godot lessons are graded on the saved scenes and scripts
+ * (server/checks/godot.py, Open in Godot makes the lesson folder the project), Docker lessons on the local Docker
+ * Engine's real containers, images and compose services (server/workspace/docker_state.py). No Get button for Godot:
+ * godotengine.org is not on main's setup list (a Core request).
  */
 export const APPS: readonly AppMeta[] = [
   { id: 'vscode', tools: ['vscode', 'jupyter', 'terminal'], glyph: 'code', getUrl: 'https://code.visualstudio.com/download' },
   { id: 'blender', tools: ['blender'], glyph: 'box', getUrl: 'https://www.blender.org/download/' },
   { id: 'freecad', tools: ['freecad'], glyph: 'compass' },
   { id: 'fusion', tools: ['fusion'], glyph: 'cuboid', fullName: 'Autodesk Fusion' },
-  { id: 'excel', tools: ['excel'], glyph: 'sheet', fullName: 'Microsoft Excel' }
+  { id: 'excel', tools: ['excel'], glyph: 'sheet', fullName: 'Microsoft Excel' },
+  { id: 'godot', tools: ['godot'], glyph: 'game' },
+  { id: 'docker', tools: ['docker'], glyph: 'container', fullName: 'Docker Desktop', getUrl: 'https://www.docker.com/products/docker-desktop' }
 ]
 
 // ---- how deep each integration goes (docs/INTEGRATIONS.md) --------------------------------------------------------
@@ -57,12 +63,14 @@ export type Integration = { depth: IntegrationDepth; how: string }
 
 const INTEGRATIONS: Readonly<Record<string, Integration>> = {
   vscode: { depth: 'state', how: 'Reading your editor and terminal through the miyagi companion' },
-  jupyter: { depth: 'state', how: 'Reading your saved notebook: each cell and what it printed' },
-  terminal: { depth: 'state', how: 'Reading the commands you run and what they print' },
+  jupyter: { depth: 'state', how: 'Reading each cell and its output, in VS Code or the browser' },
+  terminal: { depth: 'state', how: 'Reading commands and exit codes in VS Code, or Terminal if allowed' },
   blender: { depth: 'state', how: 'Reading your scene through the miyagi add-on' },
   excel: { depth: 'state', how: 'Reading the cells and formulas you save' },
   freecad: { depth: 'files', how: 'Reading the models you save and export' },
-  fusion: { depth: 'files', how: 'Reading the models you save and export' }
+  fusion: { depth: 'files', how: 'Reading the models you save and export' },
+  godot: { depth: 'files', how: 'Reading the scenes and scripts you save' },
+  docker: { depth: 'state', how: 'Reading your containers, images and compose services' }
 }
 
 /** What a "soon" app means today (the picker's line under Soon, ≤ 12 words): its lessons run, screen only. */

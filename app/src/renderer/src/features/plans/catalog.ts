@@ -64,7 +64,7 @@ export function checkedBy(p: CatalogPlan): string {
   // Dec 6 (integrations): an app miyagi can only see on screen says so, never "Reading your model through Figma"
   const deep = integrationFor(p.tool.id, p.tool.label)
   if (deep.depth === 'screen') return deep.how
-  if (p.tool.id === 'excel') return deep.how
+  if (p.tool.id === 'excel' || p.tool.id === 'godot' || p.tool.id === 'docker') return deep.how
   const kinds = new Set(p.lessons.map((l) => l.check))
   if (kinds.has('scene')) return p.tool.id === 'blender' ? 'Reading your scene through the miyagi add-on' : `Reading your model through ${p.tool.label}`
   if (kinds.has('run')) return 'Running your code and reading what it prints'

@@ -5,6 +5,7 @@ printed" check on the print() SOURCE line). Pure: reads one .ipynb file, never r
     find_notebook(workdir, names)   the step's notebook in the lesson folder, else the newest .ipynb there (the learner
                                     names it: test 9's mnist.ipynb for the video's Untitled.ipynb)
     read_notebook(path)             Notebook(path, sources, outputs, errors, executed, cells) or None
+    parse_notebook(data, path)      the same from nbformat JSON already loaded (a Jupyter server's contents API)
     Notebook.only(indices)          the same notebook seen through some of its code cells (t10: a step's checks read
                                     only the outputs of the cell(s) holding the step's own code)
 
@@ -60,6 +61,10 @@ class Notebook:
     # language_info.version ("3.12.16": written only once VS Code connected a kernel; Miyagi's template has none)
     kernel: str = ""
     kernel_version: str = ""
+    # Dec 6 (Jupyter in the browser): read from a running Jupyter server (server.workspace.jupyter_live), not the file:
+    # live is True and kernel_state is the kernel's execution_state now ("idle", "busy", "starting", "dead"; "" = none)
+    live: bool = False
+    kernel_state: str = ""
 
     def only(self, indices: list[int] | tuple[int, ...]) -> "Notebook":
         """This notebook as a step's checks see it (t10): every cell's source (the code may be anywhere), but the
@@ -67,7 +72,8 @@ class Notebook:
         picked = [self.cells[i] for i in indices if 0 <= i < len(self.cells)]
         return Notebook(path=self.path, sources=list(self.sources),
                         outputs=[o for c in picked for o in c.outputs], errors=[e for c in picked for e in c.errors],
-                        executed=any(c.executed for c in picked), cells=picked)
+                        executed=any(c.executed for c in picked), cells=picked, live=self.live,
+                        kernel_state=self.kernel_state)
 
     @property
     def source_text(self) -> str:
@@ -95,9 +101,15 @@ def read_notebook(path: str | os.PathLike | None) -> Notebook | None:
         data = json.loads(p.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         return None
+    return parse_notebook(data, p)
+
+
+def parse_notebook(data: object, path: str | os.PathLike) -> Notebook | None:
+    """A notebook's nbformat JSON (from disk, or a Jupyter server's contents API: server.workspace.jupyter_live) as
+    the checks read it, or None when it is not notebook JSON."""
     if not isinstance(data, dict) or not isinstance(data.get("cells"), list):
         return None
-    nb = Notebook(path=p)
+    nb = Notebook(path=Path(path))
     meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
     spec, info = meta.get("kernelspec"), meta.get("language_info")
     nb.kernel = str(spec.get("display_name") or "") if isinstance(spec, dict) else ""

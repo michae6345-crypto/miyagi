@@ -24,10 +24,11 @@ export const APP_GROUPS: readonly AppGroup[] = ['Code', 'Sheets and design', '3D
 
 export const APPS: readonly AppRow[] = [
   { id: 'vscode', name: 'VS Code', group: 'Code', reads: 'Reads your files and the terminal.', how: 'connected', plans: 14 },
-  { id: 'jupyter', name: 'Jupyter', group: 'Code', reads: 'Reads each cell and what it printed.', how: 'connected', plans: 7 },
-  { id: 'terminal', name: 'Terminal', group: 'Code', reads: 'Reads commands and their output.', how: 'connected', plans: 2 },
+  { id: 'jupyter', name: 'Jupyter', group: 'Code', reads: 'Reads each cell and its output, here or in the browser.', how: 'connected', plans: 7 },
+  { id: 'terminal', name: 'Terminal', group: 'Code', reads: 'Reads commands and exit codes. Terminal.app needs your OK.', how: 'connected', plans: 2 },
+  { id: 'docker', name: 'Docker', group: 'Code', reads: 'Reads your containers, images and compose services.', how: 'connected', plans: 1 },
   { id: 'xcode', name: 'Xcode', group: 'Code', how: 'screen', plans: 2 },
-  { id: 'excel', name: 'Excel', group: 'Sheets and design', how: 'screen', plans: 1 },
+  { id: 'excel', name: 'Excel', group: 'Sheets and design', reads: 'Reads the cells and formulas you save.', how: 'connected', plans: 1 },
   { id: 'sheets', name: 'Google Sheets', group: 'Sheets and design', how: 'screen', plans: 1 },
   { id: 'figma', name: 'Figma', group: 'Sheets and design', how: 'screen', plans: 1 },
   { id: 'blender', name: 'Blender', group: '3D and CAD', how: 'screen', plans: 3 },
@@ -35,9 +36,19 @@ export const APPS: readonly AppRow[] = [
   { id: 'fusion', name: 'Fusion', group: '3D and CAD', how: 'screen', plans: 1 },
   { id: 'onshape', name: 'Onshape', group: '3D and CAD', how: 'screen', plans: 1 },
   { id: 'unity', name: 'Unity', group: 'Games', how: 'screen', plans: 1 },
-  { id: 'godot', name: 'Godot', group: 'Games', how: 'screen', plans: 1 },
+  { id: 'godot', name: 'Godot', group: 'Games', reads: 'Reads the scenes and scripts you save.', how: 'connected', plans: 1 },
   { id: 'other', name: 'Any other app', group: 'Everything else', reads: 'Lessons still work.', how: 'screen' }
 ]
+
+/**
+ * Apps › Terminal's consent row (TerminalHook.tsx, Dec 6): turning it on adds one line to ~/.zshrc so miyagi reads
+ * the commands run in Terminal.app / iTerm2 and their exit codes, during lessons only. ≤ 12 words each.
+ */
+export const TERMINAL_HOOK = {
+  label: 'Read Terminal commands',
+  caption: 'Adds one line to ~/.zshrc. Commands logged during lessons only.',
+  failed: 'Couldn’t change your shell settings.'
+} as const
 
 /** "Used by 14 plans." */
 export const usedBy = (n?: number): string => (n ? `Used by ${n} ${n === 1 ? 'plan' : 'plans'}.` : '')

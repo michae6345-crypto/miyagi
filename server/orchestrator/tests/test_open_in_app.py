@@ -612,3 +612,55 @@ def test_sheet_names_stay_inside_the_lesson_folder(rig):
     assert O.sheet_path(rig.s) is None
     assert O.sheet_open_argv("libreoffice", Path("/x/b.ods"), platform="darwin") == ["open", "-a", "LibreOffice", "/x/b.ods"]
     assert O.sheet_open_argv("excel", Path("C:/b.xlsx"), platform="win32")[:3] == ["cmd", "/c", "start"]
+
+
+# ------------------------------------------------------------------ Open in Godot (Dec 6, integrations)
+
+def godot_row(**kw) -> dict:
+    return {"tool": "godot", "label": "Godot", "kind": "app", "needed": True, "why": "The game is made in it.",
+            "min_version": "", "installed": True, "ok": True, "version": "4.3", "binary": "", "setupKind": "free_app",
+            "where": "/Applications/Godot.app",
+            "install": {"method": "brew_cask", "command": "brew install --cask godot", "url": ""}, **kw}
+
+
+def godot_graph() -> dict:
+    g = graph(tool="godot", steps=[
+        {"id": "s1", "index": 1, "title": "Add the player", "file": "player.gd",
+         "instructions": "Add a CharacterBody2D named Player to main.tscn. Save the scene.",
+         "checks": [{"id": "c1", "type": "file_contains", "label": "player", "file": "main.tscn",
+                     "pattern": r"node Main/Player: CharacterBody2D"}],
+         "targets": [], "explanations": [], "hints": [], "common_mistakes": []}])
+    g["lesson"].pop("app")  # a Godot lesson writes .gd code: no lesson.app, its title names Godot
+    g["lesson"]["title"] = "Your first Godot game"
+    return g
+
+
+def test_godot_lesson_offers_open_in_godot(rig):
+    rig.rows["items"] = [godot_row()]
+    cards = run(_load(rig, godot_graph()))
+    offers = [c for c in cards if "open_in_app" in (c.get("actions") or [])]
+    assert len(offers) == 1, cards
+    assert offers[0]["title"] == "Godot is ready" and offers[0]["setup"]["actionLabels"] == {"open_in_app": "Open in Godot"}
+    assert O.open_card(rig.s, [godot_row(installed=False, ok=False)]) is None
+
+
+def test_open_in_godot_makes_the_project_and_opens_it_once(rig, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    rig.rows["items"] = [godot_row()]
+    run(_load(rig, godot_graph()))
+    rig.fakes.launched.clear()
+    run(rig.s.action("open_in_app", "godot"))
+    run(rig.s.action("open_in_app", "godot"))
+    folder = Path(rig.s.workdir).expanduser()
+    assert 'config/name="Your first Godot game"' in (folder / "project.godot").read_text()
+    assert rig.fakes.launched == [["open", "-n", "-a", "Godot", "--args", "--path", str(folder), "-e"]]
+    notes = [c.get("body") or c.get("title") for c in rig.of("card")][-2:]
+    assert notes == ["Opening the lesson's project in Godot", "Godot is opening. Give it a moment."]
+
+
+def test_godot_argv_elsewhere():
+    assert O.godot_open_argv(Path("/l"), platform="linux", which=lambda n: "/usr/bin/godot4" if n == "godot4" else None) \
+        == ["/usr/bin/godot4", "--path", "/l", "-e"]
+    assert O.godot_open_argv(Path("/l"), platform="linux", which=lambda n: None) is None

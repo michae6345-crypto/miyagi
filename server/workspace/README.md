@@ -337,3 +337,11 @@ graph.setdefault("lesson", {})["workdir"] = str(await asyncio.to_thread(workspac
   plain `code <folder>` focuses it.
 - The active app comes from `lsappinfo` (Launch Services, live). `NSWorkspace.frontmostApplication` goes stale in the
   engine (no AppKit run loop).
+
+## Quick integrations (Dec 6, docs/INTEGRATIONS.md)
+
+| module | reads | on |
+|---|---|---|
+| `shell_hook.py` | Terminal.app / iTerm2 commands + exit codes from the opt-in hook's `~/.miyagi/shell.log`, pumped into `vscode_ext`'s event stream as `command_start` / `command_end` (`source: "shell"`) | `enable()` at engine start; logs only between `lesson.ready` and `lesson.ended`; the rc line only via the app's Settings toggle |
+| `jupyter_live.py` | the lesson's notebook open in a browser Jupyter + its kernel state, via the local server's REST API | `enable()` at engine start; the evaluator asks it before the lesson folder |
+| `docker_state.py` | containers, images, compose services, volumes, networks from the local Docker Engine, as `docker-state.txt` | `enable()` at engine start; refreshed before a check reads the file |

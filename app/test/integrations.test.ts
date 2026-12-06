@@ -66,3 +66,28 @@ describe('Excel is a supported app', () => {
     assert.doesNotMatch(SOON_NOTE, /!/)
   })
 })
+
+describe('quick integrations (Dec 6): Terminal, Jupyter in the browser, Godot, Docker', () => {
+  test('Godot and Docker are supported apps with their own glyph, scanned in /Applications', () => {
+    assert.equal(appForTool('godot')?.id, 'godot')
+    assert.equal(appForTool('docker')?.id, 'docker')
+    assert.deepEqual(APP_BUNDLES.docker, ['Docker.app'])
+    assert.ok(APP_BUNDLES.godot.includes('Godot.app'))
+    for (const id of ['godot', 'docker']) assert.match(renderToStaticMarkup(React.createElement(AppIcon, { id })), /<svg/)
+  })
+  test('their plans say what is read, in 12 words or fewer', () => {
+    const by = (tool: string) => PLANS.find((p) => p.tool.id === tool)!
+    assert.equal(checkedBy(by('godot')), 'Reading the scenes and scripts you save')
+    assert.equal(checkedBy(by('docker')), 'Reading your containers, images and compose services')
+    assert.equal(integrationFor('godot').depth, 'files')
+    assert.equal(integrationFor('docker').depth, 'state')
+  })
+  test('Terminal says Terminal.app needs the learner to allow it', () => {
+    assert.match(integrationFor('terminal').how, /Terminal if allowed/)
+    assert.ok(words(integrationFor('terminal').how) <= 12)
+    assert.match(integrationFor('jupyter').how, /browser/)
+  })
+  test('RStudio and Arduino stay screen only, and say so', () => {
+    for (const t of ['rstudio', 'arduino']) assert.match(integrationFor(t, t).how, /screen only/)
+  })
+})

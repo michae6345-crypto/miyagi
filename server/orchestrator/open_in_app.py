@@ -25,6 +25,12 @@ folder, where the step's file_contains checks read the cells (server/checks/shee
     sheet_path(s)          <lesson folder>/<name>.xlsx for a spreadsheet lesson, else None (the first step whose
                            "file" is a workbook, else the first workbook file_contains check)
 
+Godot (Dec 6, integrations): a Godot lesson (lesson.app.tool "godot", or a title that names Godot) gets "Godot is
+ready" / "Open this lesson's project in Godot?" / Open in Godot. The button writes a minimal project.godot in the
+lesson folder when there is none (server/checks/godot.new_project, never overwritten) and opens Godot's editor on it
+(`open -n -a Godot --args --path <folder> -e`), so the scenes and scripts the learner saves are the files the checks
+read (server/checks/godot.py).
+
 Nothing here calls subprocess: Blender for the learner starts only through s.workspace.run, and the headless create
 through blender.run_blender (its clean env). Every card it sends is <= 12 words.
 """
@@ -85,6 +91,88 @@ def is_blender_lesson(s: Any) -> bool:
 
 def is_sheet_lesson(s: Any) -> bool:
     return _tool(s) in SHEET_APPS
+
+
+GODOT = "godot"
+
+
+def is_godot_lesson(s: Any) -> bool:
+    """A Godot lesson: the app lesson says so, or (a Godot lesson writes .gd code, so it is a code lesson with no
+    lesson.app) its title names Godot (app_lesson.work_app)."""
+    if _tool(s) == GODOT:
+        return True
+    try:
+        from server.lesson.app_lesson import work_app
+
+        return work_app(getattr(s, "graph", None) or {}) == GODOT
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def godot_open_argv(folder: Path, platform: str | None = None, which=None) -> list[str] | None:
+    """Godot's editor on the lesson folder as its project: `open -a Godot --args --path <dir> -e` on a Mac, the
+    godot / godot4 binary elsewhere; None when there is none."""
+    import shutil
+    import sys
+
+    plat = platform or sys.platform
+    if plat == "darwin":
+        app = (appsmod.FREE_APPS.get(GODOT) or {}).get("app") or "Godot"
+        return ["open", "-n", "-a", app, "--args", "--path", str(folder), "-e"]
+    exe = next((p for p in ((which or shutil.which)(n) for n in ("godot", "godot4")) if p), None)
+    return [exe, "--path", str(folder), "-e"] if exe else None
+
+
+def _godot_card(s: Any, items: list[dict]) -> dict | None:
+    """Open in Godot: the lesson folder as a Godot project, so the scenes and scripts the learner saves land where the
+    checks read them (server/checks/godot.py). Only when the setup scan found Godot (or the learner has it)."""
+    if not getattr(s, "workdir", None):
+        return None
+    row = next((it for it in items or [] if isinstance(it, dict) and str(it.get("tool") or "").lower() == GODOT), None)
+    if row is None or row.get("using") or not (row.get("ok") or row.get("installed") or row.get("haveIt")):
+        return None
+    try:
+        from server.workspace import setup as S
+
+        card = S.setup_card([row])
+    except Exception:  # noqa: BLE001
+        log.exception("open_in_app: godot setup card failed")
+        return None
+    card.update(title="Godot is ready", body="Open this lesson's project in Godot?", actions=["open_in_app"])
+    setup = card.setdefault("setup", {})
+    setup["actionLabels"] = {"open_in_app": "Open in Godot"}
+    setup["holdVideo"] = False
+    return card
+
+
+async def _act_godot(s: Any) -> None:
+    """Open in Godot: make project.godot in the lesson folder when it has none (never overwritten), then open the
+    editor on it, once per LAUNCH_GRACE_S."""
+    from server.checks import godot
+
+    wd = getattr(s, "workdir", None)
+    if not wd:
+        await _say(s, "This lesson has no folder to open.")
+        return
+    folder = Path(wd).expanduser()
+    st = _state(s)
+    async with st["lock"]:
+        last = st["launched"].get(str(folder))
+        if last is not None and _now(s) - last < LAUNCH_GRACE_S:
+            await _say(s, "Godot is opening. Give it a moment.")
+            return
+        title = str(((getattr(s, "graph", None) or {}).get("lesson") or {}).get("title") or "miyagi lesson")
+        if await asyncio.to_thread(godot.new_project, folder, title) is None:
+            await _say(s, "Couldn't make the Godot project. Try again.")
+            return
+        argv = godot_open_argv(folder)
+        ws = getattr(s, "workspace", None)
+        if argv is None or ws is None or not ws.run(argv):
+            await _say(s, "Couldn't start Godot. Try again.")
+            return
+        st["launched"][str(folder)] = _now(s)
+        log.info("open_in_app: opened %s in Godot", folder)
+        await _say(s, "Opening the lesson's project in Godot")
 
 
 def safe_name(raw: Any, suffix: str) -> str | None:
@@ -260,6 +348,8 @@ def open_card(s: Any, items: list[dict]) -> dict | None:
         return None
     if is_sheet_lesson(s):
         return _sheet_card(s, items)
+    if is_godot_lesson(s):
+        return _godot_card(s, items)
     path = blend_path(s)
     if path is None:
         return None
@@ -364,6 +454,9 @@ async def _act(s: Any, text: str | None) -> None:
     tool = (text or "").strip().lower()
     if is_sheet_lesson(s) and tool in ("", _tool(s)):
         await _act_sheet(s)
+        return
+    if is_godot_lesson(s) and tool in ("", GODOT):
+        await _act_godot(s)
         return
     if tool and tool != TOOL:
         await _say(s, OTHER_APP)

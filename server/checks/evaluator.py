@@ -34,7 +34,7 @@ from typing import Any, Literal, TypedDict
 from server.safety import regex_worker
 from server.safety.patterns import MAX_PATTERN_LEN, pattern_problem, safe_compile  # noqa: F401 - re-exported
 
-from . import blocks, code_equiv, model_files, py_canon, sheets
+from . import blocks, code_equiv, godot, model_files, py_canon, sheets
 from .code_text import code_view, lang_of, signatures, strip_comments
 from .notebook import Notebook, find_notebook, read_notebook
 from .screen import extract_metrics, screen_lines, screen_text, search_screen, search_wrapped
@@ -205,7 +205,16 @@ def _exists_case_aside(workdir: str, path: str) -> bool:
 
 def _refresh_scene(rel: str, path: str) -> None:
     """A Blender scene dump (mug.scene.json) is brought up to date from the learner's Blender before a check reads it
-    (server/checks/scene_refresh.py; off unless the engine turned it on). Any other file is read as it is."""
+    (server/checks/scene_refresh.py; off unless the engine turned it on). Dec 6: so is docker-state.txt, from the
+    local Docker Engine (server/workspace/docker_state.py, off unless enabled). Any other file is read as it is."""
+    if os.path.basename(str(rel or "").strip()).lower() == "docker-state.txt":
+        try:
+            from server.workspace import docker_state
+
+            docker_state.refresh(os.path.abspath(path))
+        except Exception:  # noqa: BLE001  the check reads whatever is on disk
+            pass
+        return
     if not str(rel or "").strip().lower().endswith(".scene.json"):
         return
     try:
@@ -352,6 +361,8 @@ def read_for_scan(path: str | os.PathLike) -> str:
         return sheets.sheet_view(path) or ""
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
+    if godot.is_godot(path):  # Dec 6: a Godot scene / project also reads resolved (node paths, script paths, signals)
+        return godot.with_view(path, text)
     if not os.fspath(path).lower().endswith(".ipynb") or len(text) <= FILE_SCAN_CHARS:
         return text
     try:
@@ -659,6 +670,8 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
         # t10: the video's Untitled.ipynb is the learner's mnist.ipynb ("Still to do: evaluate saved in notebook")
         if (found := find_notebook(ctx.workdir, [rel])) is not None:
             path, rel = str(found), found.name
+        elif live := _live_notebook_file(ctx.workdir, [rel]):  # Dec 6: open in a browser Jupyter, saved elsewhere
+            path, rel = live, os.path.basename(live)
     if not os.path.exists(path) and (other := _sheet_sibling(ctx.workdir, path)):
         path, rel = other, os.path.basename(other)  # budget.xlsx asked, LibreOffice saved budget.ods
     try:
@@ -2421,6 +2434,7 @@ def evaluate_step(step: dict, ctx: RunContext | None = None, types: Iterable[str
     checks = [{**c, "_step_code": str(step.get("code") or "")} if c.get("type") == "screen_absent"
               and c.get("app") not in _TERMINAL_APPS else c for c in checks]
     results = [evaluate_check(c, ctx) for c in checks if wanted is None or c.get("type") in wanted]
+    results = _while_busy(checks, results, ctx)
     return _silenced_progress(step, checks, _no_cell_yet(step, checks, results, ctx), ctx)
 
 
@@ -2503,12 +2517,50 @@ _MARKUP = (".jsx", ".tsx", ".html", ".htm", ".vue", ".svelte", ".astro")
 _CODE_MARK = re.compile(r"\bprint\s*\(|\(\s*[fbr]?['\"]|['\"]\s*[,)]|\bf['\"]")
 
 
+def _live_notebook(workdir: str, names: list[str]) -> Notebook | None:
+    """The step's notebook open in JupyterLab / Notebook in the browser, read through the local Jupyter server
+    (server/workspace/jupyter_live.py; off unless the engine turned it on: evals and tests stay pure). None: none."""
+    try:
+        from server.workspace import jupyter_live
+
+        return jupyter_live.live_notebook(workdir, names) if jupyter_live.enabled() else None
+    except Exception:  # noqa: BLE001  a live read never breaks a check: the lesson folder's file is read instead
+        return None
+
+
+def _live_notebook_file(workdir: str, names: list[str]) -> str | None:
+    """The file of the step's notebook open in a browser Jupyter, when it is not in the lesson folder."""
+    try:
+        from server.workspace import jupyter_live
+
+        return jupyter_live.notebook_file(workdir, names) if jupyter_live.enabled() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+# Dec 6: a cell still running in the browser's kernel (Jupyter server: execution_state "busy") has not printed all of
+# its output yet: a check on that output waits instead of failing
+_BUSY = "the cell is still running"
+
+
+def _while_busy(checks: list[dict], results: list[CheckResult], ctx: RunContext) -> list[CheckResult]:
+    nb = ctx.notebook
+    if not isinstance(nb, Notebook) or not nb.live or nb.kernel_state != "busy":
+        return results
+    outputs = {str(c.get("id")) for c in checks
+               if is_output_check(c) or c.get("type") in ("output_contains", "metric_threshold", "metric_trend")}
+    return [{**r, "status": "pending", "detail": _BUSY} if r["status"] == "fail" and r["checkId"] in outputs else r
+            for r in results]
+
+
 def _with_step_notebook(step: dict, ctx: RunContext) -> RunContext:
     """ctx with the step's notebook: read from the lesson folder on a notebook step (t9), then narrowed to the cells
     holding the step's own code (t10: its output / error / metric checks never read another cell's output; s7
     "evaluate progress output shown" passed on the training cell's progress bars). Idempotent."""
     if ctx.notebook is None and is_notebook_step(step) and os.path.isabs(str(ctx.workdir or "")):
-        ctx = dataclasses.replace(ctx, notebook=read_notebook(find_notebook(ctx.workdir, _files(step))) or False)
+        # Dec 6: the notebook open in a browser Jupyter (its kernel's state too) before the lesson folder's file
+        live = _live_notebook(ctx.workdir, _files(step))
+        ctx = dataclasses.replace(ctx, notebook=live or read_notebook(find_notebook(ctx.workdir, _files(step))) or False)
     if isinstance(ctx.notebook, Notebook) and ctx.notebook.cells:
         ctx = dataclasses.replace(ctx, notebook=ctx.notebook.only(step_cells(ctx.notebook, step)))
     return ctx

@@ -308,3 +308,11 @@ def test_builder_keeps_a_workbook_check_in_the_gate():
     assert schema._creatable("budget.xlsx") and not schema._creatable("data/budget.xlsx")
     c = {"type": "file_contains", "file": "budget.xlsx", "pattern": "x"}
     assert "file_contains" in schema.allowed_for(c, "checks", ["screen_contains"])
+
+
+def test_godot_and_docker_guides():
+    """Dec 6: Godot and Docker lessons are told how their checks read the saved scene and Docker's real state."""
+    assert app_lesson.scene_guide("Your first Godot game") == app_lesson.GODOT_GUIDE
+    assert app_lesson.scene_guide("Docker for beginners") == app_lesson.DOCKER_GUIDE
+    assert "docker-state.txt" in app_lesson.DOCKER_GUIDE and "node Main/Player" in app_lesson.GODOT_GUIDE
+    assert app_lesson.scene_guide("Dockerfile? no: Python lists") == ""

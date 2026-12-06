@@ -1,6 +1,6 @@
 # Integrations: how deep miyagi reads each app
 
-Dec 6. What miyagi supports today, how far each integration goes, which apps to add next, and what we built this round.
+Dec 6 (updated by the quick-integrations round). What miyagi supports today, how far each integration goes, which apps to add next, and what we built this round.
 
 ## What makes an integration good
 
@@ -24,15 +24,18 @@ Modifier tab"), and drops OCR checks from steps the real state already proves (O
 |---|---|---|---|---|
 | **VS Code** | yes | Companion extension (`vscode-ext/`, `server/workspace/vscode_ext.py`): open folder and file, unsaved buffer, cursor, the terminal's last command with exit code and output. Files on disk, AX editor text, OCR as fallbacks. | 4 | Lesson folder opened by `code -n`; the extension's install is still manual (README "Install") |
 | **Jupyter** (in VS Code) | under VS Code | The saved `.ipynb` (`server/checks/notebook.py`): every cell's source, outputs, errors, run order, kernel. Notebook lessons autosave. | 3 (live via VS Code) | VS Code on the lesson folder |
-| **Terminal** (in VS Code) | under VS Code | The companion's `command_end` (command + exit code + output), `tut run`, then OCR / AX of Terminal.app / iTerm2 (`server/screen/ax.py`, `server/checks/blocks.py`). | 4 in VS Code, 2 in Terminal.app | none needed |
+| **Jupyter in the browser** (JupyterLab, Notebook) (new) | under VS Code | The lesson's notebook open in the browser, through the local Jupyter server's REST API (`server/workspace/jupyter_live.py`): its cells and outputs as last saved, wherever it is saved, and the kernel's state now (a busy kernel holds output checks instead of failing them). | 3 for cells, 4 for kernel state | none needed |
+| **Terminal** | under VS Code | VS Code: the companion's `command_end` (command + exit code + output). Terminal.app / iTerm2 (new): an opt-in shell hook (`server/workspace/shell_hook.py`) gives every command, its exit code and folder, during lessons only, through the same `command_end` path; output still from OCR / AX (`server/screen/ax.py`, `server/checks/blocks.py`). | 4 in VS Code; 4 for commands + exit codes in Terminal.app with the hook, 1 without | Settings › Apps › Read Terminal commands (adds one line to `~/.zshrc`) |
 | **Blender** | yes | miyagi bridge add-on (`blender-addon/`): live scene, operators, UI geometry; headless dump after a save as fallback (`server/checks/scene_refresh.py`). | 4 | "Open in Blender" makes the .blend and opens it with the bridge loaded (`server/orchestrator/open_in_app.py`) |
 | **Excel** (new) | yes | The saved workbook cell by cell (`server/checks/sheets.py`): values, formulas in Excel spelling, cached results, every sheet. | 3 | "Open in Excel" makes the workbook in the lesson folder and opens it (new) |
 | **LibreOffice Calc** (new, engine only) | no | Same reader, `.ods` included (LibreOffice formulas converted to Excel spelling). | 3 | "Open in LibreOffice" (new) |
+| **Godot** (new) | yes | The saved project (`server/checks/godot.py`): every `.tscn` / `.tres` / `project.godot` read raw and resolved (full node paths and types, properties, scripts and instances by path, signal connections, project name, main scene, input actions, autoloads); `.gd` scripts as code. | 3 | "Open in Godot" makes `project.godot` in the lesson folder and opens the editor on it (new) |
+| **Docker** (new) | yes | The local Docker Engine (`server/workspace/docker_state.py`): containers (name, image, state, exit code, ports, compose project / service), images, volumes, networks, from the Engine API on the socket, else the `docker` CLI. Checks read `docker-state.txt`, written fresh before each read. | 4 | none needed |
 | **FreeCAD** | yes | Exported files (STL, STEP, DXF, OBJ) and JSON dumps (`server/checks/model_files.py`), screen for the rest. | 3 for exports, 1 otherwise | Install via an allowlisted Homebrew cask |
 | **Fusion** | yes | Exported files, screen. Licensed: never installed, "I have it" / "Get it". | 3 for exports, 1 otherwise | none |
 
-Every other app in the plans catalog (Xcode, Godot, Unity, Figma, Docker Desktop, Google Sheets, Onshape, RStudio,
-Arduino IDE) is **screen only**. Their plans still start. Until this round the plan page said "Reading your model
+Every other app in the plans catalog (Xcode, Unity, Figma, Google Sheets, Onshape, RStudio, Arduino IDE) is
+**screen only**. Their plans still start. Until this round the plan page said "Reading your model
 through Figma"; it now says "Watching your screen only. Deeper Figma checks are coming.", and the picker's "Soon" line
 says "Lessons run here, checked from your screen only."
 
@@ -43,11 +46,11 @@ integration is. The first five are each about a day or two of engine work.
 
 | # | App | Demand | Best route | Level it reaches | Effort | Notes |
 |---|---|---|---|---|---|---|
-| 1 | **Terminal.app / iTerm2** | high (`intro-terminal` is a first-run plan) | A shell hook: miyagi adds a `precmd`/`preexec` pair (zsh, bash) that appends `{cmd, exit, cwd, t}` to `~/.miyagi/shell.log`, only while a lesson runs | 4 | S | Same evidence the VS Code companion gives, for learners who use Terminal. Writing to the learner's `.zshrc` needs consent. |
+| 1 | **Terminal.app / iTerm2** (built Dec 6, level 3/4: see below) | high (`intro-terminal` is a first-run plan) | A shell hook: miyagi adds a `precmd`/`preexec` pair (zsh, bash) that appends `{cmd, exit, cwd, t}` to `~/.miyagi/shell.log`, only while a lesson runs | 4 | S | Same evidence the VS Code companion gives, for learners who use Terminal. Writing to the learner's `.zshrc` needs consent. |
 | 2 | **Google Sheets** | high (web, no install, free) | Sheets API with the Google sign-in miyagi already has (read-only `spreadsheets.readonly` scope), fed into the same `sheets.py` view | 4 | M | Needs a new OAuth scope: founder call (privacy copy, Google verification). Until then: screen only. |
-| 3 | **Jupyter in the browser** (JupyterLab / Notebook) | high (data and AI lessons) | Jupyter Server REST API on localhost (`jupyter server list --json` gives URL + token): contents and kernel state | 4 | S | Reuses `notebook.py`. Today a browser notebook works only if saved in the lesson folder. |
-| 4 | **Godot** | medium (game dev, free) | File watcher: `.tscn`, `.tres`, `.gd`, `project.godot` are text. Later an `EditorPlugin` like the Blender bridge for live scene state | 3, then 4 | S, then M | Easiest game engine. Free cask, so one-click install works. |
-| 5 | **Docker** | medium (dev tools) | Docker Engine API on the local socket (`/containers/json`, `/images/json`) or `docker ps --format json` | 4 | S | Exact state, no plugin. |
+| 3 | **Jupyter in the browser** (JupyterLab / Notebook) (built Dec 6, level 3/4: see below) | high (data and AI lessons) | Jupyter Server REST API on localhost (`jupyter server list --json` gives URL + token): contents and kernel state | 4 | S | Reuses `notebook.py`. Today a browser notebook works only if saved in the lesson folder. |
+| 4 | **Godot** (built Dec 6, level 3/4: see below) | medium (game dev, free) | File watcher: `.tscn`, `.tres`, `.gd`, `project.godot` are text. Later an `EditorPlugin` like the Blender bridge for live scene state | 3, then 4 | S, then M | Easiest game engine. Free cask, so one-click install works. |
+| 5 | **Docker** (built Dec 6, level 3/4: see below) | medium (dev tools) | Docker Engine API on the local socket (`/containers/json`, `/images/json`) or `docker ps --format json` | 4 | S | Exact state, no plugin. |
 | 6 | **Xcode** | medium (2 plans) | File watcher on the project (`project.pbxproj`, `.swift`), build results from `xcodebuild` / `.xcresult`, console via the run log | 3 | M | No public plugin API for live state (Xcode extensions only edit source). |
 | 7 | **Unity** | medium | Scenes are YAML text (force-text is the default): file watcher. Live: an editor script (`[InitializeOnLoad]`, local HTTP) like the Blender bridge | 3, then 4 | M | Unity Hub install via cask; the editor itself is a big download. |
 | 8 | **Figma** | medium (design) | Figma REST API (file JSON) with the learner's token or OAuth; or a development plugin posting the document to localhost | 4 | M | REST needs a token or OAuth app (founder call); a plugin must be started by the learner each time. |
@@ -77,6 +80,57 @@ OAuth; M).
 Tests: `server/checks/tests/test_sheets.py`, new cases in `server/lesson/tests/test_app_lesson.py` and
 `server/orchestrator/tests/test_open_in_app.py`, `app/test/integrations.test.ts`.
 
+## Built this round: quick integrations (Dec 6, branch `claude/quick-integrations`)
+
+The small-effort rows of "Next apps": #1, #3, #4 and #5. Each is wired into how steps are checked, tested, and listed
+in the app's honest depth line (`features/apps/model.ts`), Settings › Apps and the privacy list ("Your apps",
+`features/settings/privacy/facts.ts`, same line in `web/privacy.md`).
+
+| App | Before | After | What it reads now |
+|---|---|---|---|
+| Terminal.app / iTerm2 | 1-2 (OCR / AX) | 4 for commands and exit codes, with the learner's OK | Each command, its exit code, folder and time. No output (OCR still reads that). |
+| Jupyter in the browser | 3 only if saved in the lesson folder | 3 for cells wherever saved, 4 for kernel state | The lesson's open notebook and whether its kernel is busy. |
+| Godot | 1 | 3 (+ one-click open) | Saved scenes, resources, project settings, scripts. |
+| Docker | 1 | 4 | Containers, images, compose services, volumes, networks. |
+
+1. **Terminal shell hook** (`server/workspace/shell_hook.py`, `app/src/main/features/shellHook.ts`,
+   `features/settings/v4/TerminalHook.tsx`).
+   - The engine writes `~/.miyagi/shell-hook.zsh` / `.bash` (zsh: `preexec` + `precmd`; bash: `PROMPT_COMMAND` reading
+     history, no DEBUG trap). They append `{ev, cmd, exit, cwd, t, t0, pid, term}` JSON lines to `~/.miyagi/shell.log`
+     only while `~/.miyagi/lesson.on` names a live engine (builtins only: no process per prompt).
+   - Consent: Settings › Apps › Terminal › "Read Terminal commands" (off by default). On adds ONE guarded line to
+     `~/.zshrc` (and `~/.bash_profile` for bash users), off removes it; symlinked dotfiles are written through. Nothing
+     else writes rc files.
+   - `lesson.ready` makes an empty 0600 log and the marker; `lesson.ended` (and engine exit) deletes both.
+   - `pump()` turns log lines into the companion's `command_start` / `command_end` events (`source: "shell"`), so
+     `session._need_run`, `terminal_run.live_start` (a server still running) and the hidden-terminal checks use them
+     unchanged. VS Code's own terminal stays with the companion when it reports (no double count).
+2. **Jupyter in the browser** (`server/workspace/jupyter_live.py`, `server/checks/notebook.parse_notebook`).
+   - Servers from Jupyter's runtime files (`jpserver-*.json`, `nbserver-*.json`), else `jupyter server list --json`;
+     localhost only, the server's own token, no proxy, no redirects. Only notebooks with an open session are listed,
+     and only the lesson's one is read (named like the step's file, else open inside the lesson folder).
+   - The evaluator reads it before the lesson folder's file (`_with_step_notebook`), a `file_contains` on an `.ipynb`
+     saved outside the lesson folder finds it, and a busy kernel turns a failing output check into "the cell is still
+     running". Off unless the engine enables it (tests and evals stay pure).
+3. **Godot** (`server/checks/godot.py`, `open_in_app.py`).
+   - `read_for_scan` appends a resolved view after the raw `.tscn` / `.tres` / `project.godot` text (Godot 4 and 3).
+   - "Godot is ready · Open this lesson's project in Godot?" writes a minimal `project.godot` (never overwrites) and
+     runs `open -n -a Godot --args --path <lesson> -e`. The lesson builder gets `GODOT_GUIDE`.
+4. **Docker** (`server/workspace/docker_state.py`).
+   - Engine API on the local socket (Docker Desktop, `/var/run/docker.sock`, Colima, OrbStack), else the CLI; a
+     remote `DOCKER_HOST` is never read. Names, images, state, exit codes, ports and compose labels only: never env,
+     mounts, logs or command lines.
+   - A `file_contains` on `docker-state.txt` refreshes it first (at most once a second), like Blender's scene dump.
+     The lesson builder gets `DOCKER_GUIDE`.
+
+Tests: `server/workspace/tests/test_shell_hook.py` (real bash and zsh), `test_jupyter_live.py` (a real Jupyter Server
+and ipykernel), `server/checks/tests/test_godot.py`, `server/workspace/tests/test_docker_state.py` (real Docker:
+containers, an exit code, a compose project), new cases in `test_open_in_app.py` and `test_app_lesson.py`;
+`app/test/shellHook.test.ts`, new cases in `app/test/integrations.test.ts`.
+
+Not built: **RStudio** and **Arduino**. Their catalog lessons are mostly `run` steps whose evidence is RStudio's
+console or the board, so a file reader alone would not move them off screen only (see "Next apps").
+
 ## Verified with the real apps (Dec 6, Linux cloud container)
 
 | Integration | Real app used | Result |
@@ -86,6 +140,11 @@ Tests: `server/checks/tests/test_sheets.py`, new cases in `server/lesson/tests/t
 | Excel / LibreOffice lesson | LibreOffice Calc 24.2, driven as a learner (types cells and formulas, saves) | The catalog Excel lesson, end to end in an engine session: Open in Excel makes the workbook, each step passes only once the saved cells are there, as `.xlsx` and `.ods`. **Fixed:** catalog "Just teach me" lessons were never recognised as Excel lessons (their titles don't say Excel); lesson mode made a 0-byte `budget.xlsx` Excel refuses to open. |
 | Jupyter | ipykernel 7 through nbclient: print, inline figure, tqdm, an expression, a NameError | The notebook reader and the notebook checks grade the kernel's real output. **Fixed:** a "printed" check on a tuple (`Image shape: (1, 5)`, `df.shape`) was taken for a code check and never read the cell's output. |
 | Blender | Blender 4.2 LTS (the oldest supported), 4.5 LTS and 5.3 on Linux, GUI under Xvfb driven with real keys | Open in Blender, every bridge route and guard, live scene checks (fail before the change, pass after), the headless dump after a save: all work. All 134 Blender tests pass on each version. **Fixed:** a learner in Edit Mode broke the bridge (`/state` 500, every scene check failed until they pressed Tab); headless dumps on Blender 4.x called a saved file unsaved. |
+
+| Shell hook | bash 5.2 and zsh 5.9, interactive, sourcing the hook from an rc file | Commands, exit codes (0, 1, 2), `cd` folders, quotes and backslashes logged; nothing logged with no lesson or a dead engine. **Fixed:** a marker without a trailing newline stopped every log line; bash skipped the first command of a fresh history. |
+| Jupyter in the browser | Jupyter Server 2.21 + ipykernel, a session opened like JupyterLab, a cell run over the kernel websocket | The live read finds the session, reads the saved outputs through the contents API, and the step's output check passes. |
+| Docker | Docker Engine 29.9 + Compose 5.7, alpine | Running container with a port, a container that exited 3, a compose project: socket and CLI read the same facts, the check passes. |
+| Godot | none (a Godot binary could not be downloaded here) | Fixtures in Godot 4.3 and 3.5 format only. |
 
 Not possible here: anything macOS-only (screen OCR with Vision, Accessibility, `open -a`, `/Applications` scans), real
 Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this container).
@@ -98,3 +157,23 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
 - **Screen-only checks** (OCR with Vision, Accessibility, the VS Code window binding): macOS only.
 - **FreeCAD and Fusion exports** from the real apps.
 - **zsh shell integration** in VS Code's terminal (bash was tested).
+- **The Terminal hook on macOS**: Terminal.app and iTerm2 with the Mac's zsh (and bash 3.2's `PROMPT_COMMAND`), the
+  Settings toggle in the Electron build.
+- **Godot**: a scene saved by the real editor, and Open in Godot with the cask's `Godot.app`.
+- **Docker Desktop**: its socket at `~/.docker/run/docker.sock`.
+
+## Open questions for the founder
+
+- **Google Sheets** (#2): needs the read-only `spreadsheets.readonly` OAuth scope on the Google sign-in (privacy copy,
+  Google verification). Not built.
+- **Figma** (#8): a personal access token, an OAuth app, or a development plugin. Not built.
+- **Terminal consent in the lesson**: today the only consent step is the Settings toggle. A one-tap card when a
+  Terminal lesson starts would need a new card action in `shared/contracts/` (a contract PR).
+- **Godot and Docker as supported apps**: they now sit in the sidebar with Excel. If the founder wants them kept
+  under "Soon" until the Mac run, revert `APPS` in `features/apps/model.ts` (their honest lines can stay).
+- **Docker's scope**: the state file lists every container and image on the Mac, not just the lesson's. Fine for a
+  learner's machine; a stricter version would read only containers started after the lesson began.
+
+## Core requests (app)
+
+- `godotengine.org/download` on main's setup list (`main/safeOpen.ts SETUP_PAGES`), so Godot gets a Get button.
