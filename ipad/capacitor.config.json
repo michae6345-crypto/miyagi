@@ -1,0 +1,10 @@
+{
+  "appId": "study.miyagi.ipad",
+  "appName": "miyagi",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#141413",
+    "scrollEnabled": false
+  }
+}

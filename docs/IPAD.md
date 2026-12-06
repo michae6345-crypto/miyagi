@@ -10,6 +10,11 @@ Planning doc, Dec 5, 2026. Exploratory: no app code changed. The Mac launch come
 
 **Recommendation:** build the iPad app as a WKWebView shell (Capacitor) around the *same* renderer, with a third platform profile next to Mac and Windows. Ship shape 1 first, for Python and data lessons. Prototype shape 2 on iPadOS 27 in parallel. Test Sidecar for Mac users this month, because it's nearly free. Details and the phased plan are at the end.
 
+**Status (Dec 6):** the first slice of shape A is built in `ipad/` (see `ipad/README.md`):
+- **What runs:** a Capacitor shell around the unchanged renderer, Python on the device, and the real `server/checks` grading a bundled 4-step lesson.
+- **Tested so far:** in Chromium at iPad size only. Not yet on a real iPad.
+- **To ship:** a manual GitHub workflow uploads it to TestFlight.
+
 Every platform fact below has a link. Anything we could not confirm is marked **unverified**.
 
 ---

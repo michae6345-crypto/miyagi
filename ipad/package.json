@@ -1,0 +1,24 @@
+{
+  "name": "miyagi-ipad",
+  "private": true,
+  "version": "0.1.0",
+  "description": "miyagi for iPad: the shared renderer in a Capacitor shell, with Python and server/checks on-device (docs/IPAD.md)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.3.6",
+    "@capacitor/ios": "8.3.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.6",
+    "esbuild": "0.28.2",
+    "pyodide": "314.0.8",
+    "typescript": "7.0.2"
+  }
+}
