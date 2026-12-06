@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS social_profiles (
     band     TEXT NOT NULL DEFAULT '',
     global   INTEGER NOT NULL DEFAULT 0,
     hidden   INTEGER NOT NULL DEFAULT 0,  -- admin: off the global board
+    suspended INTEGER NOT NULL DEFAULT 0, -- admin: may not send chat or join the leagues (PROFILE_COLUMNS adds it to old files)
     code     TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     name_at  REAL NOT NULL DEFAULT 0,
@@ -95,6 +96,9 @@ CREATE TABLE IF NOT EXISTS social_reports (
     closed INTEGER NOT NULL DEFAULT 0
 );
 """
+
+# Columns added to social_profiles after it first shipped (Dec 5): SocialStore adds any an existing file lacks.
+PROFILE_COLUMNS = {"suspended": "INTEGER NOT NULL DEFAULT 0"}
 
 # --------------------------------------------------------------------------- rules (docs/SOCIAL.md sections 2 to 4)
 
@@ -268,6 +272,10 @@ class SocialStore:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        have = {row["name"] for row in self._db.execute("PRAGMA table_info(social_profiles)")}
+        for col, decl in PROFILE_COLUMNS.items():
+            if col not in have:  # a file from before the column: add it in place (no rewrite, existing rows get the default)
+                self._db.execute(f"ALTER TABLE social_profiles ADD COLUMN {col} {decl}")
         self._purged = 0.0
 
     def q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
@@ -386,6 +394,21 @@ class SocialStore:
 
     def leave_week(self, account: str, week: str) -> None:
         self.q("DELETE FROM social_cohort WHERE week = ? AND account = ?", (week, account))
+
+    def suspend(self, pid: str, on: bool, week: str) -> bool:
+        """Moderation: a suspended learner can't send chat or join the leagues (the routes refuse it). Suspending also
+        takes them off the boards at once: out of the leagues and the global board, and out of this week's group.
+        Lifting it changes nothing else; they can join again. False when no one has that public id."""
+        with self.lock:
+            row = self.by_pid(pid)
+            if not row:
+                return False
+            if on:
+                self.q("UPDATE social_profiles SET suspended = 1, global = 0 WHERE account = ?", (row["account"],))
+                self.leave_week(row["account"], week)
+            else:
+                self.q("UPDATE social_profiles SET suspended = 0 WHERE account = ?", (row["account"],))
+            return True
 
     def purge(self) -> None:
         """Messages past 90 days; at most once an hour."""
@@ -520,6 +543,10 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     def peer(pid: str) -> sqlite3.Row | None:
         return st.by_pid(pid) if re.fullmatch(r"u_[a-z0-9]{10}", pid or "") else None
 
+    def may_join(row: sqlite3.Row) -> bool:
+        """Whether this learner may be in the leagues and on the global board, if they opt in."""
+        return row["band"] != TEEN and not row["hidden"] and not row["suspended"]
+
     def view(row: sqlite3.Row) -> dict:
         return card(row) | {"code": row["code"], "global": bool(row["global"]) and row["band"] != TEEN, "band": row["band"]}
 
@@ -545,10 +572,12 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             if body.global_ is not None:
                 if body.global_ and row["band"] == TEEN:
                     return err(403, "teen_global", "The global board is for learners 18 and over.")
+                if body.global_ and row["suspended"]:
+                    return err(403, "suspended", "You can't join the leagues right now.")
                 st.q("UPDATE social_profiles SET global = ? WHERE account = ?", (int(body.global_), sub))
                 if not body.global_:  # leaving the leagues takes you out of this week's group at once
                     st.leave_week(sub, week_bounds(clock())[0])
-                elif row["band"] != TEEN and not row["hidden"]:  # joining seats you in a group straight away
+                elif may_join(row):  # joining seats you in a group straight away
                     st.join_week(sub, week_bounds(clock())[0])
             if body.bon is not None:
                 if body.bon.skin not in BON_SKINS:
@@ -722,6 +751,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
     @r.post("/chats/{pid}")
     async def send(pid: str, body: MessageBody, request: Request):
         def work(sub: str):
+            if st.profile(sub)["suspended"]:
+                return err(403, "suspended", "You can't send messages right now.")
             p = peer(pid)
             if not p or not st.are_friends(sub, p["account"]):
                 return err(403, "not_friends", "You can only message friends.")
@@ -787,7 +818,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
                     continue
                 reps = min(d.reps, DAILY_REPS_CAP)
                 mine = st.profile(sub)
-                if mine["global"] and mine["band"] != TEEN and not mine["hidden"]:
+                if mine["global"] and may_join(mine):
                     st.join_week(sub, week_bounds(clock())[0])  # active this week: you have a seat in your league's group
                 st.q("INSERT INTO social_activity (account, day, reps) VALUES (?, ?, ?) "
                      "ON CONFLICT (account, day) DO UPDATE SET reps = MAX(reps, excluded.reps)", (sub, d.day, reps))
@@ -806,7 +837,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             if board == "friends":
                 people = [sub] + [f for f in st.friends_of(sub) if not st.blocked_either(sub, f)]
             else:
-                people = [x["account"] for x in st.q("SELECT account FROM social_profiles WHERE global = 1 AND hidden = 0 AND band != ?", (TEEN,))]
+                people = [x["account"] for x in st.q("SELECT account FROM social_profiles WHERE global = 1 AND hidden = 0 AND suspended = 0 "
+                                                     "AND band != ?", (TEEN,))]
             reps = st.week_reps(people, start, end)
             names = {p: st.profile(p) for p in people}
             order = sorted(people, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
@@ -833,17 +865,18 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
 
     def league_board(sub: str) -> dict:
         """Your league this week: the badge row, your group of up to 30 ranked by steps, the promotion line, and how last
-        week ended for you. Not in the leagues (not joined, a teen, hidden): the league ladder and no group."""
+        week ended for you. Not in the leagues (not joined, a teen, hidden, suspended): the league ladder and no group."""
         start, end = week_bounds(clock())
         mine = st.profile(sub)
-        joined = bool(mine["global"]) and mine["band"] != TEEN and not mine["hidden"]
+        joined = bool(mine["global"]) and may_join(mine)
         out: dict = {"board": "league", "week": {"start": start, "end": end}, "promote": PROMOTE, "size": COHORT_SIZE,
                      "leagues": list(LEAGUES), "entries": [], "you": None, "league": None, "last": None}
         if not joined:
             return out
         seat = st.join_week(sub, start)
         members = [x["account"] for x in st.q("SELECT c.account FROM social_cohort c JOIN social_profiles p ON p.account = c.account "
-                                              "WHERE c.week = ? AND c.tier = ? AND c.cohort = ? AND p.global = 1 AND p.hidden = 0 AND p.band != ?",
+                                              "WHERE c.week = ? AND c.tier = ? AND c.cohort = ? AND p.global = 1 AND p.hidden = 0 "
+                                              "AND p.suspended = 0 AND p.band != ?",
                                               (start, seat["tier"], seat["cohort"], TEEN))]
         reps = st.week_reps(members, start, end)
         names = {p: st.profile(p) for p in members}
@@ -900,10 +933,11 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             return err(401, "unauthorized", "Admin token required.")
 
         def work():
-            rows = st.q("SELECT r.*, t.pid AS target_pid, t.name AS target_name FROM social_reports r "
+            rows = st.q("SELECT r.*, t.pid AS target_pid, t.name AS target_name, t.suspended AS target_suspended FROM social_reports r "
                         "LEFT JOIN social_profiles t ON t.account = r.target WHERE r.closed = 0 ORDER BY r.id DESC LIMIT 200")
             return {"reports": [{"id": x["id"], "target": x["target_pid"], "target_name": x["target_name"], "reason": x["reason"],
-                                 "note": x["note"], "context": json.loads(x["context"]), "at": x["at"]} for x in rows]}
+                                 "note": x["note"], "context": json.loads(x["context"]), "at": x["at"],
+                                 "target_suspended": bool(x["target_suspended"])} for x in rows]}
         return await db(work)
 
     @r.post("/admin/hide/{pid}")
@@ -912,6 +946,17 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
             return err(401, "unauthorized", "Admin token required.")
         await db(lambda: st.q("UPDATE social_profiles SET hidden = 1 WHERE pid = ?", (pid,)))
         return {"ok": True}
+
+    @r.post("/admin/suspend/{pid}")
+    @r.delete("/admin/suspend/{pid}")
+    async def admin_suspend(pid: str, request: Request):
+        """POST suspends (no chat sending, no leagues, off the boards at once), DELETE lifts it. By public id."""
+        if not admin_ok(request):
+            return err(401, "unauthorized", "Admin token required.")
+        on = request.method == "POST"
+        if not await db(lambda: st.suspend(pid, on, week_bounds(clock())[0])):
+            return err(404, "no_one", "No one has that id.")
+        return {"ok": True, "suspended": on}
 
     return r, st
 

@@ -258,6 +258,7 @@ def test_report_keeps_context_for_admin(env):
     reps = c.get("/v1/social/admin/reports", headers={"X-Admin-Token": ADMIN}).json()["reports"]
     assert reps[0]["target"] == eve and reps[0]["reason"] == "harassment"
     assert reps[0]["context"] == [{"id": bad["id"], "by": "reported", "text": "rude thing", "at": NOW, "flagged": True}]
+    assert reps[0]["target_suspended"] is False
 
 
 # ---- activity and boards --------------------------------------------------------------------------------------------------
@@ -548,3 +549,76 @@ def test_route_handlers_hand_their_blocking_work_to_a_thread():
         assert isinstance(h, ast.AsyncFunctionDef), f"{h.name}: a sync handler would run in the default thread pool"
         called = {getattr(c.func, "id", None) or ast.unparse(c.func) for c in _own_calls(h)}
         assert called <= {"signed_in", "db", "admin_ok", "err"}, (h.name, called)
+
+
+# ---- moderation: suspend ------------------------------------------------------------------------------------------------
+
+AH = {"X-Admin-Token": ADMIN}
+
+
+def test_suspended_learner_cannot_send_chat(env):
+    c, _, _ = env
+    sam = befriend(c, "eve", "sam")
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    assert c.post(f"/v1/social/admin/suspend/{eve}").status_code == 401
+    assert c.post("/v1/social/admin/suspend/u_nobody2345", headers=AH).status_code == 404
+    assert c.post(f"/v1/social/admin/suspend/{eve}", headers=AH).json() == {"ok": True, "suspended": True}
+    for body in ({"text": "still here"}, {"text": "retry", "client_id": "c1"}):
+        r = c.post(f"/v1/social/chats/{sam}", json=body, headers=H("eve"))
+        assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get(f"/v1/social/chats/{sam}", headers=H("eve")).json()["messages"] == []
+    # The people they talked to can still write to them, and block or report them.
+    assert c.post(f"/v1/social/chats/{eve}", json={"text": "bye"}, headers=H("sam")).status_code == 200
+    c.post("/v1/social/reports", json={"id": eve, "reason": "spam"}, headers=H("sam"))
+    assert c.get("/v1/social/admin/reports", headers=AH).json()["reports"][0]["target_suspended"] is True
+    # Lifted: they can send again.
+    assert c.delete(f"/v1/social/admin/suspend/{eve}", headers=AH).json() == {"ok": True, "suspended": False}
+    assert c.post(f"/v1/social/chats/{sam}", json={"text": "sorry"}, headers=H("eve")).status_code == 200
+
+
+def test_suspended_learner_leaves_and_cannot_join_the_leagues(env):
+    c, _, _ = env
+    join(c, "maya", 5)
+    join(c, "eve", 9)
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Eve M.", "Maya O."]
+    eve = c.get("/v1/social/me", headers=H("eve")).json()["id"]
+    c.post(f"/v1/social/admin/suspend/{eve}", headers=AH)
+    # Off the boards at once: the league group, the global board.
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=global", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    # Joining is refused server-side, whatever the app sends; steps don't seat them either.
+    r = c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H("eve"))
+    assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert c.get("/v1/social/me", headers=H("eve")).json()["global"] is False
+    post_days(c, "eve", [("2026-12-02", 20)])
+    mine = c.get("/v1/social/leaderboard?board=league", headers=H("eve")).json()
+    assert mine["league"] is None and mine["entries"] == []
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Maya O."]
+    # Lifted: they may opt in again.
+    c.delete(f"/v1/social/admin/suspend/{eve}", headers=AH)
+    assert c.patch("/v1/social/me", json={"global": True}, headers=H("eve")).json()["global"] is True
+    assert [e["name"] for e in c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"]] == ["Eve M.", "Maya O."]
+
+
+# The social_profiles table as it shipped on Dec 5 (013f84f9), before the suspended column.
+DEC5_PROFILES = """CREATE TABLE social_profiles (
+    account TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE, name TEXT NOT NULL, band TEXT NOT NULL DEFAULT '',
+    global INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL, name_at REAL NOT NULL DEFAULT 0, bon_skin TEXT NOT NULL DEFAULT 'sand',
+    bon_level INTEGER NOT NULL DEFAULT 1)"""
+
+
+def test_a_database_from_before_suspend_gets_the_column(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "old.db")
+    old = sqlite3.connect(path)
+    old.execute(DEC5_PROFILES)
+    old.execute("INSERT INTO social_profiles (account, pid, name, code, created_at) VALUES ('sub-eve', 'u_eveeveeve2', 'Eve', 'EVE23456', 1)")
+    old.commit()
+    old.close()
+    store = social.SocialStore(path)
+    assert store.profile("sub-eve")["suspended"] == 0
+    assert store.suspend("u_eveeveeve2", True, "2026-11-30") and store.profile("sub-eve")["suspended"] == 1
+    social.SocialStore(path)  # a second start finds the column and changes nothing
+    assert store.profile("sub-eve")["suspended"] == 1

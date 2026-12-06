@@ -137,3 +137,16 @@ def test_every_admin_route_is_behind_the_admin_guard(make_cloud):
     assert "/admin/usage" in paths and "/v1/social/admin/reports" in paths
     assert [p for p in paths if not app_mod._is_admin(p)] == []
     assert not app_mod._is_admin("/v1/social/administrator") and not app_mod._is_admin("/v1/social/me")
+
+
+def test_admin_suspends_through_the_proxy(make_cloud):
+    client, _ = make_cloud()
+    me_id = client.get("/v1/social/me", headers=H()).json()["id"]
+    assert client.post(f"/v1/social/admin/suspend/{me_id}", headers=ADMIN).json() == {"ok": True, "suspended": True}
+    code = client.get("/v1/social/me", headers=H(OTHER)).json()["code"]
+    client.post("/v1/social/friends", json={"code": code}, headers=H())
+    client.post(f"/v1/social/friends/{me_id}/accept", headers=H(OTHER))
+    other_id = client.get("/v1/social/me", headers=H(OTHER)).json()["id"]
+    r = client.post(f"/v1/social/chats/{other_id}", json={"text": "hi"}, headers=H())
+    assert r.status_code == 403 and r.json()["error"] == "suspended"
+    assert client.delete(f"/v1/social/admin/suspend/{me_id}", headers=ADMIN).json()["suspended"] is False
