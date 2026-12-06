@@ -106,10 +106,12 @@ above is sent as it is.
 
 During a lesson in these apps, miyagi also reads, on this Mac:
 
-- **Terminal and iTerm2, only if you turn on "Read Terminal commands"** in Settings, Apps. That adds one line to
-  your `~/.zshrc` (or `~/.bash_profile`); turning it off removes it. While a lesson runs, each command you type, its
-  exit code, the folder it ran in and the time go to `~/.miyagi/shell.log`. Nothing is logged between lessons, the
-  file is deleted when the lesson ends, and no command output is recorded.
+- **Terminal and iTerm2, only if you turn on "Check Terminal runs exactly"** on miyagi's VS Code app page. It works
+  with zsh only. It adds one marked line to your `~/.zshrc` (`$ZDOTDIR/.zshrc` if you set `ZDOTDIR`), after saving a
+  copy of that file in `~/.miyagi/shell`; Turn off on the same page removes the line. While a lesson runs, each
+  command you type, its exit code, the folder it ran in and the time go to `~/.miyagi/shell/commands.log`. Nothing is
+  logged between lessons, the log is emptied when the lesson ends, and no command output is recorded. Commands you run
+  in your lesson folder are checked the same way as your code, so they may be sent to Anthropic.
 - **Jupyter in your browser.** The notebook the lesson uses, if you have it open in JupyterLab or Jupyter Notebook,
   and whether its kernel is busy, through the Jupyter server on this Mac. No other notebook on that server is read.
 - **Godot.** The scenes, resources, scripts and project settings saved in the lesson folder.
