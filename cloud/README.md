@@ -12,6 +12,9 @@ Stack: Python 3.12, FastAPI, uvicorn, httpx, PyJWT, SQLite (stdlib). `app.py` (m
 auth, caps, forwarding, admin), `store.py` (the database seam) and `supabase_auth.py` (account links).
 No other dependencies: the rate limiter is plain ASGI, not slowapi.
 
+**Deploying:** `claude/eng-proxy` is production (Render deploys every push). Changes go through
+`claude/eng-proxy-next` and staging first, and only Michael promotes them: `DEPLOY.md`.
+
 ## Endpoints
 
 | Route | Auth | What it does |
