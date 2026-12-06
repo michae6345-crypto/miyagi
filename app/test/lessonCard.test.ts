@@ -257,8 +257,8 @@ describe('the card maps real data, and leaves out what it has none for', () => {
     assert.equal(model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [{ ...item, ready: false }] }))!.action.why, 'Not ready yet.')
     const v = model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [item] }))!
     assert.equal(v.app, undefined) // no tool, no plan: no "Works in"
-    // A tool miyagi has no app for: its own name, and no glyph that would name another app.
-    assert.deepEqual(model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [{ ...item, tools: ['excel'] }] }))!.app, { label: 'Excel' })
+    // Excel became a supported app (Dec 6, integrations): its own name and its own glyph.
+    assert.deepEqual(model.cardFor({ kind: 'library', id: 'y_lesson' }, src({ items: [{ ...item, tools: ['excel'] }] }))!.app, { label: 'Excel', icon: 'excel' })
     assert.equal(v.source, undefined) // nothing says where it came from: no Source row
   })
   test('a saved lesson a plan built: its plan, its next lesson, its finish date', () => {

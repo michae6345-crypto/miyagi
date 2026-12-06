@@ -12,13 +12,15 @@
  *   sidebarApps(…)     the apps the sidebar lists: the learner's pinned list, or the default
  *   togglePinned(…)    the pinned list after a tick in the picker
  *   libraryNavResets() whether picking Library goes back to the Library list (from an app's page, or from Library)
+ *   integrationFor(t)  how deep miyagi reads a tool (docs/INTEGRATIONS.md): its real state, its saved files, or only
+ *                      the screen, and the one honest line the plan page's "Checked by" says about it
  *
  * Names come from the catalog (`tool.label`); nothing here names a lesson. Marks: names only (the note's trademark
  * section); each app gets a neutral glyph in the mark's slot.
  */
 import type { CatalogPlan, LibraryItem, PlanState } from '../../../../../../shared/contracts/events'
 
-export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid'
+export type AppGlyph = 'code' | 'box' | 'compass' | 'cuboid' | 'sheet'
 
 export type AppMeta = {
   id: string
@@ -31,13 +33,45 @@ export type AppMeta = {
   fullName?: string
 }
 
-/** Supported today (Michael, Nov 25: VS Code, Blender, Fusion, FreeCAD), in the order the sidebar lists them. */
+/**
+ * Supported today (Michael, Nov 25: VS Code, Blender, Fusion, FreeCAD), in the order the sidebar lists them. Excel
+ * joined Dec 6 (integrations): the engine grades its lessons on the saved workbook's cells (server/checks/sheets.py).
+ */
 export const APPS: readonly AppMeta[] = [
   { id: 'vscode', tools: ['vscode', 'jupyter', 'terminal'], glyph: 'code', getUrl: 'https://code.visualstudio.com/download' },
   { id: 'blender', tools: ['blender'], glyph: 'box', getUrl: 'https://www.blender.org/download/' },
   { id: 'freecad', tools: ['freecad'], glyph: 'compass' },
-  { id: 'fusion', tools: ['fusion'], glyph: 'cuboid', fullName: 'Autodesk Fusion' }
+  { id: 'fusion', tools: ['fusion'], glyph: 'cuboid', fullName: 'Autodesk Fusion' },
+  { id: 'excel', tools: ['excel'], glyph: 'sheet', fullName: 'Microsoft Excel' }
 ]
+
+// ---- how deep each integration goes (docs/INTEGRATIONS.md) --------------------------------------------------------
+
+/**
+ * `state`: an extension, add-on or the saved document gives the engine the app's real state (VS Code's buffer and
+ * terminal, Blender's scene, the notebook's cells, the workbook's cells). `files`: the engine reads what the learner
+ * saves or exports (FreeCAD and Fusion models). `screen`: only what is on screen (OCR), so a check can be fooled.
+ */
+export type IntegrationDepth = 'state' | 'files' | 'screen'
+export type Integration = { depth: IntegrationDepth; how: string }
+
+const INTEGRATIONS: Readonly<Record<string, Integration>> = {
+  vscode: { depth: 'state', how: 'Reading your editor and terminal through the miyagi companion' },
+  jupyter: { depth: 'state', how: 'Reading your saved notebook: each cell and what it printed' },
+  terminal: { depth: 'state', how: 'Reading the commands you run and what they print' },
+  blender: { depth: 'state', how: 'Reading your scene through the miyagi add-on' },
+  excel: { depth: 'state', how: 'Reading the cells and formulas you save' },
+  freecad: { depth: 'files', how: 'Reading the models you save and export' },
+  fusion: { depth: 'files', how: 'Reading the models you save and export' }
+}
+
+/** What a "soon" app means today (the picker's line under Soon, ≤ 12 words): its lessons run, screen only. */
+export const SOON_NOTE = 'Lessons run here, checked from your screen only.'
+
+/** How miyagi checks work in a tool. Anything not listed is screen only, and says so (≤ 12 words). */
+export function integrationFor(tool: string, label?: string): Integration {
+  return INTEGRATIONS[tool] ?? { depth: 'screen', how: `Watching your screen only. Deeper ${label ?? 'app'} checks are coming.` }
+}
 
 const byTool = new Map(APPS.flatMap((a) => a.tools.map((t) => [t, a] as const)))
 export const appMeta = (id: string | undefined): AppMeta | undefined => APPS.find((a) => a.id === id)

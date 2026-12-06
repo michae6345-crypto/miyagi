@@ -18,7 +18,8 @@ export const APP_BUNDLES: Readonly<Record<string, readonly string[]>> = {
   vscode: ['Visual Studio Code.app'],
   blender: ['Blender.app'],
   freecad: ['FreeCAD.app'],
-  fusion: ['Autodesk Fusion.app', 'Autodesk Fusion 360.app']
+  fusion: ['Autodesk Fusion.app', 'Autodesk Fusion 360.app'],
+  excel: ['Microsoft Excel.app']
 }
 
 export type InstalledDeps = { platform: string; home: string; exists: (p: string) => boolean }

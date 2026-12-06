@@ -7,6 +7,7 @@
  * sentence a machine could verify. Skill ids are stable (`bl.modifiers`).
  */
 import type { Catalog, CatalogLesson, CatalogPlan, CatalogPlaylist, CatalogSkill, PlanCheckKind, PlanProposal, PlanState, PlanTopic, PlaylistInfo } from '../../../../../../shared/contracts/events'
+import { integrationFor } from '../apps/model'
 import raw from './catalog.json'
 import rawPlaylists from './playlists.json'
 
@@ -60,6 +61,10 @@ export const endsWith = (p: CatalogPlan): string => `Ends with ${p.project.title
 
 /** Where a plan's work is read from, in words (the plan page's "Checked by"). */
 export function checkedBy(p: CatalogPlan): string {
+  // Dec 6 (integrations): an app miyagi can only see on screen says so, never "Reading your model through Figma"
+  const deep = integrationFor(p.tool.id, p.tool.label)
+  if (deep.depth === 'screen') return deep.how
+  if (p.tool.id === 'excel') return deep.how
   const kinds = new Set(p.lessons.map((l) => l.check))
   if (kinds.has('scene')) return p.tool.id === 'blender' ? 'Reading your scene through the miyagi add-on' : `Reading your model through ${p.tool.label}`
   if (kinds.has('run')) return 'Running your code and reading what it prints'
