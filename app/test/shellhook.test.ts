@@ -122,6 +122,18 @@ describe('shell hook: a real zsh', { skip: zsh ? false : 'zsh is not installed' 
   })
 })
 
+describe('shell hook: never noisy in the learner\'s terminal', { skip: zsh ? false : 'zsh is not installed' }, () => {
+  test('a flag deleted between the check and the read prints nothing', () => {
+    // The hook's own read line, run where the flag is gone (the race: the lesson ended between [[ -r ]] and read).
+    const line = HOOK_ZSH.split('\n').find((l) => l.includes('read -r pid t'))!.trim()
+    assert.equal(line, '{ read -r pid t < "$_miyagi_dir/active"; } 2>/dev/null')
+    const dir = mkdtempSync(join(tmpdir(), 'miyagi-zsh-race-'))
+    const r = spawnSync(zsh!, ['-f', '-c', `_miyagi_dir=${dir}; local pid= t=; ${line}; print -r -- "rc=$? pid=$pid"`], { encoding: 'utf8', timeout: 20000 })
+    assert.equal(r.stderr, '')
+    assert.equal(r.stdout.trim(), 'rc=1 pid=')
+  })
+})
+
 describe('the consent section (features/apps/TerminalChecks)', () => {
   test('nothing changes before Allow: off -> asking only on Turn on; on, no zsh and no main each say so', async () => {
     const { viewOf } = await import('../src/renderer/src/features/apps/model')

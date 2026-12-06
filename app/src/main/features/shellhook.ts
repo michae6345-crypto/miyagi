@@ -44,7 +44,7 @@ zmodload zsh/datetime 2>/dev/null
 _miyagi_on() {
   [[ -r "$_miyagi_dir/active" ]] || return 1
   local pid= t=
-  read -r pid t 2>/dev/null < "$_miyagi_dir/active"
+  { read -r pid t < "$_miyagi_dir/active"; } 2>/dev/null
   [[ -n $pid && -n $t && $pid$t != *[^0-9]* ]] || return 1
   (( pid > 1 && \${EPOCHSECONDS:-0} - t < 14400 )) && kill -0 $pid 2>/dev/null
 }
