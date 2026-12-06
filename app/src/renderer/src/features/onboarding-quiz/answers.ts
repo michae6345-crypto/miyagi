@@ -81,16 +81,17 @@ export const QUIZ_APPS: readonly QuizApp[] = [
  * gets a plan in plans/catalog.json), MOVE its entry up into QUIZ_APPS with its catalog tools: the test
  * "every app miyagi teaches is in the questionnaire" fails until it's moved. Logos: logos/<id>.svg, as above.
  */
-export const UPCOMING_APPS: ReadonlyArray<QuizOption<AppId>> = [
+/** `tools`: the catalog / integrationFor tool ids it will have (apps/model.ts), when they differ from the id. */
+export const UPCOMING_APPS: ReadonlyArray<QuizOption<AppId> & { tools?: readonly string[] }> = [
   { id: 'photoshop', label: 'Photoshop', tone: 'sky' },
   { id: 'illustrator', label: 'Illustrator', tone: 'peach' },
-  { id: 'premiere', label: 'Premiere Pro', tone: 'lilac' },
-  { id: 'davinci', label: 'DaVinci', tone: 'sand' },
+  { id: 'premiere', label: 'Premiere Pro', tone: 'lilac', tools: ['premiere-pro'] },
+  { id: 'davinci', label: 'DaVinci', tone: 'sand', tools: ['davinci-resolve'] },
   { id: 'canva', label: 'Canva', tone: 'seafoam' },
   { id: 'powerpoint', label: 'PowerPoint', tone: 'peach' },
   { id: 'word', label: 'Word', tone: 'sky' },
   { id: 'notion', label: 'Notion', tone: 'sand' },
-  { id: 'chrome', label: 'Chrome', tone: 'sky' },
+  { id: 'chrome', label: 'Chrome', tone: 'sky', tools: ['browser'] },
   { id: 'unreal', label: 'Unreal Engine', tone: 'lilac' },
   { id: 'autocad', label: 'AutoCAD', tone: 'pink' },
   { id: 'solidworks', label: 'SolidWorks', tone: 'sand' }
