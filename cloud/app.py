@@ -2380,8 +2380,17 @@ class _SocialVerifier:
             raise social.BadToken() from e
 
 
+def _social_banned(claims: dict) -> bool:
+    """The account ban /v1/link applies, for /v1/social: the token's email identity (/admin/identities/ban by email,
+    even for a user never linked) or its user id (banned_users, or a recorded identity). Runs in social's worker thread;
+    the store is thread-safe."""
+    id_hash, _ = claims_identity(claims)
+    return store.is_banned(id_hash) or store.user_banned(str(claims.get("sub") or ""))
+
+
 social_router, social_store = social.make_router(store_mod.default_db_path(), _SocialVerifier(),
-                                                 lambda r: admin_ok(r, r.headers.get("x-admin-token")))
+                                                 lambda r: admin_ok(r, r.headers.get("x-admin-token")),
+                                                 banned=_social_banned)
 app.include_router(social_router, prefix=SOCIAL_PREFIX)  # its /admin/* routes are admin routes (ADMIN_PREFIXES)
 
 

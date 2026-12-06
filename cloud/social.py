@@ -490,8 +490,10 @@ class ActivityBody(BaseModel):
 # --------------------------------------------------------------------------- the router
 
 def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Request], bool],
-                clock: Callable[[], float] = time.time) -> tuple[APIRouter, SocialStore]:
-    """The /v1/social router and its store. `verifier` None: every route answers 503 social_unavailable.
+                clock: Callable[[], float] = time.time,
+                banned: Callable[[dict], bool] | None = None) -> tuple[APIRouter, SocialStore]:
+    """The /v1/social router and its store. `verifier` None: every route answers 503 social_unavailable. `banned(claims)`
+    True (app.py: the proxy's account ban, the same check as /v1/link): every learner route answers 403 account_banned.
 
     No handler checks a token or touches SQLite on the event loop, which every AI request in the proxy shares: the first
     token check (and one every 10 minutes) fetches Supabase's JWKS, up to 5 s, and SQLite blocks. Each route hands its
@@ -520,6 +522,8 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Req
         sub = str(claims.get("sub") or "")
         if not sub or claims.get("is_anonymous") is True:
             return None, err(401, "sign_in", "Sign in to use friends.")
+        if banned is not None and banned(claims):  # before ensure(): a banned account never gets a profile either
+            return None, err(403, "account_banned", "This account has been disabled.")
         st.ensure(sub, claims)
         return sub, None
 

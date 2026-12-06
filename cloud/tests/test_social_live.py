@@ -12,11 +12,11 @@ import pytest
 
 pytest.importorskip("jwt")
 from test_ratelimit import assert_rate_limited, xff  # noqa: E402
-from test_session import ADMIN, JWKS, OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
+from test_session import ADMIN, EMAIL, JWKS, OTHER, USER, access_token, install, make_cloud  # noqa: E402,F401  (the fixture and helpers)
 
 
-def H(sub: str = USER) -> dict:
-    return {"Authorization": f"Bearer {access_token(sub)}"}
+def H(sub: str = USER, **claims) -> dict:
+    return {"Authorization": f"Bearer {access_token(sub, **claims)}"}
 
 
 def test_social_works_with_a_real_token_and_refuses_a_bad_one(make_cloud):
@@ -150,3 +150,16 @@ def test_admin_suspends_through_the_proxy(make_cloud):
     r = client.post(f"/v1/social/chats/{other_id}", json={"text": "hi"}, headers=H())
     assert r.status_code == 403 and r.json()["error"] == "suspended"
     assert client.delete(f"/v1/social/admin/suspend/{me_id}", headers=ADMIN).json()["suspended"] is False
+
+
+def test_an_account_banned_by_the_proxy_cannot_use_social(make_cloud):
+    client, _ = make_cloud()
+    assert client.get("/v1/social/me", headers=H()).status_code == 200
+    for body in ({"user_id": USER}, {"email": EMAIL}):  # by user id, and by identity for a user never linked
+        assert client.post("/admin/identities/ban", headers=ADMIN, json=body).json()["banned"] is True
+        for method, path in (("GET", "/v1/social/me"), ("GET", "/v1/social/friends"), ("GET", "/v1/social/chats")):
+            r = client.request(method, path, headers=H())
+            assert r.status_code == 403 and r.json()["error"] == "account_banned", (body, path)
+        assert client.get("/v1/social/me", headers=H(OTHER, email="someone.else@example.com")).status_code == 200
+        assert client.post("/admin/identities/unban", headers=ADMIN, json=body).json()["banned"] is False
+        assert client.get("/v1/social/me", headers=H()).status_code == 200

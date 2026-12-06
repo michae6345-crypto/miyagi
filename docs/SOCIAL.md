@@ -145,6 +145,9 @@ social_reports   id INTEGER PK, reporter TEXT, target TEXT, reason TEXT, note TE
 | `POST /admin/hide/{id}` | `X-Admin-Token` | off the global board |
 | `POST /admin/suspend/{id}`, `DELETE` to lift | `X-Admin-Token` | suspended: the cloud refuses their chat sends and league joins (403 `suspended`) and takes them off the global board and this week's group at once |
 
+An account banned by the proxy (`/admin/identities/ban`, by email or user id) gets 403 `account_banned` on every learner
+route, and is never given a profile.
+
 Polling at launch (no websockets): the app asks `GET /chats` every 20 s while the Friends page is open, every 2 min
 otherwise while signed in, and `GET /chats/{id}?after=` every 4 s while a chat is open. Fine for launch numbers on one
 Render instance; move to SSE when it isn't.

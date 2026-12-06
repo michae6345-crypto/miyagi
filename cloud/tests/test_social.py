@@ -675,3 +675,32 @@ def test_clearing_the_band_turns_global_off(env):
     assert me["global"] is False and me["name"] == "Sam"
     assert store.profile("sub-sam")["global"] == 0
     assert names(c, "maya", "league") == ["Maya O."]
+
+
+# ---- the proxy's account ban (app.py passes the same check /v1/link uses) ----------------------------------------------
+
+def test_a_banned_account_is_refused_on_every_learner_route(tmp_path):
+    router, store = social.make_router(str(tmp_path / "s.db"), FakeVerifier(), lambda r: False, clock=Clock(),
+                                       banned=lambda claims: claims["sub"] == "sub-eve")
+    app = FastAPI()
+    app.include_router(router, prefix="/v1/social")
+    with TestClient(app) as c:
+        maya = c.get("/v1/social/me", headers=H("maya")).json()
+        pid = maya["id"]
+        calls = {  # every learner route, each with a body it would accept
+            ("GET", "/me"): None, ("PATCH", "/me"): {"name": "Eve"}, ("POST", "/me/code"): None,
+            ("GET", "/friends"): None, ("POST", "/friends"): {"code": maya["code"]},
+            ("POST", "/friends/{pid}/accept"): None, ("DELETE", "/friends/{pid}"): None,
+            ("POST", "/blocks/{pid}"): None, ("DELETE", "/blocks/{pid}"): None, ("GET", "/blocks"): None,
+            ("GET", "/chats"): None, ("GET", "/chats/{pid}"): None, ("POST", "/chats/{pid}"): {"text": "hi"},
+            ("POST", "/chats/{pid}/read"): {"upto": 1}, ("POST", "/reports"): {"id": pid, "reason": "spam"},
+            ("POST", "/activity"): {"days": [{"day": "2026-12-01", "reps": 3}]}, ("GET", "/leaderboard"): None,
+            ("GET", "/export"): None,
+        }
+        routes = {(m, rt.path) for rt in router.routes for m in rt.methods if not rt.path.startswith("/admin")}
+        assert routes == set(calls)  # a new learner route must be added here
+        for (method, path), body in calls.items():
+            r = c.request(method, "/v1/social" + path.replace("{pid}", pid), json=body, headers=H("eve"))
+            assert r.status_code == 403 and r.json()["error"] == "account_banned", (method, path, r.text)
+        assert store.profile("sub-eve") is None  # never given a profile, code or public id
+        assert c.get("/v1/social/me", headers=H("maya")).status_code == 200  # others are untouched
