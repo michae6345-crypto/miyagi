@@ -1,5 +1,10 @@
 # Social: friends, friend chat, leaderboards
 
+**Off for launch (Dec 6 ship review):** behind `SOCIAL_ENABLED = false` in `app/src/common/flags.ts`. With it off the
+app shows no Friends or Leaderboards page and never calls `/v1/social` (no step counts, no profile, no polling); the
+stage URLs below need the flag set to true locally. Before it can be turned on: the app must send the learner's age band
+(13-17 are treated as adults today), the privacy policy needs a social section, and teen chat needs a lawyer's review.
+
 Status: plan + first pass (Dec 6). UI in `app/src/renderer/src/features/social/` (clickable in the browser stage:
 `?scenario=social&window=library&size=1440x900&clean&auth=signedin&page=friends`, or `&page=leaderboards`; add
 `&social=joined|teen|empty|signedout|off`, `&appearance=dark`). Backend in `cloud/social.py` + `cloud/tests/test_social.py`

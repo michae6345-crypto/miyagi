@@ -61,7 +61,7 @@ export const NAV_LABEL: Partial<Record<PageId, string>> = { lessons: 'Library' }
 const NAV_ICON: Partial<Record<PageId, LucideIcon>> = { lessons: Library, skills: GitBranch }
 export const pageLabel = (id: PageId): string => NAV_LABEL[id] ?? PAGES.find((p) => p.id === id)?.label ?? ''
 /** The learner's pages, in order (Settings and the account live at the foot). */
-const MAIN: readonly PageId[] = ['home', 'lessons', 'skills', 'progress', 'friends', 'leaderboards']
+const MAIN: readonly PageId[] = (['home', 'lessons', 'skills', 'progress', 'friends', 'leaderboards'] as const).filter((id) => PAGES.some((p) => p.id === id)) // social only with its flag (store.ts)
 
 const icon = (I: LucideIcon): ReactNode => <I size={16} strokeWidth={1.6} />
 
