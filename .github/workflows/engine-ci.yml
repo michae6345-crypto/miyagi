@@ -56,7 +56,8 @@ jobs:
           env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY
           python -m pytest server -q -p no:cacheprovider --timeout=120 -ra
           --deselect server/screen/tests/test_capture.py::test_screencapture_backend_live
-  cloud:
+  engine-cloud:
+    # Named engine-cloud, not cloud: ci.yml's `cloud` job is the required check, and GitHub matches checks by name only.
     # miyagi-cloud's own suite (cloud/tests) at Render's Python. Offline by design: the tests set fake upstream keys and
     # point the upstreams at a closed local port. Branches without cloud/tests skip the step.
     runs-on: ubuntu-latest
