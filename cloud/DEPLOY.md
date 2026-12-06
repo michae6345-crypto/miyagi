@@ -16,15 +16,19 @@ Dec 5 a direct push (`013f84f9`, `/v1/social`) went live with no review and no s
    worktree. `cloud-ci` (`.github/workflows/cloud-ci.yml`: the offline pytest suite and gitleaks) must be green.
    Michael merges it. Nobody pushes to `-next` or `claude/eng-proxy` directly.
 2. **Staging deploys.** `miyagi-cloud-staging` auto-deploys `claude/eng-proxy-next` on every merge.
-3. **Smoke test against staging.** Free: no model calls, no real learners. Every item must pass for the SHA you mean
-   to promote:
+3. **Smoke test against staging.** Free: no model calls, no real learners. `cloud/scripts/smoke_staging.py` runs it
+   (secrets from the environment only; it refuses production, and any server that reports an upstream key):
+   ```
+   STAGING_ADMIN_TOKEN=... STAGING_JWT_SECRET=... python cloud/scripts/smoke_staging.py --expect-commit <-next head sha>
+   ```
+   Every item must pass for the SHA you mean to promote:
    - `GET /healthz`: `ok`, `db_ok: true`, `commit` = the `-next` head SHA, `keys_configured.anthropic: false`.
    - `POST /v1/install`, then a model call with that token: 503 `upstream_not_configured`. Staging can't spend.
    - Social, with two test users signed by the staging-only JWT secret (below): `/me`, a friend by code, chat send
-     and read, the boards. A learner with no band is refused `global: true`.
+     and read, the boards. A learner with no band is refused `global: true`; `18+` joins the leagues.
    - Admin, with the staging `ADMIN_TOKEN`: `GET /admin/proxy`, `GET /v1/social/admin/reports`, suspend and lift a
-     test user.
-   - The deploy's Render log: the `miyagi-cloud ... up:` line and no tracebacks.
+     test user (no chat or friend requests meanwhile), and an account ban that refuses social until it is lifted.
+   - By hand: the deploy's Render log shows the `miyagi-cloud ... up:` line and no tracebacks.
 4. **Promote: Michael's "yes, deploy".** It is a fast-forward of `claude/eng-proxy` to the tested `-next` commit,
    never a new merge, so production runs exactly what staging ran. Take the database snapshot first when the change
    migrates the SQLite file (`PROMOTE.md` §4.1).
@@ -46,6 +50,7 @@ Same repo and `rootDir: cloud`, branch `claude/eng-proxy-next`, auto-deploy on, 
 `healthCheckPath: /healthz` from `render.yaml`. Environment: production's values, except:
 
 - `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` **unset**: staging can never spend.
+- `SUPABASE_SERVICE_ROLE_KEY` **unset**: staging must never delete a real Supabase user.
 - Its own `ADMIN_TOKEN` and `NET_HASH_KEY` (32+ random characters each). No `ALERT_WEBHOOK_URL`, or a separate channel.
 - `SUPABASE_ALLOW_HS256=1` with a staging-only random `SUPABASE_JWT_SECRET`, so the smoke test can sign test users
   (`iss` = `${SUPABASE_URL}/auth/v1`, `aud` `authenticated`, `role` `authenticated`, `app_metadata.provider`
@@ -65,6 +70,7 @@ render.com/pricing before choosing:
 
 - `claude/eng-proxy-next` (`a66908ea`) is one commit behind production: the direct `013f84f9` push. Before the first
   lane merges into it, Michael fast-forwards it: `git push origin origin/claude/eng-proxy:claude/eng-proxy-next`.
-- Follow-ups, not done yet: a `cloud/scripts/smoke_staging.py` for step 3, and a workflow that runs it on every push
-  to `-next` once staging's `/healthz` shows the pushed SHA. If the repo's GitHub plan allows it, also a branch rule
-  that only Michael can push to `claude/eng-proxy`.
+- Follow-ups, not done yet: once the staging service exists, a workflow that runs `smoke_staging.py` on every push
+  to `-next` after staging's `/healthz` shows the pushed SHA (`STAGING_ADMIN_TOKEN` and `STAGING_JWT_SECRET` as
+  repository secrets). If the repo's GitHub plan allows it, also a branch rule that only Michael can push to
+  `claude/eng-proxy`.
