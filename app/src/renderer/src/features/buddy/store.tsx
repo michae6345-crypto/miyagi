@@ -26,9 +26,9 @@ export function useBuddy(): { state: BuddyState; bloom: number } {
 }
 
 /** The living bonsai, wired to the engine. Where MiyagiMark stands for miyagi itself (the notch ears), use this. */
-export function Buddy({ size = 16, lean = 0, className }: { size?: number; lean?: number; className?: string }): ReactNode {
+export function Buddy({ size = 16, lean = 0, depth = false, className }: { size?: number; lean?: number; depth?: boolean; className?: string }): ReactNode {
   const { state, bloom } = useBuddy()
   // Pointing wins over the pointer: the tree leans toward what is pointed at.
   const toward = usePointing((s) => s.lean)
-  return <LivingMark size={size} state={state} lean={toward || lean} bloom={bloom} className={className} />
+  return <LivingMark size={size} state={state} lean={toward || lean} bloom={bloom} depth={depth} className={className} />
 }

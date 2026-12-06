@@ -10,7 +10,7 @@ crowns, loss copy or green. Global is opt-in and never for a 13-17 learner.
 
 ## Founder, Dec 6
 Yes to every recommendation (docs/SOCIAL.md section 8). Leaderboards emulate Duolingo's leagues (no demotion); every bon
-in one shared color, growth level shown; few words. Privacy checklist: section 9.
+in its owner's color (only the bon), growth level shown; few words. Privacy checklist: section 9.
 
 ## Owns
 - `app/src/renderer/src/features/social/**` (index, model, store, web, parts, FriendsPage, Chat, LeaderboardsPage)
