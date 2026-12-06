@@ -11,6 +11,7 @@ never bodies, prompts, screenshots, tokens, keys, account ids or IP addresses.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import html
@@ -23,9 +24,11 @@ import os
 import re
 import secrets
 import shutil
+import struct
 import sys
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -324,6 +327,60 @@ if not ANTHROPIC_KEY or (ALLOWED_GEMINI and not GEMINI_KEY):
                 "set" if ANTHROPIC_KEY else "MISSING", "set" if GEMINI_KEY else "MISSING")
 if not ALLOWED_GEMINI:
     log.info("Gemini is off (ALLOWED_GEMINI_MODELS is empty): /v1/gemini answers 403 gemini_disabled")
+
+# Amazon Bedrock: the same Claude models, billed to the AWS account, so AWS Activate credits pay for them (Activate
+# credits cover third-party models on Bedrock). Off unless BEDROCK_API_KEY (a Bedrock API key, sent as a bearer
+# token) and BEDROCK_MODELS (JSON: our model name -> Bedrock model id or inference profile) are both set. A call goes
+# to Bedrock only when its model is mapped, it uses no server tools (web search and fetch stay on Anthropic) and its
+# only beta is the refusal fallback; anything Bedrock refuses or cannot reach goes to ANTHROPIC_API_KEY instead.
+BEDROCK_API_KEY = _env_key("BEDROCK_API_KEY")
+BEDROCK_REGION = os.environ.get("BEDROCK_REGION", "us-east-1").strip() or "us-east-1"
+# Overridable only so local tests can point at a mock upstream.
+BEDROCK_URL = os.environ.get("UPSTREAM_BEDROCK_URL", f"https://bedrock-runtime.{BEDROCK_REGION}.amazonaws.com").rstrip("/")
+BEDROCK_ANTHROPIC_VERSION = "bedrock-2023-05-31"
+_BEDROCK_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.:/_\-]{0,199}")
+# The refusal fallback (beta + "fallbacks") is an Anthropic API feature. With this on (default), a call that asks
+# for it still goes to Bedrock without it: a refusal comes back as stop_reason "refusal" instead of being retried on
+# another model. Off: those calls (most engine calls) stay on Anthropic.
+BEDROCK_DROP_FALLBACK = _env_bool("BEDROCK_DROP_FALLBACK", True)
+# After this many Bedrock failures in a row (throttled, refused, unreachable), every call goes to Anthropic for
+# BEDROCK_COOLDOWN_S seconds, so a Bedrock outage or a missing model grant costs one retry per call at most briefly.
+BEDROCK_TRIP_AFTER = max(_env_int("BEDROCK_TRIP_AFTER", 3), 1)
+BEDROCK_COOLDOWN_S = max(_env_int("BEDROCK_COOLDOWN_S", 300), 0)
+
+
+def _bedrock_models() -> dict[str, str]:
+    raw = os.environ.get("BEDROCK_MODELS", "").strip()
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError
+    except ValueError:
+        log.error("BEDROCK_MODELS is not a JSON object {model: bedrock_model_id}; Bedrock stays off")
+        return {}
+    out = {}
+    for name, mid in data.items():
+        if not isinstance(name, str) or not isinstance(mid, str) or not _BEDROCK_ID_RE.fullmatch(mid.strip()):
+            log.error("BEDROCK_MODELS entry %r is not a model name -> Bedrock model id; skipped", name)
+        elif name not in ALLOWED_ANTHROPIC or _opus(name):
+            log.error("BEDROCK_MODELS entry %r is not in ALLOWED_ANTHROPIC_MODELS; skipped", name)
+        else:
+            out[name] = mid.strip()
+    return out
+
+
+def _opus(model) -> bool:
+    return isinstance(model, str) and "opus" in model.lower()
+
+
+BEDROCK_MODELS = _bedrock_models() if BEDROCK_API_KEY else {}
+if BEDROCK_API_KEY and not BEDROCK_MODELS:
+    log.warning("BEDROCK_API_KEY is set but BEDROCK_MODELS maps no allowed model: every call goes to Anthropic")
+elif BEDROCK_MODELS:
+    log.info("Bedrock on (%s) for %s; fallback to Anthropic: %s", BEDROCK_REGION, ", ".join(sorted(BEDROCK_MODELS)),
+             "on" if ANTHROPIC_KEY else "OFF (no ANTHROPIC_API_KEY)")
 
 # USD per 1M tokens (input, output). Estimates for the caps and the admin view, not billing.
 # Gemini rows are placeholders: check Google's pricing page. Override with PRICES_JSON='{"model": [in, out]}'.
@@ -1725,6 +1782,209 @@ async def forward(call: Call, url: str, headers: dict, params: dict, body: bytes
     return SlotResponse(StreamingResponse(relay(), status_code=200, headers=out_headers), call, usage, resp)
 
 
+# --------------------------------------------------------------------------- Amazon Bedrock upstream
+#
+# Bedrock answers a non-stream call with the Messages API JSON, so it passes through as is. A streamed call comes back
+# as AWS event-stream frames, each carrying one Messages API event as base64 JSON; relay_bedrock turns them back into
+# the SSE the Anthropic SDK reads, so the engine cannot tell the two upstreams apart (and Usage reads it the same way).
+
+_bedrock_fails = {"run": 0, "until": 0.0}
+
+
+def _bedrock_result(ok: bool) -> None:
+    if ok:
+        _bedrock_fails["run"] = 0
+        return
+    _bedrock_fails["run"] += 1
+    if _bedrock_fails["run"] >= BEDROCK_TRIP_AFTER:
+        _bedrock_fails["run"] = 0
+        _bedrock_fails["until"] = time.monotonic() + BEDROCK_COOLDOWN_S
+        log.warning("Bedrock failed %d times in a row: every call goes to Anthropic for %ds",
+                    BEDROCK_TRIP_AFTER, BEDROCK_COOLDOWN_S)
+
+
+def bedrock_model_for(model: str, beta: str | None, server_uses: int) -> str | None:
+    """The Bedrock model id this call goes to, or None when it goes to Anthropic."""
+    mid = BEDROCK_MODELS.get(model)
+    if not mid or server_uses or time.monotonic() < _bedrock_fails["until"]:
+        return None
+    if beta and not (BEDROCK_DROP_FALLBACK and {b.strip() for b in beta.split(",")} <= {"server-side-fallback-2026-07-01"}):
+        return None
+    return mid
+
+
+def bedrock_body(clean: dict) -> bytes:
+    """The Bedrock InvokeModel body: the Messages API body without model, stream and the refusal fallback."""
+    body = {k: v for k, v in clean.items() if k not in ("model", "stream", "fallbacks")}
+    body["anthropic_version"] = BEDROCK_ANTHROPIC_VERSION
+    return json.dumps(body).encode()
+
+
+class EventStreamError(Exception):
+    """A frame that is not valid AWS event-stream (bad length or checksum)."""
+
+
+EVENT_STREAM_MAX_FRAME = 16 * 1024 * 1024
+_HEADER_FIXED = {2: 1, 3: 2, 4: 4, 5: 8, 8: 8, 9: 16}  # header value type -> fixed size (0/1 are bool, no bytes)
+
+
+class EventStreamDecoder:
+    """Incremental application/vnd.amazon.eventstream decoder: feed bytes, get back (headers, payload) frames."""
+
+    def __init__(self) -> None:
+        self.buf = bytearray()
+
+    def feed(self, data: bytes) -> list[tuple[dict, bytes]]:
+        self.buf += data
+        frames = []
+        while len(self.buf) >= 12:
+            total, hlen, pcrc = struct.unpack(">III", self.buf[:12])
+            if total < 16 or total > EVENT_STREAM_MAX_FRAME or hlen > total - 16 or zlib.crc32(self.buf[:8]) != pcrc:
+                raise EventStreamError("bad frame prelude")
+            if len(self.buf) < total:
+                break
+            frame = bytes(self.buf[:total])
+            del self.buf[:total]
+            if zlib.crc32(frame[:-4]) != struct.unpack(">I", frame[-4:])[0]:
+                raise EventStreamError("bad frame checksum")
+            frames.append((self._headers(frame[12:12 + hlen]), frame[12 + hlen:-4]))
+        return frames
+
+    @staticmethod
+    def _headers(raw: bytes) -> dict:
+        out, i = {}, 0
+        while i < len(raw):
+            n = raw[i]
+            name = raw[i + 1:i + 1 + n].decode("utf-8", "replace")
+            i += 1 + n
+            kind = raw[i]
+            i += 1
+            if kind in (0, 1):
+                value = kind == 0
+            elif kind in (6, 7):
+                size = struct.unpack(">H", raw[i:i + 2])[0]
+                value = raw[i + 2:i + 2 + size]
+                value = value.decode("utf-8", "replace") if kind == 7 else value
+                i += 2 + size
+            elif kind in _HEADER_FIXED:
+                value = raw[i:i + _HEADER_FIXED[kind]]
+                i += _HEADER_FIXED[kind]
+            else:
+                raise EventStreamError("bad header type")
+            out[name] = value
+        return out
+
+
+_BEDROCK_ERROR_TYPES = {"throttlingException": "rate_limit_error", "serviceUnavailableException": "overloaded_error",
+                        "modelStreamErrorException": "overloaded_error", "validationException": "invalid_request_error"}
+
+
+def _sse(event: str, data: dict) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n".encode()
+
+
+def bedrock_frame_to_sse(headers: dict, payload: bytes) -> bytes:
+    """One event-stream frame as Anthropic SSE: a chunk becomes its Messages API event, an exception an error event."""
+    if headers.get(":message-type") == "exception":
+        etype = str(headers.get(":exception-type", ""))
+        try:
+            message = str(json.loads(payload).get("message", ""))[:300]
+        except (ValueError, AttributeError):
+            message = ""
+        log.warning("Bedrock stream exception %s: %s", etype, message)
+        return _sse("error", {"type": "error", "error": {"type": _BEDROCK_ERROR_TYPES.get(etype, "api_error"),
+                                                         "message": "The AI service stopped mid-answer. Try again."}})
+    if headers.get(":event-type") != "chunk":
+        return b""
+    event = json.loads(base64.b64decode(json.loads(payload)["bytes"]))
+    event.pop("amazon-bedrock-invocationMetrics", None)
+    return _sse(str(event.get("type", "message")), event)
+
+
+async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool) -> Response | None:
+    """forward() for Bedrock. None, with the call still open, when Bedrock was unreachable or refused the call (not
+    billed): the caller then sends it to Anthropic. Every other path finishes the call, as forward() does."""
+    provider = call.provider
+    usage = Usage(provider)
+    action = "invoke-with-response-stream" if stream else "invoke"
+    headers = {"authorization": f"Bearer {BEDROCK_API_KEY}", "content-type": "application/json",
+               "accept": "application/vnd.amazon.eventstream" if stream else "application/json",
+               "accept-encoding": "identity"}
+    req = http.build_request("POST", f"{BEDROCK_URL}/model/{quote(model_id, safe='')}/{action}", headers=headers, content=body)
+    try:
+        resp = await http.send(req, stream=True)
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as e:
+        log.warning("Bedrock unreachable (%s): trying Anthropic", type(e).__name__)
+        _bedrock_result(False)
+        return None
+    except BaseException as e:
+        call.finish(usage)  # it may have been answering, and billing
+        if isinstance(e, httpx.HTTPError):
+            log.warning("Bedrock call failed: %s", type(e).__name__)
+            return error(502, "upstream_unreachable", "Could not reach the AI service. Try again.")
+        raise
+
+    if resp.status_code != 200:
+        try:
+            content = await resp.aread()
+        except httpx.HTTPError:
+            content = b""
+        except BaseException:  # cancelled (the client hung up): a refusal is not billed, but the slot must come back
+            call.finish()
+            raise
+        finally:
+            with anyio.CancelScope(shield=True):
+                await resp.aclose()
+        log.warning("Bedrock refused %s (status %s): %s; trying Anthropic", call.model, resp.status_code,
+                    content[:300].decode("utf-8", "replace"))
+        _bedrock_result(False)
+        return None
+    _bedrock_result(True)
+
+    if not stream:
+        try:
+            try:
+                content = await resp.aread()
+            finally:
+                with anyio.CancelScope(shield=True):
+                    await resp.aclose()
+        except httpx.HTTPError as e:
+            log.warning("Bedrock read failed: %s", type(e).__name__)
+            call.finish(usage)
+            return error(502, "upstream_unreachable", "The AI service connection dropped. Try again.")
+        except BaseException:
+            call.finish(usage)
+            raise
+        usage.feed_body(content)
+        call.finish(usage)
+        return Response(content, status_code=200, headers={"content-type": "application/json"})
+
+    usage.sse = True
+    decoder = EventStreamDecoder()
+
+    async def relay():
+        try:
+            async for chunk in resp.aiter_bytes():
+                for frame_headers, payload in decoder.feed(chunk):
+                    out = bedrock_frame_to_sse(frame_headers, payload)
+                    if out:
+                        usage.feed(out)
+                        yield out
+            usage.end_of_stream()
+        except httpx.HTTPError as e:
+            log.warning("Bedrock stream dropped: %s", type(e).__name__)
+        except (EventStreamError, ValueError, KeyError, TypeError) as e:
+            log.error("Bedrock stream unreadable: %s", e)
+            yield _sse("error", {"type": "error", "error": {"type": "api_error",
+                                                             "message": "The AI service stopped mid-answer. Try again."}})
+        finally:
+            call.finish(usage)
+            await resp.aclose()
+
+    out_headers = {"content-type": "text/event-stream; charset=utf-8", **STREAM_HEADERS}
+    return SlotResponse(StreamingResponse(relay(), status_code=200, headers=out_headers), call, usage, resp)
+
+
 class _TooManyObjects(Exception):
     pass
 
@@ -1760,10 +2020,6 @@ def _json_object(raw: bytes) -> dict | None:
         return parse_json_object(raw)
     except BadBody:
         return None
-
-
-def _opus(model) -> bool:
-    return isinstance(model, str) and "opus" in model.lower()
 
 
 # --------------------------------------------------------------------------- request body allowlists (A02)
@@ -2550,7 +2806,7 @@ async def anthropic_messages(request: Request):
     token_hash, denied = authenticate_model_call(request)
     if denied:
         return denied
-    if not ANTHROPIC_KEY:
+    if not ANTHROPIC_KEY and not BEDROCK_MODELS:
         return error(503, "upstream_not_configured", "Anthropic is not configured on this proxy.")
     try:
         beta = check_betas(request.headers.get("anthropic-beta", ""))
@@ -2577,7 +2833,9 @@ async def anthropic_messages(request: Request):
         payload = json.dumps(clean).encode()
         stream = clean.get("stream") is True
         reserve = anthropic_reserve(clean, len(payload), server_uses, server_tokens)
-        del clean  # only the encoded payload is held while the call is upstream
+        bedrock_id = bedrock_model_for(clean["model"], beta, server_uses)
+        bedrock_payload = bedrock_body(clean) if bedrock_id else None
+        del clean  # only the encoded payloads are held while the call is upstream
         if not call.take_global():  # the global slot only once the body is here
             call.finish()
             return too_many_inflight("global")
@@ -2588,6 +2846,13 @@ async def anthropic_messages(request: Request):
         call.finish()
         raise
 
+    if bedrock_id:
+        answered = await forward_bedrock(call, bedrock_id, bedrock_payload, stream)
+        if answered is not None:
+            return answered
+    if not ANTHROPIC_KEY:
+        call.finish()
+        return error(503, "upstream_unavailable", "The AI service is unavailable right now. Try again later.")
     headers = {"x-api-key": ANTHROPIC_KEY, "content-type": "application/json",
                "anthropic-version": ANTHROPIC_VERSION, "accept-encoding": "identity"}
     client_version = request.headers.get("anthropic-version", "")

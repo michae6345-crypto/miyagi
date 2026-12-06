@@ -18,6 +18,10 @@ services:
         sync: false
       - key: GEMINI_API_KEY        # leave unset while Gemini is off (D1: Claude only at launch)
         sync: false
+      - key: BEDROCK_API_KEY       # Bedrock API key (AWS Activate credits); with BEDROCK_MODELS, Claude goes to Bedrock first
+        sync: false
+      - key: BEDROCK_MODELS        # JSON {"claude-sonnet-5-5": "<Bedrock model id>"}; unset = Bedrock off
+        sync: false
       - key: ADMIN_TOKEN           # 32+ random characters; a weak one turns /admin off (503), never the server
         generateValue: true
       - key: PROXY_ENABLED
