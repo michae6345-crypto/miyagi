@@ -60,7 +60,7 @@ _miyagi_precmd() {
   if _miyagi_on; then
     local LC_ALL=C
     printf 'M1 %s %s %s %s %s\\n%s%s\\n' "$code" "$t0" "\${EPOCHREALTIME:-$EPOCHSECONDS}" "\${#cwd}" "\${#cmd}" \\
-      "$cwd" "$cmd" >> "$_miyagi_dir/commands.log" 2>/dev/null
+      "$cwd" "$cmd" >>| "$_miyagi_dir/commands.log" 2>/dev/null
   fi
   return $code
 }

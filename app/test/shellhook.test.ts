@@ -134,6 +134,23 @@ describe('shell hook: never noisy in the learner\'s terminal', { skip: zsh ? fal
   })
 })
 
+describe('shell hook: a learner\'s own zsh options', { skip: zsh ? false : 'zsh is not installed' }, () => {
+  test('setopt noclobber: the log is still created and written', () => {
+    const home = mkdtempSync(join(tmpdir(), 'miyagi-zsh-noclobber-'))
+    writeFileSync(join(home, '.zshrc'), 'setopt noclobber\n')
+    const d: ShellDeps = { ...nodeDeps(), platform: 'darwin', home, env: { SHELL: zsh! } }
+    assert.deepEqual(install(d), { ok: true })
+    const shellDir = join(home, '.miyagi', 'shell')
+    writeFileSync(join(shellDir, 'active'), `${process.pid} ${Math.floor(Date.now() / 1000)}\n`)
+    const r = spawnSync(zsh!, ['-i'], { input: 'echo one\necho two\nexit\n', env: { HOME: home, PATH: process.env.PATH, ZDOTDIR: home, TERM: 'dumb' }, encoding: 'utf8', timeout: 20000 })
+    assert.equal(r.error, undefined)
+    assert.doesNotMatch(r.stderr, /file exists|no such file/i)
+    const text = readFileSync(join(shellDir, 'commands.log'), 'utf8')
+    assert.match(text, /echo one$/m)
+    assert.match(text, /echo two$/m)
+  })
+})
+
 describe('the consent section (features/apps/TerminalChecks)', () => {
   test('nothing changes before Allow: off -> asking only on Turn on; on, no zsh and no main each say so', async () => {
     const { viewOf } = await import('../src/renderer/src/features/apps/model')
