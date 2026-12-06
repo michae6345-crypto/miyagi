@@ -9,8 +9,8 @@ zero on Monday), steps passed with your own work, ties share a rank, 0 reads "No
 crowns, loss copy or green. Global is opt-in and never for a 13-17 learner.
 
 ## Founder, Dec 6
-Yes to every recommendation (docs/SOCIAL.md section 8). "Hella colorful": each person is their own bon in their
-color (features/buddy Character with their skin and level) on every social surface. Privacy checklist: section 9.
+Yes to every recommendation (docs/SOCIAL.md section 8). Leaderboards emulate Duolingo's leagues (no demotion); every bon
+in one shared color, growth level shown; few words. Privacy checklist: section 9.
 
 ## Owns
 - `app/src/renderer/src/features/social/**` (index, model, store, web, parts, FriendsPage, Chat, LeaderboardsPage)

@@ -1,14 +1,14 @@
 /**
  * Feature: social. Small pieces both pages share: a person as their bon in their color, the gate for a signed-out
- * learner or a cloud without social, and the quiet note line. Color comes from each person's bon (founder, Dec 6:
- * "hella colorful"); chrome stays neutral and green still only means passed.
+ * learner or a cloud without social, the quiet note line, and the league badges. Every bon wears one shared color; the
+ * color on these pages comes from the leagues (founder, Dec 6). Green still only means passed.
  */
-import { CloudOff, LogIn } from 'lucide-react'
+import { Bean, CloudOff, Flower2, Leaf, Lock, LogIn, Sprout, Trees, type LucideIcon } from 'lucide-react'
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
-import { color, v4type } from '../../core/theme'
+import { color, v4c, v4type } from '../../core/theme'
 import { Character, type Mood } from '../buddy/Character'
 import { useGrowth } from '../buddy/growth'
-import { PICKS, SKINS, type Skin } from '../buddy/palette'
+import { PICKS, SKINS, type Skin, type SkinName } from '../buddy/palette'
 import { useSkinName } from '../buddy/skin'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { QuietButton } from '../../core/ui/buttons'
@@ -17,24 +17,71 @@ import { Empty } from '../shell/ui'
 import type { Bon } from './model'
 import { syncBon, useSocial, type Avail } from './store'
 
-/** A person's bon colors (features/buddy palette.ts SKINS): the color they picked for their bon. */
-export const skinOf = (bon: Bon): Skin => SKINS[bon.skin]
-/** A wash of someone's bon color (pct of it over the page): their rows, their bubbles, their bar. */
-export const hue = (bon: Bon, pct: number): string => `color-mix(in srgb, ${skinOf(bon).body} ${pct}%, transparent)`
+/** Every bon on the social pages wears the same color (founder, Dec 6: no per-person colors); growth still shows. */
+const SHARED: Skin = SKINS.sand
 
-/**
- * A person as their bon (founder, Dec 6: "each person's bon, with their color"): their own bon, grown as far as theirs
- * has, on a disc of its color. No photos, no initials: nothing that identifies the person beyond the name beside it.
- * `you` adds an ink ring. Mood: happy once they passed a step this week, calm otherwise (never sleepy or sad).
- */
-export function Avatar({ bon, size = 30, you = false, mood = 'calm', style }: { bon: Bon; size?: number; you?: boolean; mood?: Mood; style?: CSSProperties }): ReactNode {
+/** A person as their bon, grown to their level, on a quiet disc. `you` adds an ink ring. */
+export function Avatar({
+  bon,
+  size = 30,
+  you = false,
+  mood = 'calm',
+  style
+}: {
+  bon: Bon
+  size?: number
+  you?: boolean
+  mood?: Mood
+  style?: CSSProperties
+}): ReactNode {
   return (
     <span
       aria-hidden
       className="relative inline-grid shrink-0 place-items-center select-none"
-      style={{ width: size, height: size, borderRadius: '50%', background: hue(bon, 55), boxShadow: you ? `0 0 0 2px ${color.text}` : undefined, ...style }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        background: v4c.fill2,
+        boxShadow: you ? `0 0 0 2px ${color.text}` : undefined,
+        ...style
+      }}
     >
-      <Character skin={skinOf(bon)} level={bon.level} size={Math.round(size * 0.86)} mood={mood} />
+      <Character skin={SHARED} level={bon.level} size={Math.round(size * 0.86)} mood={mood} />
+    </span>
+  )
+}
+
+/** A bon on its own (no disc), in the shared color. */
+export function BonOnly({ level, size, mood = 'calm' }: { level: number; size: number; mood?: Mood }): ReactNode {
+  return <Character skin={SHARED} level={level} size={size} mood={mood} />
+}
+
+// ---- leagues: the one place with color (each league its own pastel, lowest first) -------------------------------------
+
+const LEAGUE_SKIN: readonly SkinName[] = ['sand', 'mint', 'sky', 'pink', 'lilac', 'peach']
+const LEAGUE_ICON: readonly LucideIcon[] = [Bean, Sprout, Leaf, Flower2, Trees]
+/** A league's color: its pastel. */
+export const leagueColor = (tier: number): string => SKINS[LEAGUE_SKIN[Math.max(0, Math.min(LEAGUE_SKIN.length - 1, tier))]].body
+
+/** A league's badge: a rounded shield of its color with its glyph (the top league: the bonsai). Locked ones are ghosts. */
+export function LeagueBadge({ tier, size = 44, state = 'on' }: { tier: number; size?: number; state?: 'on' | 'done' | 'locked' }): ReactNode {
+  const I = LEAGUE_ICON[tier]
+  const locked = state === 'locked'
+  return (
+    <span
+      aria-hidden
+      className="inline-grid shrink-0 place-items-center"
+      style={{
+        width: size,
+        height: size * 1.12,
+        borderRadius: `${size * 0.32}px ${size * 0.32}px ${size * 0.5}px ${size * 0.5}px`,
+        background: locked ? v4c.fill2 : leagueColor(tier),
+        color: locked ? color.faint : color.onPastel,
+        boxShadow: state === 'on' ? `0 0 0 3px ${v4c.page}, 0 0 0 5px ${color.text}` : undefined
+      }}
+    >
+      {locked ? <Lock size={size * 0.34} strokeWidth={2} /> : I ? <I size={size * 0.48} strokeWidth={2} /> : <MiyagiMark size={Math.round(size * 0.6)} />}
     </span>
   )
 }
@@ -42,7 +89,15 @@ export function Avatar({ bon, size = 30, you = false, mood = 'calm', style }: { 
 /** The calm line under an action. `ok` only changes the ink (never green: green means passed). */
 export function Note({ text, ok }: { text: string; ok?: boolean }): ReactNode {
   return (
-    <p role="status" className="m-0" style={{ ...v4type.meta, color: ok ? color.text : color.label, marginTop: 8 }}>
+    <p
+      role="status"
+      className="m-0"
+      style={{
+        ...v4type.meta,
+        color: ok ? color.text : color.label,
+        marginTop: 8
+      }}
+    >
       {text}
     </p>
   )

@@ -395,3 +395,51 @@ def test_reports_expire_after_a_year(env):
     clock.t += social.KEEP_REPORTS_S + 7200
     c.get("/v1/social/chats", headers=H("sam"))
     assert store.q("SELECT COUNT(*) AS n FROM social_reports")[0]["n"] == 0
+
+
+# ---- leagues ---------------------------------------------------------------------------------------------------------------
+
+def join(c, who, n=0):
+    c.patch("/v1/social/me", json={"band": "18+", "global": True}, headers=H(who))
+    if n:
+        post_days(c, who, [("2026-12-01", n)])
+
+
+def test_league_groups_of_thirty(env):
+    c, _, _ = env
+    for i in range(35):
+        join(c, f"p{i:02d}", 35 - i)
+    b = c.get("/v1/social/leaderboard?board=league", headers=H("p00")).json()
+    assert b["league"] == {"tier": 0, "name": "Seed", "next": "Sprout"} and b["promote"] == 7
+    assert len(b["entries"]) == 30 and b["you"] == {"rank": 1, "reps": 35, "of": 30}
+    late = c.get("/v1/social/leaderboard?board=league", headers=H("p34")).json()  # the 31st to join opens a new group
+    assert late["you"] == {"rank": 5, "reps": 1, "of": 5}
+
+
+def test_top_seven_move_up_and_nobody_moves_down(env):
+    c, clock, _ = env
+    for i in range(10):
+        join(c, f"q{i}", 10 - i if i < 9 else 0)  # q0 has most; q9 has none
+    clock.t += 7 * 86400  # next Monday's week
+    up = c.get("/v1/social/leaderboard?board=league", headers=H("q0")).json()
+    assert up["league"]["name"] == "Sprout" and up["last"] == {"league": "Seed", "rank": 1, "moved_up": True}
+    stay = c.get("/v1/social/leaderboard?board=league", headers=H("q8")).json()
+    assert stay["league"]["name"] == "Seed" and stay["last"]["moved_up"] is False
+    none = c.get("/v1/social/leaderboard?board=league", headers=H("q9")).json()
+    assert none["league"]["name"] == "Seed" and none["last"]["rank"] is None
+    clock.t += 7 * 86400  # a quiet week in Sprout: q0 stays in Sprout, never back to Seed
+    assert c.get("/v1/social/leaderboard?board=league", headers=H("q0")).json()["league"]["name"] == "Sprout"
+
+
+def test_league_is_opt_in_and_never_for_teens(env):
+    c, _, _ = env
+    out = c.get("/v1/social/leaderboard?board=league", headers=H("sam")).json()
+    assert out["entries"] == [] and out["league"] is None and out["leagues"][0] == "Seed"
+    join(c, "maya", 3)
+    join(c, "kid", 9)
+    c.get("/v1/social/leaderboard?board=league", headers=H("kid"))
+    c.patch("/v1/social/me", json={"band": "13-17"}, headers=H("kid"))
+    b = c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()
+    assert [e["name"] for e in b["entries"]] == ["Maya O."]
+    c.patch("/v1/social/me", json={"global": False}, headers=H("maya"))
+    assert c.get("/v1/social/leaderboard?board=league", headers=H("maya")).json()["entries"] == []

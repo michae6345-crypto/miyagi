@@ -197,13 +197,21 @@ The founder said yes to every recommendation:
 6. **Messages kept 90 days**; reports kept a year.
 7. **Two sidebar rows**: Friends and Leaderboards.
 
-And: "hella colorful", "each person's bon, with their color". So every person shows as **their own bon**, in the color
-they picked for it and grown to their level (features/buddy: palette PICKS, growth 1..8): friend rows, requests, chat
-header, the leaderboard's garden (each bon on a column of its color, as tall as its week) and table bars, your own code
-card and week card in your color. Chat bubbles are each side's bon color, ink text on the pastel. Brand note: this
-widens "pastels for options only" for the social pages, on the founder's call; green still only means passed, no
-gradients, no glows, no medals or crowns. The cloud keeps `bon_skin` (one of the seven app colors) and `bon_level` (1..8)
-per profile (`PATCH /me {bon: {skin, level}}`); the app sends yours when you pick a new color or it grows.
+Then (Dec 6, later): "choose an app that has a leaderboard and emulate it", "not each person's bon colors", "too many
+words". So:
+- **Leaderboards follow Duolingo's leagues** (mechanics and layout only, none of its art or names): six leagues, Seed,
+  Sprout, Leaf, Blossom, Grove, Bonsai, shown as a badge row; each week you're grouped with up to 30 learners in your
+  league; the top 7 with at least one step move up next Monday ("Promotion zone" line under the 7th); your row washed in
+  the league's color; "You moved up to Sprout" the week after; days left. **Unlike Duolingo, nobody moves down**
+  (calm). Leagues are the opt-in global board: off by default, never for 13-17. Friends is the second tab, same list.
+- **Every bon is the same color** (the default sand); each still shows its own growth level. Color on these pages comes
+  only from the league badges, the promotion line and your row. (The cloud still accepts a bon color; the app ignores it.)
+- **Few words**: no ledes, no explainers; "Sprout League", "Top 7 move up · 3 days", "23 steps".
+
+Cloud: `GET /leaderboard?board=league` → `{leagues, league: {tier, name, next}, promote, size, entries, you, last:
+{league, rank, moved_up}}`. Tables `social_league` (tier, how last week ended) and `social_cohort` (week, tier, group).
+You get a seat when you join or pass a step; last week settles lazily on your first touch of the new week. Tests in
+`cloud/tests/test_social.py` (groups of 30, top 7 up, no demotion, opt-in, teens out).
 
 ## 9. Privacy checklist
 

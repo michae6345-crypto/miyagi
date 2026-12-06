@@ -16,13 +16,50 @@ export type Person = { id: string; name: string; initial: string; bon: Bon }
 export type Me = Person & { code: string; global: boolean; band: Band }
 export type Friend = Person & { week: number; since?: number }
 export type Pending = Person & { at?: number }
-export type Friends = { friends: Friend[]; incoming: Pending[]; outgoing: Pending[] }
-export type Message = { id: number; from: 'me' | 'them'; text: string; at: number; pending?: boolean; failed?: boolean }
+export type Friends = {
+  friends: Friend[]
+  incoming: Pending[]
+  outgoing: Pending[]
+}
+export type Message = {
+  id: number
+  from: 'me' | 'them'
+  text: string
+  at: number
+  pending?: boolean
+  failed?: boolean
+}
 export type ChatSummary = { id: string; last?: Message; unread: number }
-export type BoardKind = 'friends' | 'global'
+export type BoardKind = 'friends' | 'global' | 'league'
 export type WeekKind = 'this' | 'last'
-export type Entry = Person & { rank: number | null; reps: number; you: boolean }
-export type Board = { board: BoardKind; week: { start: string; end: string }; entries: Entry[]; you: { rank: number | null; reps: number; of: number; top_pct?: number } | null }
+export type Entry = Person & {
+  rank: number | null
+  reps: number
+  you: boolean
+}
+/** Your league this week (cloud/social.py league_board): its tier and name, the next one up, how last week ended. */
+export type League = { tier: number; name: string; next: string | null }
+export type LastWeek = {
+  league: string
+  rank: number | null
+  movedUp: boolean
+}
+export type Board = {
+  board: BoardKind
+  week: { start: string; end: string }
+  entries: Entry[]
+  you: {
+    rank: number | null
+    reps: number
+    of: number
+    top_pct?: number
+  } | null
+  /** League boards only. */
+  league?: League | null
+  leagues?: string[]
+  promote?: number
+  last?: LastWeek | null
+}
 export type ReportReason = 'spam' | 'harassment' | 'other'
 
 export const MAX_TEXT = 1000
@@ -62,16 +99,33 @@ export function cleanMe(raw: unknown): Me | null {
   if (!p) return null
   const r = raw as Record<string, unknown>
   const band = r.band === '13-17' || r.band === '18+' ? r.band : ''
-  return { ...p, code: str(r.code, 16).toUpperCase(), global: r.global === true && band !== '13-17', band }
+  return {
+    ...p,
+    code: str(r.code, 16).toUpperCase(),
+    global: r.global === true && band !== '13-17',
+    band
+  }
 }
 
 export function cleanFriends(raw: unknown): Friends {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const list = <T>(v: unknown, f: (x: unknown) => T | null): T[] => (Array.isArray(v) ? v.slice(0, 500).map(f).filter((x): x is T => !!x) : [])
+  const list = <T>(v: unknown, f: (x: unknown) => T | null): T[] =>
+    Array.isArray(v)
+      ? v
+          .slice(0, 500)
+          .map(f)
+          .filter((x): x is T => !!x)
+      : []
   return {
     friends: list(r.friends, (x) => {
       const p = cleanPerson(x)
-      return p ? { ...p, week: Math.max(0, Math.round(num((x as Record<string, unknown>).week))), since: num((x as Record<string, unknown>).since) || undefined } : null
+      return p
+        ? {
+            ...p,
+            week: Math.max(0, Math.round(num((x as Record<string, unknown>).week))),
+            since: num((x as Record<string, unknown>).since) || undefined
+          }
+        : null
     }),
     incoming: list(r.incoming, (x) => {
       const p = cleanPerson(x)
@@ -95,7 +149,12 @@ export function cleanMessage(raw: unknown): Message | null {
 
 export function cleanMessages(raw: unknown): Message[] {
   const list = (raw as { messages?: unknown } | null)?.messages
-  return Array.isArray(list) ? list.slice(0, 500).map(cleanMessage).filter((m): m is Message => !!m) : []
+  return Array.isArray(list)
+    ? list
+        .slice(0, 500)
+        .map(cleanMessage)
+        .filter((m): m is Message => !!m)
+    : []
 }
 
 export function cleanChats(raw: unknown): ChatSummary[] {
@@ -105,7 +164,13 @@ export function cleanChats(raw: unknown): ChatSummary[] {
     const r = (c ?? {}) as Record<string, unknown>
     const id = str(r.id, 16)
     if (!ID_RE.test(id)) return []
-    return [{ id, last: cleanMessage(r.last) ?? undefined, unread: Math.max(0, Math.round(num(r.unread))) }]
+    return [
+      {
+        id,
+        last: cleanMessage(r.last) ?? undefined,
+        unread: Math.max(0, Math.round(num(r.unread)))
+      }
+    ]
   })
 }
 
@@ -119,12 +184,60 @@ export function cleanBoard(raw: unknown, kind: BoardKind): Board | null {
         if (!p) return []
         const x = e as Record<string, unknown>
         const rank = typeof x.rank === 'number' && x.rank > 0 ? Math.round(x.rank) : null
-        return [{ ...p, rank, reps: Math.max(0, Math.round(num(x.reps))), you: x.you === true }]
+        return [
+          {
+            ...p,
+            rank,
+            reps: Math.max(0, Math.round(num(x.reps))),
+            you: x.you === true
+          }
+        ]
       })
     : []
   const y = r.you && typeof r.you === 'object' ? (r.you as Record<string, unknown>) : null
-  const you = y ? { rank: typeof y.rank === 'number' && y.rank > 0 ? Math.round(y.rank) : null, reps: Math.max(0, Math.round(num(y.reps))), of: Math.max(0, Math.round(num(y.of))), ...(typeof y.top_pct === 'number' ? { top_pct: y.top_pct } : {}) } : null
-  return { board: kind, week: { start: str(w.start, 10), end: str(w.end, 10) }, entries, you }
+  const you = y
+    ? {
+        rank: typeof y.rank === 'number' && y.rank > 0 ? Math.round(y.rank) : null,
+        reps: Math.max(0, Math.round(num(y.reps))),
+        of: Math.max(0, Math.round(num(y.of))),
+        ...(typeof y.top_pct === 'number' ? { top_pct: y.top_pct } : {})
+      }
+    : null
+  const out: Board = {
+    board: kind,
+    week: { start: str(w.start, 10), end: str(w.end, 10) },
+    entries,
+    you
+  }
+  if (kind === 'league') {
+    const names = Array.isArray(r.leagues)
+      ? r.leagues
+          .slice(0, 12)
+          .map((x) => str(x, 20))
+          .filter(Boolean)
+      : []
+    const lg = r.league && typeof r.league === 'object' ? (r.league as Record<string, unknown>) : null
+    const tier = lg && typeof lg.tier === 'number' ? Math.max(0, Math.min(names.length - 1, Math.round(lg.tier))) : -1
+    out.leagues = names
+    out.league = lg && tier >= 0 ? { tier, name: names[tier], next: names[tier + 1] ?? null } : null
+    out.promote = typeof r.promote === 'number' ? Math.max(1, Math.round(r.promote)) : 7
+    const l = r.last && typeof r.last === 'object' ? (r.last as Record<string, unknown>) : null
+    out.last = l
+      ? {
+          league: str(l.league, 20),
+          rank: typeof l.rank === 'number' ? Math.round(l.rank) : null,
+          movedUp: l.moved_up === true
+        }
+      : null
+  }
+  return out
+}
+
+/** "3 days" / "1 day" / "Today" until Monday 00:00 UTC, when the week's leagues settle. */
+export function daysLeft(now: number): string {
+  const day = new Date(now).getUTCDay() // 0 Sun
+  const left = day === 0 ? 1 : 8 - day
+  return left <= 1 ? 'Ends today' : `${left} days`
 }
 
 // ---- codes ------------------------------------------------------------------------------------------------------
@@ -176,7 +289,14 @@ export function globalLine(b: Board | null): string {
 export function weekLabel(w: { start: string; end: string }): string {
   const f = (iso: string): string => {
     const d = new Date(`${iso}T12:00:00Z`)
-    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+    return Number.isNaN(d.getTime())
+      ? ''
+      : d.toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          timeZone: 'UTC'
+        })
   }
   const a = f(w.start)
   const b = f(w.end)
@@ -199,13 +319,20 @@ export function msgTime(at: number, now: number): string {
   if (sameDay) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const y = new Date(now - 86_400_000)
   if (d.toDateString() === y.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  return d.toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  })
 }
 
 /** A message ready to send, or '' (trimmed, control characters out, newlines kept, at most MAX_TEXT). */
 export function draftText(raw: string): string {
   // eslint-disable-next-line no-control-regex
-  const t = raw.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g, '').trim()
+  const t = raw
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F​-‏‪-‮⁦-⁩]/g, '')
+    .trim()
   return t.length <= MAX_TEXT ? t : ''
 }
 

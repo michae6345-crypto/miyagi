@@ -73,6 +73,17 @@ CREATE TABLE IF NOT EXISTS social_activity (
     account TEXT NOT NULL, day TEXT NOT NULL, reps INTEGER NOT NULL,
     PRIMARY KEY (account, day)
 );
+-- Leagues (docs/SOCIAL.md section 10): a learner's tier, and each week's groups of up to COHORT_SIZE in one tier.
+CREATE TABLE IF NOT EXISTS social_league (
+    account TEXT PRIMARY KEY,
+    tier INTEGER NOT NULL DEFAULT 0,
+    last_week TEXT, last_tier INTEGER, last_rank INTEGER, moved_up INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS social_cohort (
+    week TEXT NOT NULL, account TEXT NOT NULL, tier INTEGER NOT NULL, cohort INTEGER NOT NULL,
+    PRIMARY KEY (week, account)
+);
+CREATE INDEX IF NOT EXISTS social_cohort_group ON social_cohort (week, tier, cohort);
 CREATE TABLE IF NOT EXISTS social_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     reporter TEXT NOT NULL, target TEXT NOT NULL,
@@ -106,6 +117,11 @@ REPORT_REASONS = ("spam", "harassment", "other")
 # The bon colors a learner can pick in the app (features/buddy palette.ts PICKS) and its growth levels (growth.ts).
 BON_SKINS = ("sand", "butter", "peach", "pink", "lilac", "sky", "mint")
 BON_LEVELS = range(1, 9)
+# Leagues, lowest first. Each week a learner is grouped with up to COHORT_SIZE others in their league; the top PROMOTE
+# with at least one step move up the next Monday. Nobody moves down (the founder's calm rule; Duolingo demotes).
+LEAGUES = ("Seed", "Sprout", "Leaf", "Blossom", "Grove", "Bonsai")
+COHORT_SIZE = 30
+PROMOTE = 7
 _NAME_RE = re.compile(r"^[\w .'\-]+$", re.UNICODE)
 
 
@@ -321,6 +337,52 @@ class SocialStore:
                       "GROUP BY account", (start, end, *accounts))
         return {r["account"]: int(r["n"] or 0) for r in rows}
 
+    def league_rank(self, week: str, account: str) -> tuple[int | None, int]:
+        """(rank, reps) of an account inside its group for the week starting `week`; rank None with 0 steps."""
+        row = self.one("SELECT tier, cohort FROM social_cohort WHERE week = ? AND account = ?", (week, account))
+        if not row:
+            return None, 0
+        members = [x["account"] for x in self.q("SELECT account FROM social_cohort WHERE week = ? AND tier = ? AND cohort = ?",
+                                                (week, row["tier"], row["cohort"]))]
+        end = (datetime.fromisoformat(week) + timedelta(days=6)).date().isoformat()
+        reps = self.week_reps(members, week, end)
+        for who, n, rk in rank(sorted(((m, reps.get(m, 0)) for m in members), key=lambda x: -x[1])):
+            if who == account:
+                return rk, n
+        return None, 0
+
+    def join_week(self, account: str, week: str) -> sqlite3.Row:
+        """This week's group for an account in the leagues: settle last week (move up from the top PROMOTE), then
+        take a seat in the first group of its league with room. Lazy: runs on the first board of the week."""
+        with self._lock:
+            seat = self.one("SELECT * FROM social_cohort WHERE week = ? AND account = ?", (week, account))
+            if seat:
+                return seat
+            self.q("INSERT OR IGNORE INTO social_league (account) VALUES (?)", (account,))
+            league = self.one("SELECT * FROM social_league WHERE account = ?", (account,))
+            tier = int(league["tier"])
+            last = (datetime.fromisoformat(week) - timedelta(days=7)).date().isoformat()
+            if league["last_week"] != last:
+                rk, n = self.league_rank(last, account)
+                was = self.one("SELECT tier FROM social_cohort WHERE week = ? AND account = ?", (last, account))
+                up = bool(was and rk is not None and rk <= PROMOTE and n > 0 and tier < len(LEAGUES) - 1)
+                if up:
+                    tier += 1
+                self.q("UPDATE social_league SET tier = ?, last_week = ?, last_tier = ?, last_rank = ?, moved_up = ? WHERE account = ?",
+                       (tier, last, was["tier"] if was else None, rk if was else None, int(up), account))
+            room = self.one("SELECT cohort, COUNT(*) AS n FROM social_cohort WHERE week = ? AND tier = ? GROUP BY cohort "
+                            "HAVING n < ? ORDER BY cohort LIMIT 1", (week, tier, COHORT_SIZE))
+            if room:
+                cohort = room["cohort"]
+            else:
+                top = self.one("SELECT MAX(cohort) AS m FROM social_cohort WHERE week = ? AND tier = ?", (week, tier))
+                cohort = (top["m"] if top and top["m"] is not None else -1) + 1
+            self.q("INSERT INTO social_cohort (week, account, tier, cohort) VALUES (?, ?, ?, ?)", (week, account, tier, cohort))
+            return self.one("SELECT * FROM social_cohort WHERE week = ? AND account = ?", (week, account))  # type: ignore[return-value]
+
+    def leave_week(self, account: str, week: str) -> None:
+        self.q("DELETE FROM social_cohort WHERE week = ? AND account = ?", (week, account))
+
     def purge(self) -> None:
         """Messages past 90 days; at most once an hour."""
         now = self.clock()
@@ -339,7 +401,9 @@ class SocialStore:
                         "DELETE FROM social_blocks WHERE blocker = ? OR blocked = ?",
                         "DELETE FROM social_messages WHERE a = ? OR b = ?",
                         "DELETE FROM social_reads WHERE account = ? OR peer = ?",
-                        "DELETE FROM social_activity WHERE account = ?"):
+                        "DELETE FROM social_activity WHERE account = ?",
+                        "DELETE FROM social_league WHERE account = ?",
+                        "DELETE FROM social_cohort WHERE account = ?"):
                 self.q(sql, (account,) * sql.count("?"))
             self.q("UPDATE social_reports SET reporter = 'deleted' WHERE reporter = ?", (account,))
             self.q("UPDATE social_reports SET target = 'deleted' WHERE target = ?", (account,))
@@ -448,11 +512,17 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
             # turns global on by itself.
             st.q("UPDATE social_profiles SET band = ?, global = CASE WHEN ? = ? THEN 0 ELSE global END WHERE account = ?",
                  (body.band, body.band, TEEN, sub))
+            if body.band == TEEN:
+                st.leave_week(sub, week_bounds(clock())[0])
             row = st.profile(sub)
         if body.global_ is not None:
             if body.global_ and row["band"] == TEEN:
                 return err(403, "teen_global", "The global board is for learners 18 and over.")
             st.q("UPDATE social_profiles SET global = ? WHERE account = ?", (int(body.global_), sub))
+            if not body.global_:  # leaving the leagues takes you out of this week's group at once
+                st.leave_week(sub, week_bounds(clock())[0])
+            elif row["band"] != TEEN and not row["hidden"]:  # joining seats you in a group straight away
+                st.join_week(sub, week_bounds(clock())[0])
         if body.bon is not None:
             if body.bon.skin not in BON_SKINS:
                 return err(400, "bad_bon", "Unknown bon color.")
@@ -705,6 +775,9 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
             if not (today - timedelta(days=ACTIVITY_BACK_DAYS) <= day <= today + timedelta(days=1)):
                 continue
             reps = min(d.reps, DAILY_REPS_CAP)
+            mine = st.profile(sub)
+            if mine["global"] and mine["band"] != TEEN and not mine["hidden"]:
+                st.join_week(sub, week_bounds(clock())[0])  # active this week: you have a seat in your league's group
             st.q("INSERT INTO social_activity (account, day, reps) VALUES (?, ?, ?) "
                  "ON CONFLICT (account, day) DO UPDATE SET reps = MAX(reps, excluded.reps)", (sub, d.day, reps))
         return {"ok": True}
@@ -714,8 +787,10 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
         sub, _, bad = me(request)
         if bad:
             return bad
-        if board not in ("friends", "global") or week not in ("this", "last"):
-            return err(400, "bad_board", "board is friends or global; week is this or last.")
+        if board not in ("friends", "global", "league") or week not in ("this", "last"):
+            return err(400, "bad_board", "board is friends, league or global; week is this or last.")
+        if board == "league":
+            return league_board(sub)
         start, end = week_bounds(clock(), week)
         mine = st.profile(sub)
         if board == "friends":
@@ -744,6 +819,34 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
                 top.append(you_row)
             entries = top
         return {"board": board, "week": {"start": start, "end": end}, "entries": entries, "you": you}
+
+    def league_board(sub: str) -> dict:
+        """Your league this week: the badge row, your group of up to 30 ranked by steps, the promotion line, and how last
+        week ended for you. Not in the leagues (not joined, a teen, hidden): the league ladder and no group."""
+        start, end = week_bounds(clock())
+        mine = st.profile(sub)
+        joined = bool(mine["global"]) and mine["band"] != TEEN and not mine["hidden"]
+        out: dict = {"board": "league", "week": {"start": start, "end": end}, "promote": PROMOTE, "size": COHORT_SIZE,
+                     "leagues": list(LEAGUES), "entries": [], "you": None, "league": None, "last": None}
+        if not joined:
+            return out
+        seat = st.join_week(sub, start)
+        members = [x["account"] for x in st.q("SELECT c.account FROM social_cohort c JOIN social_profiles p ON p.account = c.account "
+                                              "WHERE c.week = ? AND c.tier = ? AND c.cohort = ? AND p.global = 1 AND p.hidden = 0 AND p.band != ?",
+                                              (start, seat["tier"], seat["cohort"], TEEN))]
+        reps = st.week_reps(members, start, end)
+        names = {p: st.profile(p) for p in members}
+        order = sorted(members, key=lambda p: (-reps.get(p, 0), names[p]["name"].lower(), names[p]["pid"]))
+        ranked = rank([(p, reps.get(p, 0)) for p in order])
+        out["entries"] = [card(names[p]) | {"rank": rk, "reps": n, "you": p == sub} for p, n, rk in ranked]
+        you = next(e for e in out["entries"] if e["you"])
+        out["you"] = {"rank": you["rank"], "reps": you["reps"], "of": len(members)}
+        tier = int(seat["tier"])
+        out["league"] = {"tier": tier, "name": LEAGUES[tier], "next": LEAGUES[tier + 1] if tier + 1 < len(LEAGUES) else None}
+        lg = st.one("SELECT * FROM social_league WHERE account = ?", (sub,))
+        if lg and lg["last_tier"] is not None:
+            out["last"] = {"league": LEAGUES[int(lg["last_tier"])], "rank": lg["last_rank"], "moved_up": bool(lg["moved_up"])}
+        return out
 
     # ---- your data -------------------------------------------------------------
     @r.get("/export")
