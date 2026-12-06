@@ -46,7 +46,7 @@ def test_the_kernels_notebook_reads_cell_by_cell():
     ("plt.plot(x, x**2)\nplt.show()", printed("The plot is displayed", r"Figure"), "pass"),
     ("x = np.arange(5)", {"id": "c", "type": "file_contains", "label": "arange", "file": "analysis.ipynb",
                           "pattern": r"np\.arange\(5\)"}, "pass"),
-    ("undefined_name + 1", {"id": "c", "type": "screen_absent", "label": "No error", "app": "Code", "pattern": "NameError"}, "fail"),
+    ("undefined_name + 1  # noqa: F821 (the NameError is the point)", {"id": "c", "type": "screen_absent", "label": "No error", "app": "Code", "pattern": "NameError"}, "fail"),
     ("print('accuracy: 0.93')", {"id": "c", "type": "metric_threshold", "label": "acc", "metric": "accuracy",
                                  "metric_pattern": r"accuracy: (?P<value>[0-9.]+)", "op": ">=", "value": 0.9}, "pass"),
 ])
