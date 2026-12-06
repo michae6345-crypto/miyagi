@@ -1,0 +1,16 @@
+TITLE: Timeline 1
+FCM: NON-DROP FRAME
+
+001  AX       V     C        00:00:00:00 00:00:05:00 01:00:00:00 01:00:05:00
+* FROM CLIP NAME: intro.mp4
+
+002  AX       V     C        00:00:04:00 00:00:04:00 01:00:05:00 01:00:05:00
+002  AX       V     D    030 00:00:02:00 00:00:09:15 01:00:05:00 01:00:12:15
+* FROM CLIP NAME: intro.mp4
+* TO CLIP NAME: beach.mov
+* LOC: 01:00:03:00 Green    Cut here
+
+003  BL       V     C        00:00:00:00 00:00:01:00 01:00:12:15 01:00:13:15
+
+004  AX       A     C        00:00:00:00 00:00:12:15 01:00:00:00 01:00:12:15
+* FROM CLIP NAME: song.wav

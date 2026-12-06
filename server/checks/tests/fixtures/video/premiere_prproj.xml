@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<PremiereData Version="3">
+	<Project ObjectRef="1"/>
+	<Project ObjectID="1" ClassID="62ad66dd-0dcd-42da-a660-6d8fbde94876" Version="40">
+		<Node Version="1"><Properties Version="1"><MZ.WorkspaceName>Editing</MZ.WorkspaceName></Properties></Node>
+		<RootProjectItem ObjectURef="a1000000-0000-0000-0000-000000000001"/>
+	</Project>
+	<Sequence ObjectUID="5e000000-0000-0000-0000-000000000001" ClassID="6a15d903-8739-11d5-af2d-9b7855ad8974" Version="9">
+		<Node Version="1"><Properties Version="1"><MZ.EditLine>0</MZ.EditLine></Properties></Node>
+		<TrackGroups Version="1">
+			<TrackGroup Version="1" Index="0">
+				<First>228cda18-3625-4d2d-951e-348879e4ed93</First>
+				<Second ObjectRef="2"/>
+			</TrackGroup>
+			<TrackGroup Version="1" Index="1">
+				<First>80b8e3d5-6dca-4195-aefb-cb5f407ab009</First>
+				<Second ObjectRef="3"/>
+			</TrackGroup>
+		</TrackGroups>
+		<Name>Sequence 01</Name>
+	</Sequence>
+	<VideoTrackGroup ObjectID="2" ClassID="9e9abac0-2e35-4b0b-9f3e-0a1a2b3c4d5e" Version="9">
+		<TrackGroup Version="1">
+			<Tracks Version="1">
+				<Track Index="0" ObjectURef="7a000000-0000-0000-0000-000000000001"/>
+				<Track Index="1" ObjectURef="7a000000-0000-0000-0000-000000000002"/>
+			</Tracks>
+			<FrameRate>8475667200</FrameRate>
+		</TrackGroup>
+		<FrameRect>0,0,1920,1080</FrameRect>
+	</VideoTrackGroup>
+	<AudioTrackGroup ObjectID="3" ClassID="f9d9a3f1-1a2b-4c3d-8e9f-0a1b2c3d4e5f" Version="9">
+		<TrackGroup Version="1">
+			<Tracks Version="1">
+				<Track Index="0" ObjectURef="7b000000-0000-0000-0000-000000000001"/>
+			</Tracks>
+			<FrameRate>5760000</FrameRate>
+		</TrackGroup>
+	</AudioTrackGroup>
+	<VideoClipTrack ObjectUID="7a000000-0000-0000-0000-000000000001" ClassID="f68dcd5a-8ac1-4f2c-a36e-8a1e1c1a1b1c" Version="3">
+		<ClipTrack Version="5">
+			<ClipItems Version="3">
+				<TrackItems Version="1">
+					<TrackItem Index="0" ObjectRef="10"/>
+					<TrackItem Index="1" ObjectRef="20"/>
+				</TrackItems>
+			</ClipItems>
+			<TransitionItems Version="3">
+				<TrackItems Version="1">
+					<TrackItem Index="0" ObjectRef="30"/>
+				</TrackItems>
+			</TransitionItems>
+			<Track Version="1"><ID>1</ID></Track>
+		</ClipTrack>
+	</VideoClipTrack>
+	<VideoClipTrack ObjectUID="7a000000-0000-0000-0000-000000000002" ClassID="f68dcd5a-8ac1-4f2c-a36e-8a1e1c1a1b1c" Version="3">
+		<ClipTrack Version="5"><ClipItems Version="3"><TrackItems Version="1"/></ClipItems><Track Version="1"><ID>2</ID></Track></ClipTrack>
+	</VideoClipTrack>
+	<AudioClipTrack ObjectUID="7b000000-0000-0000-0000-000000000001" ClassID="3e8b3c1a-9f2d-4e5b-8a7c-6d5e4f3a2b1c" Version="4">
+		<ClipTrack Version="5">
+			<ClipItems Version="3"><TrackItems Version="1"><TrackItem Index="0" ObjectRef="40"/></TrackItems></ClipItems>
+			<Track Version="1"><ID>3</ID></Track>
+		</ClipTrack>
+	</AudioClipTrack>
+	<VideoClipTrackItem ObjectID="10" ClassID="368b0406-29e1-4c3c-9a5c-3a1b2c3d4e5f" Version="7">
+		<ClipTrackItem Version="8">
+			<ComponentOwner Version="1"><Components ObjectRef="11"/></ComponentOwner>
+			<TrackItem Version="4"><Start>0</Start><End>1270080000000</End></TrackItem>
+			<SubClip ObjectRef="12"/>
+		</ClipTrackItem>
+	</VideoClipTrackItem>
+	<VideoComponentChain ObjectID="11" ClassID="0970e08a-f58f-4108-b29a-1a717b8e12e2" Version="3">
+		<ComponentChain Version="3">
+			<Components Version="1">
+				<Component Index="0" ObjectRef="15"/>
+				<Component Index="1" ObjectRef="16"/>
+			</Components>
+		</ComponentChain>
+	</VideoComponentChain>
+	<VideoFilterComponent ObjectID="15" ClassID="d10da199-beea-4dd2-b941-ed3a78766a75" Version="9">
+		<Component Version="7"><DisplayName>Motion</DisplayName><MatchName>AE.ADBE Motion</MatchName></Component>
+	</VideoFilterComponent>
+	<VideoFilterComponent ObjectID="16" ClassID="d10da199-beea-4dd2-b941-ed3a78766a75" Version="9">
+		<Component Version="7"><MatchName>AE.ADBE Gaussian Blur 2</MatchName><DisplayName>Gaussian Blur</DisplayName></Component>
+	</VideoFilterComponent>
+	<SubClip ObjectID="12" ClassID="e0c58dc9-dbdd-4166-aef7-5db7e3f22e84" Version="5">
+		<Clip ObjectRef="13"/>
+		<Name>intro.mp4</Name>
+	</SubClip>
+	<VideoClip ObjectID="13" ClassID="9308dbef-2440-4acb-9ab2-953b9a4e82ec" Version="11">
+		<Clip Version="18"><Source ObjectRef="14"/><InPoint>0</InPoint><OutPoint>1270080000000</OutPoint></Clip>
+	</VideoClip>
+	<VideoMediaSource ObjectID="14" ClassID="e64ddf74-8fac-4682-8aa8-0e0ca2248949" Version="2">
+		<MediaSource Version="4"><Media ObjectURef="3d000000-0000-0000-0000-000000000001"/></MediaSource>
+	</VideoMediaSource>
+	<Media ObjectUID="3d000000-0000-0000-0000-000000000001" ClassID="7a5c103e-f3ac-4391-b6b4-7cc3d2f9a7ff" Version="30">
+		<FilePath>C:\Users\sam\Videos\intro.mp4</FilePath>
+		<ActualMediaFilePath>C:\Users\sam\Videos\intro.mp4</ActualMediaFilePath>
+		<Title>intro.mp4</Title>
+	</Media>
+	<VideoClipTrackItem ObjectID="20" ClassID="368b0406-29e1-4c3c-9a5c-3a1b2c3d4e5f" Version="7">
+		<ClipTrackItem Version="8">
+			<TrackItem Version="4"><Start>1270080000000</Start><End>3175200000000</End></TrackItem>
+			<SubClip ObjectRef="22"/>
+		</ClipTrackItem>
+	</VideoClipTrackItem>
+	<SubClip ObjectID="22" ClassID="e0c58dc9-dbdd-4166-aef7-5db7e3f22e84" Version="5">
+		<Clip ObjectRef="23"/>
+		<Name>beach.mov</Name>
+	</SubClip>
+	<VideoClip ObjectID="23" ClassID="9308dbef-2440-4acb-9ab2-953b9a4e82ec" Version="11">
+		<Clip Version="18"><Source ObjectRef="24"/><InPoint>508032000000</InPoint></Clip>
+	</VideoClip>
+	<VideoMediaSource ObjectID="24" ClassID="e64ddf74-8fac-4682-8aa8-0e0ca2248949" Version="2">
+		<MediaSource Version="4"><Media ObjectURef="3d000000-0000-0000-0000-000000000002"/></MediaSource>
+	</VideoMediaSource>
+	<Media ObjectUID="3d000000-0000-0000-0000-000000000002" ClassID="7a5c103e-f3ac-4391-b6b4-7cc3d2f9a7ff" Version="30">
+		<FilePath>C:\Users\sam\Videos\beach.mov</FilePath>
+	</Media>
+	<VideoTransitionTrackItem ObjectID="30" ClassID="9ab6a5f1-0e3c-4f0e-8c4b-1a2b3c4d5e6f" Version="5">
+		<TransitionTrackItem Version="5">
+			<TrackItem Version="4"><Start>1143072000000</Start><End>1397088000000</End></TrackItem>
+			<Transition ObjectRef="31"/>
+		</TransitionTrackItem>
+	</VideoTransitionTrackItem>
+	<VideoTransition ObjectID="31" ClassID="1a2b3c4d-5e6f-4a5b-8c9d-0e1f2a3b4c5d" Version="8">
+		<Transition Version="3"><MatchName>AE.ADBE Cross Dissolve New</MatchName></Transition>
+	</VideoTransition>
+	<AudioClipTrackItem ObjectID="40" ClassID="b8830d03-de02-41ee-84ec-fe566dc70cd9" Version="7">
+		<ClipTrackItem Version="8">
+			<TrackItem Version="4"><Start>0</Start><End>1270080000000</End></TrackItem>
+			<SubClip ObjectRef="42"/>
+		</ClipTrackItem>
+	</AudioClipTrackItem>
+	<SubClip ObjectID="42" ClassID="e0c58dc9-dbdd-4166-aef7-5db7e3f22e84" Version="5">
+		<Clip ObjectRef="43"/>
+		<Name>intro.mp4</Name>
+	</SubClip>
+	<AudioClip ObjectID="43" ClassID="b8830d03-de02-41ee-84ec-fe566dc70cd9" Version="8">
+		<Clip Version="18"><Source ObjectRef="44"/><InPoint>0</InPoint></Clip>
+	</AudioClip>
+	<AudioMediaSource ObjectID="44" ClassID="e64ddf74-8fac-4682-8aa8-0e0ca2248949" Version="2">
+		<MediaSource Version="4"><Media ObjectURef="3d000000-0000-0000-0000-000000000001"/></MediaSource>
+	</AudioMediaSource>
+</PremiereData>

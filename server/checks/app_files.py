@@ -113,8 +113,10 @@ def scan_text(path: str | os.PathLike) -> str | None:
         view = getattr(mod, _VIEWERS[name][2])(p) or ""
     except Exception:  # noqa: BLE001
         view = ""
-    if os.path.isdir(p) or _binary(p):
+    if os.path.isdir(p):
         return view
+    if _binary(p):
+        return view or None  # a binary file the reader couldn't read (a MATLAB .mat): read as before
     with open(p, encoding="utf-8", errors="replace") as fh:
         raw = fh.read()
     return f"{raw}\n\n{VIEW_MARK}\n{view}\n" if view else raw

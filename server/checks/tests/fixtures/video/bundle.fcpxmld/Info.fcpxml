@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE fcpxml>
+<fcpxml version="1.10">
+    <resources>
+        <format id="r0" name="FFVideoFormat1080p25" width="1920" height="1080" frameDuration="1/25s"/>
+        <asset id="r1" name="clip_a.mov" start="0/1s" duration="250/25s" hasVideo="1" hasAudio="1" format="r0">
+            <media-rep kind="original-media" src="file:///Volumes/Media/clip_a.mov"/>
+        </asset>
+        <effect id="r2" name="Basic Title" uid=".../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti"/>
+    </resources>
+    <library>
+        <event name="Timeline 1 (Resolve)">
+            <project name="Timeline 1 (Resolve)">
+                <sequence format="r0" duration="250/25s" tcStart="90000/25s" tcFormat="NDF">
+                    <spine>
+                        <asset-clip ref="r1" name="clip_a.mov" offset="90000/25s" start="0/1s" duration="125/25s" format="r0" tcFormat="NDF" enabled="1"/>
+                        <gap name="Gap" offset="90125/25s" start="90125/25s" duration="125/25s">
+                            <title ref="r2" name="Credits" lane="1" offset="90125/25s" start="0/1s" duration="125/25s">
+                                <text><text-style ref="ts0">The End</text-style></text>
+                            </title>
+                        </gap>
+                    </spine>
+                </sequence>
+            </project>
+        </event>
+    </library>
+</fcpxml>

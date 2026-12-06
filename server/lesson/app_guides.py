@@ -29,15 +29,16 @@ File > Export > XML as "<name>.fcpxml"). A file_contains check on the project re
   timeline Main: 1 video track, 1 audio track, duration 00:00:12.500
   clip V1 #1: intro.mp4, in 00:00:00.000, out 00:00:05.000, at 00:00:00.000, duration 00:00:05.000
   transition V1: dissolve 00:00:01.000 between clip 1 and 2
-  title "Hello world"
-  effect on clip V1 #2: brightness
+  title "Hello world" on clip V2 #1
+  effect on clip V1 #2: brightness              (the app's own effect name: match with (?i))
   marker 00:00:03.000 "Cut here"
 A check on the exported video ("<name>.mp4" / ".mov") reads its file facts, never its frames:
-  file: 12.5 s, 2 tracks
+  file: mp4, duration 00:00:12.500 (12.5 s), 2 tracks, fast start
   video: 1920x1080, h264 (avc1), 30 fps, duration 00:00:12.500
-  audio: aac (mp4a)
+  audio: aac (mp4a), 2 channels, 48000 Hz, duration 00:00:12.500
 - A step that edits the timeline ends with "Save the project." and checks the project file: "^clip V1 #2: ",
-  "^transition .*dissolve", "^title \"", "effect on clip .*: (brightness|color)". An export step checks the video:
+  "^transition .*dissolve", "^title \"", "(?i)effect on clip .*: (brightness|color)". Final Cut / Resolve titles:
+  check "at" and "duration", not "in". An export step checks the video:
   "^video: 1920x1080", "^audio: ". Never a time only the video's footage has (precision_checks)."""
 
 UNITY_GUIDE = r"""
