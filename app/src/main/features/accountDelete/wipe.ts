@@ -1,6 +1,7 @@
 /**
  * Delete account, the local part: every file and folder miyagi keeps on this Mac, found by reading the code (not
- * guessed). Pure apart from `fs`, so wipe.test.ts runs it with node --test in a temp folder.
+ * guessed). Pure apart from `fs` (and the ~/.zshrc block, through shellhook.ts), so wipe.test.ts runs it with node
+ * --test in a temp home.
  *
  * userData (~/Library/Application Support/miyagi), each with its write-then-rename `.tmp`:
  *   keys.bin            an older build's own API keys (settings.ts also deletes it at launch)
@@ -15,6 +16,8 @@
  *   reminders.json      review reminders (features/reminders.ts)
  *   updates.json        the update check's state (features/updates.ts)
  *   player-bounds.json  where the video player sat (features/player.ts)
+ *   quiz.json           the first-run quiz's answers (features/onboarding-quiz.ts)
+ *   social-activity.json  steps passed per day for the leagues (features/social.ts; off for launch, an old file may stay)
  *   errors/             the local error log, the launch marker, a pending crash report (features/errors.ts)
  *   crash-reports/      saved crash reports (features/errors.ts)
  *   telemetry/          the usage sender's state (features/telemetry.ts)
@@ -30,15 +33,21 @@
  *   ~/miyagi/engine/logs                                            engine.log
  *   ~/miyagi/state (state-dev for npm run dev; MIYAGI_STATE_DIR)     saved lessons and progress (sessions/store.py)
  *   ~/.cache/sandhacks-tutor/tts (COACH_TTS_DIR)                     spoken lines (coach/voice.py)
+ * ~/.miyagi (MIYAGI_DOT_DIR for the connections; only these, the rest of ~/.miyagi stays):
+ *   connections.json    the Notion secret, Onshape keys and sheet links (features/connections.ts)
+ *   shell/              exact Terminal checks: the hook, its flag, the command log, the .zshrc backups (shellhook.ts)
+ * ~/.zshrc ($ZDOTDIR/.zshrc): only miyagi's own marked block, taken out by Turn off's code (shellhook.ts remove), so
+ *   the rest of the file is left exactly as it was (wipeMac, before the folder goes).
  * Only when the learner ticks it: ~/miyagi/lessons (MIYAGI_LESSONS_DIR, MIYAGI_LESSONS), their own work.
  * Never: ~/miyagi/engine/src itself (the engine, put back by the app), VS Code and its extensions, userData/engine.json
  * (a machine setting: which engine to run, no personal data).
  *
  * Guard: a target is removed only when it is strictly inside one of the roots (userData, logs, crashDumps, ~/miyagi,
- * ~/.cache/sandhacks-tutor). An env override that points anywhere else (MIYAGI_LESSONS_DIR=/) is skipped.
+ * ~/.miyagi, ~/.cache/sandhacks-tutor). An env override that points anywhere else (MIYAGI_LESSONS_DIR=/) is skipped.
  */
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { nodeDeps as shellDeps, remove as removeShellHook, type ShellDeps } from '../shellhook'
 
 export const USER_DATA_FILES = [
   'keys.bin',
@@ -52,7 +61,9 @@ export const USER_DATA_FILES = [
   'prefs.json',
   'reminders.json',
   'updates.json',
-  'player-bounds.json'
+  'player-bounds.json',
+  'quiz.json',
+  'social-activity.json'
 ] as const
 export const USER_DATA_DIRS = ['errors', 'crash-reports', 'telemetry', 'funnel'] as const
 /** Under the engine's source tree (localEngine.ts KEPT_DIRS and what the engine writes there). */
@@ -71,7 +82,7 @@ export type Where = {
   crashDumps?: string
   home: string
   packaged: boolean
-  env: Partial<Record<'MIYAGI_HOME' | 'MIYAGI_STATE_DIR' | 'COACH_TTS_DIR' | 'MIYAGI_LESSONS_DIR' | 'MIYAGI_LESSONS', string>>
+  env: Partial<Record<'MIYAGI_HOME' | 'MIYAGI_STATE_DIR' | 'COACH_TTS_DIR' | 'MIYAGI_LESSONS_DIR' | 'MIYAGI_LESSONS' | 'MIYAGI_DOT_DIR' | 'ZDOTDIR', string>>
   /** The learner ticked "Also delete my lesson folders in ~/miyagi". */
   lessons: boolean
 }
@@ -100,6 +111,12 @@ export function eraseTargets(w: Where): Target[] {
   const tts = w.env.COACH_TTS_DIR?.trim() ? expand(w.env.COACH_TTS_DIR.trim(), w.home) : join(w.home, '.cache', 'sandhacks-tutor', 'tts')
   t.push({ path: tts, kind: 'dir', what: 'spoken lines' })
 
+  // ~/.miyagi: the connected apps' secrets (connections.ts miyagiHome) and the Terminal hook's folder (shellhook.ts)
+  const dot = w.env.MIYAGI_DOT_DIR?.trim() ? expand(w.env.MIYAGI_DOT_DIR.trim(), w.home) : join(w.home, '.miyagi')
+  t.push({ path: join(dot, 'connections.json'), kind: 'file', what: 'connections.json' })
+  t.push({ path: join(dot, 'connections.json.tmp'), kind: 'file', what: 'connections.json.tmp' })
+  t.push({ path: join(w.home, '.miyagi', 'shell'), kind: 'dir', what: 'Terminal hook folder' })
+
   if (w.lessons) {
     const roots = new Set([join(w.home, 'miyagi', 'lessons')])
     for (const v of [w.env.MIYAGI_LESSONS_DIR, w.env.MIYAGI_LESSONS]) if (v?.trim()) roots.add(expand(v.trim(), w.home))
@@ -110,7 +127,7 @@ export function eraseTargets(w: Where): Target[] {
 
 /** The folders a target may sit in (never one of them itself). */
 export function allowedRoots(w: Where): string[] {
-  return [w.userData, w.logs, w.crashDumps, join(w.home, 'miyagi'), join(w.home, '.cache', 'sandhacks-tutor')].filter((r): r is string => !!r).map((r) => resolve(r))
+  return [w.userData, w.logs, w.crashDumps, join(w.home, 'miyagi'), join(w.home, '.miyagi'), join(w.home, '.cache', 'sandhacks-tutor')].filter((r): r is string => !!r).map((r) => resolve(r))
 }
 
 /** Strictly inside a root: `root/x`, never `root`, never `root/../x`. */
@@ -153,6 +170,26 @@ export function wipe(targets: readonly Target[], roots: readonly string[], fs: F
       r.ok = false
       r.failed.push(t.what)
     }
+  }
+  return r
+}
+
+/**
+ * miyagi's block in ~/.zshrc ($ZDOTDIR/.zshrc), taken out by Turn off's own code (shellhook.ts remove): only the
+ * marked block changes (a half-edited one is left alone), through a symlink if the file is one. true when it worked
+ * or there was nothing to take out.
+ */
+export function unhookShell(w: Pick<Where, 'home' | 'env'>, base: ShellDeps = shellDeps()): boolean {
+  return removeShellHook({ ...base, home: w.home, env: { ...base.env, ZDOTDIR: w.env.ZDOTDIR } }).ok
+}
+
+/** Delete account's local part: the ~/.zshrc block first (so no shell sources a hook that is going), then every target. */
+export function wipeMac(w: Where, deps: { fs?: Fs; shell?: ShellDeps } = {}): WipeResult {
+  const hooked = unhookShell(w, deps.shell)
+  const r = wipe(eraseTargets(w), allowedRoots(w), deps.fs)
+  if (!hooked) {
+    r.ok = false
+    r.failed.push('zshrc block')
   }
   return r
 }

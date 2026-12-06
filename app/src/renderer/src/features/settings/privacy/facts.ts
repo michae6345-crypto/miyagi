@@ -137,8 +137,9 @@ export const ROUTE = 'AI calls go through miyagi’s server.'
  * policy quotes these too. Exactly what the code erases (age-delete lane, Nov 21; main/features/accountDelete/wipe.ts):
  * the account and this install on miyagi's server first (POST /v1/account/delete), then on this Mac every file and
  * folder miyagi keeps in userData (keys, sign-in, the account link note, the install token, setup, the age step,
- * preferences, reminders, the error log and crash reports, usage state), the app's logs, the browser storage (the
- * YouTube player's cookies included), the engine's caches (searches, lessons, captions), runs, logs and saved progress.
+ * preferences, reminders, the error log and crash reports, usage state, quiz answers), the app's logs, the browser
+ * storage (the YouTube player's cookies included), the engine's caches (searches, lessons, captions), runs, logs and
+ * saved progress, ~/.miyagi/connections.json, and the Terminal hook (its ~/.zshrc block and ~/.miyagi/shell).
  * ~/miyagi/lessons only when ticked. What stays: VS Code and its extensions, userData/engine.json (which engine to
  * run). Server unreachable or refusing: nothing at all is deleted (offline, refused). A cloud with no delete route
  * (404, account 'email'): this Mac's data is deleted all the same and `email` asks the learner to write to
