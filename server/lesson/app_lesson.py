@@ -13,6 +13,10 @@ no code (no code file, no run command) is an app lesson:
   - Blender is the one exception (Nov 24): a file_contains on "<name>.scene.json" stays. That file is the scene as the
     engine reads it (blender-addon/dump_scene.py, or the live miyagi bridge), written next to the learner's .blend by
     server/checks/scene_refresh.py, so a check on it grades the model itself, not a file the learner types
+  - Spreadsheets are the other (Dec 6): in an Excel or LibreOffice lesson a file_contains on the saved workbook
+    ("budget.xlsx", ".xlsm", ".ods") stays. The checks read it cell by cell (server/checks/sheets.py), so it grades
+    the cells and formulas themselves; miyagi makes the workbook in the lesson folder and opens it in the app
+    (server/orchestrator/open_in_app.py)
 
 Code lessons are never touched, even when their title names an app ("Read Excel files with pandas").
 """
@@ -26,10 +30,13 @@ CODE_FILE = re.compile(r"\.(?:py|ipynb|js|mjs|cjs|ts|tsx|jsx|rs|go|java|kt|kts|c
                        r"html|css|scss|sql|toml|ya?ml|json|ino|pde|gd|gdshader|scad|lua|glsl|hlsl|shader|frag|vert|"
                        r"v|sv|vhdl?|dart|scala|vue|svelte|zig|ex|exs|hs|ml|clj|pl|ps1|bat)$", re.I)
 # what an app saves (a drawing, a model, a document): a file_contains check on one doesn't make the lesson a code lesson
-APP_DOC = re.compile(r"\.(?:dwg|dxf|blend|psd|ai|indd|fig|sketch|skp|f3d|fcstd|stl|obj|3mf|step|stp|xlsx?|docx?|pptx?|key|"
+APP_DOC = re.compile(r"\.(?:dwg|dxf|blend|psd|ai|indd|fig|sketch|skp|f3d|fcstd|stl|obj|3mf|step|stp|xlsx?|xlsm|ods|docx?|pptx?|key|"
                      r"numbers|pages|pdf|png|jpe?g|gif|svg|mp4|mov|wav|mp3|als|logicx|band|prproj|aep|kra|xcf)$", re.I)
 # the scene dump the engine writes next to a .blend (mug.blend -> mug.scene.json): app state, never code the learner types
 SCENE_DUMP = re.compile(r"\.scene\.json$", re.I)
+# a workbook the checks read cell by cell (server/checks/sheets.py): app state too, in the apps that save one
+SHEET_FILE = re.compile(r"\.(?:xlsx|xlsm|ods)$", re.I)
+SHEET_APPS = frozenset({"excel", "libreoffice"})
 FILE_CHECKS = frozenset({"file_exists", "file_contains", "command_exit_ok", "output_contains"})
 _EDITOR = re.compile(r"\b(?:in|into|inside)\s+(?:your|the)\s+(?:code\s+)?editor\b|\b(?:in|into)\s+VS\s*Code\b", re.I)
 _TYPE_ALONG = re.compile(r"\btype along\b", re.I)
@@ -92,7 +99,10 @@ def _kept(c, app: str) -> bool:
     file_contains on the scene dump too (the engine keeps mug.scene.json fresh, see the module doc)."""
     if not isinstance(c, dict) or c.get("type") not in FILE_CHECKS:
         return True
-    return app == "blender" and c.get("type") == "file_contains" and bool(SCENE_DUMP.search(str(c.get("file") or "").strip()))
+    f = str(c.get("file") or "").strip()
+    if c.get("type") != "file_contains":
+        return False
+    return (app == "blender" and bool(SCENE_DUMP.search(f))) or (app in SHEET_APPS and bool(SHEET_FILE.search(f)))
 
 
 def adapt(graph: dict, *, force: bool = False) -> dict:
@@ -115,7 +125,7 @@ def adapt(graph: dict, *, force: bool = False) -> dict:
         for key in ("checks", "precision_checks"):
             if isinstance(st.get(key), list):
                 st[key] = [c for c in st[key] if _kept(c, app)]
-        if app == "blender":
+        if app == "blender" or app in SHEET_APPS:
             simplify_blender_step(st)
         if web:
             continue  # a web app runs in whichever browser the learner has: no window name to pin
@@ -160,8 +170,17 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
 
 
 def is_scene_check(c) -> bool:
-    """A file_contains check on a Blender scene dump ("donut.scene.json")."""
-    return isinstance(c, dict) and c.get("type") == "file_contains" and bool(SCENE_DUMP.search(str(c.get("file") or "").strip()))
+    """A file_contains check on app state the engine reads for itself: a Blender scene dump ("donut.scene.json") or a
+    saved workbook ("budget.xlsx", read cell by cell). Such a check grades in any setup, so it may gate (`checks`)."""
+    if not isinstance(c, dict) or c.get("type") != "file_contains":
+        return False
+    f = str(c.get("file") or "").strip()
+    return bool(SCENE_DUMP.search(f) or SHEET_FILE.search(f))
+
+
+def is_sheet_check(c) -> bool:
+    """A file_contains check on a saved workbook ("budget.xlsx", ".xlsm", ".ods")."""
+    return isinstance(c, dict) and c.get("type") == "file_contains" and bool(SHEET_FILE.search(str(c.get("file") or "").strip()))
 
 
 def _check_key(c: dict) -> str:
@@ -204,9 +223,36 @@ def simplify_blender_step(st: dict) -> dict:
     return st
 
 
+# How to grade a spreadsheet step from the saved workbook (Dec 6). It starts with a newline, like SCENE_GUIDE.
+SHEET_GUIDE = r"""
+Spreadsheet lessons (Excel, LibreOffice Calc): grade the workbook itself. miyagi makes "<name>.xlsx" in the lesson
+folder and opens it in the learner's app; the checks read the SAVED file cell by cell as this text:
+  # sheet Budget (A1:E14)
+  row 1: Item | Category | Planned | Actual
+  A1: Item
+  C2: 1200
+  E2: =C2-D2 -> 0
+  E14: =SUM(E2:E13) -> 35.5
+  One "# sheet <name> (<range>)" line per sheet, one "row <n>:" line per non-empty row (cells joined by " | "), one
+  "<ref>: <value>" line per non-empty cell. A formula cell reads "<ref>: =<FORMULA> -> <value>", in Excel's spelling
+  with its "=" and upper-case function names. Numbers are short (1200, 0.25, never 1200.0).
+- One workbook per lesson: pick one name (e.g. "budget.xlsx") and use it in every step. Set the step's "file" to it.
+- Each step that changes cells ends its instructions with "Save the workbook." (the checks read the saved file).
+  Never make saving a step of its own and never ask for Save As somewhere else.
+- A step that changes cells: one file_contains check per fact on that workbook, in the step's `checks` (NOT
+  precision_checks). Short regexes with \s* that pass for ANY learner's data: "^A1:\s*Item$", "^row 1: Item \|
+  Category", "^E\d+:\s*=C\d+-D\d+", "=SUM\(E2:E1[0-9]\)", "^# sheet Summary\b", "=VLOOKUP\(". Never a value only the
+  video's data has (put those in precision_checks).
+- A step with a workbook check gets no screen_contains check: the saved cells already prove it (the engine drops them).
+- A UI-only step (a ribbon tab or a dialog, nothing in the cells changes) keeps screen_contains with app "Excel"
+  on text that stays on screen once it is open."""
+
+
 def scene_guide(title: str) -> str:
-    """The Blender check-writing block for the step prompt when the lesson title names Blender, else ""."""
-    return SCENE_GUIDE if work_app({"lesson": {"title": str(title or "")}}) == "blender" else ""
+    """The check-writing block for the step prompt: Blender's when the lesson title names Blender, the spreadsheet one
+    when it names Excel or LibreOffice, else ""."""
+    app = work_app({"lesson": {"title": str(title or "")}})
+    return SCENE_GUIDE if app == "blender" else SHEET_GUIDE if app in SHEET_APPS else ""
 
 
 def _blender_step(st) -> bool:
@@ -224,10 +270,35 @@ def _blender_step(st) -> bool:
     return False
 
 
+def _sheet_step(st) -> bool:
+    """A step that works in a spreadsheet app: its file is a workbook, or a check reads one, or a check or target is
+    scoped to the Excel / LibreOffice window."""
+    if not isinstance(st, dict):
+        return False
+    if SHEET_FILE.search(str(st.get("file") or "").strip()):
+        return True
+    for x in (st.get("checks") or []) + (st.get("precision_checks") or []) + (st.get("targets") or []):
+        if not isinstance(x, dict):
+            continue
+        if is_sheet_check(x) or str(x.get("app") or "").strip().lower().startswith(("excel", "microsoft excel", "libreoffice")):
+            return True
+    return False
+
+
+def state_lesson(text: str, steps=()) -> str | None:
+    """"blender" / "sheet" when the lesson is graded from app state the engine reads (see scene_lesson), else None."""
+    app = work_app({"lesson": {"title": str(text or "")}})
+    if app == "blender" or any(_blender_step(st) for st in steps or []):
+        return "blender"
+    if app in SHEET_APPS or any(_sheet_step(st) for st in steps or []):
+        return "sheet"
+    return None
+
+
 def scene_lesson(text: str, steps=()) -> bool:
     """Is this a Blender lesson? Its title (or the learner's goal) names Blender, or one of its steps works in
     Blender (see _blender_step). Used where only the goal and the draft steps are at hand (the adapt pass)."""
-    return bool(scene_guide(text)) or any(_blender_step(st) for st in steps or [])
+    return state_lesson(text, steps) == "blender"
 
 
 def _app_phrase(names: list[str]) -> re.Pattern:

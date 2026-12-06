@@ -1113,7 +1113,7 @@ def _short(m: re.Match[str]) -> str:
 # files an app writes its model's numbers into (scene dumps, drawings, meshes, exchange formats, data tables): their
 # long decimals are binary noise. Never source code, where 0.0010004 is a value someone typed.
 DUMP_EXTS = (".json", ".dxf", ".obj", ".stl", ".ply", ".gltf", ".dae", ".step", ".stp", ".iges", ".igs", ".csv",
-             ".tsv", ".xml", ".usda")
+             ".tsv", ".xml", ".usda", ".xlsx", ".xlsm", ".ods")  # a workbook reads as its cells (sheets.py)
 
 
 def is_dump(name: str) -> bool:

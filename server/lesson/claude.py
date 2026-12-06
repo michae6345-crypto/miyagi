@@ -689,11 +689,22 @@ engine keeps fresh from the live scene, so they grade in any setup like a screen
 below; every other file_* / command_* / output check still goes in precision_checks."""
 
 
+ADAPT_SHEET_RULE = """
+This is a spreadsheet lesson. Its `checks` may also hold file_contains checks on the saved workbook ("<name>.xlsx"),
+which the engine reads cell by cell, so they grade in any setup like a screen check. Keep every such check in `checks`,
+never move it to precision_checks, and write new ones for each step that changes cells by the rules below; every
+other file_* / command_* / output check still goes in precision_checks."""
+
+
 def adapt_scene_block(goal: str, draft_steps: list[dict]) -> str:
-    """What the adapt prompt adds for a Blender lesson (see ADAPT_SCENE_RULE), else ""."""
-    if not app_lesson.scene_lesson(goal, draft_steps):
-        return ""
-    return "\n" + ADAPT_SCENE_RULE + app_lesson.SCENE_GUIDE
+    """What the adapt prompt adds for a Blender lesson (ADAPT_SCENE_RULE) or a spreadsheet one (ADAPT_SHEET_RULE),
+    else ""."""
+    kind = app_lesson.state_lesson(goal, draft_steps)
+    if kind == "blender":
+        return "\n" + ADAPT_SCENE_RULE + app_lesson.SCENE_GUIDE
+    if kind == "sheet":
+        return "\n" + ADAPT_SHEET_RULE + app_lesson.SHEET_GUIDE
+    return ""
 
 
 def adapt_prompt(goal: str, draft_steps: list[dict], workdir_summary: str, feedback: list[str] | None = None) -> str:

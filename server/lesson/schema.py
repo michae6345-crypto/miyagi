@@ -13,7 +13,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
-from server.lesson.app_lesson import SCENE_DUMP, is_scene_check
+from server.lesson.app_lesson import SCENE_DUMP, SHEET_FILE, is_scene_check
 from server.safety.patterns import safe_search
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -593,7 +593,9 @@ def _creatable(path: str) -> bool:
     # Steps may legitimately ask the learner to create new files; allow simple
     # source-file names, flag anything that looks like a typo'd existing path.
     # A Blender scene dump (mug.scene.json) is written by the engine next to the .blend once the learner saves it.
-    return "/" not in path and (path.endswith((".py", ".ipynb", ".txt", ".png")) or bool(SCENE_DUMP.search(path)))
+    # A workbook (budget.xlsx) is made by miyagi in the lesson folder (open_in_app) and saved there by the learner.
+    return "/" not in path and (path.endswith((".py", ".ipynb", ".txt", ".png")) or bool(SCENE_DUMP.search(path))
+                                or bool(SHEET_FILE.search(path)))
 
 
 def allowed_for(c: dict, key: str, allowed) -> list[str]:

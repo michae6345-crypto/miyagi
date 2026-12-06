@@ -462,7 +462,7 @@ def test_already_open_wins_over_an_old_install(rig, monkeypatch):
 def test_other_app_or_no_scene_never_launches(rig):
     _loaded(rig)
     run(_press(rig, "autocad"))
-    assert rig.of("card")[-1]["title"] == "Only Blender opens from here for now."
+    assert rig.of("card")[-1]["title"] == "Only this lesson's app opens from here."
     run(rig.s.load_graph(graph(tool="autocad")))
     run(_press(rig, None))
     assert rig.of("card")[-1]["title"] == "This lesson has no Blender scene to open."
@@ -551,3 +551,64 @@ def test_no_coach_for_another_file(rig, monkeypatch):
 
     run(go())
     assert calls == []
+
+
+# ------------------------------------------------------------------ Open in Excel (Dec 6, integrations)
+
+def excel_row(**kw) -> dict:
+    return {"tool": "excel", "label": "Microsoft Excel", "kind": "app", "needed": True, "why": "The budget is made in it.",
+            "min_version": "", "installed": True, "ok": True, "version": "16.90", "binary": "", "setupKind": "licensed_app",
+            "where": "/Applications/Microsoft Excel.app",
+            "install": {"method": "download", "command": "", "url": "https://www.microsoft.com/microsoft-365/excel"}, **kw}
+
+
+def excel_graph(file: str = "budget.xlsx") -> dict:
+    return graph(tool="excel", steps=[
+        {"id": "s1", "index": 1, "title": "Type the headers", "file": file, "instructions": "Type them. Save the workbook.",
+         "checks": [{"id": "c1", "type": "file_contains", "label": "headers", "file": file, "pattern": r"^A1:\s*Item$"}],
+         "targets": [], "explanations": [], "hints": [], "common_mistakes": []}])
+
+
+def test_excel_lesson_offers_open_in_excel(rig):
+    rig.rows["items"] = [excel_row()]
+    cards = run(_load(rig, excel_graph()))
+    offers = [c for c in cards if "open_in_app" in (c.get("actions") or [])]
+    assert len(offers) == 1, cards
+    card = offers[0]
+    assert card["title"] == "Excel is ready" and card["body"] == "Open budget.xlsx in Excel?"
+    assert card["setup"]["actionLabels"] == {"open_in_app": "Open in Excel"} and card["setup"]["holdVideo"] is False
+    assert not (Path(rig.s.workdir) / "budget.xlsx").exists()  # an offer only
+
+
+def test_no_offer_when_excel_is_missing_or_another_app_was_chosen(rig):
+    run(rig.s.load_graph(excel_graph()))
+    assert O.open_card(rig.s, [excel_row(installed=False, ok=False)]) is None
+    assert O.open_card(rig.s, [excel_row(using="Google Sheets")]) is None
+    assert O.open_card(rig.s, []) is None
+    assert O.open_card(rig.s, [excel_row(installed=False, ok=False, haveIt=True)]) is not None
+
+
+def test_open_in_excel_makes_the_workbook_and_opens_it_once(rig, monkeypatch):
+    import sys
+
+    from server.checks import sheets
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    rig.rows["items"] = [excel_row()]
+    run(_load(rig, excel_graph()))
+    rig.fakes.launched.clear()
+    run(rig.s.action("open_in_app", "excel"))
+    run(rig.s.action("open_in_app", "excel"))  # a second press inside the grace: no second Excel
+    path = Path(rig.s.workdir).resolve() / "budget.xlsx"
+    assert sheets.read_book(path) is not None
+    assert rig.fakes.launched == [["open", "-a", "Microsoft Excel", str(path)]]
+    notes = [c.get("body") or c.get("title") for c in rig.of("card")][-2:]
+    assert notes == ["Opening budget.xlsx in Excel", "Excel is opening. Give it a moment."]
+    assert all(_words(n) <= 12 for n in notes)
+
+
+def test_sheet_names_stay_inside_the_lesson_folder(rig):
+    run(rig.s.load_graph(excel_graph(file="../escape.xlsx")))
+    assert O.sheet_path(rig.s) is None
+    assert O.sheet_open_argv("libreoffice", Path("/x/b.ods"), platform="darwin") == ["open", "-a", "LibreOffice", "/x/b.ods"]
+    assert O.sheet_open_argv("excel", Path("C:/b.xlsx"), platform="win32")[:3] == ["cmd", "/c", "start"]
