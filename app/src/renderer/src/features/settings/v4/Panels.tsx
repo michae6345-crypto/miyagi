@@ -7,7 +7,7 @@
  * Brand over the mock: "Connected" is a white tick and the word, never green (green only means passed); buttons are
  * the quiet outline; nothing pastel. The trim pass is kept: no Language (one option), no "Export my progress" twice.
  */
-import { stagePrefs, useStagedOther, useStagedPrefs } from '../draft'
+import { stagePrefs, stageShareTelemetry, useStagedOther, useStagedPrefs } from '../draft'
 import { pickSkin, useSkinName } from '../../buddy/skin'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -309,7 +309,7 @@ export function Data4({ live, onDeleted }: { live: boolean; onDeleted?: (v: Keys
               tight
               label="Share crash reports and usage"
               caption="Errors and lesson counts. Never your code or screen."
-              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => stagePrefs({ shareTelemetry: v })} />}
+              right={<Toggle label="Share crash reports and usage" on={share === true} onChange={stageShareTelemetry} />}
             />
           </Group>
           <Group label="Account">

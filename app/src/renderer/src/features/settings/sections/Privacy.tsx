@@ -5,10 +5,10 @@
  *   - Privacy policy opens https://miyagi.study/privacy through the existing external-link path (auth openLegal);
  *   - the Lesson progress sync and Anonymous usage counts switches are HIDDEN (nothing syncs or counts this push);
  *   - "See what was sent" is hidden (the privacy log is deferred);
- *   - "Share crash reports and usage" (prefs.shareTelemetry, ROADMAP 1.6 / 1.7): off by default for everyone, applies at
- *     once. On (and only once the login gate is open): main/features/telemetry.ts sends crash kinds and lesson counts
- *     (numbers and enums only, a crash is just {kind, app_version}) to miyagi-cloud POST /v1/events; the error text
- *     never leaves this Mac.
+ *   - "Share crash reports and usage" (prefs.shareTelemetry, ROADMAP 1.6 / 1.7): off by default for everyone. Off
+ *     applies at once (draft.ts stageShareTelemetry); on waits for Apply. On (and only once the login gate is open):
+ *     main/features/telemetry.ts sends crash kinds and lesson counts (numbers and enums only, a crash is just
+ *     {kind, app_version}) to miyagi-cloud POST /v1/events; the error text never leaves this Mac.
  *   - Delete account and data (age-delete lane; it replaced Delete my data, which only reached this Mac): an in-place
  *     two-step confirm, no red. The confirm holds "Also delete my lesson folders in ~/miyagi", UNCHECKED (the learner's
  *     own work). privacy/erase.ts runs it: main asks miyagi-cloud to delete the account and this install first; if the
@@ -16,7 +16,7 @@
  *     keeps on this Mac (main/features/accountDelete/wipe.ts), the keys leave settings.ts's memory, the session signs
  *     out, and a moment later a built app starts again from the first-run screen (account:restart).
  */
-import { stagePrefs, useStagedPrefs } from '../draft'
+import { stageShareTelemetry, useStagedPrefs } from '../draft'
 import { motion } from 'motion/react'
 import { Activity } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -56,7 +56,7 @@ export function Privacy({ onDeleted }: { onDeleted: (v: KeysView) => void }): Re
           icon={Activity}
           label="Share crash reports and usage"
           caption="Errors and lesson counts. Never your code or screen."
-          right={<Toggle label="Share crash reports and usage" on={share === true} onChange={(v) => stagePrefs({ shareTelemetry: v })} />}
+          right={<Toggle label="Share crash reports and usage" on={share === true} onChange={stageShareTelemetry} />}
         />
       </Group>
 
