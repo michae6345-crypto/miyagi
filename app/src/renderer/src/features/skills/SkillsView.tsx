@@ -1,20 +1,18 @@
 /**
- * Feature: skills. The Skills page, flat (Adrian's round 3, Nov 23: "16-skill-tree-r3-*", Notion style).
+ * Feature: skills. The Skills page, v5 (the founder, Dec 6: "super hard to navigate... actually have people continue
+ * from their skills and lessons"). It answers three questions at a glance:
  *
- *   header      (the shell's page header, right side: SkillsHeaderTools) the page's one primary, Continue <skill>,
- *               only while a view is on show
- *   lede        Goal <name> · 6 of 11 skills · Change
- *   tabs        Path | Map | List (underlined); on the Map the zoom (Tracks | Skills | Steps); the search
- *   view        Path (the goal's path left to right, then "Still to go" and "Keep fresh"), Map (bottom up, by zoom) or
- *               List (one card per track)
- *   peek        a skill's page over the right of the view (Esc or × closes it)
- * No goal yet: the goal picker fills the page. Change opens the same picker. Esc closes the peek, then the picker,
- * then clears the search (never the window).
+ *   What do I do next?          Keep going: the skill you were last working on, its lesson and step, Continue
+ *   What am I working on / good at?  three counts, then one big tile per topic with a ring that fills green
+ *   What goes stale?            Practice: mastered skills due for a review or untouched for a while
+ *
+ * A tile opens the topic (its skills as a path); a stop opens the skill (its lessons as a path, one button). Every
+ * skill's button starts a lesson in one click (v5/model.ts actionFor), a locked one the skill it needs first. The old
+ * Path | Map | List views (flat/, ListView.tsx) are retired.
  */
-import { Play } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { color, type2 } from '../../core/theme'
-import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
+import { QuietButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { Skeleton } from '../library/parts'
 import { useShell, setPage } from '../shell/store'
@@ -39,26 +37,24 @@ export function SkillsSkeleton(): ReactNode {
   )
 }
 import type { SkillGraph } from './model'
-import { GoalPicker } from './Goal'
-import { ListView } from './ListView'
-import { Lede, MapView, PathView, Peek, Tabs } from './flat/views'
-import { chooseGoal, closePicker, openPicker, select, setQuery, showTools, startSkill, useSkills } from './store'
-import { useSkillGraph } from './store'
-import { useDashView } from '../dashboard/Dashboard'
+import { select, setQuery, showTools, useSkills, openGroup } from './store'
+import { useDash } from '../dashboard/store'
+import { refresh, useLibrary } from '../library/store'
 import { emptyLines } from './copy'
+import { findSkill } from './go'
+import { groupsOf, withCatalog } from './v5/model'
+import { GroupPage, SkillPage, SkillsHome, StartCards, type Ctx } from './v5/views'
 
-/** The shell header's right side on the Skills page: the page's one primary, Continue (or Start) the next skill. */
+/**
+ * The shell header's right side on the Skills page. v5: nothing; the page's one primary is its own Continue (the Keep
+ * going card, a topic's Continue, a skill's button), so the header no longer repeats it.
+ */
 export function SkillsHeaderTools(): ReactNode {
-  const tools = useSkills((s) => s.tools)
-  const { now } = useDashView()
-  const g = useSkillGraph(now)
-  const n = g?.next ? g.byId[g.next.skillId] : undefined
-  if (!tools || !g || !n) return null
-  return <PrimaryButton icon={Play} label={`${g.next!.practicing ? 'Continue' : 'Start'} ${g.next!.label}`} onClick={() => startSkill(n, g)} />
+  return null
 }
 
 /**
- * No skills at all yet: the bonsai, one line, the way to a lesson. Arriving from a clicked skill (go.ts showSkill sets
+ * No skills at all yet: the bonsai, one line, four plans to start from (big pictures), Browse lessons. Arriving from a clicked skill (go.ts showSkill sets
  * the search to its label), the page names that skill rather than a bare "No skills yet".
  */
 function NoSkills({ wanted }: { wanted?: string }): ReactNode {
@@ -71,30 +67,44 @@ function NoSkills({ wanted }: { wanted?: string }): ReactNode {
           {title}
         </span>
         <span style={{ fontSize: type2.sm, color: color.label, maxWidth: 360 }}>{line}</span>
-        <div style={{ marginTop: 16 }}>
-          <QuietButton label="Browse lessons" onClick={() => setPage('lessons')} />
-        </div>
+      </div>
+      <StartCards />
+      <div style={{ marginTop: 20 }}>
+        <QuietButton label="Browse lessons" onClick={() => setPage('lessons')} />
       </div>
     </PageColumn>
   )
 }
 
-export function SkillsView({ g, now }: { g: SkillGraph | undefined; now: number }): ReactNode {
-  const view = useSkills((s) => s.view)
-  const zoom = useSkills((s) => s.zoom)
+const NO_NEXT: never[] = []
+
+/**
+ * v5 (the founder, Dec 6): home → a topic → a skill, each with one thing to press (v5/views.tsx). A skill picked from
+ * elsewhere (go.ts showSkill) opens its page; Back and Esc go up one level.
+ */
+export function SkillsView({ g: raw, now }: { g: SkillGraph | undefined; now: number }): ReactNode {
+  // Each topic with every skill its plan teaches, not only the ones met so far (v5/model withCatalog).
+  const g = useMemo(() => (raw ? withCatalog(raw) : raw), [raw])
   const query = useSkills((s) => s.query)
   const selected = useSkills((s) => s.selected)
-  const picker = useSkills((s) => s.picker)
+  const group = useSkills((s) => s.group)
   const active = useShell((s) => s.page === 'skills')
+  const items = useLibrary((s) => s.items)
+  const next = useDash((s) => s.data?.next) ?? NO_NEXT
 
-  // Esc: the peek, then the picker, then the search. Only while this page is the one on show.
+  // The saved lessons tell each skill's lesson its step (Continue at step 4); ask for them if no page has yet.
+  useEffect(() => {
+    if (!useLibrary.getState().items.length) void refresh()
+  }, [])
+
+  // Esc: one level up (the skill, then the topic), then clears a search. Only while this page is on show.
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       const s = useSkills.getState()
       if (s.selected) select(undefined)
-      else if (s.picker) closePicker()
+      else if (s.group) openGroup(undefined)
       else if (s.query) setQuery('')
       else return
       e.preventDefault()
@@ -103,61 +113,38 @@ export function SkillsView({ g, now }: { g: SkillGraph | undefined; now: number 
     return () => removeEventListener('keydown', onKey)
   }, [active])
 
-  const tools = !!g && g.nodes.length > 0 && !!g.goal && !picker
   useEffect(() => {
-    showTools(tools)
-    return () => showTools(false)
-  }, [tools])
+    showTools(false)
+  }, [])
 
-  // No graph, or one with no skills yet (the page waits on the first `progress` itself): one empty state, one way on.
   if (!g || !g.nodes.length) return <NoSkills wanted={query} />
 
-  const noGoal = !g.goal
-  const canChange = g.source === 'graph' && g.capstones.length > 1
-  const open = (id: string): void => select(selected === id ? undefined : id)
-  const peek = selected && g.byId[selected] ? selected : undefined
+  const ctx: Ctx = { g, items, next, now }
+  const groups = groupsOf(g)
+  const skill = selected ? g.byId[selected] : undefined
+  const topic = group ? groups.find((x) => x.id === group) : undefined
+  // A search that names a skill opens it; one the graph doesn't have yet is said on the home page.
+  const hit = !skill && query ? findSkill(g, { label: query }) : undefined
+  const shown = skill ?? (hit ? g.byId[hit] : undefined)
+  const openSkill = (id: string): void => useSkills.setState({ selected: id, query: '' })
+  const top = (id: string): void => {
+    document.querySelector('[data-skills-page]')?.scrollTo?.({ top: 0 })
+    openSkill(id)
+  }
 
-  if (noGoal || picker)
-    return (
-      <div data-skills-page="picker" className="flex h-full min-h-0 flex-col overflow-y-auto">
-        <PageColumn wide top={noGoal ? 64 : 40} style={COL}>
-          <GoalPicker g={g} onPick={chooseGoal} onCancel={noGoal ? undefined : closePicker} />
-        </PageColumn>
-      </div>
-    )
-
-  const head = (
-    <PageColumn wide top={0} bottom={0} style={COL}>
-      <Lede g={g} onChange={canChange ? openPicker : undefined} />
-      <Tabs view={view} zoom={zoom} />
-    </PageColumn>
-  )
+  let body: ReactNode
+  if (shown) {
+    // Back from a skill: to the topic page it came from, else the home page.
+    const back = group && topic ? topic.label : 'Skills'
+    body = <SkillPage key={shown.id} ctx={ctx} n={shown} back={back} onBack={() => (group && topic ? select(undefined) : openGroup(undefined))} onSkill={top} />
+  } else if (topic) body = <GroupPage key={topic.id} ctx={ctx} group={topic} onBack={() => openGroup(undefined)} onSkill={top} />
+  else body = <SkillsHome ctx={ctx} wanted={query && !hit ? query : undefined} onGroup={(id) => openGroup(id)} onSkill={top} />
 
   return (
-    <div data-skills-page={view} className="relative flex h-full min-h-0 flex-col">
-      {view === 'path' ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {head}
-          <PageColumn wide top={0} bottom={48} style={COL}>
-            <PathView g={g} query={query} selected={peek} onOpen={open} />
-          </PageColumn>
-        </div>
-      ) : view === 'map' ? (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {head}
-          <div className="flex min-h-0 flex-1 flex-col" style={{ paddingInline: 'var(--page-gutter, 40px)' }}>
-            <MapView key={zoom} g={g} query={query} selected={peek} onOpen={open} />
-          </div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {head}
-          <div className="relative min-h-0 flex-1">
-            <ListView g={g} query={query} now={now} onOpen={open} />
-          </div>
-        </div>
-      )}
-      {peek && <Peek key={peek} g={g} id={peek} now={now} onClose={() => select(undefined)} onOpen={(id) => select(id)} />}
+    <div data-skills-page={shown ? 'skill' : topic ? 'group' : 'home'} className="relative h-full min-h-0 overflow-y-auto">
+      <PageColumn wide top={8} bottom={56} style={COL}>
+        {body}
+      </PageColumn>
     </div>
   )
 }
