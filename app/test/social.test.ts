@@ -173,7 +173,9 @@ describe('social: brand lint over the package', () => {
   for (const f of files) {
     const src = readFileSync(join(DIR, f), 'utf8')
     it(`${f}: tokens only, no green, no emoji, no innerHTML`, () => {
-      assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
+      // The one exception: the podium's gold, silver and bronze (parts.tsx MEDAL, founder's call Dec 6).
+      const rest = src.replace(/^const MEDAL: .*$/m, '')
+      assert.doesNotMatch(rest, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
       assert.doesNotMatch(src, /color\.green|brand\.pastel|actionTone|dangerouslySetInnerHTML|innerHTML/)
       assert.doesNotMatch(src, /\p{Extended_Pictographic}/u)
       assert.doesNotMatch(src, /Miyagi(?![A-Z])/) // the product calls itself miyagi

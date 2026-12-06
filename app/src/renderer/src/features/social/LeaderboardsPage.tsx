@@ -272,19 +272,21 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
 }
 
 function Rank({ rank }: { rank: number | null }): ReactNode {
-  const fill = rankColor(rank)
+  const medal = rankColor(rank)
   return (
     <span
       className="inline-grid shrink-0 place-items-center"
       style={{
-        width: 30,
-        height: 30,
+        width: 32,
+        height: 32,
         borderRadius: '50%',
         fontSize: 15,
         fontWeight: 700,
         fontVariantNumeric: 'tabular-nums',
-        background: fill,
-        color: fill ? color.onPastel : rank ? color.text : color.faint
+        // White under every number: a white disc, and the medal colors sit on a white ring.
+        background: medal ?? v4c.card,
+        boxShadow: medal ? `0 0 0 3px ${v4c.card}, ${v4c.e1}` : v4c.e1,
+        color: medal ? color.onPastel : rank ? color.text : color.faint
       }}
     >
       {rank ?? '–'}
