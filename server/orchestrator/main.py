@@ -701,6 +701,7 @@ class Engine:
         self._ticker: asyncio.Task | None = None
         self._ask_preload: asyncio.Task | None = None  # fast_ask.preload in a worker thread (start)
         self._avoider: asyncio.Task | None = None  # t9: screen.avoid (quick_pick.py)
+        self._shell: asyncio.Task | None = None  # Dec 6: Terminal commands from the zsh hook (shell_hook.py)
         self._replays: set[asyncio.Task] = set()
         self.last_client_gone: float | None = None
         self.seen_lesson: str | None = None  # lesson id an app has already been shown
@@ -868,6 +869,7 @@ class Engine:
                 self._autostart = asyncio.create_task(self.session.learn_url(url, skip_preflight=True))
         self._ticker = asyncio.create_task(self._tick_loop())
         self._avoider = asyncio.create_task(self._avoid_loop())
+        self._shell = asyncio.create_task(self._shell_loop())
         # fast circle to ask: the SDK imports (often hundreds of ms) in a worker thread now, never on the loop during
         # the first push-to-talk hold's ask.warm (coach/fast_ask.preload)
         self._ask_preload = asyncio.create_task(asyncio.to_thread(_preload_fast_ask))
@@ -1569,11 +1571,16 @@ class Engine:
         self.screen.stop()
         if self.status is not None:
             await self.status.stop()
-        for task in (self._ticker, self._avoider):
+        for task in (self._ticker, self._avoider, getattr(self, "_shell", None)):
             if task:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+        with contextlib.suppress(Exception):  # the zsh hook records nothing once the engine is gone
+            from server.workspace import shell_hook
+
+            if shell_hook.installed():
+                shell_hook.set_active(False)
         if getattr(self, "activity", None) is not None:
             with contextlib.suppress(Exception):
                 await self.activity.flush()
@@ -1598,6 +1605,28 @@ class Engine:
                     await self.ambient.tick()  # ambient help: an error on screen 1 s becomes error.seen; gone -> clear
                 except Exception:
                     log.exception("ambient tick failed")
+
+    async def _shell_loop(self) -> None:
+        """Dec 6: Terminal.app / iTerm2 commands from the zsh hook the learner allowed (server.workspace.shell_hook).
+        Every 0.5 s: the hook records only while a lesson runs (its flag follows the session), and each new command
+        goes in as a command_end, so a run step is graded on its exit code as in VS Code's terminal."""
+        from server.workspace import shell_hook
+
+        reader, was = shell_hook.Reader(), None
+        while True:
+            await asyncio.sleep(0.5)
+            try:
+                if not shell_hook.installed(reader.dir):
+                    was = None
+                    continue
+                on = getattr(self.session, "graph", None) is not None and getattr(self.session, "step", None) is not None
+                if on != was:
+                    await asyncio.to_thread(shell_hook.set_active, on, reader.dir)
+                    was = on
+                for c in await asyncio.to_thread(reader.read_new):
+                    companion_event({"type": "command_end", "command": c, "source": "shell"})
+            except Exception:
+                log.exception("shell hook poll failed")
 
     async def _avoid_loop(self) -> None:
         """t9: every 0.5 s while a lesson runs, VS Code's quick-pick -> screen.avoid when it changed (quick_pick.py)."""
@@ -2105,6 +2134,14 @@ async def vscode_event(body: dict = Body(...)) -> dict:
     if body.get("type") == "selection":  # explain what I highlight (Nov 28): never recorded (the text may be a secret);
         engine.selwatch.offer(body)  # dropped at once unless an app turned it on (selection_watch.py)
         return {"ok": True, "selectionWatch": engine.selwatch.on()}
+    return companion_event(body)
+
+
+def companion_event(body: dict) -> dict:
+    """One companion event (VS Code's, or a Terminal command from the zsh hook as a command_end: shell_hook.py),
+    recorded and handed to everything that reacts to it."""
+    from server.workspace import vscode_ext
+
     item = vscode_ext.record_event(body)
     from . import quiet_save  # Nov 15: a dirty / save / editor change of the step file re-grades within ~0.2 s
 

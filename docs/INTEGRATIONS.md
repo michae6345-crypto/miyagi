@@ -98,3 +98,31 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
 - **Screen-only checks** (OCR with Vision, Accessibility, the VS Code window binding): macOS only.
 - **FreeCAD and Fusion exports** from the real apps.
 - **zsh shell integration** in VS Code's terminal (bash was tested).
+
+## Founder decisions (Dec 6)
+
+1. **Excel ships as a supported app**, after one Excel lesson on the Mac (steps below).
+2. **Google Sheets waits until after launch.** It stays "Soon" (screen only). After launch: a read-only
+   `spreadsheets.readonly` scope on Google sign-in, new consent copy, Google's verification, then the Sheets API feeds
+   the same `sheets.py` view.
+3. **Terminal.app gets exact checks behind a consent screen. Built:**
+   - Consent: VS Code app page > "Terminal app" (`features/apps/TerminalChecks.tsx`). Turn on shows exactly what
+     changes ("Add one line to ~/.zshrc?", what is noted and when); only Allow installs. Turn off removes it.
+   - Install: `app/src/main/features/shellhook.ts` writes `~/.miyagi/shell/hook.zsh` and one marked block in
+     `~/.zshrc` (backed up first, symlinks kept, idempotent). zsh only (macOS's default); bash and fish are told so.
+   - Engine: `server/workspace/shell_hook.py` + `Engine._shell_loop`: the hook records only while a lesson runs, the
+     log is emptied when it ends, each command goes in as a `command_end` (same grading as VS Code's terminal).
+   - Tested with a real zsh 5.9: records exit codes, folders, multi-line and UTF-8 commands; nothing outside a
+     lesson; Turn off leaves `.zshrc` byte for byte as it was. A lesson's run step passes on a Terminal run, fails on
+     a crash, ignores runs in other folders or from before the step.
+
+### The Mac test for Excel (about 10 minutes)
+
+1. Build the app from this branch and open it with Excel installed.
+2. Library > Browse plans > Intro to Excel > Start plan. The first lesson is "Enter a budget in cells and ranges".
+3. The setup card should say "Excel is ready · Open budget.xlsx in Excel?". Press Open in Excel: Excel opens an
+   empty workbook named budget.xlsx (in `~/miyagi/lessons/...`).
+4. Do the step in Excel and press Cmd+S. The step should turn green within a few seconds of the save.
+5. In the next lesson, type a formula and fill it down (drag the corner). It should pass on every row.
+
+If step 3 or 4 fails, send the engine log (`[open_in_app]` and the check rows); the fix is small either way.

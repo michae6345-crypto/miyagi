@@ -264,3 +264,18 @@ export function resumeLesson(lessons: readonly LibraryItem[]): LibraryItem | und
   const at = (i: LibraryItem): number => (i.updatedAt ? Date.parse(i.updatedAt) || 0 : 0)
   return going.sort((a, b) => at(b) - at(a))[0]
 }
+
+// ---- exact Terminal checks (TerminalChecks.tsx, main/features/shellhook.ts) ------------------------------------------
+
+/** main's shellhook:status answer. */
+export type ShellStatus = { supported: boolean; shell: string; installed: boolean; rc: string }
+export type ShellView = 'loading' | 'off' | 'asking' | 'on' | 'unsupported' | 'gone'
+
+/** What the Terminal section shows. Nothing is installed before the learner's Allow (asking -> install). */
+export function viewOf(st: ShellStatus | null | undefined, asking: boolean): ShellView {
+  if (st === undefined) return 'loading'
+  if (st === null) return 'gone' // no main answered (an old app): show nothing
+  if (st.installed) return 'on'
+  if (!st.supported) return 'unsupported'
+  return asking ? 'asking' : 'off'
+}
