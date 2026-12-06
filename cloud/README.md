@@ -944,6 +944,13 @@ Open `/admin` in a browser, paste the admin token into the form, and it shows th
 | `ANTHROPIC_SERVER_TOOLS` | empty | `web_search` and/or `web_fetch` to allow those server tools (see below). |
 | `SERVER_TOOL_MAX_USES` | `5` | Cap on an allowed server tool's `max_uses`. |
 | `WEB_FETCH_MAX_CONTENT_TOKENS` | `20000` | `max_content_tokens` sent with every `web_fetch` (the client's, at most this). |
+| `BEDROCK_API_KEY` | none | Dashboard only (`sync: false`). An Amazon Bedrock API key (bearer token) on the AWS account holding the Activate credits. With `BEDROCK_MODELS`, Claude calls go to Bedrock first (see "Amazon Bedrock" below). Unset: Bedrock is off. |
+| `BEDROCK_MODELS` | empty | Dashboard only. JSON `{"claude-sonnet-5-5": "<Bedrock model id or inference profile>", ...}`, copied from the Bedrock console. Only models in `ALLOWED_ANTHROPIC_MODELS`; Opus is skipped. Unmapped models stay on Anthropic. |
+| `BEDROCK_REGION` | `us-east-1` | The Bedrock runtime region (`bedrock-runtime.<region>.amazonaws.com`). |
+| `BEDROCK_DROP_FALLBACK` | `true` | Calls that ask for the refusal fallback (most engine calls) go to Bedrock without it. `false`: those calls stay on Anthropic. |
+| `BEDROCK_TRIP_AFTER` | `3` | Bedrock failures in a row before every call goes to Anthropic for `BEDROCK_COOLDOWN_S`. |
+| `BEDROCK_COOLDOWN_S` | `300` | How long Bedrock is skipped after it trips. |
+| `UPSTREAM_BEDROCK_URL` | `https://bedrock-runtime.<region>.amazonaws.com` | Tests only (a mock upstream). |
 | `GEMINI_MAX_OUTPUT_TOKENS` | `32768` | Clamp on (and default for) `generationConfig.maxOutputTokens`, thinking included (What the Gemini route enforces). |
 | `GEMINI_MAX_THINKING_TOKENS` | `2048` | Clamp on a `thinkingConfig.thinkingBudget` a client sends. |
 | `GEMINI_VIDEO_RESERVE_TOKENS` | `300000` | Input held for a YouTube part without an end offset. |
@@ -1102,3 +1109,24 @@ role only). It is a file only: nothing applies it.
 With `ALLOWED_GEMINI_MODELS=gemini-3.8-flash` only that model passes; a model that is not allowed gets a 404 and
 the engine skips to its next fallback, so the video watch needs at least one of its chain allowlisted (R03 step 4:
 `gemini-4-hydrogen`, with 3.8-flash and 3.6-flash as fallbacks; 3.5 and 3.7 flash are retired).
+
+## Amazon Bedrock (AWS Activate credits)
+
+AWS Activate credits pay for third-party models on Amazon Bedrock, so the proxy can send Claude calls there and
+bill them to the AWS account instead of the Anthropic key. Off until `BEDROCK_API_KEY` and `BEDROCK_MODELS` are set.
+
+- **Which calls.** A model named in `BEDROCK_MODELS`, no server tools (the finder's web search and fetch stay on
+  Anthropic), and no beta other than the refusal fallback. Everything else goes to Anthropic as before.
+- **Refusal fallback.** It is an Anthropic API feature. With `BEDROCK_DROP_FALLBACK=true` the call goes to Bedrock
+  without it, so a refusal comes back as `stop_reason: "refusal"` instead of being retried on another model.
+- **Fallback to Anthropic.** Bedrock unreachable or answering non-200 (throttled, no model access, a field it does not
+  accept): the same call goes to Anthropic at once; nothing was billed on Bedrock. After `BEDROCK_TRIP_AFTER` such
+  failures in a row, Bedrock is skipped for `BEDROCK_COOLDOWN_S`. A failure after Bedrock started answering is not
+  retried (it may have been billed), as with Anthropic.
+- **Streaming.** Bedrock streams AWS event-stream frames; the proxy turns each one back into the Anthropic SSE event it
+  carries, so the engine and the cost caps see the same stream either way.
+- **Turning it on.** In the AWS console (the account with the credits): request access to the Claude models in
+  Bedrock, raise the Bedrock quotas for them (new accounts start low; the coach's screen checks make many Haiku calls),
+  create a Bedrock API key, then set `BEDROCK_API_KEY` and `BEDROCK_MODELS` on Render. Watch the logs for
+  `Bedrock refused` lines and the AWS Billing console for credits being used. Keep nothing else on that AWS account:
+  credits apply to whatever is billed.
