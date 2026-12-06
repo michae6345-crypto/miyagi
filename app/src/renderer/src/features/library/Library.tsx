@@ -50,6 +50,9 @@ import { loadPlans, openDialog, showLibrary, showPlan, showPlans, usePlans, type
 import { artFor, Thumb, type Art } from '../plans/Thumb'
 import { SOURCE_ICON, SourceTile } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
+import { PlaylistsSection } from './playlists/Playlists'
+import { PlaylistPage } from './playlists/PlaylistPage'
+import { closePlaylist, usePlaylists } from './playlists/store'
 import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, SectionLabel, SkillChip, TableHead, TableRow, Tabs, useWidth, type Tab } from '../plans/ui'
 
 /** New lesson: the launcher takes a goal or a pasted YouTube link (it builds; the library never does). */
@@ -73,7 +76,7 @@ export function LessonSearch(): ReactNode {
   return null
 }
 
-type LibTab = 'all' | 'progress' | 'ready' | 'finished' | 'plans'
+type LibTab = 'all' | 'progress' | 'ready' | 'finished' | 'plans' | 'playlists'
 
 /** A library item with what the learner's plans say about it (contract: PlanLesson.libraryId / lessonId). */
 type Item = LibraryItem & { plan?: PlanState; lesson?: PlanLesson }
@@ -541,6 +544,7 @@ function withPlans(items: LibraryItem[], mine: PlanState[]): Item[] {
 function LibraryList(): ReactNode {
   const s = useLibrary()
   const mine = usePlans((p) => p.mine)
+  const playlists = usePlaylists((p) => p.list)
   const connected = useLesson((st) => st.connected)
   const [tab, setTab] = useState<LibTab>('all')
   const [ref, w] = useWidth<HTMLDivElement>()
@@ -559,21 +563,25 @@ function LibraryList(): ReactNode {
   }, [])
   const cardCols = w < 640 ? 2 : 4
   const planCols = w < 760 ? 1 : 2
-  const fresh = s.loaded && s.items.length === 0 && mine.length === 0
+  const fresh = s.loaded && s.items.length === 0 && mine.length === 0 && playlists.length === 0
+  // The engine's imported YouTube playlists (plans with source "playlist") show beside the learner's own playlists.
+  const imported = mine.filter((p) => p.source === 'playlist')
+  const importedCards = imported.map((p) => <MyPlanCard key={p.id} p={p} />)
   // Four the learner hasn't added: the mock's order (data tools first once a plan is going), then the rest of Start here.
   const has = (id: string): boolean => mine.some((m) => m.id === id || m.catalogId === id)
   const toStart = (mine.length ? NEXT_UP : START_HERE).concat(FIRST_RUN).filter((id, n, list) => list.indexOf(id) === n && !has(id)).slice(0, 4)
 
   // A tab with nothing in it is hidden (All always shows). Counted before the search, so tabs never jump while typing.
-  const total: Record<LibTab, number> = { all: all.length, progress: all.filter(inProgress).length, finished: all.filter(finished).length, ready: 0, plans: mine.length }
+  const total: Record<LibTab, number> = { all: all.length, progress: all.filter(inProgress).length, finished: all.filter(finished).length, ready: 0, plans: mine.length, playlists: playlists.length + imported.length }
   total.ready = all.length - total.progress - total.finished
   const tabs = ([
     { id: 'all', label: 'All', count: items.length },
     { id: 'progress', label: 'In progress', count: going.length },
     { id: 'ready', label: 'Ready', count: ready.length },
     { id: 'finished', label: 'Finished', count: done.length },
-    { id: 'plans', label: 'Plans', count: mine.length }
-  ] as Tab<LibTab>[]).filter((t) => t.id === 'all' || t.id === tab || total[t.id] > 0)
+    { id: 'plans', label: 'Plans', count: mine.length },
+    { id: 'playlists', label: 'Playlists', count: total.playlists }
+  ] as Tab<LibTab>[]).filter((t) => t.id === 'all' || t.id === 'playlists' || t.id === tab || total[t.id] > 0)
   const show = (t: LibTab): boolean => tab === 'all' || tab === t
   // The tables share one layout, made from the rows on screen: a column every row lacks is left out (no lesson from a
   // plan yet, no dates from the engine), titles get their room first, Plan and Grows give way (tableCols.ts).
@@ -597,14 +605,18 @@ function LibraryList(): ReactNode {
       ) : (
         <>
           <Tabs label="Library" tabs={tabs} value={tab} onChange={setTab} right={<SearchToggle />} />
-          {s.items.length === 0 && !connected && tab !== 'plans' && (
+          {s.items.length === 0 && !connected && tab !== 'plans' && tab !== 'playlists' && (
             <Empty mark={<CloudOff aria-hidden size={28} strokeWidth={1.6} style={{ color: color.label }} />} title={`${copy.name} is offline.`} line="Your saved lessons show here when it connects." />
           )}
-          {show('plans') && mine.length > 0 && !q && <YourPlans mine={mine} cols={planCols} />}
+          {/* On All, an imported playlist shows under Playlists only (not twice). */}
+          {tab === 'all' && !q && <PlaylistsSection list={playlists} items={s.items} imported={importedCards} cols={planCols} />}
+          {tab === 'playlists' && <PlaylistsSection list={playlists} items={s.items} imported={importedCards} cols={planCols} empty />}
+          {tab === 'all' && mine.length > imported.length && !q && <YourPlans mine={mine.filter((p) => p.source !== 'playlist')} cols={planCols} />}
+          {tab === 'plans' && mine.length > 0 && !q && <YourPlans mine={mine} cols={planCols} />}
           {show('progress') && going.length > 0 && <LessonTable label="In progress" items={going} layout={layout} head />}
           {show('ready') && ready.length > 0 && <LessonTable label="Ready to start" items={ready} layout={layout} head={tab === 'ready' || going.length === 0} />}
           {show('finished') && done.length > 0 && <LessonTable label="Finished" items={done} layout={layout} head={tab === 'finished' || (going.length === 0 && ready.length === 0)} />}
-          {q && !going.length && !ready.length && !done.length && (
+          {q && tab !== 'playlists' && !going.length && !ready.length && !done.length && (
             <span className="flex items-center gap-[12px]" style={meta}>
               No lessons match.
               <QuietButton label="Show all" onClick={() => setQuery('')} />
@@ -629,7 +641,8 @@ function LibraryList(): ReactNode {
 }
 
 /** The trail the shell's top bar draws after "Library" for each view (null: the Library itself). */
-function trailFor(view: ReturnType<typeof usePlans.getState>['view'], mineTitle: string | undefined): string[] | null {
+function trailFor(view: ReturnType<typeof usePlans.getState>['view'], mineTitle: string | undefined, playlistTitle?: string): string[] | null {
+  if (view.kind === 'library' && playlistTitle !== undefined) return [playlistTitle]
   if (view.kind === 'plans') return ['Browse plans']
   if (view.kind === 'plan') return planTrail(view.id)
   if (view.kind === 'custom') return [mineTitle ?? 'Plan']
@@ -663,11 +676,18 @@ function useCrumbBack(depth: number): void {
   }, [depth, here])
 }
 
+// A playlist page sits over the Library list: any move to another Library view (a crumb, Browse plans, a plan) closes it.
+usePlans.subscribe((s, prev) => {
+  if (s.view !== prev.view) closePlaylist()
+})
+
 /** The Library page (the shell's Library entry): the list, Browse plans, or one plan, in the shell's v4 frame. */
 export function Lessons(): ReactNode {
   const view = usePlans((s) => s.view)
   const customTitle = usePlans((s) => (s.view.kind === 'custom' ? s.mine.find((m) => m.id === (s.view as { id: string }).id)?.title : undefined))
-  const trail = trailFor(view, customTitle)
+  const playlistId = usePlaylists((s) => s.openId)
+  const playlistTitle = usePlaylists((s) => (s.openId ? (s.list.find((p) => p.id === s.openId)?.title ?? 'Playlist') : undefined))
+  const trail = trailFor(view, customTitle, playlistTitle)
   const key = trail?.join('/') ?? ''
   useEffect(() => {
     setCrumbs('lessons', trail)
@@ -679,13 +699,15 @@ export function Lessons(): ReactNode {
   useEffect(() => loadPlans(), [])
   useCrumbBack(trail ? trail.length : 0)
   return (
-    <PageFrame data={{ 'data-lessons': '', 'data-view': view.kind }} style={{ color: color.text }}>
+    <PageFrame data={{ 'data-lessons': '', 'data-view': playlistId && view.kind === 'library' ? 'playlist' : view.kind }} style={{ color: color.text }}>
       {view.kind === 'plans' ? (
         <PlansPage />
       ) : view.kind === 'plan' || view.kind === 'custom' ? (
         <PlanPage id={view.id} />
       ) : view.kind === 'app' ? (
         <AppPage id={view.id} />
+      ) : playlistId ? (
+        <PlaylistPage id={playlistId} />
       ) : (
         <div className="flex flex-col" style={{ gap: 28 }}>
           <PageHeader title="Library" right={<LibraryActions />} />
