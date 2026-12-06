@@ -179,6 +179,18 @@ export function recommend(a: QuizAnswers, plans: readonly CatalogPlan[]): Recomm
   }
 }
 
+/**
+ * What Home uses: recommend(), or, when the learner saw the questions and skipped them all, a gentle beginner start
+ * (Intro to Python; never the neural net) with nothing pinned. Never asked (an existing learner): undefined, so Home
+ * keeps its defaults.
+ */
+export function recommendOrStart(a: QuizAnswers, seen: boolean, plans: readonly CatalogPlan[]): Recommendation | undefined {
+  const rec = recommend(a, plans)
+  if (rec || !seen) return rec
+  const start = recommend({ ...a, level: 'new' }, plans)
+  return start && { ...start, pins: [] }
+}
+
 /** The pinned list after the quiz: the sidebar's own picks when the learner never pinned, else theirs plus these. */
 export function mergePins(current: readonly string[] | null | undefined, pins: readonly string[]): string[] | undefined {
   if (!pins.length) return undefined

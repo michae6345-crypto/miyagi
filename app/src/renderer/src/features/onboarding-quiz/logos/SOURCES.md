@@ -15,7 +15,10 @@ glyph (Logo.tsx), so adding an app never waits on its logo.
 | jupyter, unity, xcode, arduino, godot, docker, rstudio | *.svg | Simple Icons 13.21.0 (CC0), in each brand's own color |
 | photoshop, illustrator, premiere, davinci, canva, notion, chrome, unreal, autocad | *.svg | Simple Icons 13.21.0 (CC0), brand colors ("teach next" votes) |
 | powerpoint, word | *.svg | Microsoft Office brand icons CDN (res-1.cdn.office.net) |
-| fusion, terminal, onshape, solidworks | (none yet) | No clean source reachable; the tile shows a neutral glyph. Drop `<id>.svg` here and take it off NO_LOGO_YET in test/onboardingQuiz.test.ts. |
+| fusion | fusion.svg | devicon (MIT) via Iconify, `devicon:fusion`: Autodesk Fusion's app icon |
+| onshape | onshape.png | Onshape's own site: its 180 px apple-touch-icon, scaled to 64 px |
+| solidworks | solidworks.svg | Simple Icons `dassaultsystemes` (CC0): the 3DS mark on SolidWorks' logo (the full SolidWorks icon wasn't reachable) |
+| terminal | (none) | Apple doesn't publish Terminal's icon; the tile shows a terminal glyph (NO_LOGO_YET in test/onboardingQuiz.test.ts). |
 
 Before launch: check each maker's brand guidelines (Microsoft, Google, Autodesk, Blender, Unity and Apple publish
 them). Most allow the logo to identify the app; none allow changing it.

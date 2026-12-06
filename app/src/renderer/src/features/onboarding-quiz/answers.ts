@@ -21,8 +21,19 @@ export type TileTone = 'sky' | 'lilac' | 'pink' | 'seafoam' | 'peach' | 'sand'
 
 export type QuizOption<Id extends string = string> = { id: Id; label: string; tone: TileTone }
 export type QuestionId = 'topics' | 'apps' | 'level' | 'why' | 'wish'
-/** cols: tiles per row (default 2 for a multi question, 1 for a single one). */
-export type Question = { id: QuestionId; title: string; lede: string; multi: boolean; options: ReadonlyArray<QuizOption>; cols?: 1 | 2 | 3 | 4 }
+/**
+ * One screen. cols: tiles per row (default 2 for a multi question, 1 for a single one). `also`: a second, smaller
+ * single-answer question on the same screen (a row of chips under the tiles), so the quiz stays short.
+ */
+export type Question = {
+  id: QuestionId
+  title: string
+  lede: string
+  multi: boolean
+  options: ReadonlyArray<QuizOption>
+  cols?: 1 | 2 | 3 | 4
+  also?: { id: 'why'; label: string; options: ReadonlyArray<QuizOption> }
+}
 
 export const TOPICS: ReadonlyArray<QuizOption<TopicId>> = [
   { id: 'code', label: 'Coding', tone: 'sky' },
@@ -103,8 +114,7 @@ export const WHYS: ReadonlyArray<QuizOption<WhyId>> = [
 export const QUESTIONS: readonly Question[] = [
   { id: 'topics', title: 'What do you want to learn?', lede: 'Pick as many as you like.', multi: true, options: TOPICS },
   { id: 'apps', title: 'Which apps do you use?', lede: 'Or want to. Pick any.', multi: true, options: APP_OPTIONS, cols: 4 },
-  { id: 'level', title: 'How new are you to this?', lede: 'There’s no wrong answer.', multi: false, options: LEVELS },
-  { id: 'why', title: 'What’s it for?', lede: 'So miyagi knows what matters.', multi: false, options: WHYS },
+  { id: 'level', title: 'How new are you to this?', lede: 'There’s no wrong answer.', multi: false, options: LEVELS, also: { id: 'why', label: 'It’s for', options: WHYS } },
   { id: 'wish', title: 'What should we add next?', lede: 'We’re adding apps. Vote for any.', multi: true, options: UPCOMING_APPS, cols: 4 }
 ]
 
