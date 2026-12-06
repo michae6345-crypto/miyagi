@@ -34,7 +34,7 @@ from typing import Any, Literal, TypedDict
 from server.safety import regex_worker
 from server.safety.patterns import MAX_PATTERN_LEN, pattern_problem, safe_compile  # noqa: F401 - re-exported
 
-from . import blocks, code_equiv, model_files, py_canon
+from . import blocks, code_equiv, model_files, py_canon, sheets
 from .code_text import code_view, lang_of, signatures, strip_comments
 from .notebook import Notebook, find_notebook, read_notebook
 from .screen import extract_metrics, screen_lines, screen_text, search_screen, search_wrapped
@@ -162,6 +162,18 @@ def _resolve(workdir: str, rel: str) -> str:
     if not rel or os.path.isabs(rel) or safe_lesson_path(workdir or ".", rel) is None:
         return ""
     return os.path.normpath(os.path.join(workdir, rel))
+
+
+def _sheet_sibling(workdir: str, path: str) -> str | None:
+    """The step's workbook saved in another spreadsheet format beside it (budget.ods for budget.xlsx), still inside
+    the lesson folder; else None."""
+    if not path or not path.lower().endswith(sheets.SHEET_EXTS):
+        return None
+    other = sheets.sibling(path)
+    if other is None:
+        return None
+    root = os.path.realpath(workdir or ".")
+    return str(other) if os.path.realpath(other).startswith(root + os.sep) else None
 
 
 def _exists_case_aside(workdir: str, path: str) -> bool:
@@ -332,6 +344,12 @@ def read_for_scan(path: str | os.PathLike) -> str:
     its cells' code whole and their outputs left out. scan_windows reads from the end (newest first), so the code is
     always searched before any output, and a check on code never depends on how much output the notebook keeps (200
     cells of df.head() tables are over FILE_SCAN_TOTAL). OSError as open() raises it."""
+    # A workbook (.xlsx .xlsm .ods) reads as its cells (sheets.sheet_view: "A1: Item", "row 1: ...", "E2: =C2-D2 -> 0"),
+    # never its zip bytes; one that is not a readable workbook reads as "" (nothing in it yet).
+    if sheets.is_sheet(path):
+        if not os.path.isfile(path):
+            raise FileNotFoundError(path)
+        return sheets.sheet_view(path) or ""
     with open(path, encoding="utf-8", errors="replace") as fh:
         text = fh.read()
     if not os.fspath(path).lower().endswith(".ipynb") or len(text) <= FILE_SCAN_CHARS:
@@ -405,6 +423,8 @@ def _file_exists(check: dict, ctx: RunContext) -> CheckResult:
         return _result(check, "fail", f"{rel} is outside the lesson folder")
     path = _resolve(ctx.workdir, rel)
     _refresh_scene(rel, path)
+    if not os.path.exists(path) and (other := _sheet_sibling(ctx.workdir, path)):
+        return _result(check, "pass", f"{os.path.basename(other)} saved")  # the same workbook in another format
     if os.path.exists(path):
         # an export with nothing in it, or an open shell where the step prints it, is not the model saved
         if why := model_files.empty_mesh(path) or (check.get("_print") and model_files.open_mesh(path)):
@@ -639,6 +659,8 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
         # t10: the video's Untitled.ipynb is the learner's mnist.ipynb ("Still to do: evaluate saved in notebook")
         if (found := find_notebook(ctx.workdir, [rel])) is not None:
             path, rel = str(found), found.name
+    if not os.path.exists(path) and (other := _sheet_sibling(ctx.workdir, path)):
+        path, rel = other, os.path.basename(other)  # budget.xlsx asked, LibreOffice saved budget.ods
     try:
         full = read_for_scan(path)
     except FileNotFoundError:

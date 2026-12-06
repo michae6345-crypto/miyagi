@@ -1,7 +1,8 @@
 /**
  * Feature: apps. "Add app": a small calm list beside the sidebar's Add app row. Tick an app to keep it in the sidebar,
  * untick to take it out (prefs.pinnedApps). The apps miyagi doesn't teach in yet sit under "Soon" as one greyed line
- * of names, no clicks (MIC-87: "Soon: one line of names"). "Reset to default" puts back the apps on this Mac.
+ * of names, no clicks (MIC-87: "Soon: one line of names"), and one line on what that means today: their plans start,
+ * but miyagi only sees the screen there (SOON_NOTE, Dec 6). "Reset to default" puts back the apps on this Mac.
  *
  * It hangs off the row (fixed, in a portal, so the sidebar's scroll box can't clip it), rises in on the house spring,
  * and closes on Esc, a click outside, a pick of "Open" or the window losing focus. Focus goes to the panel (the arrows
@@ -14,7 +15,7 @@ import { createPortal } from 'react-dom'
 import { usePrefs } from '../../core/prefs'
 import { color, focus, spring, v4, v4c, v4type } from '../../core/theme'
 import { PLANS } from '../plans/catalog'
-import { catalogApps } from './model'
+import { catalogApps, SOON_NOTE } from './model'
 import { closePicker, openApp, resetPins, togglePin, useApps, useAppStates } from './store'
 import { AppIcon, stateWord } from './ui'
 
@@ -138,6 +139,10 @@ function Panel({ at, shown }: { at: { x: number; y: number; w: number }; shown: 
           <div style={{ ...v4type.navLabel, color: color.faint, marginBottom: 4 }}>Soon</div>
           <p className="m-0" style={{ fontSize: 12.5, lineHeight: '18px', color: color.faint }}>
             {soon.map((a) => a.name).join(', ')}
+          </p>
+          {/* Dec 6 (integrations): their plans still start, so say what checking them means today */}
+          <p data-apps-soon-note className="m-0" style={{ fontSize: 12, lineHeight: '16px', color: color.faint, marginTop: 4 }}>
+            {SOON_NOTE}
           </p>
         </div>
       )}

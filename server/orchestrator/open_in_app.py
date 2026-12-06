@@ -16,6 +16,15 @@ the miyagi bridge already running, so no add-on install is needed.
                            most once per LAUNCH_GRACE_S per file. Once the bridge answers for the file, the on-screen
                            coach looks again for the step that was current at the press. Never raises.
 
+Spreadsheets (Dec 6, integrations): an Excel or LibreOffice lesson (graph.lesson.app.tool in app_lesson.SHEET_APPS)
+gets the same card for its workbook: "Excel is ready" / "Open budget.xlsx in Excel?" / Open in Excel. The button makes
+an empty workbook in the lesson folder when there is none (sheets.new_workbook) and opens it in the app the setup scan
+found, through s.workspace.run (`open -a "Microsoft Excel" <file>` on a Mac). The learner's saves land in the lesson
+folder, where the step's file_contains checks read the cells (server/checks/sheets.py).
+
+    sheet_path(s)          <lesson folder>/<name>.xlsx for a spreadsheet lesson, else None (the first step whose
+                           "file" is a workbook, else the first workbook file_contains check)
+
 Nothing here calls subprocess: Blender for the learner starts only through s.workspace.run, and the headless create
 through blender.run_blender (its clean env). Every card it sends is <= 12 words.
 """
@@ -28,6 +37,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from server.checks import sheets
+from server.lesson.app_lesson import SHEET_APPS
+from server.workspace import apps as appsmod
 from server.workspace import blender
 from server.workspace import blender_ext as bx
 
@@ -54,7 +66,7 @@ QUIT_FIRST = f"Quit {LABEL}, then press Open in {LABEL} again."
 OPENING = f"{LABEL} is opening. Give it a moment."
 NO_BLENDER = f"{LABEL} isn't on this Mac yet."
 NO_SCENE = f"This lesson has no {LABEL} scene to open."
-OTHER_APP = f"Only {LABEL} opens from here for now."
+OTHER_APP = "Only this lesson's app opens from here."
 CREATE_FAILED = "Couldn't make the scene file. Try again."
 LAUNCH_FAILED = f"Couldn't start {LABEL}. Try again."
 TOO_OLD = f"Update {LABEL} to {blender.MIN_VERSION[0]}.{blender.MIN_VERSION[1]} or newer, then try again."
@@ -69,6 +81,10 @@ def _tool(s: Any) -> str:
 
 def is_blender_lesson(s: Any) -> bool:
     return _tool(s) == TOOL
+
+
+def is_sheet_lesson(s: Any) -> bool:
+    return _tool(s) in SHEET_APPS
 
 
 def safe_name(raw: Any, suffix: str) -> str | None:
@@ -129,6 +145,66 @@ def blend_path(s: Any) -> Path | None:
     return path
 
 
+def sheet_name(s: Any) -> str | None:
+    """"budget.xlsx": the first step whose file is a workbook (.xlsx .xlsm .ods), else the first workbook
+    file_contains check. Unsafe names are skipped, never followed."""
+    steps = _steps(s)
+    cands = [st.get("file") for st in steps]
+    cands += [c.get("file") for st in steps for c in st.get("checks") or []
+              if isinstance(c, dict) and c.get("type") == "file_contains"]
+    for f in cands:
+        if not isinstance(f, str):
+            continue
+        ext = next((e for e in sheets.BOOK_EXTS if f.strip().lower().endswith(e)), None)
+        if ext is None:
+            continue
+        if name := safe_name(f, ext):
+            return name
+        log.info("open_in_app: unsafe workbook name %r skipped", f[:120])
+    return None
+
+
+def sheet_path(s: Any) -> Path | None:
+    """<s.workdir>/<name>.xlsx, resolved, for a spreadsheet lesson; None otherwise or when it would leave s.workdir."""
+    if not is_sheet_lesson(s):
+        return None
+    return _inside(getattr(s, "workdir", None), sheet_name(s))
+
+
+def _inside(wd: Any, name: str | None) -> Path | None:
+    if not name or not wd:
+        return None
+    try:
+        root = Path(wd).expanduser().resolve()
+        path = (root / name).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if path == root or not path.is_relative_to(root):
+        log.info("open_in_app: %s leaves the lesson folder", name)
+        return None
+    return path
+
+
+def app_word(tool: str) -> str:
+    """The app's short name for card copy: "Excel", "LibreOffice"."""
+    return (appsmod.process_names(tool) or [appsmod.label(tool)])[0]
+
+
+def sheet_open_argv(tool: str, path: Path, platform: str | None = None) -> list[str]:
+    """How the learner's app opens the workbook: `open -a <App> <file>` on a Mac (the app the setup scan names),
+    the file's own app elsewhere."""
+    import sys
+
+    plat = platform or sys.platform
+    if plat == "darwin":
+        e = appsmod.LICENSED.get(tool) or appsmod.FREE_APPS.get(tool) or {}
+        app = e.get("app") or appsmod.label(tool)
+        return ["open", "-a", app, str(path)]
+    if plat.startswith("win"):
+        return ["cmd", "/c", "start", "", str(path)]
+    return ["xdg-open", str(path)]
+
+
 # ------------------------------------------------------------------ the card
 
 def _row(items: list[dict]) -> dict | None:
@@ -149,14 +225,41 @@ def _short(text: str, fallback: str) -> str:
     return text if len(text.split()) <= MAX_WORDS else fallback
 
 
+def _sheet_card(s: Any, items: list[dict]) -> dict | None:
+    """Open in Excel / LibreOffice: only when the setup scan found the app (or the learner said "I have it")."""
+    tool = _tool(s)
+    path = sheet_path(s)
+    if path is None:
+        return None
+    row = next((it for it in items or [] if isinstance(it, dict) and str(it.get("tool") or "").lower() == tool), None)
+    if row is None or row.get("using") or not (row.get("ok") or row.get("installed") or row.get("haveIt")):
+        return None  # not found, or the learner chose another app (Google Sheets) for this one
+    try:
+        from server.workspace import setup as S
+
+        card = S.setup_card([row])
+    except Exception:  # an odd row: no offer
+        log.exception("open_in_app: sheet setup card failed")
+        return None
+    word = app_word(tool)
+    card.update(title=f"{word} is ready", body=_short(f"Open {path.name} in {word}?", f"Open the lesson's workbook in {word}?"),
+                actions=["open_in_app"])
+    setup = card.setdefault("setup", {})
+    setup["actionLabels"] = {"open_in_app": f"Open in {word}"}
+    setup["holdVideo"] = False
+    return card
+
+
 def open_card(s: Any, items: list[dict]) -> dict | None:
     """The Open in Blender setup card, or None (flag off, workspace off, not a Blender lesson, no scene name, no
-    Blender on this Mac). setup.items: the Blender row only."""
+    Blender on this Mac). setup.items: the Blender row only. A spreadsheet lesson gets Open in Excel (_sheet_card)."""
     if not APP_RENDERS_OPEN_IN_APP:
         return None
     ws = getattr(s, "workspace", None)
     if ws is None or not getattr(ws, "enabled", False):
         return None
+    if is_sheet_lesson(s):
+        return _sheet_card(s, items)
     path = blend_path(s)
     if path is None:
         return None
@@ -259,6 +362,9 @@ async def act(s: Any, text: str | None = None) -> None:
 
 async def _act(s: Any, text: str | None) -> None:
     tool = (text or "").strip().lower()
+    if is_sheet_lesson(s) and tool in ("", _tool(s)):
+        await _act_sheet(s)
+        return
     if tool and tool != TOOL:
         await _say(s, OTHER_APP)
         return
@@ -338,3 +444,30 @@ async def _watch(s: Any, path: Path, gen: Any, step: Any) -> bool:
         return True
     log.info("open_in_app: no bridge answered for %s within %.0f s", path, WATCH_S)
     return False
+
+
+async def _act_sheet(s: Any) -> None:
+    """Open in Excel: make the lesson's workbook when it is missing or empty, then open it in the app (once per
+    LAUNCH_GRACE_S per file)."""
+    tool = _tool(s)
+    word = app_word(tool)
+    path = sheet_path(s)
+    if path is None:
+        await _say(s, "This lesson has no workbook to open.")
+        return
+    st = _state(s)
+    async with st["lock"]:
+        last = st["launched"].get(str(path))
+        if last is not None and _now(s) - last < LAUNCH_GRACE_S:
+            await _say(s, f"{word} is opening. Give it a moment.")
+            return
+        if not await asyncio.to_thread(sheets.new_workbook, path):
+            await _say(s, "Couldn't make the workbook. Try again.")
+            return
+        ws = getattr(s, "workspace", None)
+        if ws is None or not ws.run(sheet_open_argv(tool, path)):
+            await _say(s, f"Couldn't start {word}. Try again.")
+            return
+        st["launched"][str(path)] = _now(s)
+        log.info("open_in_app: opened %s in %s", path, word)
+        await _say(s, _short(f"Opening {path.name} in {word}", f"Opening {word}"))

@@ -244,3 +244,67 @@ def test_scene_guide_only_for_blender_titles():
     assert "gets no screen_contains" in text and "Opening a menu is part of the step" in text
     assert app_lesson.scene_guide("Python pandas basics") == ""
     assert app_lesson.scene_guide("") == ""
+
+
+# ------------------------------------------------------------------ spreadsheets (Dec 6, integrations)
+
+def _excel_lesson() -> dict:
+    return {
+        "lesson": {"id": "x1", "title": "Excel for beginners: a monthly budget"},
+        "sources": [],
+        "steps": [
+            {"id": "s1", "index": 1, "title": "Type the headers", "file": "budget.xlsx",
+             "instructions": "Type the four headers in your editor. Save the workbook.",
+             "checks": [
+                 {"id": "c1", "type": "screen_contains", "label": "headers on screen", "pattern": "Planned"},
+                 {"id": "c2", "type": "file_contains", "label": "headers saved", "file": "budget.xlsx",
+                  "pattern": r"^row 1: Item \| Category"},
+                 {"id": "c3", "type": "file_exists", "label": "notes", "file": "notes.txt"},
+             ], "precision_checks": [], "targets": []},
+            {"id": "s2", "index": 2, "title": "Open the Formulas tab", "instructions": "Click Formulas.",
+             "checks": [{"id": "c1", "type": "screen_contains", "label": "tab", "pattern": "Insert Function"}],
+             "targets": []},
+        ],
+    }
+
+
+def test_excel_lesson_keeps_its_workbook_checks_and_drops_screen_ones():
+    g = app_lesson.adapt(_excel_lesson())
+    assert g["lesson"]["app"]["tool"] == "excel"
+    s1, s2 = g["steps"]
+    assert [c["id"] for c in s1["checks"]] == ["c2"]  # the saved cells prove it; OCR and the stray file check go
+    assert s1["instructions"].startswith("Type the four headers in Microsoft Excel")
+    assert [c["type"] for c in s2["checks"]] == ["screen_contains"]  # a UI-only step keeps its screen check
+    assert not app_lesson.has_code(g)
+
+
+def test_workbook_checks_count_as_app_state():
+    c = {"type": "file_contains", "file": "budget.xlsx", "pattern": "x"}
+    assert app_lesson.is_scene_check(c) and app_lesson.is_sheet_check(c)
+    assert app_lesson.is_scene_check({**c, "file": "b.ods"})
+    assert not app_lesson.is_scene_check({**c, "file": "data.csv"})  # CSV is text a code lesson may write
+    assert not app_lesson.is_sheet_check({**c, "type": "file_exists"})
+    # AutoCAD still strips file checks: only Excel / LibreOffice keep a workbook check
+    assert not app_lesson._kept(c, "autocad") and app_lesson._kept(c, "excel") and app_lesson._kept(c, "libreoffice")
+
+
+def test_spreadsheet_guide_reaches_the_step_and_adapt_prompts():
+    from server.lesson import claude
+
+    assert app_lesson.scene_guide("Excel for beginners") == app_lesson.SHEET_GUIDE
+    assert app_lesson.scene_guide("Blender donut") == app_lesson.SCENE_GUIDE
+    assert app_lesson.scene_guide("Python lists") == ""
+    assert app_lesson.state_lesson("budget basics", _excel_lesson()["steps"]) == "sheet"
+    assert not app_lesson.scene_lesson("Excel for beginners")
+    block = claude.adapt_scene_block("Excel for beginners", [])
+    assert "spreadsheet lesson" in block and "=SUM" in block
+    assert "Blender lesson" in claude.adapt_scene_block("Blender donut", [])
+    assert claude.adapt_scene_block("Python lists", []) == ""
+
+
+def test_builder_keeps_a_workbook_check_in_the_gate():
+    from server.lesson import schema
+
+    assert schema._creatable("budget.xlsx") and not schema._creatable("data/budget.xlsx")
+    c = {"type": "file_contains", "file": "budget.xlsx", "pattern": "x"}
+    assert "file_contains" in schema.allowed_for(c, "checks", ["screen_contains"])

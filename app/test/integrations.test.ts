@@ -1,0 +1,68 @@
+/**
+ * integrations (docs/INTEGRATIONS.md, Dec 6): how deep miyagi reads each app, said honestly. A plan in an app miyagi
+ * only sees on screen never claims to read its model; the picker's "Soon" says what that means; Excel is supported now
+ * that the engine reads the saved workbook's cells.
+ */
+import assert from 'node:assert/strict'
+import { describe, test } from 'node:test'
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { APP_BUNDLES } from '../src/main/features/apps'
+import { appForTool, APPS, catalogApps, integrationFor, SOON_NOTE } from '../src/renderer/src/features/apps/model'
+import { AppIcon } from '../src/renderer/src/features/apps/ui'
+import { checkedBy, PLANS } from '../src/renderer/src/features/plans/catalog'
+
+;(globalThis as { React?: unknown }).React = React
+const words = (s: string): number => s.split(/\s+/).filter(Boolean).length
+
+describe('integration depth per tool', () => {
+  test('every supported app reads real state or saved files, never the screen alone', () => {
+    for (const a of APPS) for (const t of a.tools) assert.notEqual(integrationFor(t).depth, 'screen', t)
+  })
+  test('an unlisted tool is screen only and says so, by name, in 12 words or fewer', () => {
+    const i = integrationFor('figma', 'Figma')
+    assert.equal(i.depth, 'screen')
+    assert.match(i.how, /screen only/)
+    assert.match(i.how, /Figma/)
+    assert.ok(words(i.how) <= 12, i.how)
+  })
+  test('every line is short (cards and plan facts: 12 words at most)', () => {
+    for (const p of PLANS) assert.ok(words(checkedBy(p)) <= 12, `${p.id}: ${checkedBy(p)}`)
+  })
+})
+
+describe('plans say how they are checked, honestly', () => {
+  test('a plan in a "soon" app never claims to read its model or files', () => {
+    const soon = new Set(catalogApps(PLANS).filter((a) => a.soon).map((a) => a.id))
+    const plans = PLANS.filter((p) => soon.has(p.tool.id))
+    assert.ok(plans.length > 0)
+    for (const p of plans) {
+      assert.match(checkedBy(p), /screen only/, p.id)
+      assert.doesNotMatch(checkedBy(p), /Reading/, p.id)
+    }
+  })
+  test('Blender and Excel plans name what is really read', () => {
+    const by = (tool: string) => PLANS.find((p) => p.tool.id === tool)!
+    assert.match(checkedBy(by('blender')), /add-on/)
+    assert.equal(checkedBy(by('excel')), 'Reading the cells and formulas you save')
+  })
+  test('nothing in the copy names the demo lesson', () => {
+    for (const p of PLANS) assert.doesNotMatch(checkedBy(p), /PINN|loss|β/)
+  })
+})
+
+describe('Excel is a supported app', () => {
+  test('listed, scanned in /Applications, with its own glyph', () => {
+    assert.equal(appForTool('excel')?.id, 'excel')
+    assert.deepEqual(APP_BUNDLES.excel, ['Microsoft Excel.app'])
+    assert.match(renderToStaticMarkup(React.createElement(AppIcon, { id: 'excel' })), /<svg/)
+  })
+  test('Google Sheets stays "soon" (a web app: nothing saved where miyagi reads)', () => {
+    const sheets = catalogApps(PLANS).find((a) => a.id === 'sheets')
+    assert.equal(sheets?.soon, true)
+  })
+  test('the Soon note is calm and short', () => {
+    assert.ok(words(SOON_NOTE) <= 12)
+    assert.doesNotMatch(SOON_NOTE, /!/)
+  })
+})

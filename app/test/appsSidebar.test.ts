@@ -53,7 +53,7 @@ describe('main: apps:installed', () => {
     const seen: string[] = []
     const on = new Set(['/Applications/Blender.app', '/Users/me/Applications/Autodesk Fusion.app'])
     const r = installedApps({ platform: 'darwin', home: '/Users/me', exists: (p) => (seen.push(p), on.has(p)) })
-    assert.deepEqual(r, { vscode: false, blender: true, freecad: false, fusion: true })
+    assert.deepEqual(r, { vscode: false, blender: true, freecad: false, fusion: true, excel: false })
     assert.ok(seen.every((p) => p.startsWith('/Applications/') || p.startsWith('/Users/me/Applications/')), 'only the two app folders')
     assert.ok(seen.every((p) => p.endsWith('.app')))
   })
@@ -67,10 +67,10 @@ describe('main: apps:installed', () => {
 
 describe('the apps the catalog names', () => {
   const apps = catalogApps(PLANS)
-  test('the four supported apps first, named by the catalog', () => {
+  test('the supported apps first, named by the catalog', () => {
     assert.deepEqual(
       apps.filter((a) => !a.soon).map((a) => a.name),
-      ['VS Code', 'Blender', 'FreeCAD', 'Fusion']
+      ['VS Code', 'Blender', 'FreeCAD', 'Fusion', 'Excel']
     )
   })
   test('the rest are "soon", and a tool that feeds VS Code (Jupyter, Terminal) is not listed apart', () => {
@@ -92,7 +92,7 @@ describe('filtering by app', () => {
     assert.equal(lessonApp(item({ id: 'b', title: 'Subdivision and smooth shading', teaches: ['bl.modifiers'] }), index), 'blender')
     assert.equal(lessonApp(item({ id: 'c', title: 'Your first sketch' }), index), 'freecad', 'a catalog lesson title')
     assert.equal(lessonApp(item({ id: 'd', title: 'Some notebook', tools: ['jupyter'] }), index), 'vscode')
-    assert.equal(lessonApp(item({ id: 'e', title: 'A spreadsheet', tools: ['excel'] }), index), undefined, 'Excel is not supported yet')
+    assert.equal(lessonApp(item({ id: 'e', title: 'A spreadsheet', tools: ['excel'] }), index), 'excel', 'Excel is supported (Dec 6)')
   })
   test('Blender: its three plans, Intro first, its skills, and only its lessons', () => {
     const items = (scenario.segments.apps_library[0].payload as { items: LibraryItem[] }).items
