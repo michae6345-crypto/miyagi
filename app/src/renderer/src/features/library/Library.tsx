@@ -44,12 +44,13 @@ import { artForState, PlanPage, planTrail } from '../plans/PlanPage'
 import { PlansPage } from '../plans/PlansPage'
 import { AppPage, appTrail } from '../apps/AppPage'
 import { loadPlans, openDialog, showLibrary, showPlan, showPlans, usePlans, type MyPlan } from '../plans/store'
-import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { artFor, lessonKey, lessonKeyFor, Thumb, type Art } from '../plans/Thumb'
 import { motion } from 'motion/react'
 import { press, spring } from '../../core/ui/motion'
 import { liftCard, Page as MotionPage } from '../plans/Motion'
 import { SourceTile } from '../anylink/Card'
 import { pageSource } from '../anylink/link'
+import { useRecommendation } from '../onboarding-quiz/store'
 import { CardGrid, EntryCards, meta, MoreLink, PlanCard, RowStyle, Tabs, useWidth, type Tab } from '../plans/ui'
 
 /** New lesson: the launcher takes a goal or a pasted YouTube link (it builds; the library never does). */
@@ -120,6 +121,16 @@ function Passed(): ReactNode {
 
 // ---- lesson cards ---------------------------------------------------------------------------------------------------
 
+/** A saved lesson's snapshot key: the catalog lesson it is (by its plan lesson, else its title), or null for none. */
+function lessonOf(i: Item): string | null {
+  const cat = i.plan?.catalogId
+  if (cat && i.lesson) {
+    const at = i.plan!.lessons.indexOf(i.lesson)
+    if (at >= 0) return lessonKey(cat, at)
+  }
+  return lessonKeyFor(i.title, planOf(i)?.id) ?? null
+}
+
 /** The card's one status line: "Step 3 of 7" with a bar, "Ready · 15 min", or a green Passed. */
 function CardStatus({ item }: { item: Item }): ReactNode {
   if (finished(item)) return <Passed />
@@ -156,7 +167,7 @@ function LessonCard({ item }: { item: Item }): ReactNode {
         style={{ background: 'none', border: 0, padding: 0, color: color.text, outlineColor: color.text }}
       >
         <span className="relative block w-full">
-          <Thumb art={artOf(item)} seed={seed} w="100%" radius={radius2.card} />
+          <Thumb art={artOf(item)} seed={seed} lesson={lessonOf(item)} w="100%" radius={radius2.card} />
           {page && (
             <span className="absolute" style={{ left: 8, bottom: 8 }}>
               <SourceTile kind={page.kind} w={28} h={28} radius={radius2.control} glyph={15} />
@@ -279,7 +290,7 @@ function ShortLessons({ cols }: { cols: number }): ReactNode {
           return (
             <motion.button key={plan.id} type="button" data-short={plan.id} aria-label={`Start ${l.title}`} onClick={() => bridge.send(cmd('learn', { query: l.goal, mode: 'lesson' }))} {...liftCard} className="group flex w-full min-w-0 cursor-pointer flex-col text-left" style={{ background: 'none', border: 0, padding: 0, color: color.text }}>
               <span className="block w-full">
-                <Thumb art={artFor(plan)} seed={plan.id} w="100%" radius={radius2.card} />
+                <Thumb art={artFor(plan)} seed={plan.id} lesson={lessonKey(plan.id, n)} w="100%" radius={radius2.card} />
               </span>
               <span className="truncate" style={{ marginTop: 10, fontSize: type2.md, lineHeight: '20px', fontWeight: 600 }}>
                 {l.title}
@@ -294,9 +305,12 @@ function ShortLessons({ cols }: { cols: number }): ReactNode {
 }
 
 function FirstRun({ cols }: { cols: number }): ReactNode {
+  // The quick questions' plans lead (features/onboarding-quiz), then the catalog's first-run eight.
+  const rec = useRecommendation()
+  const ids = [...(rec?.plans ?? []), ...FIRST_RUN].filter((id, n, list) => list.indexOf(id) === n).slice(0, FIRST_RUN.length)
   return (
     <>
-      <StartAPlan ids={FIRST_RUN} cols={cols} />
+      <StartAPlan ids={ids} cols={cols} />
       <ShortLessons cols={cols} />
       <section>
         <ShelfHead>Or make your own</ShelfHead>
@@ -358,6 +372,7 @@ function withPlans(items: LibraryItem[], mine: PlanState[]): Item[] {
 
 function LibraryList(): ReactNode {
   const s = useLibrary()
+  const rec = useRecommendation()
   const mine = usePlans((p) => p.mine)
   const connected = useLesson((st) => st.connected)
   const [tab, setTab] = useState<LibTab>('all')
@@ -379,7 +394,7 @@ function LibraryList(): ReactNode {
   const fresh = s.loaded && s.items.length === 0 && mine.length === 0
   // Four the learner hasn't added: the mock's order (data tools first once a plan is going), then the rest of Start here.
   const has = (id: string): boolean => mine.some((m) => m.id === id || m.catalogId === id)
-  const toStart = (mine.length ? NEXT_UP : START_HERE).concat(FIRST_RUN).filter((id, n, list) => list.indexOf(id) === n && !has(id)).slice(0, 4)
+  const toStart = (mine.length ? NEXT_UP : [...(rec?.plans ?? []), ...START_HERE]).concat(FIRST_RUN).filter((id, n, list) => list.indexOf(id) === n && !has(id)).slice(0, 4)
 
   // A tab with nothing in it is hidden (All always shows). Counted before the search, so tabs never jump while typing.
   const total: Record<LibTab, number> = { all: all.length, progress: all.filter(inProgress).length, finished: all.filter(finished).length, ready: 0, plans: mine.length }

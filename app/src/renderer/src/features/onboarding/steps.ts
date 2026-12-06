@@ -41,9 +41,15 @@ export function companionPlaceholder(canAsk: boolean): Row {
     : { id: 'companion', label: 'VS Code companion', why: STEP_COPY.companion.body, state: 'unknown', word: 'Not sure yet', detail: "miyagi can't check this from here." }
 }
 
-/** This computer's steps in order: the live row for each, the placeholder for a companion the engine hasn't reported. */
-export function guidedRows(rows: Row[], canAskHealth: boolean, os: Os = osNow()): Row[] {
-  return stepOrder(os).map((id) => rows.find((r) => r.id === id) ?? companionPlaceholder(canAskHealth))
+/**
+ * This computer's steps in order: the live row for each, the placeholder for a companion the engine hasn't reported.
+ * `vscode: false`: the quick questions' answers need no VS Code (onboarding-quiz), so there is no VS Code step unless
+ * the companion is already connected.
+ */
+export function guidedRows(rows: Row[], canAskHealth: boolean, os: Os = osNow(), vscode = true): Row[] {
+  return stepOrder(os)
+    .filter((id) => vscode || id !== 'companion' || rows.some((r) => r.id === 'companion'))
+    .map((id) => rows.find((r) => r.id === id) ?? companionPlaceholder(canAskHealth))
 }
 
 /** Done for the walk: green, or skipped by the learner (the companion only). */

@@ -28,6 +28,8 @@ import type { DashData } from '../dashboard/types'
 import { summarize, useRows } from '../onboarding/rows'
 import { runAction } from '../onboarding/store'
 import { FEATURED } from './home/catalog'
+import type { Recommendation } from '../onboarding-quiz/model'
+import { useRecommendation } from '../onboarding-quiz/store'
 import { buildHome, coverFor, coverForTool, downLine, firstLessons, fromContract, isFirstRun, type CoverKind } from './home/data'
 import { useBoot } from '../errors/startup'
 import { FirstRunPage, HomePage, SetupNote } from './home/Page'
@@ -150,14 +152,14 @@ function ContAction({ hero, fix }: { hero: Hero; fix?: Fix }): ReactNode {
 }
 
 /** The first-run card's one primary: start the featured lesson (learn {goal, mode: lesson}, as the ask field sends it). */
-function FeaturedAction(): ReactNode {
+function FeaturedAction({ goal }: { goal: string }): ReactNode {
   const connected = useLesson((s) => s.connected)
   const sending = useAsk((s) => s.sending)
   const down = useDownLine()
   return (
     <>
       <Ring>
-        <PrimaryButton label="Start lesson" icon={Play} busy={sending === 'lesson'} disabled={!!sending} onClick={() => void teach(FEATURED.goal, connected)} />
+        <PrimaryButton label="Start lesson" icon={Play} busy={sending === 'lesson'} disabled={!!sending} onClick={() => void teach(goal, connected)} />
       </Ring>
       {!connected && (
         <span role="status" style={{ fontSize: 12.5, color: color.label }}>
@@ -168,7 +170,14 @@ function FeaturedAction(): ReactNode {
   )
 }
 
-const featuredView: ContView = { kicker: 'Start here', title: FEATURED.title, sub: `${FEATURED.tool} · ${FEATURED.steps} steps · ${FEATURED.minutes} min`, cover: FEATURED.cover }
+/**
+ * The first run's "Start here": the first lesson of the plan the quick questions point to (features/onboarding-quiz:
+ * a beginner always gets a beginner plan), else the curated featured lesson.
+ */
+function featuredFor(rec: Recommendation | undefined): { view: ContView; goal: string } {
+  const f = rec?.featured ?? FEATURED
+  return { view: { kicker: 'Start here', title: f.title, sub: `${f.tool} · ${f.steps} steps · ${f.minutes} min`, cover: f.cover }, goal: f.goal }
+}
 
 /** The continue card's lesson menu (Nov 28): a saved or ready lesson by its library id, the open one by its lesson id. */
 function heroMenu(hero: Hero, liveId: string | undefined): MenuTarget | undefined {
@@ -194,6 +203,7 @@ export function Home(): ReactNode {
   const names = new Map((data?.tracks ?? []).flatMap((t) => t.skills.map((s) => [s.id, s.label.split(String.fromCharCode(96)).join('')] as const)))
   const extra = demo?.extra ?? (sample === 'first' ? {} : fromContract({ activity: v4.activity, plans: v4.plans, names }))
   const hero = useHero(data, dash.load === 'loading' && !sample, items)
+  const rec = useRecommendation()
   const connected = useLesson((s) => s.connected)
   const liveId = useLesson((s) => s.lesson?.id)
   const rows = useRows()
@@ -215,7 +225,7 @@ export function Home(): ReactNode {
   const ask = (
     <>
       <DashboardBon />
-      <Ask ideas={pickIdeas(data)} />
+      <Ask ideas={pickIdeas(data, rec ? [rec.featured.title, ...rec.short.map((l) => l.title)] : undefined)} />
     </>
   )
   const notice = offline ? (
@@ -229,13 +239,14 @@ export function Home(): ReactNode {
   const busy = hero.kind === 'live' || hero.kind === 'building'
   const first = sample === 'first' || (!demo && !busy && dash.load !== 'loading' && isFirstRun(data, items, extra))
   if (first) {
-    const lessons = firstLessons(sample ? [] : items, finishedIds(data), FIRST_RUN.shortLessons)
+    const lessons = firstLessons(sample ? [] : items, finishedIds(data), rec?.short.length ? rec.short : FIRST_RUN.shortLessons)
+    const feat = featuredFor(rec)
     return (
       <FirstRunPage
         ask={ask}
         notice={notice}
         setup={fix && connected ? <SetupNote label={fix.label} line={fix.line} /> : undefined}
-        featured={<ContinueCard view={featuredView} action={<FeaturedAction />} />}
+        featured={<ContinueCard view={feat.view} action={<FeaturedAction goal={feat.goal} />} />}
         lessons={lessons}
         onLesson={(r) => void (r.saved ? start(r.id) : teach(r.goal, connected))}
       />

@@ -49,7 +49,7 @@ class FakeVerifier:
 @pytest.fixture
 def env(tmp_path):
     clock = Clock()
-    router, store = social.make_router(str(tmp_path / "s.db"), FakeVerifier(), lambda t: t == ADMIN, clock=clock)
+    router, store = social.make_router(str(tmp_path / "s.db"), FakeVerifier(), lambda r: r.headers.get("x-admin-token") == ADMIN, clock=clock)
     app = FastAPI()
     app.include_router(router, prefix="/v1/social")
     with TestClient(app) as c:
@@ -80,7 +80,7 @@ def test_auth(env):
 
 
 def test_no_verifier_answers_503(tmp_path):
-    router, _ = social.make_router(str(tmp_path / "s.db"), None, lambda t: False)
+    router, _ = social.make_router(str(tmp_path / "s.db"), None, lambda r: False)
     app = FastAPI()
     app.include_router(router, prefix="/v1/social")
     with TestClient(app) as c:

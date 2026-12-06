@@ -100,6 +100,8 @@ The overlay should feel like a first-party Apple feature (Spotlight, Dynamic Isl
 - One spring everywhere: stiffness 420, damping 34, mass 0.9. Radii 14 / 20 / 28.
 - No annotations: no hand-drawn notes, arrows or doodles anywhere this weekend. *(One exception since Nov 22: the buddy stroke, below.)*
 
+**The pill, Dec 6 (the founder's pick, "B + color").** The tree in the notch pill is the 3D cut (`assets/brand/tree-3d-dark.svg`: lit pads, rounded pot and trunk, a soft drop shadow; `MiyagiMark depth`, `Buddy depth`). Everywhere else the tree stays the flat brand cut. The resting pill also carries a faint hint of bon's color at its bottom edge (`notchRestGradient`, `restTintOn`), never while it warns (Not yet, errors, offline, permission asks). Both are exceptions to "no gradients", like the open island's.
+
 **The buddy stroke, Nov 22** (Michael, Clicky-style buddy: "Clicky is able to draw on your screen, or just circle stuff"). This is the one hand-drawn mark allowed, and only exactly this: when the coach points at something (or answers a circle-to-ask), ONE thin stroke grows out of the notch island along a smooth curve and ends in a loose loop around the thing (`features/annotate`). Its rules:
 - Color: `brand.pastel.mint` (the notch glow's family), over a faint island-black casing. Never green (green means passed), no other hue.
 - Thin (about 2 pt), solid, no glow, no blur, no gradient, no fill, no arrowheads, no doodles or notes.

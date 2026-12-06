@@ -175,6 +175,6 @@ const COVER_ART: Record<CoverKind, Art> = { code: 'code', nb: 'plot', plot: 'plo
  * A cover: the same colored scene the plans use (plans/Thumb, Dec 6), so a lesson looks the same on Home as in the
  * Library. `seed` (a plan id) picks its pastel; without one, the kind's own.
  */
-export function Cover({ kind, width, radius = 8, seed }: { kind: CoverKind; width: number | string; radius?: number; seed?: string }): ReactNode {
-  return <Thumb art={COVER_ART[kind]} seed={seed} w={width} radius={radius} />
+export function Cover({ kind, width, radius = 8, seed, lesson }: { kind: CoverKind; width: number | string; radius?: number; seed?: string; lesson?: string | null }): ReactNode {
+  return <Thumb art={COVER_ART[kind]} seed={seed} lesson={lesson} w={width} radius={radius} />
 }

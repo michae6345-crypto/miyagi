@@ -17,6 +17,7 @@ import treeIcon from '../../assets/brand/tree-icon.svg?raw'
 import treeIconDark from '../../assets/brand/tree-icon-dark.svg?raw'
 import treeSmall from '../../assets/brand/tree-small.svg?raw'
 import treeSmallDark from '../../assets/brand/tree-small-dark.svg?raw'
+import tree3dDark from '../../assets/brand/tree-3d-dark.svg?raw'
 import { markLevel } from '../../core/theme'
 import './buddy.css'
 
@@ -73,10 +74,10 @@ export function livingSvg(raw: string): string {
   return new XMLSerializer().serializeToString(svg)
 }
 
-function living(level: Level, tone: Tone): string {
-  const key = `${level}-${tone}`
+function living(level: Level, tone: Tone, depth = false): string {
+  const key = depth ? '3d' : `${level}-${tone}`
   let s = built.get(key)
-  if (!s) built.set(key, (s = livingSvg(RAW[level][tone])))
+  if (!s) built.set(key, (s = livingSvg(depth ? tree3dDark : RAW[level][tone])))
   return s
 }
 
@@ -95,23 +96,27 @@ export type LivingMarkProps = {
   /** Omitted: both cuts, and the theme shows the one that fits (like MiyagiMark). */
   tone?: Tone
   level?: 'auto' | Level
+  /** The 3D cut (lit pads, rounded pot and trunk, a soft shadow): the pill's tree (founder, Dec 6). Dark only. */
+  depth?: boolean
   className?: string
 }
 
 /** The living bonsai. A drop-in for MiyagiMark where miyagi itself is present (the notch ears, the launcher). */
-export function LivingMark({ size = 16, state = 'idle', lean = 0, bloom = 0, tone, level = 'auto', className }: LivingMarkProps): ReactNode {
+export function LivingMark({ size = 16, state = 'idle', lean = 0, bloom = 0, tone, level = 'auto', depth = false, className }: LivingMarkProps): ReactNode {
   const lvl: Level = level === 'auto' ? markLevel(size) : level
   const uid = useId().replace(/[^A-Za-z0-9]/g, '')
   const cuts = useMemo(() => {
+    if (depth) return [{ t: 'dark' as Tone, html: scoped(living(lvl, 'dark', true), `${uid}3`) }]
     const tones: Tone[] = tone ? [tone] : ['dark', 'light']
     return tones.map((t) => ({ t, html: scoped(living(lvl, t), `${uid}${t[0]}`) }))
-  }, [lvl, tone, uid])
+  }, [lvl, tone, uid, depth])
   const l = Math.max(-1, Math.min(1, Number.isFinite(lean) ? lean : 0))
   return (
     <span
       className={`lm shrink-0 select-none ${className ?? ''}`}
       data-state={state}
-      style={{ width: size, height: size, '--lm-lean': l } as CSSProperties}
+      data-mark={depth ? '3d' : undefined}
+      style={{ width: size, height: size, '--lm-lean': l, ...(depth ? { filter: 'drop-shadow(0 1px 1.2px rgba(0,0,0,.6))' } : {}) } as CSSProperties}
       aria-hidden
     >
       {cuts.map(({ t, html }) => (
@@ -120,7 +125,7 @@ export function LivingMark({ size = 16, state = 'idle', lean = 0, bloom = 0, ton
           key={`${t}-${bloom}`}
           className="lm-cut"
           data-bloom={bloom > 0 ? '' : undefined}
-          style={tone ? undefined : { display: t === 'dark' ? 'var(--mk-dark)' : 'var(--mk-light)' }}
+          style={tone || depth ? undefined : { display: t === 'dark' ? 'var(--mk-dark)' : 'var(--mk-light)' }}
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ))}

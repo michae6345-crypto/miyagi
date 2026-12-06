@@ -1,0 +1,4 @@
+/* Feature: onboarding-quiz. Tighter page room than other setup screens, so a question with its tiles, Continue and
+ * Skip fits the first-run window (944 x 640) without scrolling. Scoped to the quiz and its loading step. */
+[data-onb-view='quiz'] .mg-onb4-col,
+[data-onb-view='loading'] .mg-onb4-col { padding-top: clamp(8px, 3vh, 40px); padding-bottom: 20px; }

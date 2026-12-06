@@ -25,7 +25,7 @@ export const APP_GROUPS: readonly AppGroup[] = ['Code', 'Sheets and design', '3D
 export const APPS: readonly AppRow[] = [
   { id: 'vscode', name: 'VS Code', group: 'Code', reads: 'Reads your files and the terminal.', how: 'connected', plans: 14 },
   { id: 'jupyter', name: 'Jupyter', group: 'Code', reads: 'Reads each cell and its output, here or in the browser.', how: 'connected', plans: 7 },
-  { id: 'terminal', name: 'Terminal', group: 'Code', reads: 'Reads commands and exit codes. Terminal.app needs your OK.', how: 'connected', plans: 2 },
+  { id: 'terminal', name: 'Terminal', group: 'Code', reads: 'Reads commands and exit codes. Turn on Terminal.app on VS Code’s page.', how: 'connected', plans: 2 },
   { id: 'docker', name: 'Docker', group: 'Code', reads: 'Reads your containers, images and compose services.', how: 'connected', plans: 1 },
   { id: 'xcode', name: 'Xcode', group: 'Code', reads: 'Reads your project, targets and Swift files.', how: 'connected', plans: 2 },
   { id: 'rstudio', name: 'RStudio', group: 'Code', reads: 'Reads the R scripts and notebooks you save.', how: 'connected', plans: 1 },
@@ -44,16 +44,6 @@ export const APPS: readonly AppRow[] = [
   { id: 'video', name: 'Video editors', group: 'Everything else', reads: 'Shotcut, Kdenlive, OpenShot, Premiere, Final Cut and Resolve timelines you save.', how: 'connected' },
   { id: 'other', name: 'Any other app', group: 'Everything else', reads: 'Lessons still work.', how: 'screen' }
 ]
-
-/**
- * Apps › Terminal's consent row (TerminalHook.tsx, Dec 6): turning it on adds one line to ~/.zshrc so miyagi reads
- * the commands run in Terminal.app / iTerm2 and their exit codes, during lessons only. ≤ 12 words each.
- */
-export const TERMINAL_HOOK = {
-  label: 'Read Terminal commands',
-  caption: 'Adds one line to ~/.zshrc. Commands logged during lessons only.',
-  failed: 'Couldn’t change your shell settings.'
-} as const
 
 /**
  * Apps › Connect (Connections.tsx, Dec 6): the learner's opt-in links to cloud apps and the Figma plugin. ≤ 12 words each.

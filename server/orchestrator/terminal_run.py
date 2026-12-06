@@ -96,9 +96,8 @@ def live_start(state: dict, workdir: str, since_wall: float, want: str,
     at the prompt, it never started) nor an earlier step's run (started before `since_wall`). `state` (the caller
     keeps it per step) holds the read position and the runs going: {"seq", "starts"}. In-memory, no HTTP."""
     try:
-        from server.workspace import shell_hook, vscode_ext as vx
+        from server.workspace import vscode_ext as vx
 
-        shell_hook.pump()  # Terminal.app / iTerm2's opt-in hook: its command_start / command_end, if on
         evs = vx.recent_events(int(state.get("seq") or 0))
     except Exception:  # noqa: BLE001
         return None
@@ -121,8 +120,6 @@ def live_start(state: dict, workdir: str, since_wall: float, want: str,
 
 def _here(ev: dict, mine: str, workdir: str) -> bool:
     """A command event from the lesson folder (session._ext_commands_ended's rule)."""
-    if ev.get("source") == "shell":  # Terminal.app / iTerm2 (shell_hook): the learner's terminal may be anywhere
-        return True
     c = ev.get("command") or {}
     cwd = os.path.realpath(str(c["cwd"])) if c.get("cwd") else ""
     return (cwd == mine or cwd.startswith(mine + os.sep) or workdir in str(c.get("commandLine") or "")

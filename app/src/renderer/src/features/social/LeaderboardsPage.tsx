@@ -6,7 +6,7 @@
  *             days left; your group of up to 30 ranked by steps this week; the promotion line under the 7th; your row
  *             washed in the league's color; a "You moved up" line the week after. Nobody moves down (unlike Duolingo).
  *   Friends   the same list for you and your friends.
- * Every bon wears one shared color; the league is the color. Opt-in, never for 13-17 (the cloud enforces both).
+ * Each bon wears its own color; the league colors the page. Opt-in, never for 13-17 (the cloud enforces both).
  */
 import { ArrowUp } from 'lucide-react'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
@@ -16,7 +16,7 @@ import { Segmented } from '../../core/ui/controls'
 import { setPage } from '../shell/store'
 import { PageFrame } from '../shell/ui'
 import { daysLeft, type Board, type Entry } from './model'
-import { Avatar, Gate, LeagueBadge, leagueColor, Note, useMyBon } from './parts'
+import { Avatar, Gate, LeagueBadge, leagueColor, Note, rankColor, useMyBon } from './parts'
 import { loadBoard, loadSocial, setGlobal, useSocial } from './store'
 
 type Tab = 'league' | 'friends'
@@ -71,55 +71,72 @@ function LeagueView({ board }: { board: Board | null | undefined }): ReactNode {
   const tier = lg?.tier ?? -1
   return (
     <>
-      <div data-social-ladder className="flex items-end justify-center" style={{ gap: 14, marginTop: 30 }}>
-        {names.map((n, i) => (
-          <span key={n} title={`${n} League`}>
-            <LeagueBadge tier={i} size={i === tier ? 56 : 40} state={tier < 0 ? 'done' : i === tier ? 'on' : i < tier ? 'done' : 'locked'} />
-          </span>
-        ))}
+      {/* The league's band: its color behind the ladder and its name (not bland: the league is the page's color). */}
+      <div
+        data-social-band
+        className="flex flex-col items-center"
+        style={{
+          marginTop: 26,
+          padding: '24px 20px 22px',
+          borderRadius: 24,
+          background: `color-mix(in srgb, ${leagueColor(Math.max(0, tier))} ${tier < 0 ? 18 : 34}%, transparent)`
+        }}
+      >
+        <div data-social-ladder className="flex items-end justify-center" style={{ gap: 14 }}>
+          {names.map((n, i) => (
+            <span key={n} title={`${n} League`}>
+              <LeagueBadge tier={i} size={i === tier ? 56 : 40} state={tier < 0 ? 'done' : i === tier ? 'on' : i < tier ? 'done' : 'locked'} />
+            </span>
+          ))}
+        </div>
+        {lg && (
+          <>
+            <h1
+              className="m-0 text-center"
+              style={{
+                fontSize: 30,
+                lineHeight: '36px',
+                fontWeight: 700,
+                letterSpacing: '-0.02em',
+                color: color.text,
+                marginTop: 18
+              }}
+            >
+              {lg.name} League
+            </h1>
+            <p
+              className="m-0 text-center"
+              style={{
+                ...v4type.body,
+                fontWeight: 550,
+                color: color.label,
+                marginTop: 4
+              }}
+            >
+              {lg.next ? `Top ${board.promote} move up` : 'The top league'} · {daysLeft(Date.now())}
+            </p>
+            {board.last?.movedUp && (
+              <p
+                data-social-moved-up
+                className="m-0 self-center"
+                style={{
+                  ...v4type.row,
+                  marginTop: 14,
+                  padding: '6px 14px',
+                  borderRadius: 20,
+                  background: v4c.card,
+                  color: color.text,
+                  boxShadow: v4c.e1
+                }}
+              >
+                You moved up to {lg.name}
+              </p>
+            )}
+          </>
+        )}
       </div>
       {lg ? (
         <>
-          <h1
-            className="m-0 text-center"
-            style={{
-              fontSize: 30,
-              lineHeight: '36px',
-              fontWeight: 700,
-              letterSpacing: '-0.02em',
-              color: color.text,
-              marginTop: 18
-            }}
-          >
-            {lg.name} League
-          </h1>
-          <p
-            className="m-0 text-center"
-            style={{
-              ...v4type.body,
-              fontWeight: 550,
-              color: color.label,
-              marginTop: 4
-            }}
-          >
-            {lg.next ? `Top ${board.promote} move up` : 'The top league'} · {daysLeft(Date.now())}
-          </p>
-          {board.last?.movedUp && (
-            <p
-              data-social-moved-up
-              className="m-0 self-center"
-              style={{
-                ...v4type.row,
-                marginTop: 14,
-                padding: '6px 14px',
-                borderRadius: 20,
-                background: leagueColor(tier),
-                color: color.onPastel
-              }}
-            >
-              You moved up to {lg.name}
-            </p>
-          )}
           <List entries={board.entries} line={lg.next ? (board.promote ?? 7) : 0} tint={leagueColor(tier)} />
         </>
       ) : me?.band === '13-17' ? (
@@ -197,7 +214,7 @@ function FriendsView({ board }: { board: Board | null | undefined }): ReactNode 
       >
         This week · {daysLeft(Date.now())}
       </p>
-      <List entries={board.entries} line={0} tint={v4c.active} />
+      <List entries={board.entries} line={0} tint={leagueColor(4)} />
     </>
   )
 }
@@ -255,19 +272,19 @@ function List({ entries, line, tint }: { entries: Entry[]; line: number; tint: s
 }
 
 function Rank({ rank }: { rank: number | null }): ReactNode {
-  const top = rank !== null && rank <= 3
+  const fill = rankColor(rank)
   return (
     <span
       className="inline-grid shrink-0 place-items-center"
       style={{
-        width: 28,
-        height: 28,
+        width: 30,
+        height: 30,
         borderRadius: '50%',
         fontSize: 15,
         fontWeight: 700,
         fontVariantNumeric: 'tabular-nums',
-        background: top ? color.text : undefined,
-        color: top ? v4c.page : rank ? color.text : color.faint
+        background: fill,
+        color: fill ? color.onPastel : rank ? color.text : color.faint
       }}
     >
       {rank ?? '–'}

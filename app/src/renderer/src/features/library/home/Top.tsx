@@ -6,6 +6,7 @@
  *   Continue  the page's one card: a cover, "Step 4 of 7", the lesson, the step, the ONE primary action, and the
  *             lesson's progress as a 3 px edge along the bottom.
  */
+import { lessonKeyFor } from '../../plans/Thumb'
 import { GrowBar } from '../../plans/Motion'
 import { motion } from 'motion/react'
 import { riseIn } from '../../../core/ui/motion'
@@ -37,7 +38,7 @@ const IDEA_TONES: Tone[] = ['sky', 'lilac', 'pink']
  * prerequisite mastered, not started), named with their track ("Broadcasting in numpy"). Topped up with general ideas,
  * always three.
  */
-export function pickIdeas(data: DashData | undefined): Array<{ text: string; tone: Tone }> {
+export function pickIdeas(data: DashData | undefined, ideas: readonly string[] = IDEAS): Array<{ text: string; tone: Tone }> {
   const mine: string[] = []
   for (const g of groupTracks(data)) {
     const st = nodeStates(g.track)
@@ -49,7 +50,8 @@ export function pickIdeas(data: DashData | undefined): Array<{ text: string; ton
       if (!mine.includes(text)) mine.push(text)
     }
   }
-  const [lead, ...rest] = IDEAS
+  // `ideas`: the quick questions' lessons when the learner answered them (Home), else the catalog's.
+  const [lead, ...rest] = ideas.length ? ideas : IDEAS
   return [lead, ...mine.slice(0, 2), ...rest]
     .filter((t, i, all) => all.indexOf(t) === i)
     .slice(0, 3)
@@ -188,7 +190,7 @@ export function ContinueCard({ view, action, menu }: { view: ContView; action: R
   return (
     <motion.section {...riseIn} aria-labelledby="home-continue" data-home-hero data-lesson-menu-card={menu ? '' : undefined} className="mg-lift relative flex flex-wrap items-center overflow-hidden" style={{ ...card, borderRadius: 16, padding: 16, columnGap: 22, rowGap: 16 }}>
       <span className="shrink-0" style={{ width: 'min(240px, 100%)' }}>
-        <Cover kind={view.cover} seed={view.seed} width="100%" radius={12} />
+        <Cover kind={view.cover} seed={view.seed} lesson={lessonKeyFor(view.title) ?? null} width="100%" radius={12} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 200, gap: 10 }}>
         <span style={{ fontSize: T.small, fontWeight: 600, color: color.label, fontVariantNumeric: 'tabular-nums' }}>{view.kicker}</span>

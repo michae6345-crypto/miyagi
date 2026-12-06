@@ -25,7 +25,7 @@ Modifier tab"), and drops OCR checks from steps the real state already proves (O
 | **VS Code** | yes | Companion extension (`vscode-ext/`, `server/workspace/vscode_ext.py`): open folder and file, unsaved buffer, cursor, the terminal's last command with exit code and output. Files on disk, AX editor text, OCR as fallbacks. | 4 | Lesson folder opened by `code -n`; the extension's install is still manual (README "Install") |
 | **Jupyter** (in VS Code) | under VS Code | The saved `.ipynb` (`server/checks/notebook.py`): every cell's source, outputs, errors, run order, kernel. Notebook lessons autosave. | 3 (live via VS Code) | VS Code on the lesson folder |
 | **Jupyter in the browser** (JupyterLab, Notebook) (new) | under VS Code | The lesson's notebook open in the browser, through the local Jupyter server's REST API (`server/workspace/jupyter_live.py`): its cells and outputs as last saved, wherever it is saved, and the kernel's state now (a busy kernel holds output checks instead of failing them). | 3 for cells, 4 for kernel state | none needed |
-| **Terminal** | under VS Code | VS Code: the companion's `command_end` (command + exit code + output). Terminal.app / iTerm2 (new): an opt-in shell hook (`server/workspace/shell_hook.py`) gives every command, its exit code and folder, during lessons only, through the same `command_end` path; output still from OCR / AX (`server/screen/ax.py`, `server/checks/blocks.py`). | 4 in VS Code; 4 for commands + exit codes in Terminal.app with the hook, 1 without | Settings › Apps › Read Terminal commands (adds one line to `~/.zshrc`) |
+| **Terminal** | under VS Code | VS Code: the companion's `command_end` (command + exit code + output). Terminal.app / iTerm2 (new): an opt-in shell hook (`server/workspace/shell_hook.py`) gives every command, its exit code and folder, during lessons only, through the same `command_end` path; output still from OCR / AX (`server/screen/ax.py`, `server/checks/blocks.py`). | 4 in VS Code; 4 for commands + exit codes in Terminal.app with the hook, 1 without | VS Code app page › Terminal app › Turn on (adds one line to `~/.zshrc`) |
 | **Blender** | yes | miyagi bridge add-on (`blender-addon/`): live scene, operators, UI geometry; headless dump after a save as fallback (`server/checks/scene_refresh.py`). | 4 | "Open in Blender" makes the .blend and opens it with the bridge loaded (`server/orchestrator/open_in_app.py`) |
 | **Excel** (new) | yes | The saved workbook cell by cell (`server/checks/sheets.py`): values, formulas in Excel spelling, cached results, every sheet. | 3 | "Open in Excel" makes the workbook in the lesson folder and opens it (new) |
 | **LibreOffice Calc** (new, engine only) | no | Same reader, `.ods` included (LibreOffice formulas converted to Excel spelling). | 3 | "Open in LibreOffice" (new) |
@@ -93,18 +93,9 @@ in the app's honest depth line (`features/apps/model.ts`), Settings › Apps and
 | Godot | 1 | 3 (+ one-click open) | Saved scenes, resources, project settings, scripts. |
 | Docker | 1 | 4 | Containers, images, compose services, volumes, networks. |
 
-1. **Terminal shell hook** (`server/workspace/shell_hook.py`, `app/src/main/features/shellHook.ts`,
-   `features/settings/v4/TerminalHook.tsx`).
-   - The engine writes `~/.miyagi/shell-hook.zsh` / `.bash` (zsh: `preexec` + `precmd`; bash: `PROMPT_COMMAND` reading
-     history, no DEBUG trap). They append `{ev, cmd, exit, cwd, t, t0, pid, term}` JSON lines to `~/.miyagi/shell.log`
-     only while `~/.miyagi/lesson.on` names a live engine (builtins only: no process per prompt).
-   - Consent: Settings › Apps › Terminal › "Read Terminal commands" (off by default). On adds ONE guarded line to
-     `~/.zshrc` (and `~/.bash_profile` for bash users), off removes it; symlinked dotfiles are written through. Nothing
-     else writes rc files.
-   - `lesson.ready` makes an empty 0600 log and the marker; `lesson.ended` (and engine exit) deletes both.
-   - `pump()` turns log lines into the companion's `command_start` / `command_end` events (`source: "shell"`), so
-     `session._need_run`, `terminal_run.live_start` (a server still running) and the hidden-terminal checks use them
-     unchanged. VS Code's own terminal stays with the companion when it reports (no double count).
+1. **Terminal shell hook**: built in parallel by the "app integrations" session (commit 0967ed89, founder decision
+   3 below: `server/workspace/shell_hook.py`, `app/src/main/features/shellhook.ts`, the consent screen on the VS
+   Code app page). This branch's own version was dropped at the merge so there is one hook, not two.
 2. **Jupyter in the browser** (`server/workspace/jupyter_live.py`, `server/checks/notebook.parse_notebook`).
    - Servers from Jupyter's runtime files (`jpserver-*.json`, `nbserver-*.json`), else `jupyter server list --json`;
      localhost only, the server's own token, no proxy, no redirects. Only notebooks with an open session are listed,
@@ -123,10 +114,10 @@ in the app's honest depth line (`features/apps/model.ts`), Settings › Apps and
    - A `file_contains` on `docker-state.txt` refreshes it first (at most once a second), like Blender's scene dump.
      The lesson builder gets `DOCKER_GUIDE`.
 
-Tests: `server/workspace/tests/test_shell_hook.py` (real bash and zsh), `test_jupyter_live.py` (a real Jupyter Server
+Tests: `test_jupyter_live.py` (a real Jupyter Server
 and ipykernel), `server/checks/tests/test_godot.py`, `server/workspace/tests/test_docker_state.py` (real Docker:
 containers, an exit code, a compose project), new cases in `test_open_in_app.py` and `test_app_lesson.py`;
-`app/test/shellHook.test.ts`, new cases in `app/test/integrations.test.ts`.
+new cases in `app/test/integrations.test.ts`.
 
 Not built: **RStudio** and **Arduino**. Their catalog lessons are mostly `run` steps whose evidence is RStudio's
 console or the board, so a file reader alone would not move them off screen only (see "Next apps").
@@ -172,9 +163,9 @@ reads it); Remove takes it out. Nothing is read until the learner connects it.
 Polling is gentle: Sheets every 5 s, Notion and Onshape every 15 s (Notion allows about 3 calls a second; some Onshape
 plans cap API calls a year), and only while a check reads the file.
 
-**Fixed on the way:** the app starts the engine with `MIYAGI_HOME=~/miyagi/engine`, which the shell hook and the new
-modules had used to mean `~/.miyagi`: the hook would have logged into the wrong folder. The override is now
-`MIYAGI_DOT_DIR` (`test_shell_hook.py::test_the_apps_engine_home_never_moves_dot_miyagi`, `app/test/connections.test.ts`).
+**Fixed on the way:** the app starts the engine with `MIYAGI_HOME=~/miyagi/engine`, which the new modules had used
+to mean `~/.miyagi`: connections, the Chrome profile and the Figma plugin would have landed in the wrong folder. The override is now
+`MIYAGI_DOT_DIR` (`server/workspace/tests/test_dot_dir.py`, `app/test/connections.test.ts`).
 
 ## Verified with the real apps (Dec 6, Linux cloud container)
 
@@ -202,8 +193,8 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
 - **Screen-only checks** (OCR with Vision, Accessibility, the VS Code window binding): macOS only.
 - **FreeCAD and Fusion exports** from the real apps.
 - **zsh shell integration** in VS Code's terminal (bash was tested).
-- **The Terminal hook on macOS**: Terminal.app and iTerm2 with the Mac's zsh (and bash 3.2's `PROMPT_COMMAND`), the
-  Settings toggle in the Electron build.
+- **The Terminal hook on macOS** (decision 3 below): Terminal.app and iTerm2 with the Mac's zsh, the consent screen
+  in the Electron build.
 - **Godot**: a scene saved by the real editor, and Open in Godot with the cask's `Godot.app`.
 - **Docker Desktop**: its socket at `~/.docker/run/docker.sock`.
 
@@ -215,7 +206,7 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
   a public Notion integration and an Onshape OAuth app registered by miyagi (and their review).
 - **Secrets at rest**: `~/.miyagi/connections.json` is plain JSON (0600) so the Python engine can read it, like
   `~/.miyagi/engine-tokens`. Moving it to the Keychain needs the engine to read the Keychain.
-- **Terminal consent in the lesson**: today the only consent step is the Settings toggle. A one-tap card when a
+- **Terminal consent in the lesson**: today the consent screen is on the VS Code app page. A one-tap card when a
   Terminal lesson starts would need a new card action in `shared/contracts/` (a contract PR).
 - **Every catalog app is a supported app now** (sidebar, picker, plan pages). Godot, Docker, Unity, Xcode, RStudio,
   Arduino, Figma, Google Sheets and Onshape have not run on a Mac yet; "Still needs a run on the Mac" lists what to try.
@@ -225,3 +216,34 @@ Microsoft Excel (Mac / Windows only), and FreeCAD (not installable in this conta
 ## Core requests (app)
 
 - `godotengine.org/download` on main's setup list (`main/safeOpen.ts SETUP_PAGES`), so Godot gets a Get button.
+
+## Founder decisions (Dec 6)
+
+1. **Excel ships as a supported app**, after one Excel lesson on the Mac (steps below).
+2. **Google Sheets waits until after launch.** It stays "Soon" (screen only). After launch: a read-only
+   `spreadsheets.readonly` scope on Google sign-in, new consent copy, Google's verification, then the Sheets API feeds
+   the same `sheets.py` view.
+   **Update, Dec 6 (Adrian):** Sheets ships now WITHOUT any Google sign-in scope: the learner shares the sheet
+   "Anyone with the link" and pastes the link (third pass above). The OAuth route for private sheets still waits
+   until after launch, as decided.
+3. **Terminal.app gets exact checks behind a consent screen. Built:**
+   - Consent: VS Code app page > "Terminal app" (`features/apps/TerminalChecks.tsx`). Turn on shows exactly what
+     changes ("Add one line to ~/.zshrc?", what is noted and when); only Allow installs. Turn off removes it.
+   - Install: `app/src/main/features/shellhook.ts` writes `~/.miyagi/shell/hook.zsh` and one marked block in
+     `~/.zshrc` (backed up first, symlinks kept, idempotent). zsh only (macOS's default); bash and fish are told so.
+   - Engine: `server/workspace/shell_hook.py` + `Engine._shell_loop`: the hook records only while a lesson runs, the
+     log is emptied when it ends, each command goes in as a `command_end` (same grading as VS Code's terminal).
+   - Tested with a real zsh 5.9: records exit codes, folders, multi-line and UTF-8 commands; nothing outside a
+     lesson; Turn off leaves `.zshrc` byte for byte as it was. A lesson's run step passes on a Terminal run, fails on
+     a crash, ignores runs in other folders or from before the step.
+
+### The Mac test for Excel (about 10 minutes)
+
+1. Build the app from this branch and open it with Excel installed.
+2. Library > Browse plans > Intro to Excel > Start plan. The first lesson is "Enter a budget in cells and ranges".
+3. The setup card should say "Excel is ready · Open budget.xlsx in Excel?". Press Open in Excel: Excel opens an
+   empty workbook named budget.xlsx (in `~/miyagi/lessons/...`).
+4. Do the step in Excel and press Cmd+S. The step should turn green within a few seconds of the save.
+5. In the next lesson, type a formula and fill it down (drag the corner). It should pass on every row.
+
+If step 3 or 4 fails, send the engine log (`[open_in_app]` and the check rows); the fix is small either way.

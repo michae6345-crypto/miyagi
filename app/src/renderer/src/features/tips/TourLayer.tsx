@@ -35,10 +35,13 @@ import { CoachMark, MARK_W } from './CoachMark'
 import { place, type Rect } from './place'
 import { endTour, goToMark, nextMark, useTour } from './tourStore'
 import { planMark, SAMPLE, TOUR, type TourTarget } from './tourMarks'
+import { useSkin } from '../buddy/skin'
 
-const TARGETS = ['steps', 'check', 'help', 'keys'] as const
+const TARGETS = ['step', 'steps', 'check', 'help', 'hide', 'keys'] as const
 /** How often the sample's parts are measured while the tour is open (they move as the panel springs in). */
 const MEASURE_MS = 250
+/** Air between the outline and the thing it rings. */
+const RING_PAD = 5
 
 type Rects = Partial<Record<TourTarget | 'panel', Rect>>
 const sameRects = (a: Rects, b: Rects): boolean => {
@@ -84,7 +87,7 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
       transition={enter(0, fade.slow)}
     >
       <GlassCard hit surface="panel" width={dock.w} className="flex flex-col">
-        <div data-tour="steps">
+        <div>
           <div className="flex items-center gap-[8px]" style={{ padding: '12px 12px 0 20px' }}>
             <MiyagiMark size={20} />
             <span className="flex-1 truncate" style={{ fontFamily: font.brand, fontSize: type2.body, fontWeight: 600, letterSpacing: '-0.02em', color: color.text }}>
@@ -99,7 +102,7 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
               <span className="truncate">{SAMPLE.title}</span>
               <span style={{ fontSize: type2.micro, fontWeight: 600, color: color.text, padding: '1px 7px', borderRadius: radius2.round, background: fill.navActive }}>Sample</span>
             </span>
-            <div className="flex items-center gap-[12px]">
+            <div data-tour="steps" className="flex items-center gap-[12px] self-start">
               <StepDots total={SAMPLE.total} current={0} passed={[]} />
               <span className="whitespace-nowrap" style={{ fontSize: type2.xs, color: color.label }}>
                 Step 1 of {SAMPLE.total}
@@ -108,7 +111,7 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
           </div>
         </div>
         <Rule />
-        <div className="flex flex-col" style={{ padding: '20px 20px 16px' }}>
+        <div data-tour="step" className="flex flex-col" style={{ padding: '20px 20px 16px' }}>
           <h2 className="m-0" style={{ fontSize: type2.xl, lineHeight: '24px', fontWeight: 600, letterSpacing: '-0.01em', color: color.text }}>
             {SAMPLE.step}
           </h2>
@@ -140,9 +143,13 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
             ]}
           />
         </div>
-        <div data-tour="keys" className="flex items-center gap-[4px]" style={{ padding: '0 12px 12px 14px', fontSize: type2.xs, color: color.label }}>
-          <KeyItem k="dismiss" label="hide" />
-          <KeyItem k="launcher" label={askLabel} />
+        <div className="flex items-center gap-[4px]" style={{ padding: '0 12px 12px 14px', fontSize: type2.xs, color: color.label }}>
+          <span data-tour="hide" className="flex">
+            <KeyItem k="dismiss" label="hide" />
+          </span>
+          <span data-tour="keys" className="flex">
+            <KeyItem k="launcher" label={askLabel} />
+          </span>
           <span className="flex-1" />
           <KeyItem k="back" label="Back" keyFirst={false} />
         </div>
@@ -152,6 +159,7 @@ function SamplePanel({ x, y }: { x: number; y: number }): ReactNode {
 }
 
 export function TourLayer({ layout }: { layout: Layout }): ReactNode {
+  const skin = useSkin()
   const open = useTour((s) => s.open)
   const index = useTour((s) => s.index)
   const lessonOn = useLesson((s) => !!s.lesson)
@@ -231,15 +239,18 @@ export function TourLayer({ layout }: { layout: Layout }): ReactNode {
     else if (plan?.kind === 'end') endTour({ seen: false }) // nothing could be shown: still owed
   }, [plan?.kind, plan?.kind === 'skip' ? plan.to : -1]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The card's own size, so it sits beside its target, never over it (Dec 6: the card was measured as 0 x 0 and its
+  // corner landed on the target's middle). A callback ref: the card mounts after AnimatePresence lets the last one go.
+  const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
-    const el = card.current
+    const el = cardEl
     if (!el) return
     const measure = (): void => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [open, index])
+  }, [cardEl])
 
   const mark = plan?.kind === 'show' ? TOUR[index] : undefined
   const pillRect: Rect = island.visible && island.w > 0 ? { x: island.x, y: island.y, w: island.w, h: island.h } : { x: layout.width / 2 - 100, y: 8, w: 200, h: 34 }
@@ -250,9 +261,25 @@ export function TourLayer({ layout }: { layout: Layout }): ReactNode {
   return (
     <div ref={root} className="pointer-events-none absolute inset-0" data-tour-layer={open ? mark?.id : undefined}>
       <AnimatePresence>{open && <SamplePanel key="panel" x={panelX} y={panelY} />}</AnimatePresence>
+      {/* The exact thing bon is talking about, outlined in bon's color (gone with the card). */}
+      <AnimatePresence>
+        {open && mark && at && target && mark.target !== 'island' && (
+          <motion.div
+            key={`ring-${mark.id}`}
+            aria-hidden
+            data-tour-ring={mark.target}
+            className="pointer-events-none absolute"
+            style={{ left: target.x - RING_PAD, top: target.y - RING_PAD, width: target.w + RING_PAD * 2, height: target.h + RING_PAD * 2, borderRadius: radius2.card, boxShadow: `0 0 0 2px ${skin.stroke}` }}
+            initial={{ opacity: 0, scale: 1.06 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, transition: fade.out }}
+            transition={enter()}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence mode="wait">
         {open && mark && at && (
-          <div key={mark.id} className="pointer-events-none absolute" style={{ left: at.x, top: at.y }}>
+          <div key={mark.id} ref={setCardEl} className="pointer-events-none absolute" style={{ left: at.x, top: at.y }}>
             <CoachMark
               ref={card}
               title={mark.title}

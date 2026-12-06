@@ -454,7 +454,7 @@ class ActivityBody(BaseModel):
 
 # --------------------------------------------------------------------------- the router
 
-def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str | None], bool],
+def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[Request], bool],
                 clock: Callable[[], float] = time.time) -> tuple[APIRouter, SocialStore]:
     """The /v1/social router and its store. `verifier` None: every route answers 503 social_unavailable."""
     st = SocialStore(db_path, clock)
@@ -886,7 +886,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
     # ---- admin ---------------------------------------------------------------
     @r.get("/admin/reports")
     async def admin_reports(request: Request):
-        if not admin_ok(request.headers.get("x-admin-token")):
+        if not admin_ok(request):
             return err(401, "unauthorized", "Admin token required.")
         rows = st.q("SELECT r.*, t.pid AS target_pid, t.name AS target_name FROM social_reports r "
                     "LEFT JOIN social_profiles t ON t.account = r.target WHERE r.closed = 0 ORDER BY r.id DESC LIMIT 200")
@@ -895,7 +895,7 @@ def make_router(db_path: str, verifier: Verifier | None, admin_ok: Callable[[str
 
     @r.post("/admin/hide/{pid}")
     async def admin_hide(pid: str, request: Request):
-        if not admin_ok(request.headers.get("x-admin-token")):
+        if not admin_ok(request):
             return err(401, "unauthorized", "Admin token required.")
         st.q("UPDATE social_profiles SET hidden = 1 WHERE pid = ?", (pid,))
         return {"ok": True}

@@ -6,6 +6,7 @@
  *               installed / unknown  Start <plan> (Continue <plan> when the learner has it going). It opens the app.
  *               not installed        Get <app> (where main's setup list allows its page) and I have it.
  *   path      the start plan's first five lessons as a path (plans/Path); a node opens the lesson card
+ *   terminal  VS Code only: exact Terminal.app checks, asked for first (TerminalChecks.tsx, Dec 6)
  *   yours     the learner's own lessons and plans in this app
  *   more      the app's other plans, as picture cards
  *   make      make your own in this app: from a video, or from a goal (the two plan dialogs)
@@ -21,7 +22,7 @@ import { start as startSaved, useLibrary } from '../library/store'
 import { openLessonCard } from '../lesson-card/store'
 import { PLANS, START_HERE, type CatalogPlan } from '../plans/catalog'
 import { openDialog, showPlan, showPlans, startNext, startPlan, usePlans } from '../plans/store'
-import { artFor, Thumb, type Art } from '../plans/Thumb'
+import { artFor, lessonKeyFor, Thumb, type Art } from '../plans/Thumb'
 import { artOfItem } from '../launcher/art'
 import { CardGrid, meta, MoreLink, PlanCard, TableRow, useWidth } from '../plans/ui'
 import { LessonPath } from '../plans/Path'
@@ -30,6 +31,7 @@ import { PageHeader } from '../shell/ui'
 import { appContent, appMeta, resumeLesson, type AppContent, type InstallState } from './model'
 import { getApp, markHave, useAppStates } from './store'
 import { StateLine } from './ui'
+import { TerminalChecks } from './TerminalChecks'
 
 /** The start plan's lessons the page shows (the mock's five). */
 const FIRST_LESSONS = 5
@@ -93,6 +95,7 @@ export function AppPage({ id }: { id: string }): ReactNode {
       </div>
 
       {start && <FirstLessons plan={start} mine={startMine} />}
+      {id === 'vscode' && <TerminalChecks />}
       <Yours c={c} />
       <More c={c} cols={cols} />
       <MakeYourOwn name={c.name} />
@@ -110,7 +113,7 @@ function Resume({ item, app, seed }: { item: LibraryItem; app: string; seed?: st
   return (
     <section data-app-resume={item.id} aria-label={`Continue ${item.title}`} className="flex flex-wrap items-center" style={{ gap: '16px 22px', padding: 16, borderRadius: radius2.group, background: surface.row, boxShadow: `inset 0 0 0 1px ${surface.border}` }}>
       <span className="shrink-0" style={{ width: 'min(200px, 100%)' }}>
-        <Thumb art={lessonArt(item)} seed={seed} w="100%" radius={radius2.card} />
+        <Thumb art={lessonArt(item)} seed={seed} lesson={lessonKeyFor(item.title) ?? null} w="100%" radius={radius2.card} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col" style={{ minWidth: 200, gap: 8 }}>
         <span style={{ ...meta, fontWeight: 600 }}>Pick up where you left off in {app}</span>

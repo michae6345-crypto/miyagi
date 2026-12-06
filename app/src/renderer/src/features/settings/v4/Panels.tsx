@@ -10,7 +10,9 @@
 import { stagePrefs, useStagedPrefs } from '../draft'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { openOnboarding } from '../../../core/surfaces'
+import { openLibrary, openOnboarding } from '../../../core/surfaces'
+import { summary as quizSummary } from '../../onboarding-quiz/model'
+import { askQuizAgain, useQuiz } from '../../onboarding-quiz/store'
 import { color, copy, fill, highlight, radius2, type2 } from '../../../core/theme'
 import { Keycap, QuietButton, StatusGlyph, Toggle } from '../../../core/ui/atoms'
 import { useKey, useTaken } from '../../../core/keys'
@@ -33,7 +35,6 @@ import { IslandRow } from '../sections/General'
 import { Group, Note, OnWord, Plain, Row } from '../ui'
 import type { KeysView } from '../keys'
 import { DeleteAccount } from '../sections/Privacy'
-import { TerminalHookRow } from './TerminalHook'
 import { ConnectionsGroup } from './Connections'
 import { APP_GROUPS, APPS, appCaption, clearCache, clearHistory, size, tryInvoke, useYourData, type AppRow } from './data'
 import { isElectron } from '../../../bridge'
@@ -175,6 +176,7 @@ export function General4(): ReactNode {
             <SettingRowById id="sidebar-status" caption="The Ready line at the foot of the sidebar." />
             <SettingRowById id="reset-tips" caption="See the first-run tips again." />
             <Row label="Show me around" caption="A short tour of the pill and the launcher." right={<QuietButton label="Start" onClick={showMeAround} />} />
+            <QuizRow />
             <Row label={`Set up ${copy.name}`} caption="Check permissions and VS Code again." right={<QuietButton label="Open setup" onClick={() => void openOnboarding()} />} />
           </Group>
           <AmbientSettings />
@@ -188,6 +190,18 @@ export function General4(): ReactNode {
       }
     />
   )
+}
+
+/**
+ * What the learner told the first run's quick questions (features/onboarding-quiz): their answers in a few words, and
+ * Change, which shows the questions again over home (in the home window; from another window it opens home first).
+ */
+function QuizRow(): ReactNode {
+  const answers = useQuiz((s) => s.answers)
+  const change = (): void => {
+    if (!askQuizAgain()) void openLibrary()
+  }
+  return <Row label="What you’re learning" caption={quizSummary(answers)} right={<QuietButton label="Change" onClick={change} />} />
 }
 
 // ---- Apps ------------------------------------------------------------------------------------------------------------
@@ -217,7 +231,6 @@ function AppGroupRows({ group, health }: { group: (typeof APP_GROUPS)[number]; h
       {APPS.filter((a) => a.group === group).map((a) => (
         <div key={a.id} data-app={a.id}>
           <Row label={a.name} caption={appCaption(a)} right={<AppStatus app={a} item={health[a.id]} />} />
-          {a.id === 'terminal' ? <TerminalHookRow /> : null}
         </div>
       ))}
     </Group>

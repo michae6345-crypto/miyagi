@@ -1,6 +1,6 @@
 /**
  * Feature: social. The Friends page (docs/SOCIAL.md section 1), v4 like Library and Progress. Every person is their bon,
- * all in one shared color, and the words are few (founder, Dec 6).
+ * in the color they picked, and the words are few (founder, Dec 6).
  *
  *   Requests   people who entered your code: Accept, or Decline (silent: they only ever see "Requested")
  *   Friends    their bon, name, last message, and a pill of this week's steps in their color; an ink dot for unread
@@ -238,7 +238,7 @@ function AddRail(): ReactNode {
           }}
         >
           <div className="flex w-full items-center gap-[12px]">
-            <BonOnly level={mine.level} size={64} mood="happy" />
+            <BonOnly bon={mine} size={64} mood="happy" />
             <span className="flex min-w-0 flex-col">
               <span style={{ ...v4type.row, fontSize: 15 }}>{me.name}</span>
               <span style={{ ...v4type.meta, color: color.label }}>Your code</span>

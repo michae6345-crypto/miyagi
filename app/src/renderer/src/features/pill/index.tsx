@@ -293,7 +293,7 @@ function Building(): ReactNode {
       <span role="status" className="sr-only">
         {stage}
       </span>
-      <MiyagiMark size={16} className="mr-[8px]" />
+      <MiyagiMark size={16} depth className="mr-[8px]" />
       {/* Never cut mid-word (item 9): the slot is always as wide as the stage's words; the island springs around it. */}
       <FitSwap id={text}>{text}</FitSwap>
       {/* Building: the spinner where the count will be. Set (Michael's audit A5): static, the gray dot only, no spinner, no line. */}
@@ -571,7 +571,7 @@ function NoticeLine(): ReactNode {
       style={{ color: color.text }}
       data-notice={n?.tone}
     >
-      <MiyagiMark size={16} className="mr-[8px]" />
+      <MiyagiMark size={16} depth className="mr-[8px]" />
       <SwapText id={n?.text ?? ''}>
         <span className="block max-w-[380px] truncate">{n?.text}</span>
       </SwapText>
@@ -586,7 +586,7 @@ function NoticeLine(): ReactNode {
 function SavedLine(): ReactNode {
   return (
     <div role="status" className="flex h-[34px] items-center whitespace-nowrap pl-[13px] pr-[6px] text-[13px] font-medium" style={{ color: color.text }} data-saved>
-      <MiyagiMark size={16} className="mr-[8px]" />
+      <MiyagiMark size={16} depth className="mr-[8px]" />
       <span>{LESSON_SAVED}</span>
       <span style={{ color: color.label }}>&nbsp;·&nbsp;</span>
       <motion.button
@@ -655,7 +655,7 @@ function StatusEar(): ReactNode {
  * blooms once on every real pass and leans toward what bon points at. Same brand tree, same 16 px, in color.
  */
 function BonEar(): ReactNode {
-  return <Buddy size={16} />
+  return <Buddy size={16} depth />
 }
 
 /** A build in flight: the spinner. */

@@ -7,7 +7,7 @@
  *            COMPACT_W (the window's minimum is 560) the strip shows only the current step's label, the others as
  *            ticks and dots, so it never runs into "Set up later".
  *   body     intro (the whole window) → Sign in → consent (what miyagi sends, the "I agree" checkbox; R05, R06)
- *            → guided setup → You're ready (or Review setup when something the learner can fix is left). Consent
+ *            → a few quick questions (onboarding-quiz, once per Mac; also from Settings, over home) → guided setup → You're ready (or Review setup when something the learner can fix is left). Consent
  *            has no "Set up later": no prompt and no capture come before it.
  *
  * The views are the features' own (onboarding Intro / Guided / Ready / Checklist, auth Login), in flow mode: no
@@ -31,6 +31,7 @@ import { color, type2, v4c } from '../../../core/theme'
 import { beat, fade } from '../../../core/ui/motion'
 import { Keycap } from '../../../core/ui/Keycap'
 import { Login } from '../../auth/Login'
+import { Quiz } from '../../onboarding-quiz/Quiz'
 import { Checklist } from '../../onboarding/Checklist'
 import { Consent } from '../../onboarding/Consent'
 import { Guided } from '../../onboarding/Guided'
@@ -42,7 +43,7 @@ import { markDone, noteSetupShown, useOnboarding } from '../../onboarding/store'
 import { arriveDelay, layerIn, layerOut, leave, screenOut } from './motion'
 import { Strip } from './Strip'
 import './web'
-import { backToSetup, endConsent, endIntro, endLogin, finishFlow, flowCovers, leaveAgain, toReady, useFlow } from './store'
+import { backToSetup, endConsent, endIntro, endLogin, endQuiz, finishFlow, flowCovers, leaveAgain, toReady, useFlow } from './store'
 
 /** Below this window width the strip is compact (current label, ticks and dots). */
 const COMPACT_W = 760
@@ -124,7 +125,7 @@ export function FlowLayer({ width, height }: { width: number; height: number }):
     >
       <motion.div data-flow-screen className="flex h-full w-full select-none flex-col" initial={false} animate={{ opacity: leaving ? 0 : 1 }} transition={screenOut}>
         <header data-drag className="mg-flow-head relative flex shrink-0 items-center justify-center">
-          {!intro && <Strip phase={phase} step={phase === 'setup' ? step : undefined} rows={rows} skipped={skipped} mark={!leaving && !again} compact={width < COMPACT_W} />}
+          {!intro && !(again && phase === 'quiz') && <Strip phase={phase} step={phase === 'setup' ? step : undefined} rows={rows} skipped={skipped} mark={!leaving && !again} compact={width < COMPACT_W} />}
           <AnimatePresence>
             {again ? (
               <motion.button
@@ -176,6 +177,11 @@ export function FlowLayer({ width, height }: { width: number; height: number }):
             {phase === 'consent' && (
               <View key="consent" id="consent">
                 <Consent chrome="flow" enterDelay={arriveDelay} onDone={endConsent} />
+              </View>
+            )}
+            {phase === 'quiz' && (
+              <View key="quiz" id="quiz">
+                <Quiz chrome="flow" again={again} onDone={endQuiz} />
               </View>
             )}
             {phase === 'setup' && (

@@ -61,3 +61,11 @@ export const isCalm = (kind: PanelKind): boolean => calm.has(kind)
  * ears) and holding a calm panel.
  */
 export const gradientOn = (open: boolean, h: number, kind: PanelKind): boolean => open && h >= SHORT_OPEN_H && isCalm(kind)
+
+const blocked = new Set<string>(BLOCKED_PANELS)
+/**
+ * The resting pill's hint of bon's color (the founder, Dec 6: "B + color"): closed, a fainter pastel at the bottom edge
+ * (theme.notchRestGradient). Never while the mode at rest warns (Not yet, an error, offline, a permission ask): those
+ * stay plain black, for the same reason as the open gradient.
+ */
+export const restTintOn = (open: boolean, kind: PanelKind): boolean => !open && !blocked.has(kind)
