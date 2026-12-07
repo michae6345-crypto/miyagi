@@ -1,0 +1,539 @@
+{
+ "format": "miyagi-unreal 1",
+ "project": "MyFirstLevel",
+ "engine": "5.4.4-35576357+++UE5+Release-5.4",
+ "level": "/Game/Maps/Intro",
+ "dirty": false,
+ "maps": {
+  "game_default": "/Game/Maps/Intro",
+  "editor_startup": "/Game/Maps/Intro"
+ },
+ "selected": [
+  "BP_Door"
+ ],
+ "actors": [
+  {
+   "label": "Floor",
+   "name": "Floor",
+   "class": "StaticMeshActor",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "StaticMeshComponent0",
+     "class": "StaticMeshComponent",
+     "mesh": "/Engine/MapTemplates/SM_Template_Map_Floor",
+     "materials": [
+      "/Engine/MapTemplates/Materials/MI_Template_Grid_Gray"
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "DirectionalLight",
+   "name": "DirectionalLight_0",
+   "class": "DirectionalLight",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    400
+   ],
+   "rotation": [
+    -12.0,
+    -60.0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "LightComponent0",
+     "class": "DirectionalLightComponent",
+     "intensity": 10.0,
+     "color": "#FFFFFF",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "SkyLight",
+   "name": "SkyLight_0",
+   "class": "SkyLight",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "SkyLightComponent0",
+     "class": "SkyLightComponent",
+     "intensity": 1.0,
+     "color": "#FFFFFF",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "SkyAtmosphere",
+   "name": "SkyAtmosphere_0",
+   "class": "SkyAtmosphere",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "SkyAtmosphereComponent",
+     "class": "SkyAtmosphereComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "ExponentialHeightFog",
+   "name": "ExponentialHeightFog_0",
+   "class": "ExponentialHeightFog",
+   "folder": "",
+   "location": [
+    -560,
+    -20,
+    -60
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "HeightFogComponent0",
+     "class": "ExponentialHeightFogComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "VolumetricCloud",
+   "name": "VolumetricCloud_0",
+   "class": "VolumetricCloud",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "VolumetricCloudComponent",
+     "class": "VolumetricCloudComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "PlayerStart",
+   "name": "PlayerStart_0",
+   "class": "PlayerStart",
+   "folder": "",
+   "location": [
+    -400,
+    0,
+    92
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "CollisionCapsule",
+     "class": "CapsuleComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "Crate",
+   "name": "StaticMeshActor_1",
+   "class": "StaticMeshActor",
+   "folder": "Props",
+   "location": [
+    200,
+    0,
+    50
+   ],
+   "rotation": [
+    0,
+    45,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "StaticMeshComponent0",
+     "class": "StaticMeshComponent",
+     "mesh": "/Engine/BasicShapes/Cube",
+     "materials": [
+      "/Game/Materials/M_Crate"
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "Pillar",
+   "name": "StaticMeshActor_2",
+   "class": "StaticMeshActor",
+   "folder": "Props",
+   "location": [
+    -200,
+    0,
+    100
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    2
+   ],
+   "components": [
+    {
+     "name": "StaticMeshComponent0",
+     "class": "StaticMeshComponent",
+     "mesh": "/Engine/BasicShapes/Cylinder",
+     "materials": [
+      "/Game/Materials/MI_Pillar"
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "Lamp",
+   "name": "PointLight_0",
+   "class": "PointLight",
+   "folder": "Lights",
+   "location": [
+    200,
+    0,
+    250
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "LightComponent0",
+     "class": "PointLightComponent",
+     "intensity": 8.0,
+     "color": "#FFA040",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "BP_Door",
+   "name": "BP_Door_C_0",
+   "class": "BP_Door_C",
+   "folder": "",
+   "location": [
+    400,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "DefaultSceneRoot",
+     "class": "SceneComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "DoorMesh",
+     "class": "StaticMeshComponent",
+     "mesh": "/Engine/BasicShapes/Cube",
+     "materials": [
+      "/Engine/BasicShapes/BasicShapeMaterial"
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      150
+     ]
+    },
+    {
+     "name": "Trigger",
+     "class": "BoxComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      -150,
+      0,
+      100
+     ]
+    }
+   ],
+   "blueprint": "/Game/Blueprints/BP_Door"
+  }
+ ],
+ "truncated": false,
+ "blueprints": [
+  {
+   "path": "/Game/Blueprints/BP_Door",
+   "parent": "Actor",
+   "components": [
+    {
+     "name": "DefaultSceneRoot",
+     "class": "SceneComponent"
+    },
+    {
+     "name": "DoorMesh",
+     "class": "StaticMeshComponent"
+    },
+    {
+     "name": "Trigger",
+     "class": "BoxComponent"
+    }
+   ],
+   "variables": []
+  }
+ ],
+ "materials": [
+  {
+   "path": "/Game/Materials/M_Crate",
+   "kind": "material",
+   "base_color": {
+    "kind": "parameter",
+    "name": "Color",
+    "hex": "#C08040"
+   }
+  },
+  {
+   "path": "/Game/Materials/MI_Pillar",
+   "kind": "instance",
+   "parent": "/Game/Materials/M_Crate",
+   "vectors": {
+    "Color": "#2040FF"
+   },
+   "scalars": {}
+  }
+ ],
+ "play": {
+  "active": false,
+  "sessions": 2,
+  "player_start": true,
+  "walked": 640.5,
+  "changes": [
+   {
+    "actor": "BP_Door",
+    "component": "DoorMesh",
+    "what": "turned",
+    "from": [
+     0,
+     0,
+     0
+    ],
+    "to": [
+     0,
+     90,
+     0
+    ]
+   }
+  ]
+ }
+}

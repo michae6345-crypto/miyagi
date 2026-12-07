@@ -1,0 +1,288 @@
+{
+ "format": "miyagi-unreal 1",
+ "project": "MyFirstLevel",
+ "engine": "5.4.4-35576357+++UE5+Release-5.4",
+ "level": "/Game/Maps/Intro",
+ "dirty": false,
+ "maps": {},
+ "selected": [],
+ "actors": [
+  {
+   "label": "Floor",
+   "name": "Floor",
+   "class": "StaticMeshActor",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "StaticMeshComponent0",
+     "class": "StaticMeshComponent",
+     "mesh": "/Engine/MapTemplates/SM_Template_Map_Floor",
+     "materials": [
+      "/Engine/MapTemplates/Materials/MI_Template_Grid_Gray"
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "DirectionalLight",
+   "name": "DirectionalLight_0",
+   "class": "DirectionalLight",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    400
+   ],
+   "rotation": [
+    -46.9,
+    -44.8,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "LightComponent0",
+     "class": "DirectionalLightComponent",
+     "intensity": 10.0,
+     "color": "#FFFFFF",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "SkyLight",
+   "name": "SkyLight_0",
+   "class": "SkyLight",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    300
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "SkyLightComponent0",
+     "class": "SkyLightComponent",
+     "intensity": 1.0,
+     "color": "#FFFFFF",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "SkyAtmosphere",
+   "name": "SkyAtmosphere_0",
+   "class": "SkyAtmosphere",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "SkyAtmosphereComponent",
+     "class": "SkyAtmosphereComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "ExponentialHeightFog",
+   "name": "ExponentialHeightFog_0",
+   "class": "ExponentialHeightFog",
+   "folder": "",
+   "location": [
+    -560,
+    -20,
+    -60
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "HeightFogComponent0",
+     "class": "ExponentialHeightFogComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "VolumetricCloud",
+   "name": "VolumetricCloud_0",
+   "class": "VolumetricCloud",
+   "folder": "",
+   "location": [
+    0,
+    0,
+    0
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "VolumetricCloudComponent",
+     "class": "VolumetricCloudComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "label": "PlayerStart",
+   "name": "PlayerStart_0",
+   "class": "PlayerStart",
+   "folder": "",
+   "location": [
+    -400,
+    0,
+    92
+   ],
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": [
+    {
+     "name": "CollisionCapsule",
+     "class": "CapsuleComponent",
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "location": [
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "truncated": false,
+ "blueprints": [],
+ "materials": [],
+ "play": {
+  "active": false,
+  "sessions": 0,
+  "player_start": false,
+  "walked": 0.0,
+  "changes": []
+ }
+}

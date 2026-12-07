@@ -25,6 +25,7 @@ off until the engine enables its module (server/orchestrator/main.py), like Blen
     google-sheet.xlsx   server/workspace/google_sheets.py  the learner's link-shared Google Sheet (read by sheets.py)
     notion-state.txt    server/workspace/notion_state.py   pages shared with the learner's Notion integration
     onshape-state.txt   server/workspace/onshape_state.py  the learner's newest Onshape document (their API keys)
+    unreal-state.txt    server/workspace/unreal_state.py   the miyagi script running in the Unreal Editor
 
 A module that is missing (another lane's, not merged yet) is skipped: the file then reads as it is on disk.
 """
@@ -52,6 +53,7 @@ STATE_FILES: dict[str, str] = {
     "google-sheet.xlsx": "server.workspace.google_sheets",
     "notion-state.txt": "server.workspace.notion_state",
     "onshape-state.txt": "server.workspace.onshape_state",
+    "unreal-state.txt": "server.workspace.unreal_state",
 }
 
 VIEW_MARK = "# miyagi view"

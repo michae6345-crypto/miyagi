@@ -71,6 +71,10 @@ CATALOG: dict[str, dict] = {
               "url": "https://www.figma.com/downloads/"},
     "unity": {"label": "Unity Hub", "kind": "app", "bundle": "com.unity3d.unityhub", "app": "Unity Hub", "cask": "unity-hub",
               "url": "https://unity.com/download"},
+    # MIC-144: free, but only through the Epic Games Launcher: no cask, so the card offers the download page. The editor
+    # itself lives in /Users/Shared/Epic Games/UE_5.x (Spotlight finds it by its bundle id).
+    "unreal": {"label": "Unreal Engine", "kind": "app", "bundle": "com.epicgames.UnrealEditor", "app": "UnrealEditor",
+               "url": "https://www.unrealengine.com/en-US/download"},
     # Web apps: nothing to install; the card links to them ("Open in browser").
     "openai-platform": {"label": "OpenAI Platform", "kind": "web_app", "url": "https://platform.openai.com"},
     "chatgpt": {"label": "ChatGPT", "kind": "web_app", "url": "https://chatgpt.com"},
@@ -96,6 +100,7 @@ ALIASES = {
     "postgres": "postgresql", "postgres.app": "postgresql", "psql": "postgresql", "postgresql@16": "postgresql",
     "postgresql 16": "postgresql", "postgresql server": "postgresql",
     "golang": "go", "jdk": "java", "openjdk": "java", "docker desktop": "docker", "unity hub": "unity",
+    "unreal engine": "unreal", "unreal editor": "unreal", "unrealeditor": "unreal", "epic games launcher": "unreal",
 }
 # Free desktop apps with an allowlisted Homebrew cask, free web apps, and GNU Octave (apps.py). Never overrides an
 # entry above. Licensed apps (AutoCAD, Photoshop...) are NOT catalog entries: they have no installer (apps.LICENSED).

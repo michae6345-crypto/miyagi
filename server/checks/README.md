@@ -125,6 +125,7 @@ The orchestrator (`LessonSession._settle_checks` / `_need_run`) uses three pure 
   (`node Main/Player: CharacterBody2D`, `Main/Player.script = res://player.gd`, `connection Main/Button.pressed ->
   Main._on_button_pressed`, `main scene: res://main.tscn`). Pure.
 - `docker-state.txt`: `_refresh_scene` brings it up to date from `server.workspace.docker_state` before it is read
+- `unreal-state.txt`: likewise from `server.workspace.unreal_state` (the miyagi script in the Unreal Editor posts it)
   (off unless the engine enabled it), like a Blender scene dump.
 - A notebook step reads the notebook open in a browser Jupyter first (`server.workspace.jupyter_live`, off unless
   enabled); its `Notebook.live` / `kernel_state` make a failing output check "pending: the cell is still running"

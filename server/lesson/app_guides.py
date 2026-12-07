@@ -100,11 +100,39 @@ their most recently changed document, fresh:
   "feature \d+: extrude .*depth", "feature \d+: fillet", "mate .*: revolute". Never an exact size only the video uses
   (precision_checks)."""
 
+UNREAL_GUIDE = r"""
+Unreal Engine lessons: grade the level itself. Step 1 asks the learner to turn on Edit > Plugins > "Python Editor
+Script Plugin" (restart Unreal once), then run miyagi's script: Tools > Execute Python Script... and pick
+~/.miyagi/unreal-bridge/miyagi_unreal.py. A file_contains check on "unreal-state.txt" then reads the open level, fresh:
+  unreal: connected, project "MyGame", level /Game/Maps/Intro (9 actors)    ("unreal: not connected ..." until it runs)
+  unreal: level saved                               ("unreal: level has unsaved changes")
+  unreal: game default map /Game/Maps/Intro
+  actor Crate: StaticMeshActor at (200, 0, 50) rotation (0, 45, 0) scale (1, 1, 1)
+  Crate: mesh /Engine/BasicShapes/Cube, material /Game/Materials/M_Crate
+  actor Lamp: PointLight at (200, 0, 250) rotation (0, 0, 0) scale (1, 1, 1)
+  Lamp: light intensity 8, color #FFA040
+  actor BP_Door: blueprint /Game/Blueprints/BP_Door at (400, 0, 0) rotation (0, 0, 0) scale (1, 1, 1)
+  BP_Door: component Trigger (BoxComponent)
+  blueprint /Game/Blueprints/BP_Door: parent Actor
+  blueprint /Game/Blueprints/BP_Door: component DoorMesh (StaticMeshComponent)
+  material /Game/Materials/M_Crate: base color constant #C08040
+  material instance /Game/Materials/MI_Pillar: parent /Game/Materials/M_Crate, Color #2040FF
+  play: ran 1 time, from a Player Start             ("play: never run"; "play: running" while it runs)
+  play: BP_Door DoorMesh turned (0, 0, 0 -> 0, 90, 0)
+Rotation is (pitch, yaw, roll). Actors are named by their Outliner label: ask the learner to rename what they add.
+- Step 1's check: "^unreal: connected". Then one check per fact in `checks`, short regexes on what any learner's
+  version has, never an exact number only the video uses (precision_checks): "^actor Crate: StaticMeshActor ",
+  "^Crate: mesh \S+, material /Game/\S*/M_Crate$", "^Lamp: light intensity [\d.]+, color #(?!FFFFFF)",
+  "^blueprint /Game/\S*/BP_Door: component Trigger \(BoxComponent\)$", "^play: \S+ DoorMesh (turned|moved) ".
+- Assets save with Ctrl+S / Save All, but the checks read the editor live: no Save step is needed, except a step about
+  saving ("^unreal: level saved$")."""
+
 _GUIDES = (
     (re.compile(r"\bphotoshop\b|\.psd\b", re.I), PSD_GUIDE),
     (re.compile(r"\b(premiere|final cut|davinci|resolve|shotcut|kdenlive|openshot|imovie|video edit\w*)\b", re.I),
      VIDEO_GUIDE),
     (re.compile(r"\bunity\b", re.I), UNITY_GUIDE),
+    (re.compile(r"\bunreal\b", re.I), UNREAL_GUIDE),
     (re.compile(r"\b(xcode|swiftui)\b", re.I), XCODE_GUIDE),
     (re.compile(r"\bgoogle sheets?\b", re.I), SHEETS_GUIDE),
     (re.compile(r"\bnotion\b", re.I), NOTION_GUIDE),
@@ -112,10 +140,21 @@ _GUIDES = (
 )
 
 
+def _unreal_lessons() -> str:
+    """Intro to Unreal's own checks, lesson by lesson (server/workspace/unreal_state.LESSON_CHECKS), tested against
+    recorded levels: the builder uses them as they are when the step teaches that lesson."""
+    try:
+        from server.workspace.unreal_state import LESSON_CHECKS
+    except Exception:  # noqa: BLE001
+        return ""
+    rows = [f'  {title}: ' + ", ".join(f'"{p}"' for p in pats) for title, pats in LESSON_CHECKS.items()]
+    return "\n- Intro to Unreal's lessons and their checks (use these as they are):\n" + "\n".join(rows)
+
+
 def guide_for(title: str) -> str:
     """The guide for the app the title names, else ""."""
     t = str(title or "")
     for rx, guide in _GUIDES:
         if rx.search(t):
-            return guide
+            return guide + _unreal_lessons() if guide is UNREAL_GUIDE else guide
     return ""
