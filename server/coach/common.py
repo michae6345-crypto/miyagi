@@ -188,11 +188,48 @@ def fmt_t(seconds: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
 
-def number_lines(code: str, max_lines: int = 160) -> str:
-    """The learner's code, numbered for a prompt. Keys and tokens in it are redacted (ROADMAP 5.2; llm._request
-    redacts the whole message again)."""
+def number_lines(code: str, max_lines: int = 160, start: int = 1) -> str:
+    """The learner's code, numbered for a prompt from `start` (a window of a longer file keeps its real line numbers).
+    Keys and tokens in it are redacted (ROADMAP 5.2; llm._request redacts the whole message again)."""
     lines = redact_secrets(code or "").splitlines()[:max_lines]
-    return "\n".join(f"{i:>4}| {line}" for i, line in enumerate(lines, start=1))
+    return "\n".join(f"{i:>4}| {line}" for i, line in enumerate(lines, start=max(1, int(start or 1))))
+
+
+# Answers (Dec 6): every answer prompt (Explain, a typed ask, talk to bon, a highlight) says to answer about THEIR work.
+SPECIFIC_RULES = """Make it about THEIR work, not the topic in general:
+- Use what you were given: LEARNER CODE (real line numbers; the line their cursor is on), LAST COMMAND THEY RAN and its output, CHECKS NOT PASSING YET, EARLIER IN THIS CONVERSATION. Name the exact line and their real names ("`lr = 0.3` on line 18").
+- When their output shows an error or a check fails and it bears on the question, say what it is and what to change first.
+- Never a textbook definition they could find anywhere: if they ask what something is, say what it does in THIS code.
+- A follow-up ("why?", "and that?", "more") is about the last answer in EARLIER IN THIS CONVERSATION: build on it, never repeat it.
+- If the evidence doesn't show something, don't invent it; say what to look at instead."""
+
+
+def code_heading(ctx: dict, file: str | None = None) -> str:
+    """'LEARNER CODE (nn.py, lines 41-140; their cursor is on line 82)': where the numbered code comes from."""
+    bits = [str(file or ctx.get("file") or "").rsplit("/", 1)[-1]]
+    code, start = ctx.get("code") or "", int(ctx.get("code_start") or 1)
+    if start > 1:
+        bits.append(f"lines {start}-{start + len(code.splitlines()) - 1}")
+    if ctx.get("focus_line"):
+        bits.append(f"their cursor is on line {int(ctx['focus_line'])}")
+    bits = [b for b in bits if b]
+    return "LEARNER CODE" + (f" ({'; '.join(bits)})" if bits else "")
+
+
+def evidence_parts(ctx: dict) -> list[str]:
+    """What the learner is doing now (orchestrator/answer_context.py), as prompt sections: the last command and its
+    output, the checks not passing, the conversation so far. All of it is the learner's data: fenced."""
+    parts: list[str] = []
+    if run := ctx.get("run"):
+        ended = "still running or unknown" if run.get("exit") is None else f"exit code {run.get('exit')}"
+        parts.append(f"LAST COMMAND THEY RAN ({ended}):\n"
+                     + wrap("terminal", f"$ {run.get('command', '')}\n" + "\n".join(run.get("tail") or [])))
+    if failing := ctx.get("failing"):
+        parts.append(f"CHECKS NOT PASSING YET:\n{failed_checks_block(failing)}")
+    if hist := ctx.get("history"):
+        text = "\n".join(f"Q: {h.get('q', '')}\nA: {h.get('a', '')}" for h in hist)
+        parts.append("EARLIER IN THIS CONVERSATION (oldest first):\n" + wrap("history", text))
+    return parts
 
 
 def failed_checks_text(failed_checks: list[Any]) -> str:

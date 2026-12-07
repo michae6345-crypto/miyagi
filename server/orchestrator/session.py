@@ -53,6 +53,7 @@ from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, 
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
 from . import start_hold  # t6: the Before-you-start hold gates checks only; the step's line on screen
 from . import setup_gate  # Nov 25: the lesson waits while its environment installs (setup.gate)
+from . import answer_context  # Dec 6: an answer sees the code around the cursor, the last run, earlier questions
 from . import notebook_deps  # Nov 25 (Eyuel): a step that runs the .venv checks its packages first
 from . import nb_coach  # t12: a notebook step's code already in the notebook gets no box
 from . import box_follow  # t7: the type box waits for the step start's jump, then follows every scroll
@@ -2404,6 +2405,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if had_lesson:
             self._record("lesson_ended", {"reason": reason})
             self.m.clear_diagrams()  # no diagram (or prefetch) may leak into the next lesson
+            answer_context.forget(self)  # no earlier question leaks into the next lesson's answers
             _session_cost_end(reason)  # roadmap 3.8: log + emit this session's dollars, start a fresh tally
         self.lesson_epoch += 1  # anything still running for the old lesson can no longer emit
         me = asyncio.current_task()
@@ -6663,6 +6665,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
             await stale_advice.before_answer(self, step)  # VS Code's exact text now; a stale diagnosis leaves its context
             ctx = self._explain_context()
+            ctx.update(await answer_context.gather(self, step, ctx))  # the code around the cursor, the last run, history
             screen = await self._screen_for_coach(step)
             if screen is not None:
                 ctx["screen"] = screen
@@ -6683,6 +6686,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if kind == "ask" and ask_id:
                 card["askId"] = ask_id  # the app matches the answer to the question it sent
             card = await stale_advice.answer(self, step, card)  # never "delete line 41" once line 41 is gone (03:00:41)
+            answer_context.remember(self, text, card.get("body"), step)  # a follow-up "why?" knows this answer
             if card.get("targets") and not keep:
                 spot = self._target_spot(card["targets"][0])
                 if spot:

@@ -22,6 +22,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from . import answer_context
+
 log = logging.getLogger("orchestrator.selection")
 
 MAX_CHARS = 2000  # the extension cuts at the same length
@@ -158,9 +160,13 @@ async def answer(session: Any, step: dict | None, text: str) -> None:
         ctx["code"], ctx["file"] = session._coach_excerpt(step, limit=4000)  # a .env step file: values hidden
     if step is not None and hasattr(session, "_memory_kw"):  # server/context: earlier in this lesson ({} when off)
         ctx.update(session._memory_kw(step, "explain", {ctx.get("file")} if ctx.get("file") else None))
+    if hist := answer_context.history(session):  # Dec 6: the conversation so far
+        ctx["history"] = hist
     card = dict(await session.m.explain_selection(step, sel, ctx))
     if step is not None and gen != session.step_gen:
         return  # the learner moved to another step meanwhile: an answer about the old one would mislead
+    if (card.get("_meta") or {}).get("source") != "glossary":
+        answer_context.remember(session, f"Explain: {sel['text'][:200]}", card.get("body"), step)
     card["title"] = sel["title"]  # the same title live, offline and stubbed
     if step is not None:
         card["stepId"] = step["id"]

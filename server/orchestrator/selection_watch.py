@@ -28,6 +28,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import answer_context
 from . import selection as sel_mod
 
 log = logging.getLogger("orchestrator.selection_watch")
@@ -78,6 +79,10 @@ def _rect_now(sel: dict) -> dict | None:
     first = workspace.line_rect(path, int(start))
     last = workspace.line_rect(path, int(end)) if end and end != start else None
     return _union(first, last)
+
+
+ASK_WORDS = {"plain": "Explain the highlighted code", "simpler": "Explain it more simply",
+             "more": "Go one level deeper on"}  # how a highlight ask reads in the answer history (Dec 6)
 
 
 class SelectionWatch:
@@ -202,8 +207,12 @@ class SelectionWatch:
             except Exception:  # noqa: BLE001 - stats never block the answer
                 log.debug("selection: record failed")
         ctx: dict[str, Any] = {"lesson": (getattr(s, "graph", None) or {}).get("lesson", {})}
+        if hist := answer_context.history(s):  # Dec 6: Simpler / More see the first answer
+            ctx["history"] = hist
         card = dict(await s.m.explain_selection(step, {**sel, "style": style}, ctx))
         lines = to_lines(card.get("body") or "")
         if not lines:
             raise RuntimeError("empty explanation")
+        if card.get("_meta", {}).get("source") != "glossary":
+            answer_context.remember(s, f"{ASK_WORDS.get(style, 'Explain')}: {sel['text'][:200]}", card.get("body"), step)
         return {"title": sel["title"], "lines": lines}
