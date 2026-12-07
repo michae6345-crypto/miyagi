@@ -216,14 +216,20 @@ def test_prompt_puts_the_highlight_first_and_the_step_as_context():
 
 
 def test_model_choice_is_haiku_or_sonnet_never_opus(monkeypatch):
-    for k in ("COACH_MODEL_BON_ASK", "COACH_MODEL_BON_ASK_SELECTION", "MIYAGI_ALLOW_OPUS"):
+    for k in ("COACH_MODEL_BON_ASK", "COACH_MODEL_BON_ASK_DEEP", "COACH_MODEL_BON_ASK_SELECTION", "MIYAGI_ALLOW_OPUS"):
         monkeypatch.delenv(k, raising=False)
-    assert coach_bon.model("plain", False) == llm.HAIKU
-    assert coach_bon.model("simpler", True) == llm.HAIKU
-    assert coach_bon.model("more", True) == llm.HAIKU
-    assert coach_bon.model("plain", True) == llm.SONNET
+    # coach/route.py (Dec 6): Haiku for a simple question and Simpler, Sonnet for a hard one, More, a long highlight
+    assert coach_bon.model("plain", False, "what is a tensor") == llm.HAIKU
+    assert coach_bon.model("plain", False, "why does my loss stay flat") == llm.SONNET
+    assert coach_bon.model("simpler", True, "why is it flat", "x / 255") == llm.HAIKU
+    assert coach_bon.model("more", False, "what is a tensor") == llm.SONNET
+    assert coach_bon.model("plain", True, "what is this", "x / 255") == llm.HAIKU  # a short highlight
+    long = "\n".join(f"y{i} = x{i} * 2" for i in range(6))
+    assert coach_bon.purpose("plain", True, "what is this", long) == "bon_ask_selection"
+    assert coach_bon.model("plain", True, "what is this", long) == llm.SONNET
+    assert coach_bon.purpose("plain", True, "why is this slow", "x / 255") == "bon_ask_selection"
     monkeypatch.setenv("COACH_MODEL_BON_ASK", "claude-opus-5-5")
-    assert "opus" not in coach_bon.model("plain", False)
+    assert "opus" not in coach_bon.model("plain", False, "what is a tensor")
 
 
 def test_title_is_short_and_falls_back_to_the_question():

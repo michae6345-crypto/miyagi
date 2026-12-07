@@ -5,17 +5,18 @@ reaches the engine) or typed. Its subject is, in order: the code the learner hig
 the lines around it), else the code around their place in the current step, else the question alone (no lesson).
 One structured call, no web grounding, no pointing, no screen: the answer lands in a few seconds.
 
-Model (cost policy, never Opus): Haiku answers (coach.bon_ask). A plain question about highlighted code goes to
-Sonnet (coach.bon_ask_selection), like the first "Explain" of a highlight (BON-COACH-SPEC D1); Simpler and More stay
-on Haiku. COACH_MODEL_BON_ASK / COACH_MODEL_BON_ASK_SELECTION override; an Opus override still runs on Sonnet unless
-MIYAGI_ALLOW_OPUS=1 (llm.guard).
+Model (cost policy, never Opus; coach/route.py, Dec 6): Haiku answers a simple question and Simpler (coach.bon_ask);
+Sonnet a hard one (why / how / error / long) and More (coach.bon_ask_deep), and a plain question about a longer
+highlight (coach.bon_ask_selection, BON-COACH-SPEC D1). Thinking is off on every call (llm.thinking_off).
+COACH_MODEL_BON_ASK / _DEEP / _SELECTION override; an Opus override still runs on Sonnet unless MIYAGI_ALLOW_OPUS=1
+(llm.guard).
 """
 
 from __future__ import annotations
 
 import logging
 
-from . import llm
+from . import llm, route
 from .common import clamp_words, get_lesson, step_brief, system_blocks
 from .explain import TEACH_STEP_KEYS, concept_brief
 from .pointing import lesson_mode
@@ -63,14 +64,20 @@ CODE_LINES = 80
 QUESTION_CHARS = 500
 
 
-def purpose(style: str, has_selection: bool) -> str:
-    """bon_ask (Haiku), or bon_ask_selection (Sonnet) for a plain question about highlighted code."""
-    return "bon_ask_selection" if style == "plain" and has_selection else "bon_ask"
+def purpose(style: str, has_selection: bool, question: str = "", selection_text: str = "") -> str:
+    """coach/route.py: bon_ask (Haiku) for a simple question or Simpler; bon_ask_deep (Sonnet) for a hard question
+    (why / how / error / long) or More; bon_ask_selection (Sonnet) for a plain question about a longer highlight or a
+    hard question about any highlight."""
+    p = route.ask(question, style, base="bon_ask")
+    if style == "plain" and has_selection and (p == "bon_ask_deep"
+                                               or route.selection(selection_text) == "explain_selection"):
+        return "bon_ask_selection"
+    return p
 
 
-def model(style: str, has_selection: bool) -> str:
-    """Haiku, or Sonnet for a plain question about highlighted code. Never Opus (llm.guard)."""
-    return llm.model_for(purpose(style, has_selection))
+def model(style: str, has_selection: bool, question: str = "", selection_text: str = "") -> str:
+    """The purpose's model: Haiku or Sonnet. Never Opus (llm.guard)."""
+    return llm.model_for(purpose(style, has_selection, question, selection_text))
 
 
 def _numbered(text: str, first: int, max_lines: int = CODE_LINES) -> str:
@@ -133,16 +140,19 @@ async def ask_bon(step: dict | None, question: str, selection: dict | None = Non
     lesson = get_lesson() if step is not None else None
     has_sel = bool(selection and (selection.get("text") or "").strip())
     user = prompt(step, question, selection if has_sel else None, context, lesson, style)
+    sel_text = (selection or {}).get("text", "") if has_sel else ""
+    mid = model(style, has_sel, question, sel_text)
     try:
         res = await llm.structured_call_retrying(  # a network blip must not lose the learner's question
-            purpose=purpose(style, has_sel),
-            model=model(style, has_sel),
+            purpose=purpose(style, has_sel, question, sel_text),
+            model=mid,
             system=system_blocks(BON_SYSTEM, lesson, TEACH_STEP_KEYS),
             user_text=user,
             schema=SCHEMA,
             effort="low",
             max_tokens=2000,
             timeout=25.0,
+            thinking=llm.thinking_off(mid),  # adaptive thinking cost seconds and could run the 2000 tokens out
         )
         title = _title(res.data.get("title", ""), question)
         body = clamp_words(res.data.get("body", ""), STYLE_WORDS[style])

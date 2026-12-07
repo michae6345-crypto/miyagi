@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import os
 
-from . import llm
+from . import glossary, llm, route
 from .common import clamp_words, get_lesson, step_brief, system_blocks
 from .explain import TEACH_STEP_KEYS, concept_brief, match_explanation, video_jump
 from .pointing import lesson_mode
@@ -57,10 +57,17 @@ STYLE_WORDS = {"plain": BODY_WORDS, "simpler": 40, "more": 85}
 CODE_LINES = 80
 
 
-def model() -> str:
-    """Sonnet teaches (cost policy: never Opus by default). COACH_MODEL_EXPLAIN_SELECTION overrides; an Opus
-    override still runs on Sonnet unless MIYAGI_ALLOW_OPUS=1 (the shared guard, llm.guard)."""
-    return llm.model_for("explain_selection")
+def purpose(sel: dict | None = None) -> str:
+    """explain_selection_short (Haiku) for a short plain highlight or Simpler, else explain_selection (Sonnet):
+    coach/route.py."""
+    sel = sel or {}
+    return route.selection(sel.get("text"), str(sel.get("style") or "plain"))
+
+
+def model(sel: dict | None = None) -> str:
+    """Haiku for a short highlight, Sonnet teaches the rest (never Opus by default). COACH_MODEL_EXPLAIN_SELECTION /
+    _SHORT override; an Opus override still runs on Sonnet unless MIYAGI_ALLOW_OPUS=1 (the shared guard, llm.guard)."""
+    return llm.model_for(purpose(sel) if sel is not None else "explain_selection")
 
 
 def _numbered(text: str, first: int, max_lines: int = CODE_LINES) -> str:
@@ -108,18 +115,26 @@ async def explain_selection(step: dict | None, selection: dict, context: dict | 
     (outside DEMO=1), like explain()."""
     lesson = get_lesson() if step is not None else None
     title = selection.get("title") or "About this"
+    style = str(selection.get("style") or "plain")
+    if style == "plain" and (known := glossary.lookup(selection.get("text"), selection.get("languageId"))):
+        card = {**({"stepId": step.get("id")} if step is not None else {}), "kind": "explain", "title": title,
+                "body": known}  # one keyword (def, self ...): the glossary, no model call
+        card["_meta"] = {"source": "glossary", "selection_source": selection.get("source")}
+        return card
     user = prompt(step, selection, context, lesson)
     det_idx = match_explanation(step, selection.get("text", "")) if step is not None else -1
     try:
+        mid = model(selection)
         res = await llm.structured_call_retrying(  # a network blip must not lose the learner's question
-            purpose="explain_selection",
-            model=model(),
+            purpose=purpose(selection),
+            model=mid,
             system=system_blocks(SELECTION_SYSTEM, lesson, TEACH_STEP_KEYS),
             user_text=user,
             schema=SCHEMA,
             effort="low",
             max_tokens=4000,
             timeout=30.0,
+            thinking=llm.thinking_off(mid),  # adaptive thinking added seconds to a 50-word answer (3.8 s measured)
         )
         idx = res.data.get("explanation_index", -1)
         if step is None or not (0 <= idx < len(step.get("explanations") or [])):

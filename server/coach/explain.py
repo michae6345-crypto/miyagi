@@ -7,7 +7,7 @@ import json
 import logging
 import re
 
-from . import llm, scene, web
+from . import llm, route, scene, web
 from .common import (
     citation_menu,
     clamp_title,
@@ -85,6 +85,7 @@ CARD_SCHEMA = {
 }
 
 ASK_WEB_S = 1.0  # web grounding for a typed question: at most ~1 s before the model call starts (was 4 s)
+POINT_GRACE_S = 0.3  # once the answer is written, wait at most this long for the box: on_targets shows a later one
 
 _STOP = {"the", "a", "an", "of", "to", "is", "why", "what", "how", "does", "do", "in", "on", "and", "it", "this", "my", "i", "for", "with"}
 
@@ -141,9 +142,10 @@ async def explain(step: dict, question: str | None = None, context: dict | None 
     """`context` may hold: code_excerpt (or the orchestrator's code + file), metrics_summary, offtrack (last card), lesson,
     screen (ScreenContext), on_targets (callback), cursor ({"x", "y", "under": {"text", "app", "rect"}}).
 
-    With a screen, pointing runs in parallel with the Opus text: `on_targets(targets)` fires as soon
-    as they are known (exact match ~0 ms, Haiku ~1 s), and the card carries `targets`, or `where`
-    when the place isn't on screen. Opus itself gets text only, so the explanation is not slowed."""
+    With a screen, pointing runs in parallel with the answer: `on_targets(targets)` fires as soon as they are known
+    (exact match ~0 ms, Haiku ~1 s), and the card carries `targets` (or `where` when the place isn't on screen) when
+    they are known within POINT_GRACE_S of the answer; a later box shows through on_targets alone. The answer model
+    gets text only: Haiku, or Sonnet for a hard typed question (coach/route.py)."""
     ctx = context or {}
     screen = ctx.get("screen")
     # the orchestrator sends graph["lesson"] (metadata only) and "code": the full graph is the coach's own
@@ -205,10 +207,11 @@ async def explain(step: dict, question: str | None = None, context: dict | None 
         if x
     )
     det_idx = match_explanation(step, about)
+    purpose = route.ask(question, base="explain") if question else "explain"  # a hard typed question: Sonnet
     try:
         res = await llm.structured_call_retrying(  # a network blip must not lose the learner's question
-            purpose="explain",
-            model=llm.model_for("explain"),
+            purpose=purpose,
+            model=llm.model_for(purpose),
             system=system_blocks(TEACH_SYSTEM, lesson, TEACH_STEP_KEYS) if teach else system_blocks(COACH_SYSTEM + EXPLAIN_TASK, lesson),
             user_text=unfence(user),  # keys the replay fixtures; the model gets user_content
             user_content=[{"type": "text", "text": user}],
@@ -249,10 +252,16 @@ async def explain(step: dict, question: str | None = None, context: dict | None 
     if cit:
         card["citation"] = cit  # extra field (contract allows additions)
     if point_task is not None:
-        p = await point_task
-        card["targets"] = [{**t, "label": caption} for t in p["targets"]] if caption else p["targets"]
-        if p["where"]:
-            card["where"] = p["where"]
-        meta["point_via"] = p["via"]
+        try:  # the answer never waits seconds for its box (up to 3 s): a box found later still shows via on_targets
+            p = await asyncio.wait_for(asyncio.shield(point_task), POINT_GRACE_S)
+        except asyncio.TimeoutError:
+            p = None
+            meta["point_via"] = "late"
+            point_task.add_done_callback(lambda t: t.cancelled() or t.exception())  # a late failure is only logged
+        if p is not None:
+            card["targets"] = [{**t, "label": caption} for t in p["targets"]] if caption else p["targets"]
+            if p["where"]:
+                card["where"] = p["where"]
+            meta["point_via"] = p["via"]
     card["_meta"] = meta
     return card

@@ -7070,18 +7070,20 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     # (Check my work, Show me, Run it for me) queued for that long. Then the step's own Explain card answers instead.
     # A live answer takes ~9 s (03:00:33 -> 03:00:41 on test 6).
     CURATED_ASK_S = float(os.environ.get("MIYAGI_ASK_DEADLINE_S") or 12.0)
+    # Dec 6 (answers lane): every other lesson waited out the coach's 40 s timeout plus retries (82 s seen), with the
+    # spinner up and the action queue blocked. Now one deadline for every Explain / typed ask: then "Try again".
+    ANSWER_DEADLINE_S = float(os.environ.get("MIYAGI_ANSWER_DEADLINE_S") or 20.0)
 
     async def _explain_in_time(self, step: dict, question: str | None, ctx: dict) -> dict:
-        """m.explain, cut off after CURATED_ASK_S in the curated / Demo lesson (it has an offline answer)."""
-        call = self.m.explain(step, question, ctx)
-        if not curated.active(self):
-            return await call
+        """m.explain, cut off after CURATED_ASK_S in the curated / Demo lesson (it has an offline answer), else after
+        ANSWER_DEADLINE_S (the "Couldn't reach" card with Try again)."""
+        limit = self.CURATED_ASK_S if curated.active(self) else self.ANSWER_DEADLINE_S
         try:
-            return await asyncio.wait_for(call, self.CURATED_ASK_S)
+            return await asyncio.wait_for(self.m.explain(step, question, ctx), limit)
         except asyncio.TimeoutError:
-            log.warning("ask: no answer from Claude within %.0fs (network?); the lesson's own answer instead",
-                        self.CURATED_ASK_S)
-            raise ConnectionError(f"connection: no answer within {self.CURATED_ASK_S:.0f}s") from None
+            log.warning("ask: no answer from Claude within %.0fs (network?)%s", limit,
+                        "; the lesson's own answer instead" if curated.active(self) else "")
+            raise ConnectionError(f"connection: no answer within {limit:.0f}s") from None
 
     def _ask_failed_card(self, kind: str, text: str | None, e: Exception) -> dict:
         """The learner's question failed after the retries: say so in the answer slot, with Try again (`retry`)."""

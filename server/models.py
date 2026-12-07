@@ -55,10 +55,15 @@ ROUTES: dict[str, Route] = {
     "lesson.escalate": _lesson("escalate", SONNET),    # retry after a failed quality check (Opus only if opted in)
     # coach
     "coach.diagnose": _coach("diagnose", SONNET),
-    "coach.explain": _coach("explain"),
-    "coach.explain_selection": _coach("explain_selection", SONNET),
-    "coach.bon_ask": _coach("bon_ask"),  # talk to bon (Nov 28, coach/bon_ask.py): a spoken or typed question, Haiku
-    "coach.bon_ask_selection": _coach("bon_ask_selection", SONNET),  # ...a plain question about highlighted code (D1)
+    # answers (Dec 6, coach/route.py): Haiku by default, Sonnet for a hard question (why / how / error / fix / long)
+    # or "More"; a short highlight is Haiku. Every answer runs with thinking off (llm.thinking_off).
+    "coach.explain": _coach("explain"),  # Explain, and a simple typed question
+    "coach.explain_deep": _coach("explain_deep", SONNET),  # ...a hard typed question
+    "coach.explain_selection": _coach("explain_selection", SONNET),  # a longer highlight, or More on one
+    "coach.explain_selection_short": _coach("explain_selection_short"),  # up to 3 short lines highlighted, plain
+    "coach.bon_ask": _coach("bon_ask"),  # talk to bon (Nov 28, coach/bon_ask.py): a simple question, or Simpler
+    "coach.bon_ask_deep": _coach("bon_ask_deep", SONNET),  # ...a hard question, or More
+    "coach.bon_ask_selection": _coach("bon_ask_selection", SONNET),  # ...a question about a longer highlight (D1)
     "coach.circle_ask": _coach("circle_ask"),  # circle to ask (Nov 22): Haiku reads the circled crop
     "coach.hint": _coach("hint"),
     "coach.judge": _coach("judge"),

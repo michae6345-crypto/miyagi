@@ -59,7 +59,15 @@ FIXTURES_DIR = Path(__file__).parent / "fixtures"
 # Override per purpose with COACH_MODEL_<PURPOSE>, e.g. COACH_MODEL_EXPLAIN=claude-sonnet-5-5. An Opus override
 # (COACH_MODEL_DIAGNOSE=claude-opus-5-5) also needs MIYAGI_ALLOW_OPUS=1 and no miyagi cloud, else it runs on Sonnet.
 # The table lives in server/models.py ("coach.<purpose>"); MODELS mirrors the Sonnet rows for readers of this module.
-MODELS = {"diagnose": SONNET, "explain_selection": SONNET, "bon_ask_selection": SONNET}  # spend cap (Michael, $84/$100): never Opus by default
+MODELS = {"diagnose": SONNET, "explain_deep": SONNET, "explain_selection": SONNET, "bon_ask_deep": SONNET,
+          "bon_ask_selection": SONNET}  # spend cap (Michael, $84/$100): never Opus by default
+
+
+def thinking_off(model: str) -> dict:
+    """Thinking off for `model`: Sonnet 5.5 takes `between_tools` (its `disabled` is a 400); Haiku 5.5 and the rest
+    take `disabled` (every coach call runs at effort low, where Haiku 5.5 allows it). The answer paths use it: adaptive
+    thinking cost ~1100 tokens / 6 s on a 64-word card (T11) and can run a short max_tokens out."""
+    return {"type": "between_tools"} if (model or "").lower().startswith(SONNET) else {"type": "disabled"}
 
 
 def guard(model: str) -> str:
@@ -434,7 +442,8 @@ def _request(client, model: str, system: list[dict], content: Any, schema: dict,
         "max_tokens": max_tokens,
         "system": system,
         "messages": [{"role": "user", "content": content}],
-        "thinking": thinking or {"type": "adaptive"},  # Haiku pointing passes {"type": "disabled"} for speed
+        # Haiku pointing passes {"type": "disabled"} for speed; on Sonnet 5.5 that is a 400, so it becomes between_tools
+        "thinking": thinking_off(model) if (thinking or {}).get("type") == "disabled" else (thinking or {"type": "adaptive"}),
         "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": schema}},
     }
     # server-side refusal fallback: on a policy decline the API reruns on a fallback model. Only in a form that
