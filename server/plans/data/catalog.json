@@ -10482,7 +10482,7 @@
     },
     {
      "title": "A door that opens when you walk up",
-     "goal": "Teach Blueprint events by adding a Box Collision named Trigger to BP_Door, using its On Component Begin Overlap event to turn DoorMesh 90 degrees with Set Relative Rotation, then testing it with Play in Editor.",
+     "goal": "Teach Unreal Blueprint events by adding a Box Collision named Trigger to BP_Door, using its On Component Begin Overlap event to turn DoorMesh 90 degrees with Set Relative Rotation, then testing it with Play in Editor.",
      "grows": [
       "ue.triggers"
      ],

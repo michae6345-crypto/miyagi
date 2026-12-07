@@ -116,6 +116,8 @@ describe('Unreal Engine (Dec 7, MIC-144)', () => {
     assert.ok(plan!.lessons.length >= 8 && plan!.lessons.length <= 10)
     assert.equal(plan!.level, 'start')
     for (const l of plan!.lessons) assert.ok(l.passes.length > 20 && words(l.passes) <= 20, l.title)
+    // the engine builds each lesson from its goal and picks Unreal's check guide from it
+    for (const l of plan!.lessons) assert.match(l.goal, /\bUnreal\b/, l.title)
     assert.ok(plan!.project.checks.length >= 3)
   })
 })
