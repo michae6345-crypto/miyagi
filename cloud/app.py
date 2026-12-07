@@ -1789,11 +1789,18 @@ async def forward(call: Call, url: str, headers: dict, params: dict, body: bytes
 # the SSE the Anthropic SDK reads, so the engine cannot tell the two upstreams apart (and Usage reads it the same way).
 
 _bedrock_fails = {"run": 0, "until": 0.0}
+# Body shapes (model + top-level keys) Bedrock refused as invalid: those calls go straight to Anthropic for a while,
+# so a field Bedrock does not accept costs one wasted round trip per shape, not one per call.
+_bedrock_bad_shapes: dict[tuple, float] = {}
+BEDROCK_SHAPE_TTL_S = 3600
+_BEDROCK_OUTAGE = (401, 403, 404, 408, 429)  # with any 5xx: Bedrock or our AWS setup is the problem, not the call
 
 
 def _bedrock_result(ok: bool) -> None:
     if ok:
         _bedrock_fails["run"] = 0
+        return
+    if not ANTHROPIC_KEY:  # nowhere else to send calls: skipping Bedrock would only turn every call into a 503
         return
     _bedrock_fails["run"] += 1
     if _bedrock_fails["run"] >= BEDROCK_TRIP_AFTER:
@@ -1803,14 +1810,28 @@ def _bedrock_result(ok: bool) -> None:
                     BEDROCK_TRIP_AFTER, BEDROCK_COOLDOWN_S)
 
 
-def bedrock_model_for(model: str, beta: str | None, server_uses: int) -> str | None:
+def bedrock_shape(clean: dict) -> tuple:
+    return (clean.get("model"), tuple(sorted(k for k in clean if k != "stream")))
+
+
+def bedrock_model_for(model: str, beta: str | None, server_uses: int, shape: tuple | None = None) -> str | None:
     """The Bedrock model id this call goes to, or None when it goes to Anthropic."""
     mid = BEDROCK_MODELS.get(model)
-    if not mid or server_uses or time.monotonic() < _bedrock_fails["until"]:
+    if not mid or server_uses:
+        return None
+    if ANTHROPIC_KEY and (time.monotonic() < _bedrock_fails["until"]
+                          or (shape is not None and time.monotonic() < _bedrock_bad_shapes.get(shape, 0.0))):
         return None
     if beta and not (BEDROCK_DROP_FALLBACK and {b.strip() for b in beta.split(",")} <= {"server-side-fallback-2026-07-01"}):
         return None
     return mid
+
+
+class BedrockRefused:
+    """Bedrock did not take the call (nothing billed): what it said, for the 'no Anthropic key' error reply."""
+
+    def __init__(self, status: int, body: bytes = b"", retry_after: str | None = None) -> None:
+        self.status, self.body, self.retry_after = status, body, retry_after
 
 
 def bedrock_body(clean: dict) -> bytes:
@@ -1885,8 +1906,8 @@ def _sse(event: str, data: dict) -> bytes:
 
 def bedrock_frame_to_sse(headers: dict, payload: bytes) -> bytes:
     """One event-stream frame as Anthropic SSE: a chunk becomes its Messages API event, an exception an error event."""
-    if headers.get(":message-type") == "exception":
-        etype = str(headers.get(":exception-type", ""))
+    if headers.get(":message-type") in ("exception", "error"):
+        etype = str(headers.get(":exception-type") or headers.get(":error-code") or "")
         try:
             message = str(json.loads(payload).get("message", ""))[:300]
         except (ValueError, AttributeError):
@@ -1901,9 +1922,16 @@ def bedrock_frame_to_sse(headers: dict, payload: bytes) -> bytes:
     return _sse(str(event.get("type", "message")), event)
 
 
-async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool) -> Response | None:
-    """forward() for Bedrock. None, with the call still open, when Bedrock was unreachable or refused the call (not
-    billed): the caller then sends it to Anthropic. Every other path finishes the call, as forward() does."""
+_BEDROCK_EXCEPTION_STATUS = {"throttlingException": 429, "serviceUnavailableException": 503,
+                             "modelStreamErrorException": 503, "modelTimeoutException": 503,
+                             "internalServerException": 500, "validationException": 400}
+
+
+async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool,
+                          shape: tuple | None = None) -> Response | BedrockRefused:
+    """forward() for Bedrock. A BedrockRefused, with the call still open, when Bedrock was unreachable or refused the
+    call before answering (not billed): the caller sends it to Anthropic, or answers with the refusal. Every other
+    path finishes the call, as forward() does."""
     provider = call.provider
     usage = Usage(provider)
     action = "invoke-with-response-stream" if stream else "invoke"
@@ -1914,15 +1942,25 @@ async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool) 
     try:
         resp = await http.send(req, stream=True)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as e:
-        log.warning("Bedrock unreachable (%s): trying Anthropic", type(e).__name__)
+        log.warning("Bedrock unreachable (%s)", type(e).__name__)
         _bedrock_result(False)
-        return None
+        return BedrockRefused(502)
     except BaseException as e:
         call.finish(usage)  # it may have been answering, and billing
         if isinstance(e, httpx.HTTPError):
             log.warning("Bedrock call failed: %s", type(e).__name__)
             return error(502, "upstream_unreachable", "Could not reach the AI service. Try again.")
         raise
+
+    def refused(status: int, content: bytes, retry_after: str | None) -> BedrockRefused:
+        log.warning("Bedrock refused %s (status %s): %s", call.model, status, content[:300].decode("utf-8", "replace"))
+        if status in _BEDROCK_OUTAGE or status >= 500:
+            _bedrock_result(False)
+        elif shape is not None and status in (400, 422):  # this body shape: skip Bedrock for it, not for everyone
+            _bedrock_bad_shapes[shape] = time.monotonic() + BEDROCK_SHAPE_TTL_S
+            if len(_bedrock_bad_shapes) > 1000:
+                _bedrock_bad_shapes.clear()
+        return BedrockRefused(status, content, retry_after)
 
     if resp.status_code != 200:
         try:
@@ -1935,11 +1973,7 @@ async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool) 
         finally:
             with anyio.CancelScope(shield=True):
                 await resp.aclose()
-        log.warning("Bedrock refused %s (status %s): %s; trying Anthropic", call.model, resp.status_code,
-                    content[:300].decode("utf-8", "replace"))
-        _bedrock_result(False)
-        return None
-    _bedrock_result(True)
+        return refused(resp.status_code, content, resp.headers.get("retry-after"))
 
     if not stream:
         try:
@@ -1955,26 +1989,60 @@ async def forward_bedrock(call: Call, model_id: str, body: bytes, stream: bool) 
         except BaseException:
             call.finish(usage)
             raise
+        _bedrock_result(True)
         usage.feed_body(content)
         call.finish(usage)
         return Response(content, status_code=200, headers={"content-type": "application/json"})
 
-    usage.sse = True
+    # Read up to the first frame before answering 200: Bedrock sends throttling and overload as an exception frame
+    # after its own 200, and one that comes before any content is a refusal like any other (falls back, not billed).
     decoder = EventStreamDecoder()
+    chunks = resp.aiter_bytes()
+    first: list[tuple[dict, bytes]] = []
+    try:
+        while not first:
+            data = await chunks.__anext__()
+            first = decoder.feed(data)
+    except StopAsyncIteration:
+        first = []
+    except BaseException as e:
+        if isinstance(e, (httpx.HTTPError, EventStreamError, struct.error, IndexError)):
+            log.warning("Bedrock stream failed before its first event: %s", type(e).__name__)
+            with anyio.CancelScope(shield=True):
+                await resp.aclose()
+            call.finish(usage)  # it answered 200: it may have billed
+            return error(502, "upstream_unreachable", "The AI service connection dropped. Try again.")
+        call.finish(usage)
+        with anyio.CancelScope(shield=True):
+            await resp.aclose()
+        raise
+    if first and first[0][0].get(":message-type") in ("exception", "error"):
+        with anyio.CancelScope(shield=True):
+            await resp.aclose()
+        etype = str(first[0][0].get(":exception-type") or first[0][0].get(":error-code") or "")
+        return refused(_BEDROCK_EXCEPTION_STATUS.get(etype, 503), first[0][1], None)
+    _bedrock_result(True)
+    usage.sse = True
+
+    def convert(frames):
+        for frame_headers, payload in frames:
+            out = bedrock_frame_to_sse(frame_headers, payload)
+            if out:
+                usage.feed(out)
+                yield out
 
     async def relay():
         try:
-            async for chunk in resp.aiter_bytes():
-                for frame_headers, payload in decoder.feed(chunk):
-                    out = bedrock_frame_to_sse(frame_headers, payload)
-                    if out:
-                        usage.feed(out)
-                        yield out
+            for out in convert(first):
+                yield out
+            async for chunk in chunks:
+                for out in convert(decoder.feed(chunk)):
+                    yield out
             usage.end_of_stream()
         except httpx.HTTPError as e:
             log.warning("Bedrock stream dropped: %s", type(e).__name__)
-        except (EventStreamError, ValueError, KeyError, TypeError) as e:
-            log.error("Bedrock stream unreadable: %s", e)
+        except Exception as e:  # noqa: BLE001 - a frame we cannot read: tell the client instead of cutting the stream
+            log.error("Bedrock stream unreadable: %s: %s", type(e).__name__, e)
             yield _sse("error", {"type": "error", "error": {"type": "api_error",
                                                              "message": "The AI service stopped mid-answer. Try again."}})
         finally:
@@ -2833,7 +2901,8 @@ async def anthropic_messages(request: Request):
         payload = json.dumps(clean).encode()
         stream = clean.get("stream") is True
         reserve = anthropic_reserve(clean, len(payload), server_uses, server_tokens)
-        bedrock_id = bedrock_model_for(clean["model"], beta, server_uses)
+        shape = bedrock_shape(clean)
+        bedrock_id = bedrock_model_for(clean["model"], beta, server_uses, shape)
         bedrock_payload = bedrock_body(clean) if bedrock_id else None
         del clean  # only the encoded payloads are held while the call is upstream
         if not call.take_global():  # the global slot only once the body is here
@@ -2846,12 +2915,20 @@ async def anthropic_messages(request: Request):
         call.finish()
         raise
 
+    refusal = None
     if bedrock_id:
-        answered = await forward_bedrock(call, bedrock_id, bedrock_payload, stream)
-        if answered is not None:
+        answered = await forward_bedrock(call, bedrock_id, bedrock_payload, stream, shape)
+        del bedrock_payload
+        if not isinstance(answered, BedrockRefused):
             return answered
+        refusal = answered
     if not ANTHROPIC_KEY:
         call.finish()
+        if refusal is not None and refusal.status != 502:  # Bedrock's own answer, in the shape the engine retries on
+            request.state.model = call.model
+            return upstream_error("anthropic", refusal.status, refusal.body, refusal.retry_after)
+        if refusal is not None:
+            return error(502, "upstream_unreachable", "Could not reach the AI service. Try again.")
         return error(503, "upstream_unavailable", "The AI service is unavailable right now. Try again later.")
     headers = {"x-api-key": ANTHROPIC_KEY, "content-type": "application/json",
                "anthropic-version": ANTHROPIC_VERSION, "accept-encoding": "identity"}

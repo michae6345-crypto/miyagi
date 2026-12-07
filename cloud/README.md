@@ -1119,10 +1119,14 @@ bill them to the AWS account instead of the Anthropic key. Off until `BEDROCK_AP
   Anthropic), and no beta other than the refusal fallback. Everything else goes to Anthropic as before.
 - **Refusal fallback.** It is an Anthropic API feature. With `BEDROCK_DROP_FALLBACK=true` the call goes to Bedrock
   without it, so a refusal comes back as `stop_reason: "refusal"` instead of being retried on another model.
-- **Fallback to Anthropic.** Bedrock unreachable or answering non-200 (throttled, no model access, a field it does not
-  accept): the same call goes to Anthropic at once; nothing was billed on Bedrock. After `BEDROCK_TRIP_AFTER` such
-  failures in a row, Bedrock is skipped for `BEDROCK_COOLDOWN_S`. A failure after Bedrock started answering is not
-  retried (it may have been billed), as with Anthropic.
+- **Fallback to Anthropic.** Bedrock unreachable, answering non-200, or opening its stream with an exception
+  (throttled, overloaded, no model access, a field it does not accept): the same call goes to Anthropic at once;
+  nothing was billed on Bedrock. After `BEDROCK_TRIP_AFTER` outage-type failures in a row (429, 401/403/404, 5xx,
+  unreachable), Bedrock is skipped for `BEDROCK_COOLDOWN_S`. A 400 counts against that body shape only (model + top-level
+  keys): calls of that shape go straight to Anthropic for an hour, everything else keeps using Bedrock. A failure after
+  Bedrock started answering is not retried (it may have been billed), as with Anthropic.
+- **Bedrock only (no `ANTHROPIC_API_KEY`).** No cooldown, and Bedrock's refusal goes back in the shape the engine
+  retries on (a 429 stays a `rate_limit_error` with its retry-after).
 - **Streaming.** Bedrock streams AWS event-stream frames; the proxy turns each one back into the Anthropic SSE event it
   carries, so the engine and the cost caps see the same stream either way.
 - **Turning it on.** In the AWS console (the account with the credits): request access to the Claude models in

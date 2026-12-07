@@ -190,13 +190,38 @@ def test_repeated_bedrock_failures_skip_bedrock_for_a_while(make_cloud):
     assert up.hosts()[-1] == "bedrock.test"
 
 
-def test_bedrock_only_proxy_answers_503_when_bedrock_refuses(make_cloud):
-    client, app_mod = make_cloud(unset=("ANTHROPIC_API_KEY",), **BEDROCK_ENV)
-    Upstreams(app_mod, bedrock_status=429)
+def test_bedrock_only_proxy_passes_bedrocks_refusal_on_and_never_cools_down(make_cloud):
+    client, app_mod = make_cloud(BEDROCK_TRIP_AFTER="1", unset=("ANTHROPIC_API_KEY",), **BEDROCK_ENV)
+    up = Upstreams(app_mod, bedrock_status=429)
     h, _ = install(client)
     r = call(client, h, ask())
-    assert r.status_code == 503 and r.json()["error"]["type"] == "upstream_unavailable"
+    assert r.status_code == 429 and r.json()["error"]["type"] == "rate_limit_error"  # retryable, as from Anthropic
+    up.bedrock_status = 200
+    assert call(client, h, ask()).status_code == 200  # no cooldown: there is nowhere else to go
     assert call(client, h, ask(HAIKU)).status_code == 503  # unmapped and no Anthropic key
+
+
+def test_a_bad_request_skips_bedrock_for_that_shape_only(make_cloud):
+    client, app_mod = make_cloud(BEDROCK_TRIP_AFTER="1", **BEDROCK_ENV)
+    up = Upstreams(app_mod, bedrock_status=400)
+    h, _ = install(client)
+    assert call(client, h, ask(temperature=0.5)).status_code == 200  # Bedrock 400, then Anthropic
+    assert up.hosts().count("bedrock.test") == 1
+    call(client, h, ask(temperature=0.5))
+    assert up.hosts().count("bedrock.test") == 1  # same shape: straight to Anthropic
+    up.bedrock_status = 200
+    call(client, h, ask())
+    assert up.hosts()[-1] == "bedrock.test"  # other calls still use Bedrock: a 400 trips nothing
+
+
+def test_an_exception_before_the_first_event_falls_back_to_anthropic(make_cloud):
+    client, app_mod = make_cloud(**BEDROCK_ENV)
+    exc = frame({":message-type": "exception", ":exception-type": "throttlingException"}, b'{"message":"slow down"}')
+    up = Upstreams(app_mod, stream_frames=[exc])
+    h, _ = install(client)
+    r = call(client, h, ask(stream=True))
+    assert r.status_code == 200 and up.hosts()[0] == "bedrock.test" and up.hosts()[1] != "bedrock.test"
+    assert "from anthropic" in r.text
 
 
 # --------------------------------------------------------------------------- streaming
