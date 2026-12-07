@@ -87,7 +87,9 @@ const KNOWN = new Set<string>([
   'selection.seen',
   'selection.explanation',
   // talk to bon (Nov 28, opt-in): features/voice-ask
-  'bon.answer'
+  'bon.answer',
+  // bon explains code line by line (Dec 6): features/bon-walk
+  'bon.walk'
 ] satisfies (keyof EngineEvents | 'config.status')[])
 
 /**

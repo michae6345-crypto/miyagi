@@ -69,7 +69,7 @@ export function secureEngineUrl(url: string): boolean {
  */
 // selection.seen / selection.explanation (Nov 28): the learner's selected code, never kept in the replay log either.
 // bon.answer (Nov 28, talk to bon): the learner's own spoken question, quoted: not replayed either.
-export const NOT_REPLAYED: ReadonlySet<string> = new Set(['error.seen', 'error.explanation', 'setup.report', 'help.steps', 'selection.seen', 'selection.explanation', 'bon.answer'])
+export const NOT_REPLAYED: ReadonlySet<string> = new Set(['error.seen', 'error.explanation', 'setup.report', 'help.steps', 'selection.seen', 'selection.explanation', 'bon.answer', 'bon.walk'])
 
 export class EngineLink {
   /** Every event since the last learn/build (but ambient help, NOT_REPLAYED), replayed to a window that reloads. */

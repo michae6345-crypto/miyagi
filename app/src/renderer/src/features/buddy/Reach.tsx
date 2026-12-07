@@ -316,12 +316,19 @@ function usePointer(el: RefObject<HTMLElement | null>, here: Shown[]): string | 
       setNear(tracker.press(last, boxes.current)[0])
       reached(tracker.move(last, boxes.current, Date.now()))
     }
+    // A press or a rest on miyagi's own UI (bon's bubble with its Next, a card: data-hit) is never the learner going to
+    // a mark under it (Dec 6, line by line: Next in the bubble also "reached" the next lines below it).
+    const onOurs = (e: MouseEvent): boolean => e.target instanceof Element && !!e.target.closest('[data-hit]')
     const move = (e: MouseEvent): void => {
+      if (onOurs(e)) {
+        last = undefined
+        return setNear(undefined)
+      }
       last = local(e)
       check()
     }
     const down = (e: MouseEvent): void => {
-      const p = local(e)
+      const p = onOurs(e) ? undefined : local(e)
       if (p) reached(tracker.press(p, boxes.current))
     }
     const id = setInterval(check, REST_TICK)
