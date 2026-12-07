@@ -74,5 +74,5 @@ export const GOTO = 'goto_step' as const
 /** Next and Continue: start a step the learner already reached. */
 export function goToStep(stepId: string | undefined): void {
   if (!stepId || !canSend(GOTO)) return
-  sendAction(GOTO, stepId)
+  sendAction('goto_step', stepId) // the literal kind: scripts/check_contract.py finds the sender by it
 }

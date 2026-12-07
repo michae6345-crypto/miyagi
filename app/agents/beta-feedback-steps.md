@@ -1,6 +1,6 @@
 # beta-feedback-steps
 
-**Status:** in progress (Dec 6) · **Branch:** `michael/app-beta-feedback-steps` · **Linear:** MIC-155 (MIC-156, MIC-157, MIC-158)
+**Status:** built, tests green, in review (Dec 6). Test plan: `beta-feedback-test.md` · **Branch:** `michael/app-beta-feedback-steps` · **Linear:** MIC-155 (MIC-156, MIC-157, MIC-158)
 
 A beta tester's three problems with steps in the lesson panel (`features/drawer/v2`), relayed by Michael on Dec 6.
 
@@ -28,5 +28,15 @@ The fix:
 Contract (additive): action kind `goto_step` in `shared/contracts/events.ts` and `events.py`.
 
 ## See it
-`npm run dev:web -- --port 5741`, then `/?scenario=step-nav&os=mac&size=1440x900&clean` (VS Code lesson) or
-`&lesson=blender` (Blender lesson). Pass the steps, press Back, then Continue.
+`npm run dev:web -- --port 5741 --strictPort`, then `/?scenario=step-nav&os=mac&size=1440x900&clean` (VS Code lesson) or
+`/?scenario=step-nav-blender&os=mac&size=1440x900&clean` (Blender lesson). Press Back, then Continue or Next.
+
+## Shots
+`node app/agents/step-nav-shots.mjs http://localhost:5741 app/agents/shots` (headless) writes
+`shots/step-nav-{vscode,blender}-{revisited,jumpback}-{light,dark}.png`.
+
+## Notes
+- The stage mock can't read goto_step's stepId: there Next and Continue both walk one step forward.
+- An app lesson (Blender) opens with the panel collapsed to the pill; click it to open.
+- Core requests: none. `goto_step` is not in core's INSTANT set (shortcuts.ts), so a press records its kind like any
+  action; nothing reads it.
