@@ -31,6 +31,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import answer_context
 from .selection_watch import STYLES, to_lines
 
 log = logging.getLogger("orchestrator.bon_ask")
@@ -157,10 +158,16 @@ class BonAsk:
             log.debug("bon.ask: record failed")
 
     async def _answer(self, step: dict | None, q: str, sel: dict | None, sel_id: str | None, style: str) -> dict:
-        card = dict(await self.session.m.ask_bon(step, q, sel, self._context(step, sel), style))
+        ctx = self._context(step, sel)
+        try:  # Dec 6: the code around the cursor, the last run, failing checks, the last questions (no model call)
+            ctx.update(await answer_context.gather(self.session, step, ctx))
+        except Exception:  # noqa: BLE001 - extra context never blocks the answer
+            log.debug("bon.ask: answer context failed", exc_info=True)
+        card = dict(await self.session.m.ask_bon(step, q, sel, ctx, style))
         lines = to_lines(card.get("body") or "")
         if not lines:
             raise RuntimeError("empty answer")
+        answer_context.remember(self.session, q, card.get("body"), step)
         out: dict[str, Any] = {"title": str(card.get("title") or "")[:80] or "bon", "lines": lines}
         if sel_id:
             out["selId"] = sel_id
