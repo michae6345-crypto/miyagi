@@ -48,7 +48,8 @@ def test_the_table_routes_small_calls_to_haiku_and_reasoning_to_sonnet():
               "workspace.scaffold",
               "coach.fast_ask",  # streamed circle to ask (Nov 22): Sonnet, thinking off, low effort; Haiku for simple asks
               "coach.bon_ask_selection",  # talk to bon (Nov 28): a plain question about highlighted code; bon_ask is Haiku
-              "coach.explain_deep", "coach.bon_ask_deep"}  # answers (Dec 6, coach/route.py): a hard question, or More
+              "coach.explain_deep", "coach.bon_ask_deep",  # answers (Dec 6, coach/route.py): a hard question, or More
+              "coach.explain_lines"}  # bon explains code line by line (Dec 6, coach/walk.py)
     for purpose in models.ROUTES:
         want = models.SONNET if purpose in sonnet else models.HAIKU
         assert models.model_for(purpose) == want, purpose

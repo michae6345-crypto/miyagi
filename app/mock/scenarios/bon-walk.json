@@ -1,0 +1,26 @@
+{
+  "name": "bon-walk",
+  "on": {
+    "connect": "walk_hello"
+  },
+  "segments": {
+    "walk_hello": [
+      {
+        "wait": 50,
+        "type": "engine.hello",
+        "payload": {
+          "version": "mock",
+          "contract": "2026-11-20",
+          "capabilities": ["health.get", "bon.ask", "selection.watch", "selection.explain"]
+        }
+      },
+      { "wait": 1500, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 0, "step": { "line": 17, "end": 17, "text": "Defines how far the network's answer is from obeying the convection equation.", "rect": { "x": 100, "y": 419, "w": 225, "h": 18 } } } },
+      { "wait": 400, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 1, "step": { "line": 18, "end": 18, "text": "Tells torch to track x and t so it can differentiate through them.", "rect": { "x": 130, "y": 437, "w": 342, "h": 18 } } } },
+      { "wait": 400, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 2, "step": { "line": 19, "end": 19, "text": "Runs the network to get its guess u at every collocation point.", "rect": { "x": 130, "y": 455, "w": 114, "h": 18 } } } },
+      { "wait": 400, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 3, "step": { "line": 20, "end": 20, "text": "Takes du/dt by backpropagating u to t; create_graph keeps it trainable.", "rect": { "x": 130, "y": 473, "w": 540, "h": 18 } } } },
+      { "wait": 400, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 4, "step": { "line": 21, "end": 21, "text": "The same for du/dx, the slope of u along x.", "rect": { "x": 130, "y": 491, "w": 540, "h": 18 } } } },
+      { "wait": 400, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "index": 5, "step": { "line": 22, "end": 22, "text": "Returns u_t + BETA * u_x, which is zero wherever the equation holds.", "rect": { "x": 130, "y": 509, "w": 176, "h": 18 } } } },
+      { "wait": 200, "type": "bon.walk", "payload": { "askId": "walk-stage-1", "done": true, "total": 6, "title": "The PDE residual" } }
+    ]
+  }
+}

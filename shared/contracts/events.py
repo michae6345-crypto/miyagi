@@ -1822,6 +1822,32 @@ class BonAnswer(_Model):
     stepTitle: str | None = None
     error: Literal["empty", "cap", "failed"] | None = None
 
+class BonWalkRect(_Model):
+    x: float
+    y: float
+    w: float
+    h: float
+    displayId: int | None = None
+
+
+class BonWalkStep(_Model):
+    """One line of a bon.walk: its first / last line, one short sentence, where it is on screen (absent: words only)."""
+    line: int
+    end: int
+    text: str
+    rect: BonWalkRect | None = None
+
+
+class BonWalk(_Model):
+    """bon.walk (Dec 6): {askId, index, step} per line, then {askId, done, total, title}."""
+    askId: str
+    index: int | None = None
+    step: BonWalkStep | None = None
+    done: bool | None = None
+    total: int | None = None
+    title: str | None = None
+
+
 class ErrorExplanation(_Model):
     """error.explanation: {id, pending: True} at once, then the explanation, or error (AmbientFail) + retryInS.
     title <= 8 words; why <= 40 words; fix <= 25 words. diff: unified diff for file (shown, never applied by itself).
@@ -1951,6 +1977,7 @@ ENGINE_EVENTS: dict[str, Any] = {
     "selection.explanation": SelectionExplanation,
     # talk to bon (Nov 28)
     "bon.answer": BonAnswer,
+    "bon.walk": BonWalk,  # line by line (Dec 6)
 }
 
 EngineEventType = Literal[
@@ -1965,7 +1992,7 @@ EngineEventType = Literal[
     "activity", "bon", "plans", "playlist", "plan.proposal", "link.preview", "proof", "data",
     "error.seen", "error.explanation", "setup.report", "help.steps",
     "selection.seen", "selection.explanation",
-    "bon.answer",
+    "bon.answer", "bon.walk",
 ]
 
 

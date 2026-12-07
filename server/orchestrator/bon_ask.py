@@ -31,7 +31,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from . import answer_context
+from . import answer_context, bon_walk
 from .selection_watch import STYLES, to_lines
 
 log = logging.getLogger("orchestrator.bon_ask")
@@ -63,6 +63,7 @@ class BonAsk:
         self.clock = clock
         self._asked: deque[float] = deque()  # when each answered-for ask started (the hourly cap)
         self._inflight: dict[tuple[Any, str], asyncio.Future] = {}  # (connection, askId)
+        self._walks: set[asyncio.Future] = set()  # line-by-line walks still sending their lines (bon_walk.py)
 
     async def handle(self, type_: str, p: Any, ws: Any, reply: Reply) -> None:
         if type_ == "bon.ask":
@@ -134,7 +135,8 @@ class BonAsk:
             sel = self._selection(ws, sel_id)
             await reply("bon.answer", {**base, "pending": True, "question": q, "style": style, **where})
             self._record(step, q, style, source, sel is not None)
-            fut = asyncio.ensure_future(self._answer(step, q, sel, sel_id if sel is not None else None, style))
+            fut = asyncio.ensure_future(self._answer(step, q, sel, sel_id if sel is not None else None, style,
+                                                     ask_id=ask_id, reply=reply))
             self._inflight[key] = fut
             fut.add_done_callback(lambda f, k=key: self._inflight.pop(k, None) if self._inflight.get(k) is f else None)
         else:
@@ -147,6 +149,20 @@ class BonAsk:
             return
         await reply("bon.answer", {**base, "question": q, "style": style, **where, **out})
 
+    async def _walk(self, step: dict | None, sel: dict | None, ctx: dict, ask_id: str, reply: Reply) -> dict:
+        """Start a line-by-line walk (bon_walk.py). The ask is answered as soon as the first line is out, so the voice
+        bubble's "thinking" never sits on top of bon's notes; the rest of the walk goes on in the background."""
+        started: asyncio.Future = asyncio.get_running_loop().create_future()
+        task = asyncio.ensure_future(bon_walk.walk(self.session, ask_id, step, sel, ctx, reply, started))
+        self._walks.add(task)
+        task.add_done_callback(self._walks.discard)
+        task.add_done_callback(lambda t: t.cancelled() or (t.exception() and log.warning(
+            "bon.walk: failed (%s)", type(t.exception()).__name__)))
+        await asyncio.wait({task, started}, return_when=asyncio.FIRST_COMPLETED)
+        if started.done():
+            return started.result()
+        return task.result()  # it ended before its first line went out: its summary, or its exception
+
     def _record(self, step: dict | None, q: str, style: str, source: str | None, with_sel: bool) -> None:
         rec = getattr(self.session, "_record", None)
         if not callable(rec):
@@ -157,12 +173,16 @@ class BonAsk:
         except Exception:  # noqa: BLE001 - stats never block the answer
             log.debug("bon.ask: record failed")
 
-    async def _answer(self, step: dict | None, q: str, sel: dict | None, sel_id: str | None, style: str) -> dict:
+    async def _answer(self, step: dict | None, q: str, sel: dict | None, sel_id: str | None, style: str, *,
+                      ask_id: str = "", reply: Reply | None = None) -> dict:
         ctx = self._context(step, sel)
         try:  # Dec 6: the code around the cursor, the last run, failing checks, the last questions (no model call)
             ctx.update(await answer_context.gather(self.session, step, ctx))
         except Exception:  # noqa: BLE001 - extra context never blocks the answer
             log.debug("bon.ask: answer context failed", exc_info=True)
+        if reply is not None and bon_walk.wants(q) and (sel is not None or ctx.get("code")):
+            out = await self._walk(step, sel, ctx, ask_id, reply)  # "explain this line by line": bon walks the lines
+            return {**out, **({"selId": sel_id} if sel_id else {})}
         card = dict(await self.session.m.ask_bon(step, q, sel, ctx, style))
         lines = to_lines(card.get("body") or "")
         if not lines:

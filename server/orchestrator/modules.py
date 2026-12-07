@@ -82,6 +82,11 @@ def _progressive_fn(name: str) -> Callable[..., Any] | None:
         return None
     return getattr(progressive, name, None)
 
+def _no_walk() -> dict:
+    """The line-by-line walk has no offline stand-in (DEMO / stubs): it says so instead of making notes up."""
+    raise ModuleUnavailable("line by line needs Claude")
+
+
 class Modules:
     def __init__(self, *, demo: bool | None = None, force_stubs: str | None = None):
         self.demo = demo_mode() if demo is None else demo
@@ -664,6 +669,14 @@ class Modules:
 
         out = await self._run("coach", "ask_bon", lambda: offline_answer(step, question, selection),
                               step, question, selection, context, style)
+        return self._public(out)
+
+    async def explain_lines(self, step: dict | None, code: str, first: int, context: dict, file: str | None = None,
+                            on_note: Any = None) -> dict:
+        """bon explains code line by line (bon_walk.py, coach/walk.py): {title, notes: [{line, end, text}]}, each note
+        also handed to on_note as soon as it is written. No stub: a walk with no model is no walk (ModuleUnavailable)."""
+        out = await self._run("coach", "explain_lines", lambda: _no_walk(),
+                              step, code, first, context, file, on_note)
         return self._public(out)
 
     async def circle_ask(self, step: dict | None, question: str, region: dict, *, obs: Any = None, image: Any = None,

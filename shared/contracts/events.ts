@@ -286,6 +286,12 @@ export interface EngineEvents {
    *  panel and the step's state are left as they are (a passed step stays passed). stepId / stepTitle: the step the question
    *  was asked in (absent outside a lesson), so an answer that lands after Next step still shows, marked with that step. */
   "bon.answer": BonAnswer;
+  /** bon explains code line by line (Dec 6): the learner asked bon.ask for a walk ("explain this line by line", "each line",
+   *  "walk me through"). One { askId, index, step } per line as soon as its note is written (index counts from 0), then
+   *  { askId, done: true, total, title }. bon circles step.rect and says step.text in its bubble, one line at a time (its
+   *  tour: Next, Done). A step without rect has no place on screen (no screen reader, the line still off screen): its words
+   *  only. The bon.answer for the same askId goes out once the first line is ready and only says what is being walked. */
+  "bon.walk": BonWalk;
   /** Answer to setup.scan, and sent again after each setup.fix finishes: what the open project needs on this Mac. Read from the
    *  project's own files on this Mac (requirements.txt, pyproject.toml, package.json, .nvmrc, Dockerfile ...), no model call. */
   "setup.report": SetupReport;
@@ -683,6 +689,11 @@ export const SELECTION_MAX_CHARS = 2000
 export interface BonAnswer { askId: string; pending?: boolean; question?: string; title?: string; lines?: string[];
                              style?: "plain" | "simpler" | "more"; selId?: string; stepId?: string; stepTitle?: string;
                              error?: "empty" | "cap" | "failed" }
+/** One line of a bon.walk. line / end: its first and last line in the file (end = line for one line). text: one sentence,
+ *  at most about 14 words (bon's bubble). rect: where those lines are on screen, in screen points (the spotlight's space). */
+export interface BonWalkStep { line: number; end: number; text: string; rect?: { x: number; y: number; w: number; h: number; displayId?: number } }
+/** bon.walk (Dec 6). title: <= 5 words, with done. total: how many steps went out, with done. */
+export interface BonWalk { askId: string; index?: number; step?: BonWalkStep; done?: boolean; total?: number; title?: string }
 /** bon.ask.question is cut at this many characters (a spoken question is a sentence or two). */
 export const BON_ASK_MAX_CHARS = 500
 /** The engine answers at most this many bon.ask per rolling hour; past it, bon.answer {error: "cap"} (no model call). */

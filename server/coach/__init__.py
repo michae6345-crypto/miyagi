@@ -29,6 +29,7 @@ from .pointing import point, show_me
 from .screen import Box, ScreenContext
 from .selection import explain_selection
 from .triage import triage
+from .walk import explain_lines
 
 
 async def warm() -> dict:
@@ -62,6 +63,7 @@ __all__ = [
     "diagnose",
     "do_it_for_me",
     "explain",
+    "explain_lines",
     "explain_selection",
     "fix_outdated",
     "hint",
