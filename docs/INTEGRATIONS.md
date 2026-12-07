@@ -31,6 +31,7 @@ Modifier tab"), and drops OCR checks from steps the real state already proves (O
 | **LibreOffice Calc** (new, engine only) | no | Same reader, `.ods` included (LibreOffice formulas converted to Excel spelling). | 3 | "Open in LibreOffice" (new) |
 | **Godot** (new) | yes | The saved project (`server/checks/godot.py`): every `.tscn` / `.tres` / `project.godot` read raw and resolved (full node paths and types, properties, scripts and instances by path, signal connections, project name, main scene, input actions, autoloads); `.gd` scripts as code. | 3 | "Open in Godot" makes `project.godot` in the lesson folder and opens the editor on it (new) |
 | **Docker** (new) | yes | The local Docker Engine (`server/workspace/docker_state.py`): containers (name, image, state, exit code, ports, compose project / service), images, volumes, networks, from the Engine API on the socket, else the `docker` CLI. Checks read `docker-state.txt`, written fresh before each read. | 4 | none needed |
+| **Unreal Engine** (new, MIC-144) | yes | The miyagi script inside the Unreal Editor (`server/workspace/unreal_bridge/miyagi_unreal.py`, Python Editor Script Plugin) posts the open level to `POST /unreal/state` about once a second: actors with label, class or Blueprint, folder, transform, components (mesh, materials, light intensity and color, relative rotation), the Blueprints under `/Game` (parent, components), materials (Base Color input, instance parameters), unsaved flag, default maps, and Play in Editor (sessions, Player Start, distance walked, components that turned or moved). Checks read `unreal-state.txt` (`server/workspace/unreal_state.py`). Live only: no headless read of a saved level yet. | 4 | Free, through the Epic Games Launcher: Get opens unrealengine.com. The learner turns on the Python plugin and runs the script from `~/.miyagi/unreal-bridge/` (Tools › Execute Python Script) |
 | **FreeCAD** | yes | Exported files (STL, STEP, DXF, OBJ) and JSON dumps (`server/checks/model_files.py`), screen for the rest. | 3 for exports, 1 otherwise | Install via an allowlisted Homebrew cask |
 | **Fusion** | yes | Exported files, screen. Licensed: never installed, "I have it" / "Get it". | 3 for exports, 1 otherwise | none |
 
@@ -166,6 +167,29 @@ plans cap API calls a year), and only while a check reads the file.
 **Fixed on the way:** the app starts the engine with `MIYAGI_HOME=~/miyagi/engine`, which the new modules had used
 to mean `~/.miyagi`: connections, the Chrome profile and the Figma plugin would have landed in the wrong folder. The override is now
 `MIYAGI_DOT_DIR` (`server/workspace/tests/test_dot_dir.py`, `app/test/connections.test.ts`).
+
+## Built this round: Unreal Engine (Dec 7, MIC-144, branches `adrian/unreal` and `adrian/unreal-engine`)
+
+| App | Before | After | What it reads now | Verified with |
+|---|---|---|---|---|
+| Unreal Engine | not in miyagi (a "what should we add next" vote) | 4 while the miyagi script runs in the editor | The open level, its Blueprints and materials, and Play in Editor, posted by the script to `POST /unreal/state`; `unreal-state.txt`. | the script run against a fake `unreal` module; documents modelled on UE 5.4's Basic level. **Not run in real Unreal** (50+ GB, needs a GPU: no Unreal here) |
+
+Why a script and not files: Unreal saves levels and assets as binary `.umap` / `.uasset`, so there is no text file to
+watch as for Godot or Unity. The `unreal` Python module (the Python Editor Script Plugin, which the learner may have to
+turn on under Edit › Plugins) can read the level only on the editor's game thread, so the script reads on
+`register_slate_post_tick_callback` and sends from a background thread.
+
+- `/unreal/state` is an ordinary write route: loopback, JSON, the engine token from `~/.miyagi/engine-tokens/<port>.json`
+  (the script reads it like the VS Code companion). No CORS, no exception in `RequestGuard`
+  (`test_hardening.py::test_unreal_script_route_is_an_ordinary_guarded_write`).
+- A Blueprint's graph (which event calls which node) is not readable from Python. The door lesson is graded on what the
+  graph does: in Play in Editor, the door's `DoorMesh` turned or moved compared to the editor level.
+- Not built: reading a saved level without the editor (`UnrealEditor-Cmd <project> -run=pythonscript`): slow to start
+  (tens of seconds) and the learner has the editor open during a lesson anyway. "Open in Unreal" (make a project in the
+  lesson folder and open it) is not built either: the learner makes the project in step 1.
+- Each Intro to Unreal lesson has its checks in `unreal_state.LESSON_CHECKS`; `test_unreal_state.py` grades them through
+  the real evaluator on the recorded documents (a new project passes lesson 1 and nothing after it; the finished level
+  passes all nine; a white lamp or a door that never turned in Play does not pass).
 
 ## Verified with the real apps (Dec 6, Linux cloud container)
 

@@ -194,7 +194,9 @@ for _tid, _e in {**FREE_APPS, **WEB_APPS}.items():
 _ALIASES.update({"gimp 2": "gimp", "obs studio": "obs", "cura": "ultimaker-cura", "ultimaker cura": "ultimaker-cura",
                  "musescore 4": "musescore", "arduino": "arduino-ide", "libre office": "libreoffice",
                  # the setup catalog's own desktop apps (server.workspace.setup.CATALOG), for app_in_text
-                 "blender": "blender", "figma": "figma", "unity hub": "unity"})
+                 "blender": "blender", "figma": "figma", "unity hub": "unity",
+                 # MIC-144: Unreal Engine (setup.CATALOG "unreal"; its lessons read unreal-state.txt)
+                 "unreal": "unreal", "unreal engine": "unreal", "unreal editor": "unreal", "unreal engine 5": "unreal"})
 
 
 def canonical(name: str, kind: str | None = None) -> str | None:
@@ -246,7 +248,7 @@ def app_in_text(text: str) -> str | None:
     return None
 
 
-_CATALOG_LABELS = {"blender": "Blender", "figma": "Figma", "unity": "Unity Hub"}
+_CATALOG_LABELS = {"blender": "Blender", "figma": "Figma", "unity": "Unity Hub", "unreal": "Unreal Engine"}
 
 
 def label(tool: str) -> str:

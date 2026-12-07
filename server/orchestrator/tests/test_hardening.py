@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -218,3 +219,24 @@ def test_figma_plugin_route_is_the_one_tokenless_write(engine, monkeypatch):
     assert lan.post("/figma/state", json=doc, headers={"Origin": "null"}).status_code == 403
     big = b'{"x": "' + b"a" * (5 * 1024 * 1024 + 10) + b'"}'
     assert c.post("/figma/state", content=big, headers={"Origin": "null", "Content-Type": "application/json"}).status_code == 413
+
+
+def test_unreal_script_route_is_an_ordinary_guarded_write(engine, monkeypatch):
+    """MIC-144: the miyagi script in the Unreal Editor posts the level to /unreal/state like the VS Code companion
+    posts its events: from this Mac, with the engine token, as JSON. Nothing else gets through."""
+    from server.workspace import unreal_state
+
+    monkeypatch.setattr(main, "ENGINE_TOKEN", TOKEN)
+    unreal_state.reset()
+    doc = json.loads((Path(__file__).resolve().parents[2] / "workspace/tests/fixtures/unreal/new_project.json").read_text())
+    c = TestClient(engine.app, base_url=BASE, client=LOCAL)
+    assert c.post("/unreal/state", json=doc).status_code == 403  # no token
+    assert unreal_state.document() is None
+    r = c.post("/unreal/state", json=doc, headers={"X-Miyagi-Token": TOKEN})
+    assert r.status_code == 200 and r.json() == {"ok": True, "actors": 7}
+    assert unreal_state.document()["level"] == "/Game/Maps/Intro"
+    bad = c.post("/unreal/state", json={"format": "nope"}, headers={"X-Miyagi-Token": TOKEN})
+    assert bad.status_code == 422 and unreal_state.document()["level"] == "/Game/Maps/Intro"
+    page = c.post("/unreal/state", json=doc, headers={"X-Miyagi-Token": TOKEN, "Origin": "https://evil.example"})
+    assert page.status_code == 403
+    unreal_state.reset()

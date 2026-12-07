@@ -2180,6 +2180,18 @@ async def vscode_event(body: dict = Body(...)) -> dict:
     return companion_event(body)
 
 
+@app.post("/unreal/state")
+async def unreal_state_post(body: dict = Body(...)) -> JSONResponse:
+    """MIC-144 (Dec 7): the miyagi script inside the Unreal Editor (server/workspace/unreal_bridge/) posts the open
+    level here about once a second. An ordinary engine route: loopback, JSON, the engine token from
+    ~/.miyagi/engine-tokens/<port>.json when the app set one (RequestGuard). It only replaces the Unreal document the
+    checks read (unreal-state.txt) and returns nothing else."""
+    from server.workspace import unreal_state
+
+    status, reply = unreal_state.handle_post(body)
+    return JSONResponse(reply, status_code=status)
+
+
 def companion_event(body: dict) -> dict:
     """One companion event (VS Code's, or a Terminal command from the zsh hook as a command_end: shell_hook.py),
     recorded and handed to everything that reacts to it."""
@@ -2407,7 +2419,7 @@ def _publish_token(port: int) -> str:
     docker_state.enable()  # docker-state.txt checks read the local Docker Engine (off in tests)
     from server.checks import app_files
 
-    app_files.enable_all()  # the other live app state files (arduino, browser, figma): off in tests
+    app_files.enable_all()  # the other live app state files (arduino, browser, figma, unreal): off in tests
     jupyter_live.enable()  # a notebook open in a browser Jupyter: read through the local server (off in tests)
     if engine_token.write(link, port) is None:
         log.warning("could not write the engine token to %s: the VS Code companion and `tut run` go without it",
