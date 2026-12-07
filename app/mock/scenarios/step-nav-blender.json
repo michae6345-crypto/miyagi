@@ -1,0 +1,226 @@
+{
+ "name": "step-nav-blender",
+ "on": {
+  "connect": "sb_connect",
+  "action:back@step_sb3": "step_sb2",
+  "action:back@step_sb2": "step_sb1",
+  "action:goto_step@step_sb1": "step_sb2",
+  "action:goto_step@step_sb2": "step_sb3"
+ },
+ "segments": {
+  "sb_connect": [
+   {
+    "wait": 0,
+    "type": "engine.hello",
+    "payload": {
+     "version": "mock",
+     "contract": "2026-11-20",
+     "capabilities": [
+      "health.get",
+      "permission.open",
+      "library.list",
+      "library.get",
+      "library.start",
+      "progress.get",
+      "panel.state",
+      "review.start",
+      "data.delete",
+      "library.reset",
+      "library.remove",
+      "library.restore",
+      "library.open_folder",
+      "library.mark",
+      "activity.get",
+      "bon.get",
+      "bon.import",
+      "plans.list",
+      "plan.start",
+      "plan.remove",
+      "playlist.get",
+      "plan.propose",
+      "link.get",
+      "proof.get",
+      "data.get",
+      "ambient.set",
+      "error.explain",
+      "error.dismiss",
+      "setup.scan",
+      "setup.fix",
+      "help.ask",
+      "help.nav",
+      "layout.fit",
+      "selection.watch",
+      "selection.explain",
+      "bon.ask",
+      "goto_step",
+      "card.shown"
+     ]
+    }
+   },
+   {
+    "wait": 100,
+    "type": "status",
+    "payload": {
+     "state": "idle"
+    }
+   },
+   {
+    "wait": 200,
+    "type": "lesson.ready",
+    "payload": {
+     "lesson": {
+      "id": "sn-donut",
+      "title": "Model a donut in Blender",
+      "mode": "lesson",
+      "builtBy": "claude",
+      "complete": true,
+      "sources": [],
+      "app": {
+       "tool": "blender",
+       "label": "Blender"
+      }
+     },
+     "steps": [
+      {
+       "id": "sb1",
+       "index": 0,
+       "title": "Add a torus",
+       "kind": "read",
+       "what": "Add a torus from the Add menu."
+      },
+      {
+       "id": "sb2",
+       "index": 1,
+       "title": "Make it smooth",
+       "kind": "read",
+       "what": "Add a Subdivision Surface modifier."
+      },
+      {
+       "id": "sb3",
+       "index": 2,
+       "title": "Shade it smooth",
+       "kind": "read",
+       "what": "Right-click the donut and pick Shade Smooth."
+      },
+      {
+       "id": "sb4",
+       "index": 3,
+       "title": "Add the icing",
+       "kind": "read",
+       "what": "Duplicate the top half and give it its own material."
+      }
+     ]
+    }
+   },
+   {
+    "wait": 80,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sb1",
+     "index": 0,
+     "title": "Add a torus",
+     "kind": "read",
+     "instructions": "In the 3D Viewport, open Add > Mesh > Torus.\nIn the panel that opens, set Major Radius to 1 and Minor Radius to 0.4.",
+     "where": "In Blender"
+    }
+   },
+   {
+    "wait": 40,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "sb1",
+     "nextStepId": "sb2",
+     "already": true
+    }
+   },
+   {
+    "wait": 80,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sb2",
+     "index": 1,
+     "title": "Make it smooth",
+     "kind": "read",
+     "instructions": "With the torus selected, open the Modifier Properties (the wrench).\nAdd Modifier > Generate > Subdivision Surface, and set Levels Viewport to 2.",
+     "where": "In Blender"
+    }
+   },
+   {
+    "wait": 40,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "sb2",
+     "nextStepId": "sb3",
+     "already": true
+    }
+   },
+   {
+    "wait": 80,
+    "goto": "step_sb3"
+   }
+  ],
+  "step_sb1": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sb1",
+     "index": 0,
+     "title": "Add a torus",
+     "kind": "read",
+     "instructions": "In the 3D Viewport, open Add > Mesh > Torus.\nIn the panel that opens, set Major Radius to 1 and Minor Radius to 0.4.",
+     "where": "In Blender"
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "step_sb2": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sb2",
+     "index": 1,
+     "title": "Make it smooth",
+     "kind": "read",
+     "instructions": "With the torus selected, open the Modifier Properties (the wrench).\nAdd Modifier > Generate > Subdivision Surface, and set Levels Viewport to 2.",
+     "where": "In Blender"
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "step_sb3": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sb3",
+     "index": 2,
+     "title": "Shade it smooth",
+     "kind": "read",
+     "instructions": "Right-click the donut in the 3D Viewport and pick Shade Smooth.\nThe facets disappear and the surface looks soft.",
+     "where": "In Blender"
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ]
+ }
+}

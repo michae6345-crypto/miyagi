@@ -90,8 +90,13 @@ type LessonNow = ReturnType<typeof useLesson.getState>
 export type PanelFacts = {
   /** A passed step is held on screen (heldPass on a step the lesson knows). */
   holding: boolean
-  /** Les-Passed holds: the held pass, or the step on screen passed (not skipped). */
+  /**
+   * Les-Passed holds: only the fresh pass (the held pass, until "Next step"). A done step the learner comes back to is
+   * not Les-Passed any more (beta feedback Dec 6, MIC-156: it hid what the step asked): it shows the step, with `done`.
+   */
   passed: boolean
+  /** The step on screen passed before (not skipped) and isn't the held pass: the panel shows it with a "Step done" badge. */
+  done: boolean
   /** The judge "Not yet" card for this step, the offtrack for this step, the failed checks. */
   card?: PanelCard
   off?: Offtrack
@@ -112,7 +117,7 @@ export function panelFacts(l: Pick<LessonNow, 'stepId' | 'steps' | 'passed' | 's
   const fails = l.checks.filter((c) => c.status === 'fail')
   const diagnosed = !!card || !!off || fails.length > 0
   const hint = p.hint && forCurrentStep(p.hint) ? p.hint : undefined
-  return { holding, passed: holding || donePassed, card, off, fails, hint, notyetFresh: diagnosed && (!hint || p.notYet.at >= hint.at) }
+  return { holding, passed: holding, done: donePassed && !holding, card, off, fails, hint, notyetFresh: diagnosed && (!hint || p.notYet.at >= hint.at) }
 }
 
 /**

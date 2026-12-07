@@ -52,6 +52,7 @@ import { CheckingCaption, HintBox, NotYetBox, PassedBody } from './states'
 import { Divider } from './ui'
 import { PageSource } from './Source'
 import { useCheckStuck, usePanelModel, type PanelModel } from './view'
+import { goToStep } from './nav'
 import { clampOffset, dragClickGuard, isDrag, HOME, movedRect, ownsPress, setPanelOffset, usePanelOffset, type Offset } from './drag'
 import { handBackAfterCheck } from '../checkFocus'
 import { openPermission } from '../../settings/permissions'
@@ -148,7 +149,17 @@ export function LessonPanel({ layout }: { layout: Layout }): ReactNode {
             onClickCapture={drag.onClickCapture}
             onDoubleClick={drag.onDoubleClick}
           >
-            <Header lessonTitle={m.lessonTitle} total={m.step.total} index={m.step.index} passed={m.passed} skipped={m.skipped} onCollapse={collapsePanel} />
+            <Header
+              lessonTitle={m.lessonTitle}
+              total={m.step.total}
+              index={m.step.index}
+              passed={m.passed}
+              skipped={m.skipped}
+              onCollapse={collapsePanel}
+              nav={m.nav}
+              onBack={() => triggerShortcut('back')}
+              onNext={() => goToStep(m.nav.nextId)}
+            />
           </div>
           <Divider />
           <div className="min-h-0 flex-initial overflow-y-auto overflow-x-hidden" style={{ scrollbarWidth: 'thin' }}>
@@ -164,7 +175,7 @@ export function LessonPanel({ layout }: { layout: Layout }): ReactNode {
             animate={{ opacity: paused ? 0.5 : 1 }}
             transition={fade.in}
           >
-            <KeysRow onHide={collapsePanel} backDisabled={m.step.index <= 0} />
+            <KeysRow onHide={collapsePanel} />
           </motion.div>
         </aside>
       </GlassCard>
@@ -358,8 +369,14 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
   const checking = m.view === 'checking'
   const stepId = useLesson((x) => x.stepId)
   const queued = useQueuedCheck((q) => !!q.stepId && q.stepId === stepId)
-  // Enter presses what the button would: Check when the link is up, queue it while the gate waits, nothing when paused.
-  useEnter(checking || blocked || paused || queued ? undefined : gate.kind === 'wait' ? queueCheck : check)
+  // On an earlier step than the latest one reached (beta feedback Dec 6, MIC-158): "Continue to step N" goes back there.
+  // On a done step it is the one primary; on a step left unfinished (skipped) Check stays primary and Continue is quiet.
+  const jump = m.nav.behind && gate.kind === 'ok' && !checking && !queued
+  const toLatest = (): void => goToStep(m.nav.latestId)
+  const continueLabel = `Continue to step ${m.nav.latestIndex + 1}`
+  // Enter presses what the primary would: Continue on a done earlier step, Check when the link is up, queue it while the
+  // gate waits, nothing when paused.
+  useEnter(blocked || paused ? undefined : jump && m.done ? toLatest : checking || queued ? undefined : gate.kind === 'wait' ? queueCheck : check)
   const stuck = useCheckStuck()
   const caption = checking
     ? undefined
@@ -379,7 +396,7 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
       animate={{ opacity: paused ? 0.5 : 1 }}
       transition={fade.in}
     >
-      <StepIntro title={s.title} instructions={s.instructions} />
+      <StepIntro title={s.title} instructions={s.instructions} done={m.done} />
       <AnimatePresence initial={false}>
         {notYet && (
           <motion.div key="notyet" initial={r.initial} animate={r.animate} exit={r.exit} transition={r.transition}>
@@ -406,7 +423,12 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
         <CodeBlock key={`code:${s.id}`} code={s.code} where={s.where} kind={s.kind} then={s.then} waiting />
       )}
       <div className="flex flex-col gap-[8px]" style={{ padding: '20px 20px 16px' }}>
-        <GatedCheck gate={gate} checking={checking} queued={queued} quiet={blocked} label={m.view === 'notyet' ? 'Check again' : 'Check my work'} />
+        {jump && m.done ? (
+          <ContinueButton label={continueLabel} quiet={blocked} onClick={toLatest} />
+        ) : (
+          <GatedCheck gate={gate} checking={checking} queued={queued} quiet={blocked} label={m.view === 'notyet' ? 'Check again' : 'Check my work'} />
+        )}
+        {jump && !m.done && <ContinueButton label={continueLabel} quiet onClick={toLatest} />}
         {/* A fixed slot under the primary: the Checking caption, or the gate's reason while miyagi can't answer, fades
             in here, so nothing below it moves. */}
         <div className="relative h-[16px]">
@@ -454,6 +476,16 @@ function GatedCheck({ gate, label, checking, queued, quiet }: { gate: Gate; labe
   if (checking || gate.kind === 'ok') return <Button size="lg" block busy={checking} label={checking ? 'Checking' : label} onClick={checking ? () => undefined : check} />
   if (gate.kind === 'wait') return <Button size="lg" block busy={queued} disabled={queued} label={queued ? 'Queued' : gate.label ?? label} onClick={queueCheck} />
   return <Button size="lg" block disabled label={label} onClick={() => undefined} />
+}
+
+/** "Continue to step N": back to the latest step reached. White when it is the surface's one primary, else quiet. */
+function ContinueButton({ label, quiet, onClick }: { label: string; quiet?: boolean; onClick: () => void }): ReactNode {
+  const Button = quiet ? QuietButton : PrimaryButton
+  return (
+    <div data-part="panel-continue" className="contents">
+      <Button size="lg" block label={label} onClick={onClick} />
+    </div>
+  )
 }
 
 /** After a screen swap, Enter waits this long: a quick double Enter on Next step must not also press Check. */

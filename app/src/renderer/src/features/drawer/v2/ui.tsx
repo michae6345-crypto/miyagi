@@ -98,7 +98,8 @@ export function Tip({
   k?: KeyName
   children: ReactNode
   side?: 'top' | 'bottom'
-  align?: 'end' | 'center'
+  /** end: the tip's right edge on the control's (right-hand chrome); start: its left edge (Back, at the panel's left). */
+  align?: 'start' | 'end' | 'center'
 }): ReactNode {
   const [on, setOn] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -132,7 +133,7 @@ export function Tip({
             className="pointer-events-none absolute z-10 flex items-center gap-[8px] whitespace-nowrap"
             style={{
               ...(side === 'bottom' ? { top: 'calc(100% + 6px)' } : { bottom: 'calc(100% + 6px)' }),
-              ...(align === 'end' ? { right: 0 } : { left: '50%', x: '-50%' }),
+              ...(align === 'end' ? { right: 0 } : align === 'start' ? { left: 0 } : { left: '50%', x: '-50%' }),
               height: 28,
               padding: '0 8px 0 10px',
               borderRadius: radius2.control,

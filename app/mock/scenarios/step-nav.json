@@ -1,0 +1,239 @@
+{
+ "name": "step-nav",
+ "on": {
+  "connect": "sn_connect",
+  "action:back@step_sn3": "step_sn2",
+  "action:back@step_sn2": "step_sn1",
+  "action:goto_step@step_sn1": "step_sn2",
+  "action:goto_step@step_sn2": "step_sn3"
+ },
+ "segments": {
+  "sn_connect": [
+   {
+    "wait": 0,
+    "type": "engine.hello",
+    "payload": {
+     "version": "mock",
+     "contract": "2026-11-20",
+     "capabilities": [
+      "health.get",
+      "permission.open",
+      "library.list",
+      "library.get",
+      "library.start",
+      "progress.get",
+      "panel.state",
+      "review.start",
+      "data.delete",
+      "library.reset",
+      "library.remove",
+      "library.restore",
+      "library.open_folder",
+      "library.mark",
+      "activity.get",
+      "bon.get",
+      "bon.import",
+      "plans.list",
+      "plan.start",
+      "plan.remove",
+      "playlist.get",
+      "plan.propose",
+      "link.get",
+      "proof.get",
+      "data.get",
+      "ambient.set",
+      "error.explain",
+      "error.dismiss",
+      "setup.scan",
+      "setup.fix",
+      "help.ask",
+      "help.nav",
+      "layout.fit",
+      "selection.watch",
+      "selection.explain",
+      "bon.ask",
+      "goto_step",
+      "card.shown"
+     ]
+    }
+   },
+   {
+    "wait": 100,
+    "type": "status",
+    "payload": {
+     "state": "idle"
+    }
+   },
+   {
+    "wait": 200,
+    "type": "lesson.ready",
+    "payload": {
+     "lesson": {
+      "id": "sn-mnist",
+      "title": "Train a digit classifier in Python",
+      "mode": "lesson",
+      "builtBy": "claude",
+      "complete": true,
+      "sources": []
+     },
+     "steps": [
+      {
+       "id": "sn1",
+       "index": 0,
+       "title": "Load the data",
+       "kind": "code",
+       "what": "Load MNIST and look at its shape."
+      },
+      {
+       "id": "sn2",
+       "index": 1,
+       "title": "Scale the pixels",
+       "kind": "code",
+       "what": "Scale both image sets to values between 0 and 1."
+      },
+      {
+       "id": "sn3",
+       "index": 2,
+       "title": "Build the model",
+       "kind": "code",
+       "what": "Stack a Flatten layer and two Dense layers."
+      },
+      {
+       "id": "sn4",
+       "index": 3,
+       "title": "Compile it",
+       "kind": "code",
+       "what": "Pick the optimizer, the loss and a metric."
+      },
+      {
+       "id": "sn5",
+       "index": 4,
+       "title": "Train it",
+       "kind": "run",
+       "what": "Fit the model for five epochs."
+      }
+     ]
+    }
+   },
+   {
+    "wait": 80,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sn1",
+     "index": 0,
+     "title": "Load the data",
+     "kind": "code",
+     "instructions": "Load the MNIST digits and print the shape of the training images.",
+     "where": "Type this in nn.py",
+     "code": "import tensorflow as tf\n\n(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()\nprint(x_train.shape)",
+     "then": "Then save the file."
+    }
+   },
+   {
+    "wait": 40,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "sn1",
+     "nextStepId": "sn2",
+     "already": true
+    }
+   },
+   {
+    "wait": 80,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sn2",
+     "index": 1,
+     "title": "Scale the pixels",
+     "kind": "code",
+     "instructions": "Pixels go from 0 to 255. Divide both sets by 255 so every value sits between 0 and 1.",
+     "where": "Type this under the print",
+     "code": "x_train = x_train / 255.0\nx_test = x_test / 255.0",
+     "then": "Then save the file."
+    }
+   },
+   {
+    "wait": 40,
+    "type": "step.passed",
+    "payload": {
+     "stepId": "sn2",
+     "nextStepId": "sn3",
+     "already": true
+    }
+   },
+   {
+    "wait": 80,
+    "goto": "step_sn3"
+   }
+  ],
+  "step_sn1": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sn1",
+     "index": 0,
+     "title": "Load the data",
+     "kind": "code",
+     "instructions": "Load the MNIST digits and print the shape of the training images.",
+     "where": "Type this in nn.py",
+     "code": "import tensorflow as tf\n\n(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()\nprint(x_train.shape)",
+     "then": "Then save the file."
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "step_sn2": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sn2",
+     "index": 1,
+     "title": "Scale the pixels",
+     "kind": "code",
+     "instructions": "Pixels go from 0 to 255. Divide both sets by 255 so every value sits between 0 and 1.",
+     "where": "Type this under the print",
+     "code": "x_train = x_train / 255.0\nx_test = x_test / 255.0",
+     "then": "Then save the file."
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "step_sn3": [
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "sn3",
+     "index": 2,
+     "title": "Build the model",
+     "kind": "code",
+     "instructions": "Flatten each 28 by 28 image, then add a hidden layer and an output layer with one unit per digit.",
+     "where": "Type this at the end of nn.py",
+     "code": "model = tf.keras.Sequential([\n    tf.keras.layers.Flatten(input_shape=(28, 28)),\n    tf.keras.layers.Dense(128, activation=\"relu\"),\n    tf.keras.layers.Dense(10),\n])",
+     "then": "Then save the file."
+    }
+   },
+   {
+    "wait": 40,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ]
+ }
+}
