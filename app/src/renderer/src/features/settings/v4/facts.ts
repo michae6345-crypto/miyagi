@@ -18,7 +18,7 @@ export type AppGroup = 'Code' | 'Sheets and design' | '3D and CAD' | 'Games' | '
  * reports their add-on ok, and then the row says Connected like any other.
  */
 export type AppHow = 'connected' | 'screen'
-export type AppRow = { id: PlanToolId | 'photoshop' | 'video' | 'notion' | 'other'; name: string; group: AppGroup; reads?: string; how: AppHow; plans?: number }
+export type AppRow = { id: PlanToolId | 'unreal' | 'photoshop' | 'video' | 'notion' | 'other'; name: string; group: AppGroup; reads?: string; how: AppHow; plans?: number }
 
 export const APP_GROUPS: readonly AppGroup[] = ['Code', 'Sheets and design', '3D and CAD', 'Games', 'Everything else']
 
@@ -39,6 +39,7 @@ export const APPS: readonly AppRow[] = [
   { id: 'fusion', name: 'Fusion', group: '3D and CAD', how: 'screen', plans: 1 },
   { id: 'onshape', name: 'Onshape', group: '3D and CAD', reads: 'Reads your features, parts and mates with your keys.', how: 'connected', plans: 1 },
   { id: 'unity', name: 'Unity', group: 'Games', reads: 'Reads the scenes, prefabs and scripts you save.', how: 'connected', plans: 1 },
+  { id: 'unreal', name: 'Unreal Engine', group: 'Games', reads: 'Reads your level through the miyagi script in Unreal.', how: 'connected', plans: 1 },
   { id: 'godot', name: 'Godot', group: 'Games', reads: 'Reads the scenes and scripts you save.', how: 'connected', plans: 1 },
   { id: 'notion', name: 'Notion', group: 'Everything else', reads: 'Reads pages you share with miyagi.', how: 'connected' },
   { id: 'video', name: 'Video editors', group: 'Everything else', reads: 'Shotcut, Kdenlive, OpenShot, Premiere, Final Cut and Resolve timelines you save.', how: 'connected' },

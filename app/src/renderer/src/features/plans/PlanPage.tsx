@@ -44,6 +44,7 @@ export function artForState(m: PlanState): Art {
   const base = planById(m.catalogId)
   if (base) return artFor(base)
   const t = m.tool?.id
+  if (t === 'unreal') return 'level'
   if (t === 'blender' || t === 'unity' || t === 'godot') return 'mug'
   if (t === 'freecad' || t === 'fusion' || t === 'onshape') return 'plate'
   if (t === 'jupyter') return 'plot'

@@ -45,6 +45,8 @@ describe('setup downloads (a setup card from the engine)', () => {
       'https://www.blender.org/download/',
       'https://www.figma.com/downloads/',
       'https://unity.com/download',
+      'https://www.unrealengine.com/download',
+      'https://www.unrealengine.com/en-US/download',
       'https://jupyter.org/install',
       'https://pypi.org/project/ipykernel/',
       'https://github.com/python/cpython/releases',

@@ -67,6 +67,7 @@ export const QUIZ_APPS: readonly QuizApp[] = [
   { id: 'figma', label: 'Figma', tone: 'lilac', tools: ['figma'] },
   { id: 'unity', label: 'Unity', tone: 'sky', tools: ['unity'] },
   { id: 'godot', label: 'Godot', tone: 'sky', tools: ['godot'] },
+  { id: 'unreal', label: 'Unreal Engine', tone: 'lilac', tools: ['unreal'] },
   { id: 'xcode', label: 'Xcode', tone: 'lilac', tools: ['xcode'] },
   { id: 'arduino', label: 'Arduino', tone: 'seafoam', tools: ['arduino'] },
   { id: 'terminal', label: 'Terminal', tone: 'sand', tools: ['terminal'], code: true },
@@ -92,7 +93,6 @@ export const UPCOMING_APPS: ReadonlyArray<QuizOption<AppId> & { tools?: readonly
   { id: 'word', label: 'Word', tone: 'sky' },
   { id: 'notion', label: 'Notion', tone: 'sand' },
   { id: 'chrome', label: 'Chrome', tone: 'sky', tools: ['browser'] },
-  { id: 'unreal', label: 'Unreal Engine', tone: 'lilac' },
   { id: 'autocad', label: 'AutoCAD', tone: 'pink' },
   { id: 'solidworks', label: 'SolidWorks', tone: 'sand' }
 ]

@@ -12,8 +12,8 @@ glyph (Logo.tsx), so adding an app never waits on its logo.
 | figma | figma.svg | Wikimedia Commons, "Figma-logo.svg" |
 | blender | blender.svg | Wikimedia Commons, "Blender logo no text.svg" (Blender Foundation) |
 | freecad | freecad.svg | FreeCAD repository, src/Gui/Icons/freecad.svg (LGPL) |
-| jupyter, unity, xcode, arduino, godot, docker, rstudio | *.svg | Simple Icons 13.21.0 (CC0), in each brand's own color |
-| photoshop, illustrator, premiere, davinci, canva, notion, chrome, unreal, autocad | *.svg | Simple Icons 13.21.0 (CC0), brand colors ("teach next" votes) |
+| jupyter, unity, unreal, xcode, arduino, godot, docker, rstudio | *.svg | Simple Icons 13.21.0 (CC0), in each brand's own color |
+| photoshop, illustrator, premiere, davinci, canva, notion, chrome, autocad | *.svg | Simple Icons 13.21.0 (CC0), brand colors ("teach next" votes) |
 | powerpoint, word | *.svg | Microsoft Office brand icons CDN (res-1.cdn.office.net) |
 | fusion | fusion.svg | devicon (MIT) via Iconify, `devicon:fusion`: Autodesk Fusion's app icon |
 | onshape | onshape.png | Onshape's own site: its 180 px apple-touch-icon, scaled to 64 px |

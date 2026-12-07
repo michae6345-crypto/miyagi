@@ -64,16 +64,16 @@ test('a catalog plan as a PlanState: lesson states follow done, nextIndex is the
   assert.equal(planStateFromCatalog(p, p.lessons.length).nextIndex, null)
 })
 
-test('the catalog has 40 plans and 50 playlists, every playlist on a real plan', () => {
-  assert.equal(PLANS.length, 40)
+test('the catalog has 41 plans and 50 playlists, every playlist on a real plan', () => {
+  assert.equal(PLANS.length, 41)
   assert.equal(PLAYLISTS.length, 50)
   for (const l of PLAYLISTS) assert.ok(planById(l.planId), l.planId)
   for (const id of [...START_HERE, ...FIRST_RUN]) assert.ok(planById(id), id)
 })
 
-test('the Plans page groups: 13 languages, 16 apps and tools, 11 going further, every plan once', () => {
+test('the Plans page groups: 13 languages, 17 apps and tools, 11 going further, every plan once', () => {
   const counts = PLAN_GROUPS.map((g) => PLANS.filter(g.match).length)
-  assert.deepEqual(counts, [13, 16, 11])
+  assert.deepEqual(counts, [13, 17, 11])
   for (const p of PLANS) assert.equal(PLAN_GROUPS.filter((g) => g.match(p)).length, 1, p.id)
 })
 
