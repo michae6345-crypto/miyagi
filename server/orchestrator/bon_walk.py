@@ -127,9 +127,12 @@ async def walk(session: Any, ask_id: str, step: dict | None, sel: dict | None, c
     if path is not None:  # the block's first line off screen: one scroll of VS Code to the block, focus kept
         from . import run_pointing
 
-        r1, _ = await run_pointing._rows(session, path, first, first)
-        if r1 is None and await run_pointing.reveal(session, path, (first + last) // 2):
-            await asyncio.sleep(run_pointing.REVEAL_WAIT_S)
+        try:
+            r1, _ = await run_pointing._rows(session, path, first, first)
+            if r1 is None and await run_pointing.reveal(session, path, (first + last) // 2):
+                await asyncio.sleep(run_pointing.REVEAL_WAIT_S)
+        except Exception:  # noqa: BLE001 - no scroll: the lines on screen still get their loops, the rest words only
+            log.debug("bon walk: reveal failed", exc_info=True)
     index = 0
 
     async def on_note(note: dict) -> None:

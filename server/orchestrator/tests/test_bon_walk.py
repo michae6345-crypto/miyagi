@@ -136,3 +136,20 @@ def test_a_plain_question_is_not_a_walk():
     out, reply = replies()
     asyncio.run(ba.BonAsk(s).ask("ws", "bon-11", "what is a tensor", None, "plain", "voice", reply))
     assert [t for t, _ in out] == ["bon.answer", "bon.answer"] and s.m.calls == []
+
+
+def test_lines_off_screen_scroll_once_then_walk_even_if_scrolling_fails(monkeypatch):
+    async def off(s, path, first, last):  # nothing on screen
+        return None, None
+
+    async def broken_reveal(s, path, line):
+        raise RuntimeError("no companion")
+
+    monkeypatch.setattr(run_pointing, "_rows", off)
+    monkeypatch.setattr(run_pointing, "reveal", broken_reveal)
+    out, reply = replies()
+    sel = {"text": "u = model(x, t)\nreturn u", "startLine": 4, "file": "/lesson/nn.py"}
+    res = asyncio.run(bw.walk(session(), "w1", STEP, sel, {}, reply))
+    steps = [p["step"] for t, p in out if t == "bon.walk" and "step" in p]
+    assert [st["line"] for st in steps] == [4, 5] and all("rect" not in st for st in steps)  # words only
+    assert res["lines"] == ["Walking through lines 4 to 5 of nn.py."]
