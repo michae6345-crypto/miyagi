@@ -140,10 +140,21 @@ _GUIDES = (
 )
 
 
+def _unreal_lessons() -> str:
+    """Intro to Unreal's own checks, lesson by lesson (server/workspace/unreal_state.LESSON_CHECKS), tested against
+    recorded levels: the builder uses them as they are when the step teaches that lesson."""
+    try:
+        from server.workspace.unreal_state import LESSON_CHECKS
+    except Exception:  # noqa: BLE001
+        return ""
+    rows = [f'  {title}: ' + ", ".join(f'"{p}"' for p in pats) for title, pats in LESSON_CHECKS.items()]
+    return "\n- Intro to Unreal's lessons and their checks (use these as they are):\n" + "\n".join(rows)
+
+
 def guide_for(title: str) -> str:
     """The guide for the app the title names, else ""."""
     t = str(title or "")
     for rx, guide in _GUIDES:
         if rx.search(t):
-            return guide
+            return guide + _unreal_lessons() if guide is UNREAL_GUIDE else guide
     return ""

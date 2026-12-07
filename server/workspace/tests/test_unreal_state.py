@@ -209,8 +209,14 @@ def test_an_unreal_lesson_is_an_app_lesson_with_its_own_guide():
     from server.lesson import app_guides, app_lesson
     from server.workspace import apps, setup
 
-    assert app_guides.guide_for("Intro to Unreal: Light the scene") == app_guides.UNREAL_GUIDE
+    guide = app_guides.guide_for("Intro to Unreal: Light the scene")
+    assert guide.startswith(app_guides.UNREAL_GUIDE)
+    for title, patterns in us.LESSON_CHECKS.items():  # every lesson's tested checks reach the lesson builder
+        assert f"  {title}: " in guide and all(f'"{p}"' in guide for p in patterns), title
+    for lesson in _plan()["lessons"]:  # a catalog lesson is built from its goal: each one names Unreal
+        assert app_guides.guide_for(lesson["goal"]).startswith(app_guides.UNREAL_GUIDE), lesson["title"]
     assert apps.app_in_text("Unreal Engine 5 for beginners") == "unreal" and apps.label("unreal") == "Unreal Engine"
     assert app_lesson.app_state_file("unreal-state.txt")
+    assert apps.process_names("unreal")[0] == "UnrealEditor"  # a screen check is pinned to the editor's window
     row = setup.CATALOG["unreal"]
     assert row["kind"] == "app" and "cask" not in row and row["url"].startswith("https://www.unrealengine.com/")

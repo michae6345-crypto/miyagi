@@ -249,6 +249,9 @@ def app_in_text(text: str) -> str | None:
 
 
 _CATALOG_LABELS = {"blender": "Blender", "figma": "Figma", "unity": "Unity Hub", "unreal": "Unreal Engine"}
+# The setup catalog's desktop apps whose window owner differs from their label (a screen check's `app`): Unreal's
+# editor runs as UnrealEditor (MIC-144).
+_CATALOG_PROCESS = {"unreal": {"app": "UnrealEditor", "label": "Unreal Engine"}}
 
 
 def label(tool: str) -> str:
@@ -259,7 +262,7 @@ def label(tool: str) -> str:
 def process_names(tool: str, item: dict | None = None) -> list[str]:
     """What the app's windows are called in the window list (a frontmost check / a screen check's `app`): "AutoCAD"
     matches "AutoCAD 2025"."""
-    e = LICENSED.get(tool) or FREE_APPS.get(tool) or {}
+    e = LICENSED.get(tool) or FREE_APPS.get(tool) or _CATALOG_PROCESS.get(tool) or {}
     names = [e.get("app") or "", e.get("label") or "", (item or {}).get("label") or ""]
     out: list[str] = []
     for n in names:
