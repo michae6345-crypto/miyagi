@@ -3,8 +3,9 @@
  * Les-NotYet, Les-Hint, Les-Passed): 360 wide, 16 in from the edge, top 52 at 1440x900 (core/dock panelRect).
  *
  * Top to bottom: Header (tree, miyagi, collapse; lesson title, step dots, "Step N of M"), a hairline, the state's body,
- * the ONE primary (Check my work / Checking / Check again / Next step) over a fixed status slot, a hairline and "Need
- * help" (not on Les-Passed), then the keys line (Esc hide, ask miyagi, Back). The view comes from view.ts (passed >
+ * the ONE primary (Check my work / Checking / Check again / Next step, or "Continue to step N" on a done step the
+ * learner went back to) over a fixed status slot, a hairline and "Need help" (not on Les-Passed), then the keys line
+ * (Esc hide, ask miyagi). Back and Next sit in the header's step row (beta feedback Dec 6, MIC-157 / MIC-158). The view comes from view.ts (passed >
  * checking > notyet > hint > working). The panel hugs its content; past the dock's height the middle scrolls.
  *
  * Motion (UI-POLISH-SPEC 5, persona QA "states snap"):
@@ -156,7 +157,7 @@ export function LessonPanel({ layout }: { layout: Layout }): ReactNode {
               passed={m.passed}
               skipped={m.skipped}
               onCollapse={collapsePanel}
-              nav={m.nav}
+              nav={paused ? { canBack: false, canForward: false } : m.nav}
               onBack={() => triggerShortcut('back')}
               onNext={() => goToStep(m.nav.nextId)}
             />
@@ -371,7 +372,8 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
   const queued = useQueuedCheck((q) => !!q.stepId && q.stepId === stepId)
   // On an earlier step than the latest one reached (beta feedback Dec 6, MIC-158): "Continue to step N" goes back there.
   // On a done step it is the one primary; on a step left unfinished (skipped) Check stays primary and Continue is quiet.
-  const jump = m.nav.behind && gate.kind === 'ok' && !checking && !queued
+  // goto_step is the engine's own (no cloud): only a blocking card pauses it, never a busy or offline cloud.
+  const jump = m.nav.behind && !paused && !checking && !queued
   const toLatest = (): void => goToStep(m.nav.latestId)
   const continueLabel = `Continue to step ${m.nav.latestIndex + 1}`
   // Enter presses what the primary would: Continue on a done earlier step, Check when the link is up, queue it while the

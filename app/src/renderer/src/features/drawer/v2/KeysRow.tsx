@@ -19,8 +19,8 @@ import { useVoice } from '../../voice/store'
 import { tone } from './ui'
 
 /**
- * Room for "ask miyagi anything" only beside a short key (the mockup's two-glyph key). ⌥Space or Ctrl⇧Space plus Back
- * left about 60 px, so those read "ask miyagi" and the row never truncates.
+ * Room for "ask miyagi anything" only beside a short key (the mockup's two-glyph key). A long key (⌥Space, Ctrl⇧Space)
+ * reads "ask miyagi", so the row never truncates.
  */
 const SHORT_KEY = 3
 

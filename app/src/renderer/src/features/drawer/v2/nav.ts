@@ -35,6 +35,10 @@ onMessage('lesson.ended', (p) => {
   resetNav()
 })
 onUi('reset', resetNav)
+// A new engine connection: an engine that restarted and restored the lesson knows only the step it restored (goto_step
+// would answer "Not there yet"), so the latest step starts over from the next step.started. Safe side: after a plain
+// reconnect Continue waits for the learner to move on again.
+onMessage('engine.hello', resetNav)
 
 export type StepNav = {
   /** 0-based position of the step on screen; -1 before the first. */

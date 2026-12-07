@@ -48,9 +48,15 @@ const lessonAt = (stepId: string, passed: string[], skipped: string[] = []) => (
 const noPanel = { hint: undefined, notYet: { card: undefined, at: 0 }, heldPass: undefined }
 
 test('a done step the learner came back to is not the pass screen: it shows the step, marked done', () => {
-  const f = panelFacts(lessonAt('s1', ['s1', 's2']), noPanel)
+  const f = panelFacts(lessonAt('s1', ['s1', 's2']), noPanel, 2) // the latest step reached is s3
   assert.equal(f.passed, false, 'Les-Passed would hide what the step asked')
   assert.equal(f.done, true)
+})
+
+test('a done step that is still the furthest one reached keeps the pass screen (an already pass, the last step)', () => {
+  const f = panelFacts(lessonAt('s3', ['s1', 's2', 's3']), noPanel, 2)
+  assert.equal(f.passed, true, 'no flash of the step with Check my work between two passes')
+  assert.equal(f.done, false)
 })
 
 test('the fresh pass still shows the pass screen (held until Next step), not the badge', () => {
@@ -60,7 +66,7 @@ test('the fresh pass still shows the pass screen (held until Next step), not the
 })
 
 test('a skipped step is not done: no badge', () => {
-  const f = panelFacts(lessonAt('s2', ['s1', 's2'], ['s2']), noPanel)
+  const f = panelFacts(lessonAt('s2', ['s1', 's2'], ['s2']), noPanel, 2)
   assert.equal(f.done, false)
   assert.equal(f.passed, false)
 })
@@ -97,6 +103,16 @@ test('the latest step is the furthest one started; going back never lowers it', 
   assert.deepEqual(useStepNavStore.getState(), { latestId: 's3', latestIndex: 2 })
   resetNav()
   assert.deepEqual(useStepNavStore.getState(), { latestId: undefined, latestIndex: -1 })
+})
+
+test('a new engine connection starts the latest step over (a restarted engine only knows the step it restored)', () => {
+  const { dispatch } = require('../src/renderer/src/core/bus') as typeof import('../src/renderer/src/core/bus')
+  resetNav()
+  noteStarted({ stepId: 's3', index: 2 })
+  dispatch({ type: 'engine.hello', payload: { version: 'x', contract: 'x', capabilities: ['goto_step'] } } as never)
+  assert.equal(useStepNavStore.getState().latestIndex, -1, 'no Continue the engine would refuse')
+  dispatch({ type: 'step.started', payload: { stepId: 's1', index: 0, title: 's1', instructions: '' } } as never)
+  assert.deepEqual(useStepNavStore.getState(), { latestId: 's1', latestIndex: 0 })
 })
 
 test('on step 1 after going back from step 3: Continue goes to step 3, Next to step 2', () => {

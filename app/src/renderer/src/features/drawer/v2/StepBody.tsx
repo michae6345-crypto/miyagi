@@ -41,7 +41,6 @@ export function DoneBadge(): ReactNode {
   return (
     <span
       data-part="panel-done-badge"
-      role="status"
       className="mt-[2px] flex h-[20px] shrink-0 items-center gap-[6px] whitespace-nowrap"
       style={{ padding: '0 8px 0 4px', borderRadius: radius2.round, boxShadow: `inset 0 0 0 1px ${surface.border}`, fontSize: type2.xs, lineHeight: '16px', color: tone.label }}
     >

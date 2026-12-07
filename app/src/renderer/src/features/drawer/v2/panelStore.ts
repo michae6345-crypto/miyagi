@@ -16,6 +16,7 @@ import type { Payload } from '../../../../../common/wire'
 import { onMessage, onUi } from '../../../core/bus'
 import { dismissAfter, useLesson, WITHDRAW_MS, type CheckItem, type Offtrack } from '../../../core/lesson'
 import { usePressed } from '../../../core/shortcuts'
+import { useStepNavStore } from './nav'
 
 export type PanelCard = Payload<'card'>
 export type HeldPass = { stepId: string; summary?: string; at: number }
@@ -91,11 +92,12 @@ export type PanelFacts = {
   /** A passed step is held on screen (heldPass on a step the lesson knows). */
   holding: boolean
   /**
-   * Les-Passed holds: only the fresh pass (the held pass, until "Next step"). A done step the learner comes back to is
-   * not Les-Passed any more (beta feedback Dec 6, MIC-156: it hid what the step asked): it shows the step, with `done`.
+   * Les-Passed holds: the held pass, or a done step that is still the furthest one reached (an `already` pass, the next
+   * part still building, the last step). A done step the learner went BACK to is not Les-Passed any more (beta feedback
+   * Dec 6, MIC-156: it hid what the step asked): it shows the step, with `done`.
    */
   passed: boolean
-  /** The step on screen passed before (not skipped) and isn't the held pass: the panel shows it with a "Step done" badge. */
+  /** A done step (not skipped) before the latest step reached, not the held pass: shown in full with a "Step done" badge. */
   done: boolean
   /** The judge "Not yet" card for this step, the offtrack for this step, the failed checks. */
   card?: PanelCard
@@ -108,16 +110,23 @@ export type PanelFacts = {
 }
 
 /** What the view rule (view.ts pickView) reads, pure. usePanelModel and hintShown share it so they never disagree. */
-export function panelFacts(l: Pick<LessonNow, 'stepId' | 'steps' | 'passed' | 'skipped' | 'checks' | 'offtrack'>, p: Pick<PanelState, 'hint' | 'notYet' | 'heldPass'>): PanelFacts {
+export function panelFacts(
+  l: Pick<LessonNow, 'stepId' | 'steps' | 'passed' | 'skipped' | 'checks' | 'offtrack'>,
+  p: Pick<PanelState, 'hint' | 'notYet' | 'heldPass'>,
+  /** The latest step reached (nav.ts); -1 unknown. */
+  latestIndex = -1
+): PanelFacts {
   const held = p.heldPass
   const holding = !!held && l.steps.some((x) => x.id === held.stepId)
   const donePassed = !!l.stepId && l.passed.includes(l.stepId) && !l.skipped.includes(l.stepId)
+  const at = l.stepId ? l.steps.findIndex((x) => x.id === l.stepId) : -1
+  const revisit = donePassed && !holding && at >= 0 && at < latestIndex
   const card = p.notYet.card && isNotYetCard(p.notYet.card) && forCurrentStep(p.notYet.card) ? p.notYet.card : undefined
   const off = l.offtrack && l.offtrack.stepId === l.stepId ? l.offtrack : undefined
   const fails = l.checks.filter((c) => c.status === 'fail')
   const diagnosed = !!card || !!off || fails.length > 0
   const hint = p.hint && forCurrentStep(p.hint) ? p.hint : undefined
-  return { holding, passed: holding, done: donePassed && !holding, card, off, fails, hint, notyetFresh: diagnosed && (!hint || p.notYet.at >= hint.at) }
+  return { holding, passed: holding || (donePassed && !revisit), done: revisit, card, off, fails, hint, notyetFresh: diagnosed && (!hint || p.notYet.at >= hint.at) }
 }
 
 /**
@@ -125,7 +134,7 @@ export function panelFacts(l: Pick<LessonNow, 'stepId' | 'steps' | 'passed' | 's
  * then; a hidden hint is not "something open".
  */
 export function hintShown(): boolean {
-  const f = panelFacts(useLesson.getState(), get())
+  const f = panelFacts(useLesson.getState(), get(), useStepNavStore.getState().latestIndex)
   return !!f.hint && !f.passed && !f.notyetFresh && !checkingNow()
 }
 

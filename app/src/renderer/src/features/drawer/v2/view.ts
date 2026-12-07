@@ -176,7 +176,8 @@ export function usePanelModel(): PanelModel {
   // The view rule's inputs (shared with drawer/store.ts's Esc through hintShown).
   const facts = panelFacts(
     { stepId: l.stepId, steps: l.steps, passed: l.passedIds, skipped: l.skippedIds, checks: l.checks, offtrack: l.offtrack },
-    { hint: hintCard, notYet, heldPass: held }
+    { hint: hintCard, notYet, heldPass: held },
+    latest.index
   )
   const { holding, card, off, fails, hint, notyetFresh } = facts
   // While a pass is held, the panel stays on that step (its title, its green dot), whatever the engine started since.
