@@ -19,3 +19,5 @@ c575da769de50ca8ff65da5e2b01b0e747a47924:scripts/tests/test_beta_funnel.sh:gener
 95627215f11c9b91b01815c7ced428c0546e7e5b:server/workspace/tests/test_notion_state.py:generic-api-key:17
 8a229edf96eb2406c629642228c9cf4e13f1ffb0:server/checks/tests/fixtures/video/finalcut.fcpxml:generic-api-key:47
 5fe18f2b3e974ab5a935a2a8f719d702521888ea:.gitleaksignore:generic-api-key:18
+# cloud/tests/test_link.py (claude/eng-proxy* branches): a made-up HS256 secret ("legacy-test-secret-that-is-long-enough...") the link tests sign with
+bb73bb028e093119b3bd8d634f65028ec7f7923e:cloud/tests/test_link.py:generic-api-key:25

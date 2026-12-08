@@ -4,24 +4,30 @@ macOS runner minutes count 10x Linux ones, so the slow Mac suites run nightly, n
 
 | Workflow | Runner | When |
 | --- | --- | --- |
-| `ci.yml` | Linux; `mac-build` + `replay-mac` on macOS run only nightly (09:30 UTC) or by hand | every PR, every push to `main`, nightly, manual |
-| `engine-ci.yml` (`engine`, `engine-cloud`) | Linux | PRs and `main` pushes touching `server/`, `shared/`, `cloud/` |
-| `app-ci.yml` `app-unit` | Linux | PRs and `main` pushes touching `app/`: typecheck + all unit tests (`app/test/*.test.ts`), then the report guard |
-| `app-ci.yml` `mac` | macOS | same trigger: only the four test files whose tests skip off darwin (`overlayWindow`, `overlayLifecycle`, `screenLayout`, `permissionsRefresh`) |
-| `app-e2e.yml` | macOS | nightly 09:00 UTC (1am Pacific) on `main`; manual; PRs labeled `run-ui-tests` that touch `app/` |
-| `app-visual.yml` | macOS | nightly 09:00 UTC on `main`; manual; PRs labeled `run-ui-tests` that touch `app/` |
+| `ci.yml` (`server`, `app`, `cloud`, `gitleaks`, `contract`: the required five) | Linux | every PR (a suite runs only when its paths changed; drafts run only `gitleaks` and `contract`), weekly (Sunday 09:30 UTC), manual. Not on pushes to `main` |
+| `ci.yml` `replay-mac` | macOS | weekly and manual only |
+| `engine-ci.yml` (`engine`, `engine-cloud`) | Linux | `main` pushes touching `server/`, `shared/`, `cloud/` (hourly-ship.sh waits for it), manual. Not on PRs: `ci.yml` runs the same tests |
+| `app-ci.yml` `mac` | macOS | weekly (Sunday), manual, PRs labeled `run-ui-tests`: only the four test files whose tests skip off darwin |
+| `app-e2e.yml` | macOS | weekly (Sunday 09:00 UTC) on `main`; manual; PRs labeled `run-ui-tests` that touch `app/` |
+| `app-visual.yml` | macOS | manual; PRs labeled `run-ui-tests` that touch `app/` (no schedule: ~19 Mac minutes a run) |
+
+**Dec 8 trim** (Actions stopped on a billing block at ~08:09 UTC): most of the Dec 6 proposal below is now applied.
+`ci.yml` took over what `engine-ci` and `app-ci` repeated on PRs (the `[tiger]` extra, the screencapture deselect,
+`cloud/tests`, the per-test timeout and the report guard), `mac-build` is gone (the hourly ship builds the notarized
+app), and uploads keep 3 days. Not applied: `engine-ci` still runs on `main` pushes, because `hourly-ship.sh` waits
+for it. Measured Nov 26 to Dec 8: ~5,100 Linux and ~1,170 Mac minutes (~$100 in 12 days). Going public to get free
+minutes: see docs/PUBLIC-WINDOW.md first.
 
 **Lane branches get no CI on push** (Nov 27 trim, before the repo goes private). A lane branch pushed without a PR
 runs nothing; run its checks locally before merging (engine: `env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY pytest
 server -q`; app: `npm run typecheck` and the unit tests), or open a PR to get CI. `trunk-guards.yml` is gone: `ci.yml`
-already runs gitleaks and contract parity on every push to `main`. Don't add a macOS job that runs on every push. The one exception is app-ci's small `mac` slice (four darwin-only test
-files, ~2 min), kept on PRs and main pushes on purpose.
+runs gitleaks and contract parity on every PR. Don't add a macOS job that runs on every push.
 
 Every workflow has one concurrency group per workflow and branch/PR: a newer commit cancels the older run, on `main`
 too. Nightly runs get their own group, so they are never cancelled mid-way. A failed nightly run just shows red in
 the Actions tab (no extra alerts).
 
-**The unit-test report guard** (`app/scripts/check-test-report.mjs`): both app-ci jobs write a TAP report and fail
+**The unit-test report guard** (`app/scripts/check-test-report.mjs`): `ci.yml` `app` and the app-ci `mac` slice write a TAP report and fail
 when any suite started without a result line, or when `# tests` is below a floor (1,410 on Linux, 36 on the Mac
 slice). `node --test` counts only what each file's child process reports, so a report cut short used to pass green
 with fewer tests (1,385 to 1,417 on the same commit). The cause was async pipe writes dropped when
