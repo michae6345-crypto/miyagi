@@ -1,6 +1,7 @@
 /**
  * Feature: drawer (v2, A1). The panel's quiet keys line (Les-Anatomy "Keys"): Esc hide, the launcher key "ask miyagi
- * anything", and on the right "Back" with its keycap (persona QA: a bare ← read as nothing), then Voice when it is on.
+ * anything", then Voice when it is on. Back moved up to the step row beside the dots (Header.tsx; beta feedback Dec 6,
+ * MIC-157: testers missed it down here).
  * Every keycap comes from bridge.platform.keys (core Keycap); a key the platform lacks drops out. Each item dims a
  * touch on hover and dips when pressed, like the rest of the panel's chrome.
  */
@@ -15,15 +16,15 @@ import { pressMotion } from '../../../core/ui/motion'
 import { Keycap, keyLabel, type KeyName } from '../../../core/ui/Keycap'
 import { VOICE_ENABLED } from '../../../../../common/flags'
 import { useVoice } from '../../voice/store'
-import { Tip, tone } from './ui'
+import { tone } from './ui'
 
 /**
- * Room for "ask miyagi anything" only beside a short key (the mockup's two-glyph key). ⌥Space or Ctrl⇧Space plus Back
- * leave about 60 px, so those read "ask miyagi" and the row never truncates.
+ * Room for "ask miyagi anything" only beside a short key (the mockup's two-glyph key). A long key (⌥Space, Ctrl⇧Space)
+ * reads "ask miyagi", so the row never truncates.
  */
 const SHORT_KEY = 3
 
-export function KeysRow({ onHide, backDisabled }: { onHide: () => void; backDisabled?: boolean }): ReactNode {
+export function KeysRow({ onHide }: { onHide: () => void }): ReactNode {
   const voiceOn = useVoice((v) => v.on)
   const launch = useKey('launcher')
   const askLabel = launch && launch.length > SHORT_KEY ? copy.ask : copy.launcherPlaceholder
@@ -35,9 +36,6 @@ export function KeysRow({ onHide, backDisabled }: { onHide: () => void; backDisa
         {launch && <KeyItem k="launcher" label={askLabel} onClick={() => bridge.emit('launcher:toggle')} aria="Ask miyagi" grow />}
       </div>
       <div className="flex shrink-0 items-center gap-[4px]">
-        <Tip label="Previous step" k="back" side="top">
-          <KeyItem k="back" label="Back" onClick={() => triggerShortcut('back')} disabled={backDisabled} aria="Back to the previous step" keyFirst={false} />
-        </Tip>
         {/* Voice is off for now (common/flags): no button, no keycap. */}
         {VOICE_ENABLED && (
           <motion.button

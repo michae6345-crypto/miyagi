@@ -114,7 +114,8 @@ ANSWER_EVENTS = {"card", "offtrack", "diagram", "spotlight", "video.seek", "vide
 # their effect is outside the engine's events (an app-side toggle, VS Code / a browser opening, a background install)
 QUIET_ACTIONS = {"voice_toggle", "skip_setup", "install", "install_all", "open_editor", "open_in_browser",
                  "have_it", "get_it", "alternative", "open_in_app",
-                 "setup_retry", "setup_continue", "setup_skip"}  # the setup gate's buttons answer with setup.gate
+                 "setup_retry", "setup_continue", "setup_skip",  # the setup gate's buttons answer with setup.gate
+                 "goto_step"}  # answers itself (step.started, or its notice); a press on the current step says nothing
 # t10: an off-track box is placed from a screen read at most this old (a repeat warning's box went to the line's
 # position in an older read, then jumped 454 pt to where it was on screen)
 OFFTRACK_READ_MAX_AGE_S = float(os.environ.get("ORCH_OFFTRACK_READ_MAX_AGE_S", "1.0"))
@@ -3811,6 +3812,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         context_memory.lesson_loaded(self)  # a fresh start (not a Resumer restore) forgets the earlier run's notes
         _session_cost_start(graph)  # roadmap 3.8: the running cost tally (build included) belongs to this lesson
         self.lesson_wall_t0 = None  # v2: set by the first start_step (minutes only from step 1)
+        self._entered_steps = set()  # MIC-158: the last lesson's steps never count as reached (goto_step) in this one
         self._build_v2 = None
         self.runs = {}
         self._extend_failed = False
@@ -6453,6 +6455,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
     NOTICES = {  # action -> (title, body) when it had nothing to do; check_step's body is the off-track title
         "back": ("This is the first step", "There's no step before this one."),
+        "goto_step": ("Not there yet", "Finish this step first."),  # a step past the furthest one reached
         "confirm": ("Nothing to confirm", "That card is out of date. Press Check to see where this step stands."),
         "undo": ("Nothing to undo", "There's no fix to undo."),
         "skip_step": ("Moving on", "This step is already done."),
@@ -6506,7 +6509,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                   "have_it", "get_it", "alternative", "open_in_app",
                                   "setup_retry", "setup_continue", "setup_skip",
                                   "use_this_folder", "voice_toggle", "build", "pick_another",
-                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back"})
+                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back", "goto_step"})
 
     async def _action(self, kind: str, text: str | None = None, *, region: Any = None,
                       ask_id: str | None = None, capture: Any = None, release_t: float | None = None) -> None:
@@ -6587,6 +6590,20 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if seg:
                 self.segment_done = False
                 await self.emit("video.seek", {"t": seg["start"], "play": True})
+            return
+        if kind == "goto_step":  # Dec 6 (MIC-158, beta feedback): after Back there was no way forward again.
+            # The panel's Next / "Continue to step N": text = the stepId to start
+            ids, sid = [st.get("id") for st in self.steps], (text or "").strip()
+            target = ids.index(sid) if sid in ids else -1
+            furthest = max(getattr(self, "_entered_steps", set()) | {self.idx})
+            if target == self.idx:
+                return  # already on it (a double-pressed Next): nothing changes, nothing to say
+            if not 0 <= target <= furthest:  # only a step already reached: never a skip ahead past unfinished work
+                await self._notice("goto_step")
+                return
+            if target < furthest:  # done before, like one reached by Back: its code may be in the file already
+                self._revisit_gen = self.step_gen + 1  # start_step's reset bumps step_gen once: never auto-passed
+            await self.start_step(target)
             return
         if kind == "show_me":
             seg = self._segment(step)

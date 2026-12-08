@@ -13,20 +13,42 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNo
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Check, Copy, Play } from 'lucide-react'
 import type { MissingLine, StepKind } from '../../../../../../../shared/contracts/events'
-import { fill, font, highlight, radius2, surface, type2 } from '../../../core/theme'
+import { color, fill, font, highlight, radius2, status, surface, type2 } from '../../../core/theme'
 import { fade, pressMotion, rise } from '../../../core/ui/motion'
 import { copyText } from '../plan'
 import { Caption, Inline, Prose, tone } from './ui'
 
-export function StepIntro({ title, instructions }: { title: string; instructions: string }): ReactNode {
+export function StepIntro({ title, instructions, done }: { title: string; instructions: string; done?: boolean }): ReactNode {
   return (
-    <div data-part="panel-step" className="flex flex-col gap-[8px]" style={{ padding: '20px 20px 0' }}>
-      <h2 className="m-0 break-words [text-wrap:pretty]" style={{ fontSize: type2.xl, lineHeight: '24px', fontWeight: 600, letterSpacing: '-0.01em', color: tone.text }}>
-        {title}
-      </h2>
+    <div data-part="panel-step" data-done={done || undefined} className="flex flex-col gap-[8px]" style={{ padding: '20px 20px 0' }}>
+      <div className="flex items-start gap-[12px]">
+        <h2 className="m-0 min-w-0 flex-1 break-words [text-wrap:pretty]" style={{ fontSize: type2.xl, lineHeight: '24px', fontWeight: 600, letterSpacing: '-0.01em', color: tone.text }}>
+          {title}
+        </h2>
+        {done && <DoneBadge />}
+      </div>
       {/* Short pieces, not one long paragraph (readable.ts, Eyuel Nov 28): the engine's breaks, lists, two sentences each. */}
       {instructions && <Prose part="panel-instructions" text={instructions} style={{ fontSize: type2.md, lineHeight: '22px', color: tone.body }} />}
     </div>
+  )
+}
+
+/**
+ * A done step the learner came back to (beta feedback Dec 6, MIC-156): the step shows in full, and "Step done" is this
+ * small badge at its top right. The check is the pass green (the only green); the words stay neutral.
+ */
+export function DoneBadge(): ReactNode {
+  return (
+    <span
+      data-part="panel-done-badge"
+      className="mt-[2px] flex h-[20px] shrink-0 items-center gap-[6px] whitespace-nowrap"
+      style={{ padding: '0 8px 0 4px', borderRadius: radius2.round, boxShadow: `inset 0 0 0 1px ${surface.border}`, fontSize: type2.xs, lineHeight: '16px', color: tone.label }}
+    >
+      <span aria-hidden className="grid h-[14px] w-[14px] place-items-center rounded-full" style={{ background: status.passed, color: color.onGreen }}>
+        <Check size={10} strokeWidth={3} />
+      </span>
+      Step done
+    </span>
   )
 }
 

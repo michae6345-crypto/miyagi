@@ -2,7 +2,8 @@
  * Feature: drawer (v2, A1). Which state the lesson panel shows, and what it shows in it.
  *
  * View priority (BUILD-PLAN A1): passed > checking > notyet > hint > working.
- *   passed    the step on screen passed (or the one held after step.passed, until "Next step")         Les-Passed
+ *   passed    the step that just passed (held after step.passed, until "Next step"). A done step the learner
+ *             comes back to is not this view: it shows its content with a "Step done" badge (MIC-156)      Les-Passed
  *   checking  the learner pressed Check and the engine is checking                                     Les-Checking
  *   notyet    a diagnosis for this step (judge "Not yet" card, offtrack, a failed check) newer than
  *             any hint the learner asked for after it                                                Les-NotYet
@@ -12,11 +13,12 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { CheckIssue, MissingLine, StepKind } from '../../../../../../../shared/contracts/events'
-import { useLesson, useThinking } from '../../../core/lesson'
+import { useCapability, useLesson, useThinking } from '../../../core/lesson'
 import { usePressed } from '../../../core/shortcuts'
 import { useStepDetail } from '../plan'
 import { panelFacts, PRESS_GRACE_MS, usePanel, type PanelCard } from './panelStore'
 import { panelRenders } from './route'
+import { GOTO, stepNav, useStepNavStore, type StepNav } from './nav'
 
 export type PanelView = 'passed' | 'checking' | 'notyet' | 'hint' | 'working'
 
@@ -104,6 +106,10 @@ export type PanelModel = {
   last: boolean
   /** status.detail while checking ("Reading `x_train` in your kernel"). */
   checkingCaption?: string
+  /** A done step the learner came back to (not the fresh pass): it shows in full, with the "Step done" badge. */
+  done: boolean
+  /** Back, Next and "Continue to step N" (nav.ts). */
+  nav: StepNav
 }
 
 const splitLines = (t: string | undefined): string[] =>
@@ -143,6 +149,8 @@ export function usePanelModel(): PanelModel {
   const notYetN = notYet.n
   const detail = useStepDetail((s) => s.detail)
   const checking = useChecking()
+  const latest = useStepNavStore(useShallow((s) => ({ id: s.latestId, index: s.latestIndex })))
+  const canGoto = useCapability(GOTO)
   const l = useLesson(
     useShallow((s) => ({
       lessonTitle: s.lesson?.title ?? '',
@@ -168,7 +176,8 @@ export function usePanelModel(): PanelModel {
   // The view rule's inputs (shared with drawer/store.ts's Esc through hintShown).
   const facts = panelFacts(
     { stepId: l.stepId, steps: l.steps, passed: l.passedIds, skipped: l.skippedIds, checks: l.checks, offtrack: l.offtrack },
-    { hint: hintCard, notYet, heldPass: held }
+    { hint: hintCard, notYet, heldPass: held },
+    latest.index
   )
   const { holding, card, off, fails, hint, notyetFresh } = facts
   // While a pass is held, the panel stays on that step (its title, its green dot), whatever the engine started since.
@@ -215,6 +224,8 @@ export function usePanelModel(): PanelModel {
     upNext: last ? undefined : upNext,
     canNext: holding && !!l.stepId && l.stepId !== held!.stepId,
     last,
-    checkingCaption: l.detail
+    checkingCaption: l.detail,
+    done: facts.done,
+    nav: stepNav({ steps: l.steps, index, latestId: latest.id, latestIndex: latest.index, holding, canGoto })
   }
 }
