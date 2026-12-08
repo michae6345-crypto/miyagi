@@ -180,6 +180,12 @@ def _refused_now() -> str | None:
     return _VERDICT_CODES.get(v["state"]) if v else None
 
 
+def via_cloud() -> bool:
+    """Do lesson calls go through the miyagi cloud right now (the install token, no Settings / .env key)? The cloud
+    proxy takes client tools only: a server tool (web_search, web_fetch) is refused with a 400, so callers skip it."""
+    return not _override_key and server_config.mode("anthropic") == "cloud"
+
+
 def strict_schema(schema: dict) -> dict:
     """Structured outputs need additionalProperties: false on every object."""
     s = copy.deepcopy(schema)

@@ -9,6 +9,11 @@ No Gemini. Claude only:
 Step 1 goes out through on_update as soon as it's ready (no waiting on research); the rest are drafted in
 parallel and follow in order, one built step per plan step: lesson.outline lists them all from the start.
 lesson.mode = "lesson"; steps have no `video`.
+
+A goal done in a GUI app (app_lesson.gui_app: Blender, Excel, Figma, FreeCAD...) takes the app path (Dec 6): its own
+system, plan and step prompts (APP_*), one action in the app per step, no code, targets or run steps, and checks the
+app lesson can grade (a scene / workbook check by the app's guide, else the screen). Research is skipped when calls
+go through the miyagi cloud: its proxy takes client tools only, so web_search / web_fetch would be refused (400).
 """
 
 from __future__ import annotations
@@ -204,6 +209,147 @@ Code from the earlier steps (already typed):
 STEP_PROMPT = STEP_HEAD + "\n\n" + STEP_BODY  # the two joined
 
 
+# --------------------------------------------------------------------------- #
+# GUI-app lessons (Dec 6): a "Just teach me" goal done in Blender, Excel, Figma, FreeCAD... has no code. Michael's
+# "Teach a complete beginner the Blender viewport" failed: every step draft was refused for "no code" (Haiku, then
+# Sonnet), and step 1 failing ends the build. The app path below asks for one action in the app per step and a pass
+# condition the engine can grade (the app's own state guide, else the screen), never code, targets or a terminal.
+# --------------------------------------------------------------------------- #
+APP_SYSTEM = """You are a patient teacher building a hands-on lesson with no video, done in {app}: the learner works
+in {app} itself while an overlay points at the control to use and checks their work. Teach by doing: small steps,
+each ONE action in {app} that leaves something the learner (and the checks) can see. Use the current version of
+{app}: its current menus, names and default shortcuts on a Mac.
+""" + DATA_RULE
+
+APP_PLAN_RULES = """This lesson has no code and no terminal: every step is ONE
+action in {app} (add or change something, open a panel, move the view), with its exact menu path or shortcut.
+miyagi opens {app} for the learner: never tell them to install it, make folders, or save under another name.
+{file_rule}
+Every step title and every `what` is unique in the lesson and says what THAT step does.
+Also teach the ideas, in plain words for a complete beginner:
+- overview (<= 60 words): what we'll make or learn and the plan.
+- primer: 3-5 core concepts the steps rely on: title <= 6 words; body <= 40 words, no jargon; code: the shortcut or
+  menu path the concept uses (e.g. "Shift+A > Mesh > Torus"), or ""; diagramPrompt: one sentence describing a
+  picture that would help, or "" if none would.
+- per step: what (<= 12 words: the plan line for this step), why (<= 25 words: what it is for), concepts (numbers
+  of the primer concepts it uses), estMinutes (whole minutes a beginner needs; usually 1-5), adds: [].
+- build: summary (<= 20 words: what the learner will make or be able to do), outcome (<= 25 words: what they see at
+  the end).
+- flow: 3-6 boxes of a "how it works" diagram, left to right: label (<= 3 words), detail (a shortcut or <= 4 words),
+  step (the number of the step that teaches that box, or 0).
+- prerequisites: 2-5 things the learner should already know before step 1, not what this lesson teaches: title
+  (<= 4 words), why (<= 12 words).
+- learnFirst: 0-3 short mini-lessons for the prerequisites a beginner most likely lacks: title, minutes (2-10),
+  kind (notebook, interactive, video or read), covers (the number of the prerequisite it teaches).
+title: imperative, <= 6 words; instructions: ONE imperative sentence, at most 10 words, naming the menu, panel or
+shortcut, no parentheses ("Press Shift+A and add a Torus.", "Open the Modifier tab."). libraries: [].
+The lesson title (top-level title): sentence case, <= 6 words, keeping product names as they are spelled
+("Find your way in Blender")."""
+
+APP_PLAN_PROMPT = """Learner's goal: {goal}
+
+The learner's project folder (starter files from their workspace):
+{workdir}
+
+Plan a hands-on lesson of 3-8 steps in {app} that reaches the goal. """ + APP_PLAN_RULES
+
+APP_FILE_RULES = {
+    "blender": 'file: the same "<stem>.blend" in EVERY step (pick one short stem, e.g. "viewport.blend"): miyagi '
+               "opens it in Blender and reads its scene live.",
+    "sheet": 'file: the same workbook in EVERY step (e.g. "budget.xlsx"): miyagi makes it and opens it in the app.',
+}
+APP_FILE_OTHER = 'file: "" in every step (the work stays in the app).'
+
+APP_STEP_HEAD = """Learner's goal: {goal}. Lesson: "{lesson}". All steps: {outline}
+
+The learner's project folder now:
+{workdir}
+
+{research}For the step you are asked to write, return for THIS step only. This lesson is done in {app}, not in code:
+- code: "" (nothing to type), unless the step types a value or formula into {app}: then exactly that text;
+  run_command: ""; targets: [] (miyagi finds the control on screen from the step's own words);
+- file: {file};
+- checks (at least one): the pass condition the engine grades once the learner has done the step. Follow the guide
+  below when there is one. A step that changes what {app} holds (the scene, the cells) is checked on that state; a
+  step that only shows something (a panel, a view, a menu) gets a screen_contains with app "{window}" and a short
+  regex on text that stays on screen once it is done;
+- every check label: <= 6 words, unique within the step, an OUTCOME the learner made ("Torus added",
+  "Subdivision at level 2", "Front view shown"), never the regex;
+{stack_guide}
+- hints: 2-3, gentlest first, each naming the exact menu path or shortcut; common_mistakes: concrete ones for this
+  step (the wrong mode, the wrong object selected, a key pressed with the mouse outside the view)."""
+
+APP_STEP_BODY = """Write step {index}: "{title}". {instructions}
+File: {file}
+
+Steps before it (already done):
+{earlier}
+"""
+
+# STEP_SCHEMA for an app step: a check may also read the app's own state (file_contains on "donut.scene.json" or a
+# workbook goes in `checks`, the guide says so); code and targets are optional.
+APP_STEP_SCHEMA = json.loads(json.dumps(STEP_SCHEMA))
+APP_STEP_SCHEMA["properties"]["checks"]["items"]["properties"]["type"]["enum"] = [
+    "screen_contains", "screen_absent", "file_contains", "metric_threshold", "metric_trend"]
+APP_STEP_SCHEMA["properties"]["checks"]["items"]["properties"]["file"] = {"type": "string"}
+APP_STEP_SCHEMA["required"] = ["checks", "hints"]
+
+
+def _apps_label(app: str | None) -> str:
+    """"Blender" for "blender" (server.workspace.apps.label), "" for no app."""
+    if not app:
+        return ""
+    from server.workspace import apps
+
+    return apps.label(app)
+
+
+def _apps_window(app: str) -> str:
+    """The app's window name, for a screen check's `app` ("Blender", "Microsoft Excel")."""
+    from server.workspace import apps
+
+    return (apps.process_names(app) or [apps.label(app)])[0]
+
+
+def app_file_kind(app: str | None) -> str | None:
+    """"blender" / "sheet" for the apps miyagi opens one file in (open_in_app), else None."""
+    if app == "blender":
+        return "blender"
+    return "sheet" if app in app_lesson.SHEET_APPS else None
+
+
+def app_step_problem(o: dict, app: str) -> str | None:
+    """The quality check for an app step (in place of the code step's "no code"): at least one check that says what
+    passes and that the app lesson keeps (app_lesson.gradable: a screen check, or one on the app's own state)."""
+    checks = [c for c in o.get("checks") or [] if isinstance(c, dict)]
+    if not checks:
+        return "no checks"
+    if not any(app_lesson.gradable(c, app) for c in checks):
+        return "no check the app can grade (a screen check, or one on the app's own state file)"
+    return None
+
+
+def app_plan_files(steps: list[dict], app: str) -> list[dict]:
+    """One file per app lesson, in every step: the first .blend (or workbook) the plan names, else one made from the
+    lesson's first step; "" for an app miyagi opens no file in. A code file the plan names anyway goes."""
+    kind = app_file_kind(app)
+    steps = [dict(s) for s in steps]
+    if kind is None:
+        for s in steps:
+            if app_lesson._code_file(s.get("file")):
+                s["file"] = ""
+        return steps
+    suffix = re.compile(r"\.blend$", re.I) if kind == "blender" else app_lesson.SHEET_FILE
+    named = next((os.path.basename(str(s.get("file") or "").strip()) for s in steps
+                  if suffix.search(str(s.get("file") or "").strip())), "")
+    if not named:
+        stem = re.sub(r"[^a-z0-9]+", "-", (steps[0].get("title") if steps else "") or "lesson", flags=re.I).strip("-").lower()
+        named = (stem[:24].strip("-") or "lesson") + (".blend" if kind == "blender" else ".xlsx")
+    for s in steps:
+        s["file"] = named
+    return steps
+
+
 def _key(goal: str, workdir: str, info) -> str:
     return "text-" + hashlib.sha256(json.dumps(["text", " ".join(goal.lower().split()), builder.workdir_fingerprint(workdir, info)]).encode()).hexdigest()[:16]
 
@@ -267,7 +413,10 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     info = scan(workdir)
     key = page.key if page is not None else _key(goal, workdir, info)
     path = page.path if page is not None else builder.CACHE_DIR / f"{key}.json"
-    system = page.system if page is not None else SYSTEM
+    # Dec 6: a goal done in a GUI app (Blender, Excel, Figma...) gets the app path: no code, an action per step
+    app = app_lesson.gui_app(goal) if page is None else None
+    app_label = _apps_label(app)
+    system = page.system if page is not None else APP_SYSTEM.format(app=app_label) if app else SYSTEM
     if cache and not refresh and path.is_file():
         g = json.loads(path.read_text(encoding="utf-8"))
         g["lesson"]["workdir"] = workdir
@@ -289,6 +438,11 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     if page is not None:
         page.mark("plan")
         plan_prompt, plan_schema = page.plan_prompt(wrap("workdir", summary)), page.plan_schema
+    elif app:
+        file_rule = APP_FILE_RULES.get(app_file_kind(app) or "", APP_FILE_OTHER)
+        plan_prompt = APP_PLAN_PROMPT.format(goal=goal, workdir=wrap("workdir", summary), app=app_label,
+                                             file_rule=file_rule)
+        plan_schema = PLAN_SCHEMA
     else:
         plan_prompt, plan_schema = PLAN_PROMPT.format(goal=goal, workdir=wrap("workdir", summary)), PLAN_SCHEMA
     plan = strip_injection(await claude._generate_json(system, plan_prompt, plan_schema, effort="medium", role="segment",
@@ -296,7 +450,9 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     primer = make_primer(plan.get("primer") or [])
     overview = _words(plan.get("overview") or "", 60)
     plan_steps = list(plan["steps"])
-    steps_plan = plan_runs(order_plan(plan_steps))  # E23: ONE built step per plan step, so the outline is final
+    # E23: ONE built step per plan step, so the outline is final. An app lesson has no run steps to order or add.
+    steps_plan = app_plan_files(plan_steps, app) if app else plan_runs(order_plan(plan_steps))
+    is_run_plan = (lambda sp: False) if app else _is_run_plan
     builder._emit("writing_steps", f"{len(steps_plan)} steps planned")  # build metrics: the plan ends, step 1 starts
     if page is not None:
         page.mark("steps")
@@ -331,7 +487,7 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         needs = {"build": b, "flow": boxes, "prerequisites": prereqs, "learnFirst": learn_first}
         g = {"lesson": {"id": f"lesson-{key[5:13]}", "title": plan.get("title") or goal, "goal": goal, "workdir": workdir,
                         "libraries": libs, "mode": "lesson", "complete": complete, "builtBy": "claude", "primer": primer,
-                        "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:]),
+                        "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:], app=bool(app)),
                         **({"overview": overview} if overview else {}), **{k: v for k, v in needs.items() if v}},
              "sources": [{"id": f"src{i}", "kind": "repo" if "github.com/" in s["url"] else "blog", "title": s["title"][:200], "url": s["url"]}
                          for i, s in enumerate(sources, 1)],
@@ -341,6 +497,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         g["_title_case"] = "model"  # E11: the plan prompt asks for sentence case; fill_missing re-cases only older caches
         if page is not None:
             page.decorate(g)  # origin, the page as the source, lesson id, the build's page record
+        if app:  # lesson.app, the app's words, its state checks kept, screen checks pinned to its window, from step 1 on
+            app_lesson.adapt(g, force=True)
         return g
 
     async def emit(complete: bool) -> None:
@@ -360,10 +518,19 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
                     f"Research notes (current docs):\n{wrap_stable('research', notes)}\n" if notes else "")
         # Dec 6: an app lesson (Blender, Excel) gets the app's check guide here too, found from its title or its goal
         app_guide = app_lesson.scene_guide(plan.get("title", "")) or app_lesson.scene_guide(goal)
-        head = STEP_HEAD.format(goal=goal, lesson=plan.get("title", ""), outline=outline, workdir=wrap_stable("workdir", summary),
-                                research=research, stack_guide=gemini.STACK_GUIDE + app_guide)
-        body = STEP_BODY.format(index=i, title=sp["title"], instructions=sp["instructions"], file=sp.get("file") or "(terminal)",
-                                earlier=earlier or "(none yet)")
+        if app:
+            head = APP_STEP_HEAD.format(goal=goal, lesson=plan.get("title", ""), outline=outline,
+                                        workdir=wrap_stable("workdir", summary), research=research, app=app_label,
+                                        window=_apps_window(app), file=f'"{sp.get("file")}"' if sp.get("file") else '""',
+                                        stack_guide=app_guide.strip("\n") or "- (no app guide: grade from the screen)")
+            body = APP_STEP_BODY.format(index=i, title=sp["title"], instructions=sp["instructions"],
+                                        file=sp.get("file") or "(none: the work stays in the app)",
+                                        earlier=earlier or "(none yet)")
+        else:
+            head = STEP_HEAD.format(goal=goal, lesson=plan.get("title", ""), outline=outline, workdir=wrap_stable("workdir", summary),
+                                    research=research, stack_guide=gemini.STACK_GUIDE + app_guide)
+            body = STEP_BODY.format(index=i, title=sp["title"], instructions=sp["instructions"], file=sp.get("file") or "(terminal)",
+                                    earlier=earlier or "(none yet)")
         if page is not None:
             body += page.step_note(sp)  # the section this step comes from (per step: never in the cached head)
         return head, body
@@ -371,7 +538,16 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     def typed_so_far() -> str:
         return "\n\n".join(f"# {f}\n{c}" for f, c in state.items() if c.strip())
 
+    def earlier_of(i: int) -> str:
+        """What step i's writer sees of the earlier steps: the code typed so far, or in an app lesson (nothing typed)
+        the earlier steps' actions, all known from the plan (so the drafts written in parallel see them too)."""
+        if app:
+            return "\n".join(f"{k}. {s['title']}: {s['instructions']}" for k, s in enumerate(steps_plan[:i - 1], 1))
+        return typed_so_far()
+
     def ok(o: dict) -> str | None:
+        if app:  # no code, no target anchor: an action in the app and a check the app lesson can grade
+            return app_step_problem(o, app)
         if not ((o.get("code") or "").strip() or (o.get("run_command") or "").strip()):
             return "no code"
         if re.search(r"^\s*(\.\.\.|…)\s*$|#\s*\.\.\.|//\s*\.\.\.|\.\.\.\s*(rest|more|etc)", o.get("code") or "", re.M | re.I):
@@ -382,9 +558,11 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
             return "no target anchor"
         return None
 
+    step_schema = APP_STEP_SCHEMA if app else STEP_SCHEMA
+
     async def draft(i: int, notes: str, earlier: str) -> dict:
         head, body = prompt_for(i, notes, earlier)
-        return strip_injection(await claude._generate_json(system, body, STEP_SCHEMA, effort="low", structured=False,
+        return strip_injection(await claude._generate_json(system, body, step_schema, effort="low", structured=False,
                                                            role="detail", check=ok, prefix=head,
                                                            cache_site="lesson.text_step"), plan_libs)
 
@@ -393,9 +571,9 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         other steps (E23); checked here against the real files and rewritten when it contradicts them. None (step 1,
         or a run step): drafted here from the code typed so far."""
         sp = steps_plan[i - 1]
-        head, body = prompt_for(i, notes, typed_so_far())
+        head, body = prompt_for(i, notes, earlier_of(i))
         if d is None:
-            d = await draft(i, notes, typed_so_far())
+            d = await draft(i, notes, earlier_of(i))
         problem = consistency_problem(d.get("file") or sp.get("file") or "", d.get("code") or "", d.get("run_command") or "", state)
         if problem:  # contradicts the file the earlier steps produced: Opus rewrites it, told exactly what's wrong
             log.info("step %d: %s; rewriting with %s", i, problem, claude.escalation_model())
@@ -403,7 +581,7 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
                    "above. Never re-type something that exists: give only the NEW lines, and put the target anchor on the "
                    "existing line they go after (or inside). Only call names that exist by now.")
             try:
-                d2 = strip_injection(await claude._generate_json(system, head + "\n\n" + body + fix, STEP_SCHEMA, effort="medium",
+                d2 = strip_injection(await claude._generate_json(system, head + "\n\n" + body + fix, step_schema, effort="medium",
                                                                  structured=False, role="escalate", escalate=False, check=ok), plan_libs)
                 p2 = consistency_problem(d2.get("file") or sp.get("file") or "", d2.get("code") or "", d2.get("run_command") or "", state)
                 d = d2
@@ -414,12 +592,14 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         st = _assemble_step(i, sp, d)
         st["expected_output"] = (d.get("expected_output") or "").strip()
         out = []
-        st = sanitize_step(st, workdir)
+        st = sanitize_step(st, workdir, app=bool(app))
         if _is_run_plan(sp) and len(split_code_and_run(st)) > 1:  # one_step keeps the command only: say so
             warnings.append(f"step {i}: the run step's draft also wrote code for {st.get('file')}; only the command was kept")
         parts = [one_step(st, sp)]  # never split in two: the outline already counted it
         for part in parts:
-            part = builder.tidy_labels(explain_step(shape_step(use_python3(part)), sp, primer, len(parts)))  # step 1 goes out before _finalize
+            part = builder.tidy_labels(explain_step(shape_step(use_python3(part), app=bool(app)), sp, primer, len(parts)))  # step 1 goes out before _finalize
+            if app:
+                part.pop("kind", None)  # StepKind is code / run / read: an action in the app is none of them
             if not _is_run_step(part):
                 f = part.get("file") or ""
                 before = state.get(f, "")
@@ -458,8 +638,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     sources.extend(res.get("sources") or [])
     notes = res.get("notes", "")
     typed = typed_so_far()
-    drafts = {i: asyncio.ensure_future(draft(i, notes, typed + parallel_note(steps_plan, 2, i)))
-              for i in range(2, len(steps_plan) + 1) if not _is_run_plan(steps_plan[i - 1])}
+    drafts = {i: asyncio.ensure_future(draft(i, notes, earlier_of(i) if app else typed + parallel_note(steps_plan, 2, i)))
+              for i in range(2, len(steps_plan) + 1) if not is_run_plan(steps_plan[i - 1])}
     try:
         for i in range(2, len(steps_plan) + 1):
             fut = drafts.get(i)  # None: a run step, drafted now by step() from typed_so_far()
@@ -499,6 +679,9 @@ async def _no_research() -> dict:
 
 
 async def _safe_research(goal: str) -> dict:
+    if claude.via_cloud():  # Dec 6: the miyagi cloud proxy refuses server tools (400 "client tools only"): don't ask
+        log.info("research skipped: web search is not available through the miyagi cloud")
+        return {"notes": "", "sources": []}
     try:
         return await research(goal)
     except Exception as e:  # noqa: BLE001  research makes the lesson better, never blocks it
@@ -549,9 +732,10 @@ _SETUP_PHRASE = re.compile(r"\b(mkdir|touch|cd\s+\S|create (a|the|an) (new )?(fo
 _ABS_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|/tmp/|/private/|[A-Z]:\\\\)[^\s`'\"]*")
 
 
-def sanitize_step(step: dict, workdir: str) -> dict:
+def sanitize_step(step: dict, workdir: str, *, app: bool = False) -> dict:
     """The engine prepares the folder and opens the file: strip absolute paths and folder-setup commands
-    from what the learner reads, keep one short action, and make sure a check looks for the typed code."""
+    from what the learner reads, keep one short action, and make sure a check looks for the typed code.
+    app: a GUI-app lesson's step (Blender...): its action is the instruction itself, never "type the code below"."""
     root = str(workdir).rstrip("/")
     for k in ("instructions", "code"):
         t = step.get(k) or ""
@@ -570,7 +754,9 @@ def sanitize_step(step: dict, workdir: str) -> dict:
     sentences = [x for x in sentences if not _SETUP_PHRASE.search(x)]
     instr = sentences[0] if sentences else ""
     f = step.get("file") or ""
-    if len(instr) < 8:
+    if app and not step["code"].strip():
+        instr = instr or str(step.get("title") or "").strip()  # "Press Tab." is a whole action in the app
+    elif len(instr) < 8:
         instr = f"In {f}, type the code below." if f else "Type the code below."
     step["instructions"] = instr
     # the check that counts is the typed code in the file; terminal checks for a step that no longer runs anything go
@@ -683,16 +869,17 @@ def one_step(st: dict, sp: dict) -> dict:
     return run_step
 
 
-def make_outline(built: list[dict], rest: list[dict]) -> dict:
+def make_outline(built: list[dict], rest: list[dict], *, app: bool = False) -> dict:
     """lesson.outline (E23): every step of the lesson from the start, so the drawer's "Step 1 of N · about M min"
-    never jumps: the built steps, then the plan for the ones still being written. count = the final step count."""
-    rows = [{"index": k, "title": st.get("title") or "", "kind": st.get("kind") or step_kind(st),
+    never jumps: the built steps, then the plan for the ones still being written. count = the final step count.
+    app: a GUI-app lesson (Blender...): its steps are actions in the app, none of code / run / read, so no kind."""
+    rows = [{"index": k, "title": st.get("title") or "", **({} if app else {"kind": st.get("kind") or step_kind(st)}),
              **({"what": st["what"]} if st.get("what") else {}),
              **({"estMinutes": st["estMinutes"]} if st.get("estMinutes") else {})} for k, st in enumerate(built, 1)]
     for sp in rest:
         what, est = _words(sp.get("what") or "", 12), _minutes(sp.get("estMinutes"))
         rows.append({"index": len(rows) + 1, "title": _short_title(sp.get("title") or "", 6),
-                     "kind": "run" if _is_run_plan(sp) else "code",
+                     **({} if app else {"kind": "run" if _is_run_plan(sp) else "code"}),
                      **({"what": what} if what else {}), **({"estMinutes": est} if est else {})})
     distinct_steps(rows)
     out: dict = {"count": len(rows), "steps": rows}
@@ -733,8 +920,9 @@ def _is_run_step(st: dict) -> bool:
     return bool(cmd) and (not (st.get("file") or "").strip() or not code or code == cmd)
 
 
-def shape_step(st: dict) -> dict:
-    """One imperative sentence, <= 10 words, no parentheticals; 'terminal' only for commands, the file only for code."""
+def shape_step(st: dict, *, app: bool = False) -> dict:
+    """One imperative sentence, <= 10 words, no parentheticals; 'terminal' only for commands, the file only for code.
+    app: a GUI-app step with no code keeps its action however long ("Read this step" would hide the menu path)."""
     text = re.sub(r"\s*\([^)]*\)", "", st.get("instructions") or "")  # no parentheticals
     text = re.split(r"(?<=[.!?])\s+", text.strip())[0] if text.strip() else ""
     text = re.sub(r"\s*(and\s+)?(type|run|enter)\s+(this|the following|it)?\s*:?\s*$", "", text, flags=re.I).rstrip(" :,;")
@@ -754,6 +942,9 @@ def shape_step(st: dict) -> dict:
     if code_lines:  # exactly what to do: where to type, and that the snippet below is the whole thing
         what = "line" if len(code_lines) == 1 else "lines"
         text = f"In {f}, type the {what} below." if f else f"Type the {what} below."
+    elif app and (text or st.get("title")):
+        text = text or str(st.get("title") or "")
+        text += "" if text.endswith((".", "!", "?")) else "."
     elif not text or len(text.split()) > MAX_WORDS:
         text = "Read this step, then continue."
     elif not text.endswith((".", "!", "?")):
