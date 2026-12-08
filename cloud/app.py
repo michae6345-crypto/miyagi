@@ -243,6 +243,12 @@ if _signin_raw not in ("", "0", "off", "false", "no", "build", "all", "1", "true
 # Guests' runtime model calls in "build" mode, per install per UTC day (the anonymous network pool still applies).
 ANON_DAILY_USD = _env_float("ANON_DAILY_USD", 0.50)
 LINK_MAX_INSTALLS_PER_USER = _env_int("LINK_MAX_INSTALLS_PER_USER", 10)
+# Comp accounts (creators trying miyagi, the team): comma-separated email addresses whose verified sign-in makes the
+# install the "pro" plan (no daily caps, no monthly build cap), the same as POST /admin/tokens/{prefix}/plan. Set it in
+# the dashboard only, never in this repo (the addresses are personal data). Read once at startup; they are compared
+# as identity hashes (store.identity_hash) and never logged. Only a trusted identity counts: an OAuth sign-in or a
+# verified email (claims_identity). Empty: off.
+PRO_EMAILS_RAW = os.environ.get("PRO_EMAILS", "")
 # Every anonymous install minted from one network (mint bucket: IPv4 address or IPv6 /48) together, per UTC day,
 # so minting many installs cannot multiply FREE_DAILY_USD. 0 = off.
 ANON_DAILY_USD_PER_NETWORK = _env_float("ANON_DAILY_USD_PER_NETWORK", 5.0)
@@ -2450,7 +2456,23 @@ async def link_from_request(request: Request) -> tuple[str, dict, dict] | JSONRe
         log.warning("link refused: the user already has %d installs linked", LINK_MAX_INSTALLS_PER_USER)
         return link_error(403, "too_many_installs")
     request.state.linked = 1
+    if trusted and id_hash and id_hash in pro_identities() and row.get("plan") != "pro":
+        store.set_plan(h, "pro")  # the full hash: exactly this install
+        row = {**row, "plan": "pro"}
+        log.info("link: comp account, token %s plan=pro", h[:PREFIX_LEN])
     return h, row, claims
+
+
+_pro_identities: tuple[object, frozenset[str]] | None = None
+
+
+def pro_identities() -> frozenset[str]:
+    """PRO_EMAILS as identity hashes, computed once per store (the HMAC key lives with the store)."""
+    global _pro_identities
+    if _pro_identities is None or _pro_identities[0] is not store:
+        hashes = (store.identity_hash(e) for e in PRO_EMAILS_RAW.split(","))
+        _pro_identities = (store, frozenset(h for h in hashes if h))
+    return _pro_identities[1]
 
 
 @app.post("/v1/link")

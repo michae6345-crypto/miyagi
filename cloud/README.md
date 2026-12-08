@@ -994,6 +994,7 @@ Open `/admin` in a browser, paste the admin token into the form, and it shows th
 | `ALERT_TOKEN_DAILY_USD` | 3x `FREE_DAILY_USD` | One install's spend today past this alerts. 0 = off. |
 | `RENDER_GIT_COMMIT` | set by Render | The deployed commit, shown on `/healthz` (a hex SHA only). Never set by hand. |
 | `LINK_MAX_INSTALLS_PER_USER` | `10` | Installs one Supabase user may link. |
+| `PRO_EMAILS` | empty (off) | Comp accounts: comma-separated emails. An install linked by a trusted sign-in (OAuth, or a verified email) with one of them is set to the `pro` plan, the same as `POST /admin/tokens/{prefix}/plan`: no daily caps, no monthly build cap. Dashboard only, never in the repo; compared as identity hashes, never logged. |
 | `SUPABASE_URL` | `https://wssdpsdbaqtnfhoyimit.supabase.co` | JWKS URL and expected `iss` derive from it. |
 | `SUPABASE_ALLOW_HS256` | empty (off) | `1` to accept legacy HS256 tokens (needs `SUPABASE_JWT_SECRET`). |
 | `SUPABASE_JWT_SECRET` | empty | Only with `SUPABASE_ALLOW_HS256=1`. Dashboard only. |
