@@ -1,0 +1,93 @@
+name: win-build
+# The Windows download, built from main the way scripts/ship-mac.sh builds the Mac one: this commit's engine bundled
+# inside (scripts/bundle-engine.mjs --windows: python.exe + the engine's packages, precompiled and import-checked here,
+# on Windows, where that Python runs), the app stamped with this build's version (scripts/build-version.sh), packed as
+# the one-click per-user installer (electron-builder.yml `nsis`). Nothing is signed and nothing is published: the
+# installer is the `win-installer` artifact, and tools/ship-win.sh takes it from a main run to the `windows` release.
+# Nightly on main and manual (Actions -> win-build -> Run workflow). A PR runs it only when it changes the Windows
+# packaging itself. Windows minutes cost 2x Linux ones.
+on:
+  schedule:
+    - cron: "45 9 * * *" # 09:45 UTC, after ci's nightly
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - ".github/workflows/win-build.yml"
+      - "tools/ship-win.sh"
+      - "app/electron-builder.yml"
+      - "app/scripts/bundle-engine.mjs"
+      - "app/scripts/bundle-target.mjs"
+# Least privilege: the build only reads the repo. Actions pinned to the same commits as ci.yml.
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || format('solo-{0}', github.run_id) }}
+  cancel-in-progress: true
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults: { run: { shell: bash, working-directory: app } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        # Full history: build-version.sh counts commits, and refuses a shallow clone (the count would go backwards).
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version-file: app/.nvmrc, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0: bundle-engine.mjs installs the engine's packages with uv
+      - name: version
+        id: version
+        run: |
+          v="$(bash scripts/build-version.sh)"
+          echo "version $v from $GITHUB_SHA"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - name: engine -> build/engine (Windows Python, precompiled and import-checked)
+        # install.sh is the --no-python fallback only; main has none yet, so it comes from claude/distribution as in ci.yml.
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/claude/distribution:refs/remotes/origin/claude/distribution
+          MIYAGI_ENGINE_REF=HEAD MIYAGI_INSTALL_REF=origin/claude/distribution node scripts/bundle-engine.mjs --windows
+      - name: app -> dist/Miyagi-Windows-Setup.exe
+        run: |
+          npx electron-vite build
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version="${{ steps.version.outputs.version }}"
+      - name: check the build
+        env: { VERSION: "${{ steps.version.outputs.version }}" }
+        run: |
+          set -euo pipefail
+          exe=dist/Miyagi-Windows-Setup.exe
+          res=dist/win-unpacked/resources
+          [ -f "$exe" ] || { echo "no $exe"; exit 1; }
+          [ -f "$res/engine/python/python.exe" ] || { echo "the engine's Python isn't inside the app"; exit 1; }
+          [ -d "$res/engine/src/server" ] || { echo "the engine source isn't inside the app"; exit 1; }
+          ls "$res"/vscode/*.vsix >/dev/null || { echo "the VS Code companion isn't inside the app"; exit 1; }
+          node -e 'const m = require(process.argv[1]); if (m.os !== "win32" || m.precompiled !== true) { console.error("PYTHON.json:", JSON.stringify(m)); process.exit(1) }' "$PWD/$res/engine/PYTHON.json"
+          # The version the update check compares (app.getVersion()) must be the one this build carries.
+          packed="$(node -e 'const asar = require("@electron/asar"); process.stdout.write(String(JSON.parse(asar.extractFile(process.argv[1], "package.json").toString("utf8")).version))' "$res/app.asar")"
+          [ "$packed" = "$VERSION" ] || { echo "app.asar says $packed, expected $VERSION"; exit 1; }
+          # The engine starts with the bundled Python the way localEngine.ts starts it (cwd = src, -X utf8 -s -B -m) and
+          # answers /health. The log shows what it says about screen reading on Windows (macOS-only today).
+          (cd "$res/engine/src" && ../python/python.exe -X utf8 -s -B -m server.orchestrator.main --host 127.0.0.1 --port 8799 > "$RUNNER_TEMP/engine.log" 2>&1 & echo $! > "$RUNNER_TEMP/engine.pid")
+          ok=0
+          for _ in $(seq 1 60); do
+            if body="$(curl -fsS http://127.0.0.1:8799/health 2>/dev/null)"; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$(cat "$RUNNER_TEMP/engine.pid")" 2>/dev/null || true
+          taskkill //F //IM python.exe >/dev/null 2>&1 || true
+          if [ "$ok" != 1 ]; then echo "the bundled engine didn't answer /health in 60 s:"; tail -50 "$RUNNER_TEMP/engine.log"; exit 1; fi
+          echo "engine /health: $body"
+          echo "VERSION=$VERSION" > dist/BUILD.txt
+          echo "COMMIT=$GITHUB_SHA" >> dist/BUILD.txt
+          echo "REF=$GITHUB_REF" >> dist/BUILD.txt
+          sha256sum "$exe" | cut -d' ' -f1 | sed 's/^/SHA256=/' >> dist/BUILD.txt
+          cat dist/BUILD.txt
+          ls -l "$exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: win-installer
+          path: |
+            app/dist/Miyagi-Windows-Setup.exe
+            app/dist/BUILD.txt
+          compression-level: 0
+          retention-days: 30
