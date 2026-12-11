@@ -4,6 +4,7 @@
 
 ## Branches and PRs
 - Never push to `main`. Not a fix, not a merge, not a one-line change.
+- A hook in `.claude/settings.json` blocks agent pushes to `main` and `claude/eng-proxy`. Don't work around it.
 - Every change goes on its own branch, with a PR into `main`.
 - One feature per PR. Unrelated changes go in separate PRs.
 - Branch off the latest `origin/main`.
