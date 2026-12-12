@@ -496,3 +496,72 @@ def test_fix_never_runs_a_python_committed_in_the_project(tmp_path, mac):
     assert P.fix("pandas", str(root2), install=fake_install, run=mac.run)["ok"]
     assert got == {"workdir": root2.resolve(), "python": None} and not marker2.exists()
     assert ran_inside(mac, root) == [] and ran_inside(mac, root2) == []
+
+
+# --------------------------------------------------------------------------- scripts with no manifest (Dec 12)
+
+def test_loose_scripts_get_rows_from_their_imports(tmp_path, mac):
+    """A data learner's folder: scripts and a notebook, no requirements.txt. Before, "No project files here yet"."""
+    root = tmp_path / "sales-report"
+    (root / "helpers").mkdir(parents=True)
+    (root / "analysis.py").write_text(
+        "import os, sqlite3\nimport pandas as pd\nfrom sklearn.linear_model import LinearRegression\n"
+        "from helpers import clean\nimport cleaning\nfrom . import nothing\n"
+        "try:\n    import win32com.client\nexcept ImportError:\n    pass\n"
+        "df = pd.read_excel('sales.xlsx')\ndf.to_parquet('sales.parquet')\n")
+    (root / "cleaning.py").write_text("import numpy as np\nimport mycompany_internal\n")
+    (root / "helpers" / "clean.py").write_text("import matplotlib.pyplot as plt\n")
+    (root / "explore.ipynb").write_text(json.dumps({"cells": [
+        {"cell_type": "markdown", "source": ["import notthis"]},
+        {"cell_type": "code", "source": ["%matplotlib inline\n", "!pip install seaborn\n", "import seaborn as sns\n"]},
+    ], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}))
+    mac.modules = {"numpy": "2.1.0"}
+    rep = full(root, mac, python="/usr/local/bin/python3.12")
+    assert set(rep["files"]) == {"analysis.py", "cleaning.py", "explore.ipynb", "helpers/clean.py"}
+    by = {it["tool"]: it for it in rep["items"]}
+    assert set(by) == {"pandas", "scikit-learn", "numpy", "mycompany_internal", "matplotlib", "seaborn", "openpyxl",
+                       "pyarrow", "ipykernel"}  # no stdlib, no local modules, no pywin32 on a Mac, no markdown
+    assert by["pandas"]["from"] == "analysis.py:2" and by["pandas"]["why"] == "analysis.py imports pandas"
+    assert by["scikit-learn"]["install"]["command"].startswith("pip install scikit-learn")
+    assert by["openpyxl"]["why"] == "analysis.py uses pandas with it (read_excel)" and by["openpyxl"]["needed"]
+    assert by["pyarrow"]["needed"] and by["seaborn"]["from"] == "explore.ipynb"
+    assert by["ipykernel"]["why"] == "runs explore.ipynb in VS Code"
+    assert by["numpy"]["ok"] and by["numpy"]["version"] == "2.1.0"
+    # a module miyagi doesn't know may be the learner's own: optional, never the first thing to do
+    assert not by["mycompany_internal"]["needed"] and "may be your own module" in by["mycompany_internal"]["why"]
+    assert rep["_next"].startswith("Install pandas and ") and rep["_next"].endswith("into a new .venv in this folder.")
+    assert ran_inside(mac, root) == []  # read with ast, never run
+
+
+def test_imports_only_without_a_python_manifest(tmp_path, mac):
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "app.py").write_text("import requests\nimport flask\n")
+    (root / "requirements.txt").write_text("requests\n")
+    rep = full(root, mac, python="/usr/local/bin/python3.12")
+    assert [it["tool"] for it in rep["items"]] == ["requests"]  # the manifest decides, imports aren't added
+    assert rep["files"] == ["requirements.txt"]
+
+
+def test_script_that_does_not_parse_still_gives_its_imports(tmp_path, mac):
+    root = tmp_path / "old"
+    root.mkdir()
+    (root / "py2.py").write_text("import requests\nprint 'hello'\nfrom bs4 import BeautifulSoup\n")
+    rep = full(root, mac, python="/usr/local/bin/python3.12")
+    by = {it["tool"]: it for it in rep["items"]}
+    assert by["requests"]["from"] == "py2.py:1" and by["beautifulsoup4"]["from"] == "py2.py:3"
+
+
+def test_fix_installs_an_imported_package(tmp_path, mac):
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "analysis.py").write_text("import pandas\n")
+    calls = []
+
+    def fake_install(item, **kw):
+        calls.append((item["tool"], item["pip_name"], kw.get("python")))
+        return {"ok": True, "tool": item["tool"], "method": "pip"}
+
+    res = P.fix("pandas", root, install=fake_install, run=mac.run, python="/usr/local/bin/python3.12")
+    assert res["ok"] and calls and calls[0][:2] == ("pandas", "pandas")
+    assert P.fix("flask", root, install=fake_install, run=mac.run)["error"] == "This project doesn't ask for that any more."

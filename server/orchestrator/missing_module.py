@@ -30,7 +30,8 @@ from typing import Any
 log = logging.getLogger("orchestrator.missing_module")
 
 # "No module named 'numpy'", OCR'd quotes ("loduleNotFoundError: No module named \"numpy'"), Python 2's bare name
-NO_MODULE = re.compile(r"No module named\s+['\"‘’“”`]?([A-Za-z_][\w.]*)")
+# pandas' own words for a reader it needs (read_excel without openpyxl, Dec 12): "Missing optional dependency 'openpyxl'."
+NO_MODULE = re.compile(r"(?:No module named|Missing optional dependency)\s+['\"‘’“”`]?([A-Za-z_][\w.]*)")
 PRETTY = {"numpy": "NumPy", "pandas": "pandas", "matplotlib": "Matplotlib", "scipy": "SciPy", "torch": "PyTorch",
           "sklearn": "scikit-learn", "tensorflow": "TensorFlow", "cv2": "OpenCV", "PIL": "Pillow"}
 PIP = {"sklearn": "scikit-learn", "cv2": "opencv-python", "PIL": "pillow", "yaml": "pyyaml", "bs4": "beautifulsoup4"}

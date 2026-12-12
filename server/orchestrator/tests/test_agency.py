@@ -381,3 +381,11 @@ def test_the_run_cards_own_yes_still_runs(tmp_path, monkeypatch, spawned):
 
     run(go())
     assert [a for a, _ in spawned if a and a[0] == "python"] == [("python", "calc.py")]
+
+
+def test_missing_module_reads_pandas_optional_dependency():
+    """pd.read_excel without openpyxl doesn't say "No module named": it says "Missing optional dependency" (Dec 12)."""
+    lines = ["Traceback (most recent call last):", '  File "analysis.py", line 3, in <module>',
+             "ImportError: Missing optional dependency 'openpyxl'.  Use pip or conda to install openpyxl."]
+    assert missing_module.missing_module(lines) == "openpyxl"
+    assert missing_module.missing_module(["ModuleNotFoundError: No module named 'numpy.linalg'"]) == "numpy"
