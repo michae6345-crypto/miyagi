@@ -415,6 +415,11 @@ class CheckUpdated(_Model):
     detail: str | None = None
 
 
+class StepReopened(_Model):
+    """A passed step whose code was deleted again: not done until the code is back (then step.passed, already: true)."""
+    stepId: str
+
+
 class StepPassed(_Model):
     stepId: str
     nextStepId: str | None = None
@@ -1900,6 +1905,7 @@ ENGINE_EVENTS: dict[str, Any] = {
     "step.started": StepStarted,
     "check.updated": CheckUpdated,
     "step.passed": StepPassed,
+    "step.reopened": StepReopened,
     "offtrack": Offtrack,
     "spotlight": TypeAdapter(Spotlight),
     "screen.seen": ScreenSeen,
@@ -1958,7 +1964,7 @@ EngineEventType = Literal[
     "answer.delta", "answer.done",
     "cloud.token_invalid", "cloud.notice",
     "search.result", "search.done", "lesson.building", "lesson.ready", "step.started",
-    "check.updated", "step.passed", "offtrack", "spotlight", "video.seek", "video.pause",
+    "check.updated", "step.passed", "step.reopened", "offtrack", "spotlight", "video.seek", "video.pause",
     "video.play", "card", "diagram", "speak", "metric", "status", "error", "screen.seen", "config.status", "lesson.ended", "setup.progress", "setup.gate", "lesson.updated",
     "screen.avoid",
     "engine.hello", "health", "lesson.paused", "lesson.resumed", "blocker", "layout.editor", "library", "library.item", "progress",

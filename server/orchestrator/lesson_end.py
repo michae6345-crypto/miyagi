@@ -46,8 +46,11 @@ END_LABEL = "End lesson"  # the card's button (the app's default label for end_l
 
 def finished(s: Any) -> bool:
     """The lesson ran to its end (its last step passed, nothing more is being built)."""
+    from . import step_regress
+
     return (getattr(s, "phase", None) == "done" and getattr(s, "graph", None) is not None
-            and bool(getattr(s, "passed", False)) and not getattr(s, "waiting_more", False))
+            and bool(getattr(s, "passed", False)) and not getattr(s, "waiting_more", False)
+            and not step_regress.reopened(s))  # a step whose code was deleted again is not done
 
 
 def end_reason(s: Any, reason: str) -> str:

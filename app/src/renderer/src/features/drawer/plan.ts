@@ -64,7 +64,7 @@ onUi('reset', clearDetail)
 /** skipped: the learner pressed Skip. Finished but not passed: never green, never counted in "N of M done". */
 export type StepStatus = 'done' | 'skipped' | 'current' | 'locked'
 /** How a step's latest attempt ended (its step.passed). */
-type Outcome = 'passed' | 'skipped'
+type Outcome = 'passed' | 'skipped' | 'open'
 
 /**
  * core/lesson's passed / skipped lists only ever grow, so after Back the step gone back to is still in them (Michael's
@@ -78,6 +78,7 @@ const useOutcomes = create<Outcomes>(() => ({ last: {} }))
 
 onMessage('step.started', () => useOutcomes.setState({ ended: undefined }))
 onMessage('step.passed', (p) => useOutcomes.setState((s) => ({ last: { ...s.last, [p.stepId]: p.skipped ? 'skipped' : 'passed' }, ended: p.stepId })))
+onMessage('step.reopened', (p) => useOutcomes.setState((s) => ({ last: { ...s.last, [p.stepId]: 'open' } })))
 onMessage('lesson.ready', () => useOutcomes.setState({ last: {}, ended: undefined }))
 onUi('reset', () => useOutcomes.setState({ last: {}, ended: undefined }))
 
@@ -93,6 +94,7 @@ export function stepStatuses(x: StatusInput, o: Outcomes): StepStatus[] {
   return x.steps.map((s, i) => {
     if (s.id === x.stepId && o.ended !== s.id) return 'current'
     const last = o.last[s.id]
+    if (last === 'open') return 'locked' // reopened: its code was deleted, so not done (the engine's already pass undoes it)
     if (last) return last === 'skipped' ? 'skipped' : 'done'
     if (x.skipped.includes(s.id)) return 'skipped'
     return x.passed.includes(s.id) || (cur >= 0 && i < cur) ? 'done' : 'locked'

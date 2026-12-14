@@ -51,6 +51,7 @@ from . import typo_card  # Nov 15: terminal-command typos on run steps, no model
 from . import ui_targets  # t6: VS Code's real controls (AX) boxed: Terminal, save, open the file, ...
 from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, its words beside it (free)
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
+from . import step_regress  # Eyuel Dec 7: a passed step whose code was deleted is not done any more
 from . import start_hold  # t6: the Before-you-start hold gates checks only; the step's line on screen
 from . import setup_gate  # Nov 25: the lesson waits while its environment installs (setup.gate)
 from . import notebook_deps  # Nov 25 (Eyuel): a step that runs the .venv checks its packages first
@@ -973,6 +974,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             offtrack_targets.carded(self)  # it takes the off-track card's place: no off-track re-send on top of it
         if type_ in ("card", "offtrack", "diagram"):
             self._slot_n += 1
+        step_regress.observe(self, type_, payload)  # the steps this lesson passed (a deleted one reopens)
         if type_ in ("card", "step.passed", "lesson.building"):
             try:  # v2 fields (optional, additive); a failure here never costs the event itself
                 payload = await self._v2_shape(type_, dict(payload or {}))
@@ -3813,6 +3815,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         _session_cost_start(graph)  # roadmap 3.8: the running cost tally (build included) belongs to this lesson
         self.lesson_wall_t0 = None  # v2: set by the first start_step (minutes only from step 1)
         self._entered_steps = set()  # MIC-158: the last lesson's steps never count as reached (goto_step) in this one
+        step_regress.reset(self)
         self._build_v2 = None
         self.runs = {}
         self._extend_failed = False
@@ -4758,7 +4761,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             self.phase = "done"
             # t11: pause, never play: the video's outro, credits and end cards played behind the completion panel
             await self.emit("video.pause", {})
-            self._spawn_lesson_end()  # t5: the completion card (its skill count, their run's numbers, End lesson)
+            if not step_regress.reopened(self):  # a reopened step holds the ending until its code is back
+                self._spawn_lesson_end()  # t5: the completion card (its skill count, their run's numbers, End lesson)
 
     def _spawn_lesson_end(self) -> None:
         from . import lesson_end
@@ -4929,6 +4933,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
             if await notebook_runs.poll(self) and trigger in ("file", "screen"):
                 return  # its run_end evaluation graded the step (and the coach explains a failed cell now)
+        await step_regress.check(self, trigger)  # a passed step whose code was deleted: reopened (no model call)
         async with self._lock:
             step = self.step
             if step is None or self.passed or self.phase != "active":
