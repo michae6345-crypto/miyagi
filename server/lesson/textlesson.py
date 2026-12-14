@@ -28,7 +28,7 @@ import time
 
 from server.untrusted import DATA_RULE, SCAFFOLDERS, strip_injection, wrap, wrap_stable
 
-from . import app_lesson, builder, claude, coverage, cost, gemini, runnames
+from . import app_lesson, builder, claude, coverage, cost, gemini, goalscope, runnames
 from .schema import schema_errors
 from .workdir import scan
 
@@ -48,6 +48,8 @@ PLAN_SCHEMA = {
         "libraries": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "string"}},
                                                  "required": ["name", "version"]}},
         "overview": {"type": "string", "description": "<= 60 words: what we build and the plan, in plain words"},
+        "parts": {"type": "array", "description": "a goal bigger than one lesson: its 2-6 milestones in order, part 1 first (steps plans part 1 only); [] otherwise",
+                  "items": {"type": "object", "properties": {"title": {"type": "string"}, "summary": {"type": "string"}}, "required": ["title"]}},
         "primer": {"type": "array", "description": "3-5 core concepts a beginner needs before the steps", "items": {"type": "object", "properties": {
             "title": {"type": "string"}, "body": {"type": "string"}, "code": {"type": "string"}, "diagramPrompt": {"type": "string"}},
             "required": ["title", "body", "code", "diagramPrompt"]}},
@@ -164,7 +166,9 @@ PLAN_PROMPT = """Learner's goal: {goal}
 The learner's project folder (starter files from their workspace):
 {workdir}
 
-Plan a hands-on lesson of 3-8 steps that reaches the goal from this starting point. """ + PLAN_RULES
+Plan a hands-on lesson of 3-8 steps that reaches the goal from this starting point. """ + goalscope.PARTS_RULE + """
+
+""" + PLAN_RULES
 
 # STEP_HEAD: the same for every step of a build (goal, outline, project folder, research notes, fixed rules), so it is
 # the cached part of the user message. STEP_BODY changes per step. Anything volatile belongs in STEP_BODY.
@@ -430,9 +434,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     research_task = builder.end_with_build(asyncio.ensure_future(_safe_research(goal) if page is None else _no_research()))
     summary = info.summary_for_prompt().replace(str(info.root), "the lesson folder")
 
-    def plan_ok(o: dict) -> str | None:
-        n = len(o.get("steps") or [])
-        return None if 3 <= n <= 8 else f"{n} steps"
+    def plan_ok(o: dict) -> str | None:  # MIC-162: more than 8 steps is a big goal to fit (goalscope), not a failure
+        return goalscope.plan_problem(o)
 
     builder._emit("planning", "planning the lesson")
     if page is not None:
@@ -447,8 +450,10 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         plan_prompt, plan_schema = PLAN_PROMPT.format(goal=goal, workdir=wrap("workdir", summary)), PLAN_SCHEMA
     plan = strip_injection(await claude._generate_json(system, plan_prompt, plan_schema, effort="medium", role="segment",
                                                        check=plan_ok))
+    plan = goalscope.fit_plan(plan)  # at most 8 steps (part 1); the milestones of a bigger goal are kept as `parts`
+    parts = plan.get("parts") or []
     primer = make_primer(plan.get("primer") or [])
-    overview = _words(plan.get("overview") or "", 60)
+    overview = goalscope.with_scope(_words(plan.get("overview") or "", 60), parts) if parts else _words(plan.get("overview") or "", 60)
     plan_steps = list(plan["steps"])
     # E23: ONE built step per plan step, so the outline is final. An app lesson has no run steps to order or add.
     steps_plan = app_plan_files(plan_steps, app) if app else plan_runs(order_plan(plan_steps))
@@ -488,7 +493,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         g = {"lesson": {"id": f"lesson-{key[5:13]}", "title": plan.get("title") or goal, "goal": goal, "workdir": workdir,
                         "libraries": libs, "mode": "lesson", "complete": complete, "builtBy": "claude", "primer": primer,
                         "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:], app=bool(app)),
-                        **({"overview": overview} if overview else {}), **{k: v for k, v in needs.items() if v}},
+                        **({"overview": overview} if overview else {}), **({"parts": parts} if parts else {}),
+                        **{k: v for k, v in needs.items() if v}},
              "sources": [{"id": f"src{i}", "kind": "repo" if "github.com/" in s["url"] else "blog", "title": s["title"][:200], "url": s["url"]}
                          for i, s in enumerate(sources, 1)],
              "steps": ordered,
