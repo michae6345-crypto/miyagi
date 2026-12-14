@@ -37,6 +37,7 @@ from server.finder.env import CACHE_DIR, Keys, resolve_keys
 from server.untrusted import EXTRACT_RULE, wrap
 
 from . import meta as meta_mod
+from . import prereqs
 
 log = logging.getLogger("server.preflight")
 
@@ -68,8 +69,17 @@ CLASSIFY_SCHEMA = {
         },
         "firstHandsOnChapter": {"type": "integer"},
         "libraries": {"type": "array", "items": {"type": "string"}},
+        "prerequisites": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "why": {"type": "string"}},
+                "required": ["id", "title", "why"],
+                "additionalProperties": False,
+            },
+        },
     },
-    "required": ["style", "styleWhy", "topic", "goalMatch", "firstHandsOnChapter", "libraries"],
+    "required": ["style", "styleWhy", "topic", "goalMatch", "firstHandsOnChapter", "libraries", "prerequisites"],
     "additionalProperties": False,
 }
 
@@ -96,6 +106,10 @@ firstHandsOnChapter: index of the FIRST chapter where the learner starts doing s
 loading data, writing the first code or first click). Skip only a pure intro / sponsor / preview; usually
 0 or 1. Never skip hands-on chapters to reach the "main" part. -1 if there are no chapters.
 libraries: languages, libraries, platforms and apps the video uses (<= 8, short names).
+prerequisites: 2-5 things a beginner should already know before THIS video, each {id, title, why}: id = a short
+lowercase slug that stays the same for the same topic across videos ("pandas-basics", "python-basics",
+"vscode-basics"); title <= 5 words; why <= 12 words, what in the video needs it. Only what the video really
+assumes, never the video's own topic. [] when it assumes nothing.
 The metadata and the skim note arrive inside <untrusted> blocks. """ + EXTRACT_RULE
 
 
@@ -183,6 +197,7 @@ async def classify(key: str, goal: str, m: dict, skim: dict | None, *, timeout: 
         else {"score": None, "note": ""},
         "firstHandsOnChapter": int(out.get("firstHandsOnChapter", 0) or 0),
         "libraries": [str(x)[:40] for x in (out.get("libraries") or [])][:8],
+        "prerequisites": prereqs.parse(out.get("prerequisites")),
     }
 
 
@@ -190,7 +205,7 @@ async def classify(key: str, goal: str, m: dict, skim: dict | None, *, timeout: 
 # The same (video, goal) always gets the same read, so it is kept like the finder's search cache: a demo re-run (or any
 # pick after an engine restart, when the 10 min memo is gone) shows its card without a Claude call or its ~2-3 s wait.
 CLASSIFY_TTL_S = float(os.environ.get("PREFLIGHT_CACHE_TTL", 7 * 24 * 3600))
-_CLASSIFY_KEYS = ("style", "styleWhy", "topic", "goalMatch", "firstHandsOnChapter", "libraries")
+_CLASSIFY_KEYS = ("style", "styleWhy", "topic", "goalMatch", "firstHandsOnChapter", "libraries")  # (a read saved before `prerequisites` existed is still good: the offline list stands in)
 
 
 def classify_cache_dir() -> Path | None:
@@ -231,7 +246,7 @@ def classify_save(root: Path | None, vid: str | None, goal: str, c: dict) -> Non
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"videoId": vid, "goal": _norm_goal(goal), "created": int(time.time()),
-                                   "classify": {k: c.get(k) for k in _CLASSIFY_KEYS}}, indent=1), encoding="utf-8")
+                                   "classify": {k: c.get(k) for k in (*_CLASSIFY_KEYS, "prerequisites") if k in c}}, indent=1), encoding="utf-8")
         tmp.replace(p)
     except OSError as e:  # a read-only checkout: no cache, same card
         log.debug("preflight: couldn't keep Claude's read (%s)", e)
@@ -770,6 +785,7 @@ async def _run(key, url: str, goal: str, *, row, timeout: float, late_s: float, 
         if not res.get("style") and prior.get("style"):  # Claude late / failed: the search's own read (real, from E7)
             res.update(style=prior["style"], styleFrom="finder")
         res["buildPlan"] = build_plan(m, res.pop("_firstHandsOn", None))
+        _set_prereqs(res)
         if res.get("cachedLesson"):  # E2 returns the cached graph at once (measured 0.00-0.02 s on stage)
             res["buildPlan"].update(cached=True, estSecondsToFirstSteps=0)
         res["editorNeeded"] = _editor_needed(res)
@@ -809,6 +825,7 @@ def _merge(res: dict, name: str, t: asyncio.Task) -> bool:
         if c["style"]:
             res.update(style=c["style"], styleFrom="claude")
         res["_firstHandsOn"] = c["firstHandsOnChapter"]
+        res["_prereqs"] = c.get("prerequisites")
         return True
     items = t.result() or []
     if not items:
@@ -879,6 +896,19 @@ def _copy_meta(res: dict, m: dict) -> None:
     if m.get("url"):
         res["url"] = m["url"]
     res.setdefault("chapters", [])
+
+
+def _set_prereqs(res: dict) -> None:
+    """res["prerequisites"]: Claude's list (or the offline one from the video's libraries / imports), minus what this
+    learner already marked "I know this". Only coding / no-code videos get any; a lecture needs no warm-up."""
+    raw = res.pop("_prereqs", None)
+    if res.get("style") == "conceptual":
+        res["prerequisites"] = []
+        return
+    text = " ".join([res.get("title") or "", *(c.get("title", "") for c in res.get("chapters") or []),
+                     res.get("description") or ""])
+    libs = [*(res.get("libraries") or []), *(res.get("keywords") or [])]
+    res["prerequisites"] = prereqs.unknown(prereqs.pick(raw, libs, text))
 
 
 def _editor_needed(res: dict) -> bool | None:
@@ -1018,6 +1048,9 @@ def preflight_card(res: dict) -> dict:
             "goalMatch": gm, "buildPlan": plan, "editorNeeded": res.get("editorNeeded"), "partial": res.get("partial", False),
         },
     }
+    todo = prereqs.unknown(res.get("prerequisites"))  # asked again only for what the learner hasn't ticked since
+    if todo:  # "I know this" boxes (action prereq_known) / "Warm up first" (prereq_learn); text = the item id
+        card["preflight"]["prerequisites"] = todo
     if warning:
         card["warning"] = warning
         card["recommended"] = "pick_another"
