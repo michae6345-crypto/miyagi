@@ -130,3 +130,8 @@ def test_scene_lesson_reads_the_title_or_the_steps():
     assert app_lesson.scene_lesson("make a mug", [{"targets": [{"app": "Blender", "match": "Add"}]}])
     assert app_lesson.scene_lesson("make a mug", [{"checks": [{"type": "file_contains", "file": "mug.scene.json"}]}])
     assert not app_lesson.scene_lesson("Python pandas basics", [{"file": "app.py"}, "junk"])
+
+
+def test_scene_guide_asks_for_tolerant_numbers():
+    g = app_lesson.SCENE_GUIDE
+    assert "~2.8" in g and '"tol"' in g and "dragging" in g

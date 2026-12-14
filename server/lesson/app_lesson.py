@@ -207,6 +207,10 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
 - Short regexes with \s* that pass for ANY learner's names: "type":\s*"SUBSURF", "levels":\s*2\b,
   "smooth":\s*true, "type":\s*"SOLIDIFY", "frame_end":\s*96\b, "to_socket":\s*"Base Color". Names only the demo
   uses (its object and material names, exact colours) go in precision_checks.
+- A size, position, angle or other number the learner sets by dragging is never exact. Write it with a tilde: ~2.8
+  matches any number within 5 % of 2.8 (about 0.02 either way near zero): "dimensions":\s*\[\s*~2.8,\s*~2.8,\s*~0.8\s*\],
+  "location":\s*\[\s*~0,\s*~0,\s*~1.5\s*\]. Add "tol": 0.15 to the check for a looser 15 %. Use a plain number
+  only for counts (levels, segments, verts), frames and anything typed into a field. No capturing groups next to ~.
 - Render engine: match BLENDER_EEVEE\w* or CYCLES, never a longer engine name.
 - A step with a scene check gets no screen_contains check: the scene already proves it (the engine drops them).
 - Opening a menu is part of the step that uses it ("Shift+A > Mesh > Torus" is one step, graded by the torus).
