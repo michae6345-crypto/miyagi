@@ -1774,6 +1774,7 @@ class Engine:
         elif msg.type == "config.keys":
             # Delete my data is data.delete (the app's settings:delete sends it); config.keys never wipes anything.
             await self.hub.emit("config.status", apply_keys(p.model_dump()))
+            s.line_notes_pref = p.lineNotes  # True / False: the learner's choice; None: on, off on a replayed finished lesson
             if server_config.token_invalid_pending():  # the same dead token again (e.g. after a reconnect): say it again
                 await self.hub.emit("cloud.token_invalid", {"reason": "unknown_token"})
         elif msg.type in ("card.shown", "card.closed"):  # E14: what the learner really has on screen

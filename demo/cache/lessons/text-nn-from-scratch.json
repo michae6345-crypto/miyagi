@@ -116,6 +116,60 @@
    "index": 1,
    "file": "nn.py",
    "code": "X = np.linspace(-np.pi, np.pi, 50).reshape(-1, 1)\ny = np.sin(X)\n\nnp.random.seed(0)\nW1 = np.random.randn(1, 4)\nb1 = np.zeros((1, 4))\nW2 = np.random.randn(4, 4)\nb2 = np.zeros((1, 4))\nW3 = np.random.randn(4, 1) * 0.1\nb3 = np.zeros((1, 1))\n\ndef forward(X):\n    h1 = np.tanh(X @ W1 + b1)\n    h2 = np.tanh(h1 @ W2 + b2)\n    return h1, h2, h2 @ W3 + b3",
+   "lineNotes": [
+    {
+     "line": "X = np.linspace(-np.pi, np.pi, 50).reshape(-1, 1)",
+     "note": "`X`: 50 evenly spaced inputs from -pi to pi, as a column."
+    },
+    {
+     "line": "y = np.sin(X)",
+     "note": "`y` holds the true sine of every input: the answers to learn."
+    },
+    {
+     "line": "np.random.seed(0)",
+     "note": "Fixes the random numbers so your run matches the lesson."
+    },
+    {
+     "line": "W1 = np.random.randn(1, 4)",
+     "note": "`W1`: random weights taking 1 input into 4 hidden units."
+    },
+    {
+     "line": "b1 = np.zeros((1, 4))",
+     "note": "`b1`: one bias per hidden unit, all starting at zero."
+    },
+    {
+     "line": "W2 = np.random.randn(4, 4)",
+     "note": "`W2`: random weights linking the first 4 units to the next 4."
+    },
+    {
+     "line": "b2 = np.zeros((1, 4))",
+     "note": "`b2`: biases for the second hidden layer, starting at zero."
+    },
+    {
+     "line": "W3 = np.random.randn(4, 1) * 0.1",
+     "note": "`W3`: small random weights from 4 units down to 1 output."
+    },
+    {
+     "line": "b3 = np.zeros((1, 1))",
+     "note": "`b3`: the output's single bias, starting at zero."
+    },
+    {
+     "line": "def forward(X):",
+     "note": "Starts `forward`, which turns inputs into the network's guesses."
+    },
+    {
+     "line": "h1 = np.tanh(X @ W1 + b1)",
+     "note": "First layer: multiply by `W1`, add `b1`, squash with tanh."
+    },
+    {
+     "line": "h2 = np.tanh(h1 @ W2 + b2)",
+     "note": "Second layer: same idea, fed by the first layer's output."
+    },
+    {
+     "line": "return h1, h2, h2 @ W3 + b3",
+     "note": "Returns both layers and the final guess, so training can reuse them."
+    }
+   ],
    "explanations": [],
    "title": "Build the network",
    "kind": "code",
@@ -212,6 +266,28 @@
    "index": 2,
    "file": "nn.py",
    "code": "def backward(X, y, h1, h2, out):\n    d_out = 2 * (out - y) / len(X)\n    d_h2 = d_out @ W3.T * (1 - h2 ** 2)\n    d_h1 = d_h2 @ W2.T * (1 - h1 ** 2)\n    return h2.T @ d_out, d_out.sum(0), h1.T @ d_h2, d_h2.sum(0), X.T @ d_h1, d_h1.sum(0)",
+   "lineNotes": [
+    {
+     "line": "def backward(X, y, h1, h2, out):",
+     "note": "Starts `backward`, which works out how to nudge each weight."
+    },
+    {
+     "line": "d_out = 2 * (out - y) / len(X)",
+     "note": "How wrong each guess is, averaged over all 50 inputs."
+    },
+    {
+     "line": "d_h2 = d_out @ W3.T * (1 - h2 ** 2)",
+     "note": "Passes that error back through `W3` and the tanh of layer two."
+    },
+    {
+     "line": "d_h1 = d_h2 @ W2.T * (1 - h1 ** 2)",
+     "note": "Passes it back again, through `W2` and the tanh of layer one."
+    },
+    {
+     "line": "return h2.T @ d_out, d_out.sum(0), h1.T @ d_h2, d_h2.sum(0), X.T @ d_h1, d_h1.sum(0)",
+     "note": "Returns the nudge for every weight and bias, in order."
+    }
+   ],
    "explanations": [],
    "title": "Backprop",
    "kind": "code",
@@ -305,6 +381,60 @@
    "index": 3,
    "file": "nn.py",
    "code": "lr = 0.1\nfor epoch in range(20000):\n    h1, h2, out = forward(X)\n    dW3, db3, dW2, db2, dW1, db1 = backward(X, y, h1, h2, out)\n    W3 -= lr * dW3\n    b3 -= lr * db3\n    W2 -= lr * dW2\n    b2 -= lr * db2\n    W1 -= lr * dW1\n    b1 -= lr * db1\n    loss = np.mean((out - y) ** 2)\n    if epoch % 2000 == 0:\n        print(f\"epoch {epoch:5d}  loss {loss:.4f}\")",
+   "lineNotes": [
+    {
+     "line": "lr = 0.1",
+     "note": "`lr` is the learning rate: how big each nudge is."
+    },
+    {
+     "line": "for epoch in range(20000):",
+     "note": "Repeats the learning step 20,000 times."
+    },
+    {
+     "line": "h1, h2, out = forward(X)",
+     "note": "Makes the network's current guesses for every input."
+    },
+    {
+     "line": "dW3, db3, dW2, db2, dW1, db1 = backward(X, y, h1, h2, out)",
+     "note": "Asks `backward` how each weight and bias should change."
+    },
+    {
+     "line": "W3 -= lr * dW3",
+     "note": "Nudges `W3` a small step against its error."
+    },
+    {
+     "line": "b3 -= lr * db3",
+     "note": "Nudges `b3` the same way."
+    },
+    {
+     "line": "W2 -= lr * dW2",
+     "note": "Nudges `W2` the same way."
+    },
+    {
+     "line": "b2 -= lr * db2",
+     "note": "Nudges `b2` the same way."
+    },
+    {
+     "line": "W1 -= lr * dW1",
+     "note": "Nudges `W1` the same way."
+    },
+    {
+     "line": "b1 -= lr * db1",
+     "note": "Nudges `b1` the same way."
+    },
+    {
+     "line": "loss = np.mean((out - y) ** 2)",
+     "note": "`loss` is the average squared miss: smaller means better."
+    },
+    {
+     "line": "if epoch % 2000 == 0:",
+     "note": "Only every 2,000th round, so the output stays short."
+    },
+    {
+     "line": "print(f\"epoch {epoch:5d}  loss {loss:.4f}\")",
+     "note": "Prints the round number and its loss, so you watch it fall."
+    }
+   ],
    "explanations": [],
    "title": "Write the training loop",
    "kind": "code",
@@ -464,6 +594,24 @@
    "index": 5,
    "file": "nn.py",
    "code": "for name, w in ((\"W1\", W1), (\"b1\", b1), (\"W2\", W2), (\"b2\", b2), (\"W3\", W3), (\"b3\", b3)):\n    print(name, (np.round(w, 3) + 0.0).tolist())\nh1, h2, out = forward(np.array([[-np.pi / 2], [0.0], [np.pi / 2]]))\nprint((np.round(out, 1) + 0.0).ravel().tolist())",
+   "lineNotes": [
+    {
+     "line": "for name, w in ((\"W1\", W1), (\"b1\", b1), (\"W2\", W2), (\"b2\", b2), (\"W3\", W3), (\"b3\", b3)):",
+     "note": "Loops over every learned weight and bias with its name."
+    },
+    {
+     "line": "print(name, (np.round(w, 3) + 0.0).tolist())",
+     "note": "Prints each one rounded to 3 decimals."
+    },
+    {
+     "line": "h1, h2, out = forward(np.array([[-np.pi / 2], [0.0], [np.pi / 2]]))",
+     "note": "Tries the trained network on three new inputs."
+    },
+    {
+     "line": "print((np.round(out, 1) + 0.0).ravel().tolist())",
+     "note": "Prints its guesses: close to -1, 0 and 1."
+    }
+   ],
    "explanations": [],
    "title": "Test it",
    "kind": "code",

@@ -49,6 +49,7 @@ from .card_copy import ran as _ran  # t7: a run in plain words ("Ran nn.py", not
 from . import spot_lines  # t5: which editor line a lesson box goes on
 from . import typo_card  # Nov 15: terminal-command typos on run steps, no model call
 from . import ui_targets  # t6: VS Code's real controls (AX) boxed: Terminal, save, open the file, ...
+from . import line_notes  # Dec 14 (Eyuel): what each line of a code step does, off for a replayed finished lesson
 from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, its words beside it (free)
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
 from . import start_hold  # t6: the Before-you-start hold gates checks only; the step's line on screen
@@ -4034,6 +4035,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                file=self._step_file(step))
             lines.update(curated.step_copy(self, step))
             p.update({k: v for k, v in lines.items() if v})
+            if not rc and (notes := line_notes.for_step(self, step)):
+                p["lineNotes"] = notes
         if isinstance(step.get("estMinutes"), int) and step["estMinutes"] > 0:
             p["estMinutes"] = step["estMinutes"]
         seg = self._segment(step)
