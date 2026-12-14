@@ -5,7 +5,7 @@ The plan call used to demand 3-8 steps and judged the reply with that same range
 (12 steps) failed the check, was retried on the escalation model, failed again and the build died with "12 steps". Now
 the plan may come back with more steps (or with `parts`: the milestones of the whole goal, `steps` being part 1 only);
 `fit_plan` keeps part 1's steps (at most MAX_STEPS) and the milestones for later, and `scope_sentence` says it honestly:
-"We'll build it in 4 parts. Part 1: the cipher." No model call here; everything is pure so it can be tested offline.
+"This lesson is part 1 of 4: the cipher." No model call here; everything is pure so it can be tested offline.
 """
 
 from __future__ import annotations
@@ -78,10 +78,10 @@ def fit_plan(plan: dict) -> dict:
 
 
 def scope_sentence(parts: list[dict]) -> str:
-    """"We'll build it in 4 parts. Part 1: the cipher." ('' for a lesson that is the whole goal)."""
+    """"This lesson is part 1 of 4: the cipher." ('' for a lesson that is the whole goal)."""
     if len(parts) < 2:
         return ""
-    return f"We'll build it in {len(parts)} parts. Part 1: {parts[0]['title']}."
+    return f"This lesson is part 1 of {len(parts)}: {parts[0]['title']}."
 
 
 def with_scope(overview: str, parts: list[dict], limit: int = 60) -> str:
@@ -89,6 +89,6 @@ def with_scope(overview: str, parts: list[dict], limit: int = 60) -> str:
     scope = scope_sentence(parts)
     if not scope:
         return overview
-    rest = " ".join(re.sub(r"^We'll build it in \d+ parts\.[^.]*\.\s*", "", overview or "").split())
+    rest = " ".join(re.sub(r"^This lesson is part 1 of \d+:[^.]*\.\s*", "", overview or "").split())
     words = (scope + " " + rest).split()
     return " ".join(words[:limit])

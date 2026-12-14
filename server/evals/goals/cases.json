@@ -61,7 +61,7 @@
   "expect": {
    "steps": 9,
    "parts_min": 2,
-   "scope": "We'll build it in 2 parts. Part 1: plato-style encryption tool."
+   "scope": "This lesson is part 1 of 2: plato-style encryption tool."
   }
  },
  {
@@ -115,7 +115,7 @@
   "expect": {
    "steps": 6,
    "parts_min": 4,
-   "scope": "We'll build it in 4 parts. Part 1: the board."
+   "scope": "This lesson is part 1 of 4: the board."
   }
  },
  {
@@ -192,7 +192,7 @@
   "expect": {
    "steps": 9,
    "parts_min": 3,
-   "scope": "We'll build it in 3 parts. Part 1: todo web app."
+   "scope": "This lesson is part 1 of 3: todo web app."
   }
  },
  {

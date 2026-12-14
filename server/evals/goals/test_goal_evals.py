@@ -60,8 +60,8 @@ def test_goal_builds_a_workable_lesson(fake, tmp_path, case):
     assert schema_errors(g) == []
     assert lesson["complete"] is True and len(g["steps"]) == ex["steps"]  # a plan over 8 steps is part 1, not a failure
     assert lesson["outline"]["count"] == ex["steps"]
-    assert len(lesson.get("parts") or []) >= ex["parts_min"]
+    assert len(lesson.get("goalParts") or []) >= ex["parts_min"]
     scope = ex["scope"]
-    assert (lesson["overview"].startswith(scope) if scope else "We'll build it in" not in lesson["overview"])
+    assert (lesson["overview"].startswith(scope) if scope else "This lesson is part 1" not in lesson["overview"])
     assert len(lesson["overview"].split()) <= 60
     assert "plan" in fake["calls"] and len(fake["calls"]) == 1  # no escalation retry for a big plan

@@ -255,7 +255,7 @@ APP_PLAN_PROMPT = """Learner's goal: {goal}
 The learner's project folder (starter files from their workspace):
 {workdir}
 
-Plan a hands-on lesson of 3-8 steps in {app} that reaches the goal. """ + APP_PLAN_RULES
+Plan a hands-on lesson of 3-8 steps in {app} that reaches the goal. """ + goalscope.PARTS_RULE + "\n" + APP_PLAN_RULES
 
 APP_FILE_RULES = {
     "blender": 'file: the same "<stem>.blend" in EVERY step (pick one short stem, e.g. "viewport.blend"): miyagi '
@@ -493,7 +493,7 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         g = {"lesson": {"id": f"lesson-{key[5:13]}", "title": plan.get("title") or goal, "goal": goal, "workdir": workdir,
                         "libraries": libs, "mode": "lesson", "complete": complete, "builtBy": "claude", "primer": primer,
                         "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:], app=bool(app)),
-                        **({"overview": overview} if overview else {}), **({"parts": parts} if parts else {}),
+                        **({"overview": overview} if overview else {}), **({"goalParts": parts} if parts else {}),
                         **{k: v for k, v in needs.items() if v}},
              "sources": [{"id": f"src{i}", "kind": "repo" if "github.com/" in s["url"] else "blog", "title": s["title"][:200], "url": s["url"]}
                          for i, s in enumerate(sources, 1)],

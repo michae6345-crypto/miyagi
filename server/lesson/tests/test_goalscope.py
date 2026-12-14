@@ -16,13 +16,13 @@ def test_a_plan_over_eight_steps_keeps_part_one_and_names_the_rest():
     fit = gs.fit_plan(plan(15))
     assert [s["title"] for s in fit["steps"]] == [f"Step {i}" for i in range(1, 9)]
     assert [p["title"] for p in fit["parts"]] == ["cipher tool", "step 9", "step 15"]
-    assert gs.scope_sentence(fit["parts"]) == "We'll build it in 3 parts. Part 1: cipher tool."
+    assert gs.scope_sentence(fit["parts"]) == "This lesson is part 1 of 3: cipher tool."
 
 
 def test_the_models_own_parts_are_kept_and_tidied():
     fit = gs.fit_plan(plan(5, [{"title": "The cipher.", "summary": "a b c"}, "the CLI", {"title": "the cli"}, {"title": ""}, 7]))
     assert [p["title"] for p in fit["parts"]] == ["the cipher", "the CLI"] and len(fit["steps"]) == 5
-    assert gs.scope_sentence(fit["parts"]) == "We'll build it in 2 parts. Part 1: the cipher."
+    assert gs.scope_sentence(fit["parts"]) == "This lesson is part 1 of 2: the cipher."
 
 
 def test_one_part_or_none_is_not_a_split():
@@ -38,6 +38,6 @@ def test_parts_that_do_not_cover_the_overflow_get_it_added_and_parts_are_capped(
 
 def test_overview_starts_with_the_scope_sentence_within_sixty_words():
     parts = [{"title": "the cipher"}, {"title": "the CLI"}]
-    out = gs.with_scope("We'll build it in 9 parts. Part 1: x. " + "word " * 80, parts)
-    assert out.startswith("We'll build it in 2 parts. Part 1: the cipher. word") and len(out.split()) == 60
+    out = gs.with_scope("This lesson is part 1 of 9: x. " + "word " * 80, parts)
+    assert out.startswith("This lesson is part 1 of 2: the cipher. word") and len(out.split()) == 60
     assert gs.with_scope("Just this.", []) == "Just this."
