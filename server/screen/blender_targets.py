@@ -50,6 +50,8 @@ _CHORD = re.compile(r"\b(?:(shift|ctrl|control)\s*\+\s*([a-z])|(numpad)\s*(perio
                     r"(?:press|hit|tap)\s+(x|n|t|delete|tab)(?![\w+]))", re.I)
 _PRESS = re.compile(r"\b(?:press|hit|tap|hold)\b", re.I)
 
+_PART = re.compile(r"\b(?:corner|vertex|edge|face|rim|side|top|loop)s?\b", re.I)  # a part of the mesh to click
+
 _ORBIT = re.compile(r"\borbit|\b(?:colou?red|axis)\s+balls?\b|\bnavigation\s+gizmo\b|"
                     r"\brotate\s+(?:the\s+|your\s+)?view", re.I)
 _PAN = re.compile(r"\bhand\s+icon\b|\bpan\b|\bslide\s+the\s+view\b", re.I)
@@ -74,9 +76,17 @@ def _words(step: dict) -> str:
     return " ".join(str(step.get("instructions") or step.get("title") or "").split())
 
 
+_VERB = re.compile(r"\b(?i:choose|click|open|pick|use|go to)[ \t]+(?i:the[ \t]+)?(?=[A-Z][\w ]*(?:>|→|›|»))")
+_MODE_MENU = re.compile(r"\bmode menu\b.*?\b(edit|object|sculpt) mode\b", re.I)
+_SELECT_BTN = re.compile(r"\b(vert(?:ex|ices)|edge|face)[ -]select\b|\bselect[ -](vert(?:ex|ices)|edge|face) mode\b", re.I)
+
+
 def menu_path(text: str) -> tuple[str, ...]:
     """("View", "Viewpoint", "Front") for "Click View, then Viewpoint, then Front." or "View > Viewpoint > Front"; ()
     when the first name is no Blender menu ("Click the Material tab", "Click New")."""
+    if (m := _MODE_MENU.search(text)) is not None:
+        return ("Mode", f"{m.group(1).title()} Mode")
+    text = _VERB.sub("", text)  # "Choose View > Viewpoint": the menu is View
     for rx in (_ARROW, _THEN):
         for m in rx.finditer(text):
             path = (m.group(1), *(x.group(1) for x in _NEXT.finditer(m.group(2) or "")))
@@ -115,6 +125,11 @@ def path_of(step: dict) -> tuple[str, ...]:
     text = _words(step)
     path = menu_path(text) or key_path(text)
     return () if path == ("Tab",) else path
+
+
+def follows(step: dict) -> bool:
+    """More than one thing to circle in this step: a menu path, or a select button and then the mesh."""
+    return len(path_of(step)) > 1 or _SELECT_BTN.search(_words(step)) is not None
 
 
 # ------------------------------------------------------------------ places
@@ -267,13 +282,14 @@ def _pad(r: Rect, by: float = 4.0) -> Rect:
 def menu_hit(path: tuple[str, ...], shape: dict, obs) -> Hit | None:
     """The next click of a menu path: the deepest item on screen whose parents are on screen too, else the menu."""
     window = shape.get("window")
-    strip = _header(shape, path[0]) if path else None
+    mode = bool(path) and path[0] == "Mode"
+    strip = _header(shape, "View" if mode else path[0]) if path else None
     if window is None or strip is None or obs is None:
         return None
-    head = _head_rect(obs, path[0], strip, window)
+    head = _mode_rect(strip, window, obs) if mode else _head_rect(obs, path[0], strip, window)
     if head is None:
         return None
-    best, name = head, path[0]
+    best, name = head, "the mode menu" if mode else path[0]
     for i, item in enumerate(path[1:]):
         r = _item_rect(obs, item, window, strip, best, sub=i > 0)
         if r is None:
@@ -307,15 +323,37 @@ def nav_hit(text: str, shape: dict) -> Hit | None:
     return Hit(r, NAV_LABEL[kind])
 
 
+def _mode_rect(strip: Rect, window: Rect, obs) -> Rect | None:
+    return next((r for got, _, r in _blocks(obs, window)
+                 if _inside(r, strip) and re.search(r"\b(?:object|edit|sculpt) mode\b", got)), None)
+
+
 def mode_hit(shape: dict, obs) -> Hit | None:
     """The Object Mode / Edit Mode menu in the viewport's header (Tab switches it)."""
     strip, window = _region(shape, "VIEW_3D", "HEADER"), shape.get("window")
-    if strip is None or window is None:
+    r = _mode_rect(strip, window, obs) if strip is not None and window is not None else None
+    return Hit(_pad(r), "Mode menu") if r is not None else None
+
+
+# Edit Mode's vertex / edge / face buttons, right of the mode menu: their centres from the header's left edge, in
+# Blender pixels at UI scale 1 (measured Dec 14 on Blender 5.3)
+SELECT_X = {"VERT": 155.0, "EDGE": 174.5, "FACE": 194.0}
+SELECT_W = 22.0
+
+
+def select_hit(text: str, shape: dict) -> Hit | None:
+    """Edit Mode's vertex / edge / face select button, until that is what is on; then the mesh to click."""
+    m = _SELECT_BTN.search(text)
+    strip, unit = _region(shape, "VIEW_3D", "HEADER"), float(shape.get("unit") or 0.0)
+    if m is None or strip is None or unit <= 0 or not str(shape.get("mode") or "").startswith("EDIT"):
         return None
-    for got, _, r in _blocks(obs, window):
-        if _inside(r, strip) and re.search(r"\b(?:object|edit|sculpt) mode\b", got):
-            return Hit(_pad(r), "Mode menu")
-    return None
+    word = (m.group(1) or m.group(2)).lower()
+    kind = "VERT" if word.startswith("vert") else word.upper()
+    if shape.get("select_mode") == [kind]:
+        return None
+    w = SELECT_W * unit
+    return Hit(Rect(strip.x + SELECT_X[kind] * unit - w / 2, strip.y + (strip.h - w) / 2, w, w),
+               f"{'Vertex' if kind == 'VERT' else kind.title()} select")
 
 
 def first(step: dict, shape: dict, obs) -> Hit | None:
@@ -323,7 +361,7 @@ def first(step: dict, shape: dict, obs) -> Hit | None:
     text = _words(step)
     if (path := menu_path(text)) and (hit := menu_hit(path, shape, obs)) is not None:
         return hit
-    return nav_hit(text, shape)
+    return select_hit(text, shape) or nav_hit(text, shape)
 
 
 def shortcut(step: dict, shape: dict, obs) -> Hit | None:
@@ -337,7 +375,9 @@ def shortcut(step: dict, shape: dict, obs) -> Hit | None:
 def active_object(step: dict, shape: dict, obs) -> Hit | None:
     """The last resort of a step that only presses keys ("Press G, then Z, type 1"): the object they act on, where the
     mouse has to be anyway."""
-    if not _PRESS.search(_words(step)):
+    text = _words(step)
+    inside = str(shape.get("mode") or "").startswith("EDIT") and _PART.search(text)
+    if not (_PRESS.search(text) or inside):
         return None
     active = shape.get("active")
     hits = [r for name, r in shape.get("objects") or [] if name == active]

@@ -604,6 +604,7 @@ def _raw_shape(ui: dict, window: Rect | None) -> dict | None:
         context, contexts = _str(p.get("context")), _strs(p.get("contexts"))
     return {"window": window, "areas": areas, "regions": regions, "objects": objects, "tabs": tabs,
             "context": context, "contexts": contexts, "mode": _str(ui.get("mode")), "active": _str(ui.get("active")),
+            "select_mode": _strs(ui.get("select_mode")),
             "unit": k * _num(ui.get("ui_scale"), 1.0)}  # screen points per Blender UI pixel at UI scale 1
 
 

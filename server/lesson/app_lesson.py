@@ -246,7 +246,7 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   emission_strength}, use_nodes, nodes[] {name, type, inputs}, links[] {from, from_socket, to, to_socket}};
   lights[] {name, type, energy}; camera {name, lens, in_view}; cameras; world; images.
   mode ("OBJECT", "EDIT_MESH"); active: the active object's name; selected: names; select_mode: "VERT" / "EDGE" /
-  "FACE"; view {axis ("FRONT", "RIGHT", "TOP", "BACK", "LEFT", "BOTTOM", "CAMERA", "USER"), perspective ("ORTHO",
+  "FACE"; picked {verts, edges, faces} (how many are selected, only in Edit Mode); view {axis ("FRONT", "RIGHT", "TOP", "BACK", "LEFT", "BOTTOM", "CAMERA", "USER"), perspective ("ORTHO",
   "PERSP", "CAMERA"), orbited, panned, zoomed, framed (true once the learner did it)}.
   rotation_deg is in degrees; fcurve keyframes are [frame, value] pairs with raw values (radians for
   rotation_euler); floats carry up to 6 decimals; colours are [r, g, b, a].
@@ -259,7 +259,9 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   setup like a screen check. Every other file / command check stays out of `checks`.
 - Looking around is graded on `view`, never on the screen: "orbited":\s*true, "panned":\s*true, "zoomed":\s*true,
   "axis":\s*"FRONT", "framed":\s*true. Edit Mode is "mode":\s*"EDIT_MESH", leaving it "mode":\s*"OBJECT", face select
-  "select_mode":\s*\[\s*"FACE".
+  "select_mode":\s*\[\s*"FACE". Clicking one corner / edge / face is "picked":\s*\{\s*"verts":\s*1\b /
+  "edges":\s*1\b / "faces":\s*1\b (Edit Mode starts with everything picked). "framed" is View > Frame Selected only;
+  nothing records Frame All, so it is never a step.
 - A check must FAIL until the learner does the step. The scene starts with a selected Cube, a Camera, a Light and a
   material, in Object Mode, so "type":\s*"MESH", "name":\s*"Cube", "type":\s*"CAMERA" or "Edit Mode" on a step
   inside Edit Mode pass before they start. Check what is new: the new object's name, a changed number.

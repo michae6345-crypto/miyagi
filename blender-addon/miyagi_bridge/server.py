@@ -340,13 +340,21 @@ def _framed(ctx, area, view_layer, active) -> bool:
     return abs(cx - 0.5) < 0.1 and abs(cy - 0.5) < 0.1 and b["height"] > 0.3 * float(region.height)
 
 
+def _select_mode(ctx) -> list[str]:
+    """What Edit Mode selects: ["VERT"], ["EDGE"], ["FACE"], or more than one."""
+    on = getattr(getattr(getattr(ctx, "scene", None), "tool_settings", None), "mesh_select_mode", None)
+    return [n for n, v in zip(("VERT", "EDGE", "FACE"), list(on or [])) if v]
+
+
 def _live_facts(ctx, view_layer, active) -> dict:
     """The dump's keys only a running Blender knows: view, active, selected, select_mode. {} on any error."""
     try:
-        scene = getattr(ctx, "scene", None)
-        on = list(getattr(getattr(scene, "tool_settings", None), "mesh_select_mode", None) or [])
         out: dict = {"active": active.name if active is not None else None, "selected": _selected_names(view_layer),
-                     "select_mode": [n for n, v in zip(("VERT", "EDGE", "FACE"), on) if v]}
+                     "select_mode": _select_mode(ctx)}
+        if active is not None and str(getattr(active, "type", "")) == "MESH" and active.mode == "EDIT":
+            mesh = active.data  # what is picked inside Edit Mode: "click one corner" has no other trace
+            out["picked"] = {"verts": int(mesh.total_vert_sel), "edges": int(mesh.total_edge_sel),
+                             "faces": int(mesh.total_face_sel)}
         found = _main_view()
         if found is not None:
             area, rv3d = found
@@ -512,6 +520,7 @@ def ui_payload() -> dict:
         "origin": "bottom-left",
         "mode": str(getattr(ctx, "mode", "") or "OBJECT"),
         "active": _active_name(ctx),
+        "select_mode": _select_mode(ctx),
         "windows": windows,
     }
 

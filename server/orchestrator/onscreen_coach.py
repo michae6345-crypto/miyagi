@@ -387,7 +387,7 @@ async def _follow(s, gen: int, step: dict) -> None:
     """Dec 14: after the first look, keep up with the learner until the step is done: the menu opens -> circle the next
     item in it; Blender comes to the front late -> the first circle. A circle that is still right is never re-sent, and
     a step with no menu path stops once it has its circle."""
-    menu = len(blender_targets.path_of(step)) > 1
+    menu = blender_targets.follows(step)
     end = FOLLOW_S
     while end > 0:
         if not menu and (_state(s)["last"] or {}).get("gen") == gen:
