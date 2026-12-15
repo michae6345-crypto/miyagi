@@ -63,8 +63,8 @@ def test_checks_on_numbers_counts_and_deleted_rows(tmp_path):
     con.execute("DELETE FROM albums WHERE year < 1960")
     con.commit()
     con.close()
-    # the deleted row's text stays in SQLite's free pages; the view shows only what's in the table
-    assert "Kind of Blue" in db.read_bytes().decode("latin-1")
+    # the deleted row's text can stay in SQLite's free pages (unless SQLite was built with secure_delete, as on some
+    # Linux builds); either way the view shows only what's in the table
     assert check(tmp_path, "shop.db", r"Kind of Blue") == "fail"
     assert check(tmp_path, "shop.db", r"table albums: 1 row\b") == "pass"
 
