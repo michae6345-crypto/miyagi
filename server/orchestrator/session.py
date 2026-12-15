@@ -3962,6 +3962,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             ]
         if isinstance(lesson.get("overview"), str) and lesson["overview"].strip():  # "What we're building"
             info["overview"] = lesson["overview"].strip()
+        if isinstance(lesson.get("goalParts"), list) and len(lesson["goalParts"]) >= 2:  # MIC-162: a goal bigger than one lesson (graph key goalParts: `parts` is the lazy video-parts dict)
+            info["parts"] = [{k: p[k] for k in ("title", "summary") if isinstance(p.get(k), str) and p[k]}
+                             for p in lesson["goalParts"] if isinstance(p, dict) and p.get("title")]
         for k in ("build", "flow", "prerequisites", "learnFirst"):  # learn-anything screens (drawer v2, "Before you start")
             if lesson.get(k):
                 info[k] = lesson[k]

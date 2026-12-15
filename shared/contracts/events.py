@@ -349,6 +349,13 @@ class LessonApp(_Model):
     using: str | None = None
 
 
+class LessonPart(_Model):
+    """MIC-162: one milestone of a goal bigger than one lesson ("the cipher"). The lesson is part 1."""
+
+    title: str
+    summary: str | None = None
+
+
 class LessonInfo(_Model):
     id: str
     title: str
@@ -360,6 +367,7 @@ class LessonInfo(_Model):
     provisional: bool | None = None  # True: a placeholder from the chapter list; a fresh lesson.ready replaces it
     primer: list[PrimerItem] | None = None  # "Before you start": the concepts the steps rely on (lesson mode)
     overview: str | None = None  # "What we're building": the project and the plan in plain words, <= 60 words
+    parts: list[LessonPart] | None = None  # MIC-162: a goal bigger than one lesson: all its parts in order (this lesson is part 1); overview says "This lesson is part 1 of N."
     build: LessonBuild | None = None  # learn-anything: what you'll build + the finished result + minutes
     flow: list[FlowBox] | None = None  # learn-anything: the "How it works" diagram
     prerequisites: list[Prerequisite] | None = None  # learn-anything: "You'll need" / the "Needs" chip
