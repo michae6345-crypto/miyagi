@@ -16,6 +16,7 @@ import type { MissingLine, StepKind } from '../../../../../../../shared/contract
 import { color, fill, font, highlight, radius2, status, surface, type2 } from '../../../core/theme'
 import { fade, pressMotion, rise } from '../../../core/ui/motion'
 import { copyText } from '../plan'
+import { useLocal } from '../../settings/local'
 import { Caption, Inline, Prose, tone } from './ui'
 
 export function StepIntro({ title, instructions, done }: { title: string; instructions: string; done?: boolean }): ReactNode {
@@ -166,7 +167,7 @@ const CHIP_ROOM = 80
  */
 export const SKELETON_MAX_MS = 6000
 
-export function CodeBlock({ code, where, kind, then, waiting }: { code?: string; where?: string; kind?: StepKind; then?: string; waiting?: boolean }): ReactNode {
+export function CodeBlock({ code, where, kind, then, waiting, lineNotes }: { code?: string; where?: string; kind?: StepKind; then?: string; waiting?: boolean; lineNotes?: LineNote[] }): ReactNode {
   const label = where ?? (kind ? DEFAULT_WHERE[kind] : undefined)
   const reduced = useReducedMotion()
   const wantSkeleton = !code && !!waiting && kind === 'code'
@@ -198,7 +199,41 @@ export function CodeBlock({ code, where, kind, then, waiting }: { code?: string;
           </motion.div>
         ) : null}
       </AnimatePresence>
+      {code && <LineNotes notes={lineNotes} />}
       {then && <ThenLine text={then} />}
+    </div>
+  )
+}
+
+export type LineNote = { line: string; note: string }
+
+/** Eyuel (Dec 7): what each line does, in the engine's own words, under the code. Quiet secondary text, no hue; off with
+ * Settings > Lessons > Explain each line (the engine also leaves them out when a finished lesson is replayed). */
+export function LineNotes({ notes }: { notes?: LineNote[] }): ReactNode {
+  const on = useLocal((s) => s.lineNotes)
+  return <LineNoteList notes={shownLineNotes(on, notes)} />
+}
+
+/** The notes to draw: none when the learner turned them off. */
+export const shownLineNotes = (on: boolean, notes?: LineNote[]): LineNote[] => (on && notes?.length ? notes : [])
+
+export function LineNoteList({ notes }: { notes: LineNote[] }): ReactNode {
+  if (!notes.length) return null
+  return (
+    <div data-part="panel-line-notes" className="flex flex-col gap-[6px]" style={{ paddingTop: 4 }}>
+      <Caption>What each line does</Caption>
+      <ul className="m-0 flex list-none flex-col gap-[6px] p-0">
+        {notes.map((n, i) => (
+          <li key={i} data-line-note className="flex flex-col" style={{ fontSize: type2.sm, lineHeight: '18px' }}>
+            <code className="break-words" style={{ fontFamily: font.mono, fontSize: type2.micro, lineHeight: '16px', color: tone.label }}>
+              {n.line}
+            </code>
+            <span style={{ color: tone.body }}>
+              <Inline text={n.note} />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

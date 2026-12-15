@@ -78,15 +78,13 @@ import { gateIsOpen, gateView, onGate, setGatePart } from '../gate'
 import { getPrefs, onPrefsChange, patchPrefs } from '../prefs'
 import { needsLogin, onLoginDone } from './auth'
 import { AUTO_TOUR_DELAY_MS, AUTO_TOUR_RETRY_MS, autoTourMoment, onGateOpened, shouldAutoTour, startDecision, tourDueAtLaunch } from './onboarding/tour'
+import { createCompanionInstaller, findBundledVsix } from './companionInstall'
 import { cliEnvFor, cliInvocation, findCodeCli, stepLabel, type CodeCli } from './vscodeCli'
 
 /** The guided steps a relaunch may come back to (renderer onboarding/steps.ts STEP_ORDER). */
 const STEPS = ['screen', 'accessibility', 'companion', 'engine'] as const
 type Step = (typeof STEPS)[number]
 const isStep = (s: unknown): s is Step => typeof s === 'string' && (STEPS as readonly string[]).includes(s)
-const INSTALL_TIMEOUT_MS = 180_000
-const EXTENSIONS = ['ms-python.python', 'ms-toolsai.jupyter']
-const VSIX_RE = /^miyagi[A-Za-z0-9._-]*\.vsix$/
 
 type Flag = { done: boolean; at?: string; introSeen?: boolean; step?: Step; later?: boolean; tourSeen?: boolean; tourDue?: boolean }
 
@@ -112,23 +110,17 @@ function codeCli(): CodeCli | undefined {
 
 /** The companion shipped inside miyagi.app (Resources/vscode/miyagi*.vsix), if this build has one. */
 function bundledVsix(): string | undefined {
-  try {
-    const dir = join(process.resourcesPath ?? '', 'vscode')
-    if (!process.resourcesPath || !existsSync(dir)) return undefined
-    const name = readdirSync(dir).find((f) => VSIX_RE.test(f))
-    return name ? join(dir, name) : undefined
-  } catch {
-    return undefined
-  }
+  if (!process.resourcesPath) return undefined
+  return findBundledVsix(join(process.resourcesPath, 'vscode'), { exists: existsSync, readFile: (p) => readFileSync(p, 'utf8'), readdir: (p) => readdirSync(p) })
 }
 
-function run(cli: CodeCli, args: string[]): Promise<boolean> {
+function run(cli: CodeCli, args: string[], timeoutMs: number): Promise<boolean> {
   const inv = cliInvocation(cli, args)
   return new Promise((resolve) => {
     execFile(
       inv.file,
       inv.args,
-      { env: cliEnvFor(process.platform, process.env, cli.extraEnv), timeout: INSTALL_TIMEOUT_MS, windowsHide: true, windowsVerbatimArguments: inv.verbatim, maxBuffer: 1024 * 1024 },
+      { env: cliEnvFor(process.platform, process.env, cli.extraEnv), timeout: timeoutMs, windowsHide: true, windowsVerbatimArguments: inv.verbatim, maxBuffer: 1024 * 1024 },
       (err) => {
         // Never the output or the .vsix path: they carry the user's folders. Only that it failed.
         if (err) console.warn('[onboarding] VS Code CLI step failed:', args[0], stepLabel(args[1]))
@@ -445,24 +437,10 @@ export default defineMainFeature({
       return true
     })
 
-    let installing: Promise<{ ok: boolean; reason?: string }> | undefined
-    ctx.handle('onboarding:install-companion', () => {
-      if (installing) return installing
-      const cli = codeCli()
-      const vsix = bundledVsix()
-      if (!vsix) return { ok: false, reason: 'no-vsix' }
-      if (!cli) return { ok: false, reason: 'no-vscode' }
-      ctx.broadcast('onboarding:companion', { state: 'installing' })
-      installing = (async () => {
-        const ok = await run(cli, ['--install-extension', vsix, '--force'])
-        // The lesson extensions: nice to have; the companion is what the row checks.
-        for (const id of EXTENSIONS) await run(cli, ['--install-extension', id])
-        ctx.broadcast('onboarding:companion', { state: ok ? 'done' : 'failed' })
-        return ok ? { ok: true } : { ok: false, reason: 'failed' }
-      })().finally(() => {
-        installing = undefined
-      })
-      return installing
-    })
+    // One install path, shared with localEngine's quiet update (companionInstall.ts).
+    ctx.handle(
+      'onboarding:install-companion',
+      createCompanionInstaller({ findCli: codeCli, findVsix: bundledVsix, run, broadcast: (state) => ctx.broadcast('onboarding:companion', { state }) })
+    )
   }
 })

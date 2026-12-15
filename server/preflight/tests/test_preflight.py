@@ -317,6 +317,26 @@ def test_late_claude_fills_the_card_in():
     assert preflight_card(got[0])["warning"].startswith("This video builds no-code") and again["cached"]
 
 
+def test_late_claude_prerequisites_replace_the_offline_list():
+    got = []
+    mine = {**REACT, "prerequisites": [{"id": "jsx", "title": "JSX syntax", "why": "Components are written in it."},
+                                       {"id": "hooks", "title": "Closures", "why": "Hooks lean on them."}]}
+
+    async def go():
+        res = await _pf("MXId-Ae6k_I", "react todo", claude=FakeClaude(mine, delay=0.5), timeout=0.3, on_late=got.append,
+                        late_s=3)
+        for _ in range(40):
+            if got:
+                break
+            await asyncio.sleep(0.05)
+        return res
+
+    run(go())
+    assert len(got) == 1 and "_prereqs" not in got[0]
+    assert [x["id"] for x in got[0]["prerequisites"]] == ["jsx", "hooks"]
+    assert [x["id"] for x in preflight_card(got[0])["preflight"]["prerequisites"]] == ["jsx", "hooks"]
+
+
 def test_prefetch_then_pick_hits_memo():
     claude = FakeClaude(by_title={"Karpathy": CODING, "AI Master": NOCODE}, answer=REACT)
     rows = [{"url": "https://www.youtube.com/watch?v=kCc8FmEb1nY"}, {"url": "https://github.com/karpathy/nanoGPT"},

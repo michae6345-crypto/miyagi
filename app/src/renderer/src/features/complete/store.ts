@@ -22,7 +22,7 @@ import { readNet, lossSeries, type Net } from './net'
 import { readSkillMap, type SkillMap } from './types'
 
 export type { LessonResult }
-export type CompleteCard = { title: string; body: string; stepId?: string; endLabel?: string; map?: SkillMap; result?: LessonResult }
+export type CompleteCard = { title: string; body: string; stepId?: string; endLabel?: string; nextPartLabel?: string; map?: SkillMap; result?: LessonResult }
 type State = {
   card?: CompleteCard
   ending: boolean
@@ -75,6 +75,8 @@ onMessage('card', (p) => {
       body: raw.body?.trim() || map?.headline || '',
       stepId: raw.stepId,
       endLabel: raw.setup?.actionLabels?.end_lesson,
+      // a big goal's finished part: the engine names the next part's button ("Continue with part 2: the command line")
+      nextPartLabel: raw.nextPart && typeof raw.nextPart.title === 'string' ? raw.setup?.actionLabels?.next_part || 'Continue with next part' : undefined,
       map,
       result: readResult(raw.result)
     },
@@ -113,6 +115,13 @@ export function startLesson(goal: string): void {
 export function startCached(id: string): void {
   bridge.send(cmd('library.start', { id }))
   emitUi('dismiss')
+}
+
+/** Continue with part N+1 of a big goal: action next_part (the engine builds it in the same folder; lesson.ended resets the panel). */
+export function continueNextPart(): void {
+  if (get().ending) return
+  set({ ending: true })
+  sendAction('next_part')
 }
 
 /** End lesson: action end_lesson (the engine answers lesson.ended, which resets every store). */

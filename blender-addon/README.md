@@ -68,11 +68,16 @@ The same as the VS Code companion's (`vscode-ext/extension.js` `refuse()`):
 
 ## Running it
 
-Without installing: `<blender> /abs/lesson.blend --python blender-addon/start_bridge.py`
-(`blender_ext.launch_argv(blend)` builds that argv; nothing in the engine runs it yet).
+The app ships this folder (`app/scripts/bundle-engine.mjs` lists `blender-addon` in its PATHS), and the engine runs the
+bridge for the learner: a Blender lesson's setup card has Open in Blender, which calls
+`blender_ext.launch_argv(blend)` and starts `<blender> /abs/lesson.blend --python blender-addon/start_bridge.py`
+through the workspace runner (`server/orchestrator/open_in_app.py`). A Blender the learner opened from the Dock has no
+bridge; on a scene step the engine says so once, with the same button (`server/orchestrator/blender_nobridge.py`).
 
-Installing it into the learner's Blender is a later step and needs Michael's OK first. The packaged app does not
-ship this folder yet (`app/scripts/bundle-engine.mjs` would need `blender-addon` in its PATHS).
+By hand, without installing: `<blender> /abs/lesson.blend --python blender-addon/start_bridge.py`.
+
+Installing the bridge into the learner's own Blender (so a Blender opened from the Dock is graded live) is a later
+step and needs Michael's OK first.
 
 ## Tests
 

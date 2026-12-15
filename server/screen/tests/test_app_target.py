@@ -521,20 +521,24 @@ def test_bridge_shape_v2_maps_regions_objects_tabs_and_state():
     assert shape["tabs"] == Rect(800, 328, 30, 400) and shape["context"] == "MODIFIER" and shape["contexts"] == []
 
 
-def test_modifier_tab_with_the_bridge_circles_the_tab_column(monkeypatch):
+def _one_tab(ctx):
+    return T.estimate_tab(Rect(800, 302, 29, 426), raw_v2()["windows"][0]["areas"][2]["properties"]["contexts"], ctx)
+
+
+def test_modifier_tab_with_the_bridge_circles_the_modifier_tab(monkeypatch):
     t = run(MODIFIER_TAB, raw_v2(), bobs([blk("Add Modifier", 900, 300, 120)]))
-    assert t == T.Target(Rect(800, 302, 29, 426), "bridge", "Modifier tab")
+    assert t == T.Target(_one_tab("MODIFIER"), "bridge", "Modifier tab")
     # through the default seam too (a fake blender_ext module)
     fake_bridge(monkeypatch, lambda: raw_v2())
     t = T.resolve(step(MODIFIER_TAB), BLENDER, bobs(), [], ax_fn=Recorder(), ocr_fn=Recorder())
-    assert t.via == "bridge" and t.rect == Rect(800, 302, 29, 426)
+    assert t.via == "bridge" and t.rect == _one_tab("MODIFIER")
     # no tab column: the Properties editor (the area), never the button's word
     t = run(MODIFIER_TAB, raw_v2(nav=False), bobs([blk("Add Modifier", 900, 300, 120)]))
     assert t.via == "bridge" and t.label == "Properties"
 
 
-def test_material_properties_circles_the_tab_column_never_one_tab():
-    assert T.TAB_LAYOUT_CONFIDENT is False
+def test_material_properties_circles_the_tab_column_when_the_layout_is_not_trusted(monkeypatch):
+    monkeypatch.setattr(T, "TAB_LAYOUT_CONFIDENT", False)
     t = run("Go to the Material properties", raw_v2())
     assert t == T.Target(Rect(800, 302, 29, 426), "bridge", "Material tab")
     one = T.estimate_tab(Rect(800, 302, 29, 426), raw_v2()["windows"][0]["areas"][2]["properties"]["contexts"],
@@ -550,8 +554,10 @@ def test_material_properties_without_the_bridge_is_none(no_bridge):
 def test_one_tab_only_once_the_layout_is_trusted(monkeypatch):
     monkeypatch.setattr(T, "TAB_LAYOUT_CONFIDENT", True)
     t = run("Go to the Material properties", raw_v2())
-    # contexts TOOL | RENDER OUTPUT | OBJECT MODIFIER MATERIAL, unit 29: 0.25 pad, 5 cells and 2 gaps above MATERIAL
-    assert t.rect == Rect(800, 302 + 29 * (0.25 + 5 + 2 * 0.5), 29, 29) and t.label == "Material tab"
+    # contexts TOOL | RENDER OUTPUT | OBJECT MODIFIER MATERIAL, unit 29: pad, 5 cells and 2 gaps above MATERIAL
+    y = 302 + 29 * (T.TAB_TOP_PAD + 5 * T.TAB_CELL + 2 * T.TAB_GAP)
+    assert t.rect.x == 800 and t.rect.y == pytest.approx(y) and t.rect.h == pytest.approx(29 * T.TAB_CELL)
+    assert t.label == "Material tab"
     t = run("Open the Texture tab", raw_v2())  # not shown now: the column, never a guessed slot
     assert t.rect == Rect(800, 302, 29, 426)
 
@@ -559,10 +565,11 @@ def test_one_tab_only_once_the_layout_is_trusted(monkeypatch):
 def test_estimate_tab_hand_math():
     col = Rect(10, 100, 20, 400)
     ctxs = ["TOOL", "RENDER", "OUTPUT", "OBJECT", "MODIFIER"]
-    assert T.estimate_tab(col, ctxs, "TOOL") == Rect(10, 105, 20, 20)                  # 0.25 * 20 pad
-    assert T.estimate_tab(col, ctxs, "RENDER") == Rect(10, 135, 20, 20)                # + 1 cell + 1 gap (10)
-    assert T.estimate_tab(col, ctxs, "OUTPUT") == Rect(10, 155, 20, 20)
-    assert T.estimate_tab(col, ctxs, "MODIFIER") == Rect(10, 205, 20, 20)              # 4 cells + 2 gaps
+    kw = {"cell": 1.0, "gap": 0.5, "pad": 0.25}
+    assert T.estimate_tab(col, ctxs, "TOOL", **kw) == Rect(10, 105, 20, 20)            # 0.25 * 20 pad
+    assert T.estimate_tab(col, ctxs, "RENDER", **kw) == Rect(10, 135, 20, 20)          # + 1 cell + 1 gap (10)
+    assert T.estimate_tab(col, ctxs, "OUTPUT", **kw) == Rect(10, 155, 20, 20)
+    assert T.estimate_tab(col, ctxs, "MODIFIER", **kw) == Rect(10, 205, 20, 20)        # 4 cells + 2 gaps
     assert T.estimate_tab(col, ctxs, "MATERIAL") is None                               # not shown
     assert T.estimate_tab(None, ctxs, "TOOL") is None
     assert T.estimate_tab(Rect(10, 100, 20, 60), ctxs, "MODIFIER") is None             # past the column's end
@@ -948,11 +955,11 @@ def test_must_not_circle_a_bare_tab_word_for_a_where_ask(no_bridge):
     assert t is not None and t.via == "bridge" and t.label == "Light"
 
 
-def test_a_target_naming_the_modifier_tab_circles_the_tab_column():
+def test_a_target_naming_the_modifier_tab_circles_the_modifier_tab():
     st = step("Open the Modifier tab.", targets=[{"match": "Modifier"}])
     assert [(p.text, p.kind) for p in T.phrases(st)] == [("MODIFIER", "tab"), ("PROPERTIES", "area")]
     t = T.resolve(st, BLENDER, bobs([ADD_MOD]), [], bridge=lambda: raw_v2(), ax_fn=Recorder())
-    assert t == T.Target(Rect(800, 302, 29, 426), "bridge", "Modifier tab")
+    assert t == T.Target(_one_tab("MODIFIER"), "bridge", "Modifier tab")
 
 
 def test_a_menu_path_head_still_finds_its_menu_in_a_header_row(no_bridge):
@@ -995,3 +1002,24 @@ def test_a_menu_path_head_is_not_the_object(instr):
     objs = [{"name": "Object", "x": 600, "y": 500, "width": 200, "height": 100}]
     t = run(instr, raw_v2(objects=objs))
     assert t is None or t.via != "bridge" or t.label != "Object"
+
+
+# Dec 14: a real Blender 5.3 window on a Retina Mac (ui_scale 2), the Cube selected. The tab column the bridge's /ui gave,
+# placed on screen (points), and each tab icon's centre measured from a screenshot of that window.
+REAL_COLUMN = Rect(1421.5, 304.0, 29.5, 789.5)
+REAL_CONTEXTS = ["TOOL", "RENDER", "OUTPUT", "SCENE", "VIEW_LAYER", "COMPOSITOR", "WORLD", "COLLECTION", "OBJECT",
+                 "MODIFIER", "PARTICLES", "PHYSICS", "CONSTRAINT", "DATA", "MATERIAL"]
+REAL_CENTRES = {"TOOL": 325.8, "RENDER": 361.8, "SCENE": 417.8, "VIEW_LAYER": 443.8, "COMPOSITOR": 471.8,
+                "COLLECTION": 537.8, "OBJECT": 573.8, "DATA": 713.5}
+
+
+@pytest.mark.parametrize("ctx", sorted(REAL_CENTRES))
+def test_estimate_tab_lands_on_the_real_blender_icon(ctx):
+    r = T.estimate_tab(REAL_COLUMN, REAL_CONTEXTS, ctx)
+    assert r is not None and abs(r.y + r.h / 2 - REAL_CENTRES[ctx]) <= 2.0  # cells are 28 pt tall
+
+
+def test_every_real_tab_fits_in_the_column():
+    rs = [T.estimate_tab(REAL_COLUMN, REAL_CONTEXTS, c) for c in REAL_CONTEXTS]
+    assert all(r is not None for r in rs)
+    assert all(a.y2 <= b.y + 0.01 for a, b in zip(rs, rs[1:]))  # top-down, never overlapping
