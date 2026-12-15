@@ -347,3 +347,84 @@ def test_second_pass_guides(monkeypatch):
     assert app_lesson.scene_guide("Build a React todo app") == app_lesson.BROWSER_GUIDE
     assert "precision_checks" in app_lesson.BROWSER_GUIDE  # never blocks a learner on their usual browser
     assert app_lesson.scene_guide("Python lists") == ""
+
+
+# ---------------------------------------------------------------- Dec 14: scene checks that can never pass
+
+# Every scene check of the first real Blender text-lesson build ("Make a donut in Blender", Sonnet through the cloud).
+# Graded against scene dumps from a real Blender 5.3 doing each step: all passed but these two, which no learner could
+# pass: s2c2 pins 512 faces (a default torus has 576), s8c2 compares material_slots (a list) to a number.
+DONUT_BUILD_CHECKS = {
+    "s1c1": r'"objects":\s*\[(?![\s\S]*"name":\s*"Cube")',
+    "s2c1": r'"name":\s*"Torus"',
+    "s2c2": r'"faces":\s*512\b',
+    "s3c1": r'"type":\s*"SUBSURF"',
+    "s3c2": r'"levels":\s*2\b',
+    "s4c1": r'"smooth":\s*true',
+    "s5c1": r'"materials":\s*\[\s*"[^"]+"',
+    "s5c2": r'"use_nodes":\s*true',
+    "s6c1": r'(?s)"type":\s*"MESH".*"type":\s*"MESH"',
+    "s6c2": r'(?s)"type":\s*"SUBSURF".*"type":\s*"SUBSURF"',
+    "s7c1": r'"scale":\s*\[\s*1(\.0+)?,\s*1(\.0+)?,\s*0\.[5-9]\d*\s*\]',
+    "s8c1": r'"base_color":\s*\[\s*(0\.[89]\d*|1(\.0+)?),\s*0\.[0-6]\d*,\s*0\.[3-9]\d*,',
+    "s8c2": r'"material_slots":\s*[1-9]',
+}
+
+
+def scene(pattern: str) -> dict:
+    return {"id": "", "type": "file_contains", "label": "x", "file": "donut.scene.json", "pattern": pattern}
+
+
+def test_the_donut_builds_one_wrong_shape_check_is_found_and_the_rest_kept():
+    flagged = {k for k, p in DONUT_BUILD_CHECKS.items() if app_lesson.scene_check_problem(scene(p))}
+    assert flagged == {"s8c2"}  # s2c2 is the right shape, only a wrong number: the guide now says never pin counts
+    assert app_lesson.scene_check_problem(scene(DONUT_BUILD_CHECKS["s8c2"])) == \
+        '"material_slots" is a list in the scene dump, never a number'
+
+
+def test_scene_check_shapes():
+    bad = [r'"material_slots":\s*\d', r'"modifiers":\s*2', r'"levels":\s*"2"', r'"smooth":\s*"true"',
+           r'"scale":\s*0\.8', r'"use_nodes":\s*1', r'"name"\s*:\s*\[', r'"interpolation":\s*"LINEAR"']
+    good = [r'"material_slots":\s*\[\s*\{', r'"modifiers":\s*\[\s*\{', r'"levels":\s*2\b', r'"levels":\s*[2-4]',
+            r'"smooth":\s*(?:true)', r'"scale":\s*\[\s*1', r'"name":\s*"Torus"', r'"faces":\s*\d{3,}',
+            r'"parent":\s*null', r'"camera":\s*"Camera"', r'"interpolation":\s*\[\s*"LINEAR"', r'Torus',
+            r'"frame_end":\s*-?\d+']
+    assert [p for p in bad if app_lesson.scene_check_problem(scene(p)) is None] == []
+    assert [p for p in good if app_lesson.scene_check_problem(scene(p))] == []
+
+
+def test_every_scene_check_in_the_repo_is_the_right_shape():
+    # the eval cases and fixtures were graded against real dumps: the shape rule must never drop one of them
+    root = Path(__file__).resolve().parents[2]
+    found = bad = 0
+    for f in root.rglob("*.json"):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        stack = [d]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                if x.get("type") == "file_contains" and str(x.get("file", "")).endswith(".scene.json"):
+                    found += 1
+                    bad += app_lesson.scene_check_problem(x) is not None
+                stack.extend(x.values())
+            elif isinstance(x, list):
+                stack.extend(x)
+    assert found > 100 and bad == 0
+
+
+def test_adapt_drops_a_wrong_shape_scene_check_and_it_never_counts_as_gradable():
+    ok, wrong = scene(r'"name":\s*"Torus"'), scene(r'"material_slots":\s*[1-9]')
+    g = {"lesson": {"title": "Make a donut in Blender", "mode": "lesson"},
+         "steps": [{"id": "s1", "title": "Add the torus", "instructions": "Press Shift+A > Mesh > Torus.",
+                    "file": "donut.blend", "checks": [copy.deepcopy(ok), copy.deepcopy(wrong)]}]}
+    app_lesson.adapt(g, force=True)
+    assert [c["pattern"] for c in g["steps"][0]["checks"]] == [ok["pattern"]]
+    assert app_lesson.gradable(ok, "blender") and not app_lesson.gradable(wrong, "blender")
+
+
+def test_scene_guide_documents_material_slots_and_says_never_pin_mesh_counts():
+    assert "material_slots[] {slot, name, material, faces}" in app_lesson.SCENE_GUIDE
+    assert "Never pin a mesh's verts / edges / faces count" in app_lesson.SCENE_GUIDE
