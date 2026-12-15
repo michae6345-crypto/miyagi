@@ -35,12 +35,12 @@ MAX_LINES = 400  # fuzzy matching looks at this many file lines at most
 def _state(s: Any) -> dict:
     st = getattr(s, "_regress", None)
     if st is None:
-        st = s._regress = {"passed": {}, "open": [], "last_t": None}
+        st = s._regress = {"passed": {}, "open": [], "last_t": None, "base": {}}
     return st
 
 
 def reset(s: Any) -> None:
-    s._regress = {"passed": {}, "open": [], "last_t": None}
+    s._regress = {"passed": {}, "open": [], "last_t": None, "base": {}}
 
 
 def reopened(s: Any) -> list[str]:
@@ -58,6 +58,33 @@ def observe(s: Any, type_: str, payload: dict | None) -> None:
     st["passed"][sid] = True
     if sid in st["open"]:
         st["open"].remove(sid)  # the engine passed it again (Back, then a save)
+    try:
+        _rebaseline(s, st, sid)
+    except Exception:  # noqa: BLE001 - the first look sets the baseline instead
+        log.exception("step_regress baseline failed")
+
+
+def _rebaseline(s: Any, st: dict, sid: str) -> None:
+    """Judge each step against how much of its code was in the file when it passed (a step can pass on checks with the
+    learner's own variant, or a later step can rewrite its lines): only a step that was >= BACK there is watched. A new
+    pass in a file re-reads the earlier steps of that file, so a refactor step that legitimately rewrote them drops them."""
+    steps = list(getattr(s, "steps", None) or [])
+    idx = next((i for i, x in enumerate(steps) if x.get("id") == sid), None)
+    if idx is None:
+        return
+    texts: dict[str, str | None] = {}
+    for i, step in enumerate(steps[: idx + 1]):
+        k = step.get("id")
+        if k not in st["passed"] or k in st["open"] or (i < idx and st["base"].get(k) is None):
+            continue
+        file = _eligible(s, step)
+        if file is None:
+            continue
+        if file not in texts:
+            texts[file] = _read(s, file)
+        frac = None if texts[file] is None else share(step, texts[file])
+        if frac is not None:
+            st["base"][k] = frac
 
 
 def _sq(t: str) -> str:
@@ -146,13 +173,19 @@ async def _check(s: Any, trigger: str) -> None:
     if trigger == "file":
         if st["last_t"] is not None and now - st["last_t"] < THROTTLE_S:
             return
-        if s.typing():
-            return  # mid-typing: the next save looks (the code of a passed step is not what they are typing now)
     st["last_t"] = now
     texts: dict[str, str | None] = {}
+    cur = (s.step or {}).get("id")
     for i, step in enumerate(s.steps):
         sid = step.get("id")
         if sid not in st["passed"] or sid in (getattr(s, "skipped_steps", None) or ()):
+            continue
+        if sid == cur and not s.passed:
+            # Back to it: the learner is retyping this step now. Not a regression; the engine passes it again.
+            st["passed"].pop(sid, None)
+            st["base"].pop(sid, None)
+            if sid in st["open"]:
+                st["open"].remove(sid)
             continue
         file = _eligible(s, step)
         if file is None:
@@ -163,6 +196,10 @@ async def _check(s: Any, trigger: str) -> None:
         frac = None if text is None else share(step, text)
         if frac is None:
             continue
+        if sid not in st["base"]:
+            st["base"][sid] = frac  # first look: the baseline (observe could not read the file)
+        if st["base"][sid] < BACK:
+            continue  # it never matched step.code well (passed on checks with their own variant): not ours to judge
         if sid in st["open"]:
             if frac >= BACK:
                 await _restore(s, st, sid)
@@ -184,6 +221,9 @@ async def _reopen(s: Any, st: dict, sid: str, i: int, file: str) -> None:
 async def _restore(s: Any, st: dict, sid: str) -> None:
     st["open"].remove(sid)
     log.info("step %s: its code is back: done again", sid)
-    await s.emit("step.passed", {"stepId": sid, "already": True})
+    payload: dict[str, Any] = {"stepId": sid, "already": True}
+    if s.idx + 1 >= len(s.steps) and (s.graph or {}).get("lesson", {}).get("complete") is False:
+        payload["pending"] = True  # the app's already handler resets pendingNext from this: keep "building"
+    await s.emit("step.passed", payload)
     if not st["open"] and s.phase == "done" and s.passed:
         s._spawn_lesson_end()  # the ending waited for it

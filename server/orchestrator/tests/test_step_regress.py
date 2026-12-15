@@ -38,6 +38,8 @@ class Fake:
 
     async def emit(self, type_, payload):
         step_regress.observe(self, type_, payload)
+        if type_ == "step.passed" and payload["stepId"] == self.step["id"] and not payload.get("already"):
+            self.passed = True  # like _pass_step
         self.events.append((type_, payload))
 
     async def _emit_card(self, card, window_s=15.0, auto=False):
@@ -153,16 +155,13 @@ def test_unsaved_buffer_wins_and_missing_file_is_no_signal(tmp_path):
     assert len(s.cards) == 1 and step_regress.reopened(s) == ["s2"]
 
 
-def test_mid_typing_and_throttle_hold_a_file_look(tmp_path):
+def test_throttle_holds_a_file_look_but_typing_does_not(tmp_path):
     s = _lesson(tmp_path)
 
     async def go():
         await _passed(s, "s2")
         (tmp_path / "clean.py").write_text("")
-        s.keys_down = True
-        await step_regress.check(s, "file")
-        assert not s.cards  # keys are going: the save after them looks
-        s.keys_down = False
+        s.keys_down = True  # a save lands within the typing guard of the last key: it still looks (no later trigger)
         await step_regress.check(s, "file")
         assert len(s.cards) == 1
 
@@ -217,8 +216,8 @@ def test_the_just_passed_step_counts_and_holds_the_ending(tmp_path):
     s.idx, s.phase, s.passed = 2, "done", True  # the last step passed; the completion was held
 
     async def go():
-        await _passed(s, "s3")
         (tmp_path / "model.py").write_text("model = fit(df)\nprint(model.score)\n")
+        await _passed(s, "s3")
         await step_regress.check(s, "check")
         assert not s.cards
         (tmp_path / "model.py").write_text("")
@@ -255,3 +254,64 @@ def test_new_lesson_forgets(tmp_path):
     (tmp_path / "clean.py").write_text("")
     run(step_regress.check(s, "check"))
     assert not s.cards
+
+
+def test_back_to_a_step_then_deleting_it_is_not_a_regression(tmp_path):
+    s = _lesson(tmp_path)
+
+    async def go():
+        await _passed(s, "s1", "s2")
+        s.idx, s.passed = 1, False  # Back to step 2: retyping it
+        (tmp_path / "clean.py").write_text("")
+        await step_regress.check(s, "check")
+        s.tick()
+        await step_regress.check(s, "file")
+
+    run(go())
+    assert not s.cards and types(s) == [] and step_regress.reopened(s) == []
+    assert "s2" not in s._regress["passed"]
+
+
+def test_a_step_that_never_matched_its_code_is_not_reopened(tmp_path):
+    s = _lesson(tmp_path)
+    (tmp_path / "clean.py").write_text("def tidy(frame):\n    return frame.dropna()\n")  # passed on checks, own variant
+
+    async def go():
+        await _passed(s, "s1", "s2")
+        s.idx = 2
+        await step_regress.check(s, "check")
+        s.tick()
+        await step_regress.check(s, "check")
+
+    run(go())
+    assert not s.cards and types(s) == []
+
+
+def test_a_later_step_that_rewrites_the_lines_drops_the_earlier_one(tmp_path):
+    s = _lesson(tmp_path)
+    s.steps[2] = {"id": "s3", "file": "clean.py", "code": "def clean(df):\n    return df.fillna(0)\n"}
+
+    async def go():
+        await _passed(s, "s2")
+        (tmp_path / "clean.py").write_text("def clean(df):\n    return df.fillna(0)\n")  # the refactor step
+        s.idx = 2
+        await _passed(s, "s3")
+        await step_regress.check(s, "check")
+
+    run(go())
+    assert not s.cards and types(s) == []
+
+
+def test_restore_keeps_pending_for_a_long_video(tmp_path):
+    s = _lesson(tmp_path, graph={"lesson": {"complete": False}})
+    s.idx = 2  # the last step so far
+
+    async def go():
+        await _passed(s, "s2")
+        (tmp_path / "clean.py").write_text("")
+        await step_regress.check(s, "check")
+        (tmp_path / "clean.py").write_text(CLEAN)
+        await step_regress.check(s, "check")
+
+    run(go())
+    assert s.events[-1] == ("step.passed", {"stepId": "s2", "already": True, "pending": True})

@@ -77,7 +77,13 @@ type Outcomes = { last: Record<string, Outcome>; ended?: string }
 const useOutcomes = create<Outcomes>(() => ({ last: {} }))
 
 onMessage('step.started', () => useOutcomes.setState({ ended: undefined }))
-onMessage('step.passed', (p) => useOutcomes.setState((s) => ({ last: { ...s.last, [p.stepId]: p.skipped ? 'skipped' : 'passed' }, ended: p.stepId })))
+onMessage('step.passed', (p) =>
+  useOutcomes.setState((s) => {
+    // A quiet already pass (a reopened step's code is back) of a step that is not the current one must not end the current step.
+    const quiet = (p as typeof p & { already?: boolean }).already === true && p.stepId !== useLesson.getState().stepId
+    return { last: { ...s.last, [p.stepId]: p.skipped ? 'skipped' : 'passed' }, ended: quiet ? s.ended : p.stepId }
+  })
+)
 onMessage('step.reopened', (p) => useOutcomes.setState((s) => ({ last: { ...s.last, [p.stepId]: 'open' } })))
 onMessage('lesson.ready', () => useOutcomes.setState({ last: {}, ended: undefined }))
 onUi('reset', () => useOutcomes.setState({ last: {}, ended: undefined }))

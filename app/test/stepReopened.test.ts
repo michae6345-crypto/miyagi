@@ -47,3 +47,11 @@ test('step.reopened: the step is not done; step.passed already: true makes it do
   send('step.passed', { stepId: 's2', already: true })
   assert.deepEqual(useLesson.getState().passed, ['s1', 's2'])
 })
+
+test('an already pass of an earlier step leaves the current step current', () => {
+  send('lesson.ready', { steps: [], complete: true })
+  send('step.started', { stepId: 's3' })
+  send('step.passed', { stepId: 's2', already: true })
+  const o = { last: { s2: 'passed' } as Record<string, 'passed'>, ended: undefined }
+  assert.deepEqual(stepStatuses({ steps, stepId: 's3', passed: ['s1', 's2'], skipped: [] }, o), ['done', 'done', 'current'])
+})
