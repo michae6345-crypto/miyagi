@@ -430,8 +430,10 @@ function bundleCompanion() {
   )
   mkdirSync(dir, { recursive: true })
   const members = ['[Content_Types].xml', 'extension.vsixmanifest', 'extension']
-  // Windows has no zip: its bsdtar writes zip archives.
-  if (process.platform === 'win32') execFileSync('tar', ['-a', '-c', '--format', 'zip', '-f', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
+  // Windows has no zip: its bsdtar (System32\tar.exe) writes zip archives. Named by path: from Git Bash (and the
+  // GitHub Windows runner's bash steps) a plain `tar` is Git's GNU tar, which has no zip format.
+  const winTar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  if (process.platform === 'win32') execFileSync(existsSync(winTar) ? winTar : 'tar', ['-a', '-c', '--format', 'zip', '-f', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
   else execFileSync('zip', ['-qrXD', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
   rmSync(stage, { recursive: true, force: true })
   // main/localEngine.ts reads this to compare with what VS Code has installed.
