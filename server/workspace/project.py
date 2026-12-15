@@ -24,12 +24,14 @@ string from the app or the project's files.
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -445,7 +447,169 @@ def read_project(root: Path) -> dict:
     out["packages"] = list(seen.values())
     if len(out["packages"]) > MAX_PACKAGES:
         raise ScanError("too_big")
+    py_manifest = any(f in out["files"] for f in ("pyproject.toml", "Pipfile", "environment.yml", "environment.yaml"))
+    if not py_manifest and not reqs:
+        rows, read = infer_script_packages(root)
+        if rows:
+            out["packages"] = rows
+            out["files"] += read
+            out["from_imports"] = True
     return out
+
+
+# --------------------------------------------------------------------------- scripts with no manifest (Dec 12)
+# A data learner's folder is often a few .py scripts and notebooks with no requirements.txt (Luke's onboarding: Excel,
+# SQL, Python). Without a manifest the report said "No project files here yet" and nothing could be installed. Now the
+# scripts' own imports are read (ast, never run): each third-party module becomes a row, `from` "analysis.py:3".
+
+SCRIPT_EXTS = (".py", ".ipynb")
+MAX_SCRIPTS = 60             # .py / .ipynb files read, the folder and one level of subfolders
+SCRIPT_SKIP_DIRS = set(VENV_DIRS) | {"node_modules", "__pycache__", "site-packages", "build", "dist", ".git"}
+# import name -> pip name, where they differ (the rest install under their import name)
+PIP_FOR_IMPORT = {
+    "sklearn": "scikit-learn", "cv2": "opencv-python", "PIL": "pillow", "yaml": "pyyaml", "bs4": "beautifulsoup4",
+    "skimage": "scikit-image", "dotenv": "python-dotenv", "dateutil": "python-dateutil", "docx": "python-docx",
+    "pptx": "python-pptx", "psycopg2": "psycopg2-binary", "MySQLdb": "mysqlclient", "jwt": "PyJWT",
+    "Crypto": "pycryptodome", "attr": "attrs", "serial": "pyserial", "IPython": "ipython", "sqlalchemy": "SQLAlchemy",
+    "pkg_resources": "setuptools", "snowflake": "snowflake-connector-python", "fitz": "PyMuPDF",
+    "Levenshtein": "python-Levenshtein", "magic": "python-magic", "telegram": "python-telegram-bot",
+    "googleapiclient": "google-api-python-client", "win32com": "pywin32", "win32api": "pywin32",
+    "pythoncom": "pywin32", "pywintypes": "pywin32",
+}
+NOT_A_PACKAGE = {"__future__", "__main__", "google", "mpl_toolkits", "_typeshed", "typing_extensions_stub"}
+WINDOWS_ONLY = {"win32com", "win32api", "pythoncom", "pywintypes", "winreg", "msvcrt", "_winapi"}
+# pandas reads and writes these formats through a package the script never imports itself
+# ("Missing optional dependency 'openpyxl'"): call -> pip name
+PANDAS_EXTRAS = (
+    (re.compile(r"\b(read_excel|to_excel|ExcelWriter|ExcelFile)\b"), "openpyxl"),
+    (re.compile(r"""\bread_excel\([^)]*\.xls['"]"""), "xlrd"),
+    (re.compile(r"\b(read_parquet|to_parquet|read_feather|to_feather)\b"), "pyarrow"),
+    (re.compile(r"\b(read_html)\b"), "lxml"),
+    (re.compile(r"\bto_markdown\b"), "tabulate"),
+)
+_IMPORT_LINE = re.compile(r"^\s*(?:from\s+([A-Za-z_]\w*)[\w.]*\s+import|import\s+([A-Za-z_]\w*))", re.M)
+
+
+def _script_files(root: Path) -> list[Path]:
+    out: list[Path] = []
+    try:
+        top = sorted(root.iterdir())
+    except OSError:
+        return out
+    subdirs = []
+    for p in top:
+        if p.is_file() and p.suffix.lower() in SCRIPT_EXTS:
+            out.append(p)
+        elif p.is_dir() and not p.name.startswith(".") and p.name not in SCRIPT_SKIP_DIRS:
+            subdirs.append(p)
+    for d in subdirs:
+        try:
+            out += sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in SCRIPT_EXTS)
+        except OSError:
+            continue
+    return out[:MAX_SCRIPTS]
+
+
+def _notebook_code(text: str) -> str:
+    """A notebook's code cells as one script (IPython magics and shell lines dropped, line numbers lost)."""
+    try:
+        nb = json.loads(text)
+    except ValueError:
+        return ""
+    cells = nb.get("cells") if isinstance(nb, dict) else None
+    out = []
+    for c in cells or []:
+        if not isinstance(c, dict) or c.get("cell_type") != "code":
+            continue
+        src = c.get("source") or ""
+        src = "".join(src) if isinstance(src, list) else str(src)
+        out += [ln for ln in src.splitlines() if not ln.lstrip().startswith(("%", "!"))]
+    return "\n".join(out)
+
+
+def script_imports(code: str) -> list[tuple[str, int]]:
+    """Top-level module names a script imports, with the first line each appears on: absolute imports anywhere in
+    the file (inside try / functions too), never relative ones. Read with ast; a file that doesn't parse (a typo,
+    Python 2) by its import lines."""
+    seen: dict[str, int] = {}
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        for m in _IMPORT_LINE.finditer(code):
+            seen.setdefault(m.group(1) or m.group(2), code.count("\n", 0, m.start()) + 1)
+        return list(seen.items())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                seen.setdefault(a.name.split(".")[0], node.lineno)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            seen.setdefault(node.module.split(".")[0], node.lineno)
+    return sorted(seen.items(), key=lambda kv: kv[1])
+
+
+def infer_script_packages(root: Path) -> tuple[list[dict], list[str]]:
+    """Rows for the third-party packages the folder's scripts import (no manifest needed). -> (rows, files read).
+    The standard library, the folder's own modules and Windows-only modules on a Mac are left out. A module miyagi
+    doesn't know (not on the curated pip list, no known pip name) is an optional row: it may be the learner's own
+    module in a folder we didn't read, and setup.install asks for a second press before installing it anyway."""
+    from server.safety import packages as _safety
+
+    files = _script_files(root)
+    if not files:
+        return [], []
+    local = {p.stem for p in files}
+    try:
+        local |= {d.name for d in root.iterdir() if d.is_dir()}
+    except OSError:
+        pass
+    stdlib = set(getattr(sys, "stdlib_module_names", ()))
+    curated = _safety.curated()
+    rows: dict[str, dict] = {}
+    read: list[str] = []
+    notebooks = False
+    for f in files:
+        try:
+            if f.stat().st_size > MAX_FILE_BYTES * 8:  # a notebook full of outputs can be big; skip, don't fail
+                continue
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        rel = f.relative_to(root).as_posix()
+        nb = f.suffix.lower() == ".ipynb"
+        code = _notebook_code(text) if nb else text
+        notebooks = notebooks or nb
+        imports = script_imports(code)
+        if not imports:
+            continue
+        read.append(rel)
+        mods = {m for m, _ in imports}
+        for mod, line in imports:
+            if mod in stdlib or mod in local or mod in NOT_A_PACKAGE or mod in rows:
+                continue
+            if mod in WINDOWS_ONLY and sys.platform != "win32":
+                continue
+            pip = PIP_FOR_IMPORT.get(mod, mod)
+            if pip.lower() in rows:
+                continue
+            known = mod in PIP_FOR_IMPORT or _safety.normalize(pip) in curated
+            frm = rel if nb else f"{rel}:{line}"
+            row = _pkg(pip, "", frm, optional=not known,
+                       why=f"{rel} imports {mod}" + ("" if known else "; it may be your own module"))
+            row["import_name"] = mod
+            rows[pip.lower()] = row
+        if "pandas" in mods:
+            for rx, pip in PANDAS_EXTRAS:
+                if pip not in rows and rx.search(code):
+                    rows[pip] = {**_pkg(pip, "", rel, why=f"{rel} uses pandas with it ({rx.search(code).group(1)})"),
+                                 "import_name": pip}
+    if notebooks and rows and "ipykernel" not in rows:
+        first_nb = next(f for f in files if f.suffix.lower() == ".ipynb").relative_to(root).as_posix()
+        rows["ipykernel"] = {**_pkg("ipykernel", "", first_nb, why=f"runs {first_nb} in VS Code"),
+                             "import_name": "ipykernel"}
+    out = list(rows.values())
+    if len(out) > MAX_PACKAGES:
+        out = out[:MAX_PACKAGES]
+    return out, read
 
 
 # --------------------------------------------------------------------------- checks on this Mac

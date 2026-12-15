@@ -178,6 +178,12 @@ res = project.fix(tool, root, on_line=cb)  # ONLY on the row's Install press: se
   Pipfile, environment.yml, .python-version, package.json (+ engines.node), .nvmrc / .node-version, Dockerfile /
   compose files, Makefile (which CLIs its recipes call: uv, poetry, yarn, docker...), yarn.lock / pnpm-lock / uv.lock.
   A file over 256 KB or more than 300 packages is `too_big`.
+- **No manifest (Dec 12).** A folder of scripts and notebooks with no requirements.txt / pyproject / Pipfile /
+  environment.yml gets its rows from the scripts' own imports (`infer_script_packages`: ast, never run; the folder and
+  one level down, 60 files). Stdlib, the folder's own modules and Windows-only modules on a Mac are left out; import
+  names map to pip names (sklearn -> scikit-learn); pandas' format readers come along (read_excel -> openpyxl,
+  read_parquet -> pyarrow); a notebook adds ipykernel. A module that is neither on the curated pip list nor mapped is
+  an optional row ("it may be your own module"). `from` is "analysis.py:3".
 - **What it checks.** The project's Python: its `.venv` / `venv` / `env` when there is one, else `best_python()` (what a new
   .venv would be made from); every package in ONE import probe (`check_python_packages`); `node --version`; node_modules
   against package.json's dependencies (one `node_package` row); CLIs with `which` (never Apple's `/usr/bin/make` or `git`
