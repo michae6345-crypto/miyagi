@@ -48,8 +48,12 @@ export function sentences(text: string): string[] {
   return out
 }
 
-/** A long paragraph as a few short ones. */
-function chunk(text: string): string[] {
+/**
+ * A long paragraph as a few short ones. `perIdea` (the lesson panel's step text, MIC-168: "little text at a time"):
+ * every sentence on its own, whatever the paragraph's length.
+ */
+function chunk(text: string, perIdea = false): string[] {
+  if (perIdea) return sentences(text)
   if (text.length <= LONG) return [text]
   const s = sentences(text)
   if (s.length <= SENTENCES_PER) return [text]
@@ -58,7 +62,7 @@ function chunk(text: string): string[] {
   return out
 }
 
-export function readable(text: string | undefined | null): Block[] {
+export function readable(text: string | undefined | null, opts: { perIdea?: boolean } = {}): Block[] {
   if (!text) return []
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   const out: Block[] = []
@@ -87,7 +91,7 @@ export function readable(text: string | undefined | null): Block[] {
       continue
     }
     close()
-    for (const p of chunk(line)) out.push({ kind: 'p', text: p })
+    for (const p of chunk(line, opts.perIdea)) out.push({ kind: 'p', text: p })
   }
   close()
   // A lone one-item list reads better as a sentence.

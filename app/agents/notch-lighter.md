@@ -16,6 +16,11 @@ made it much better on my eyes."
 - `shortLine` (the "Before you start" sheet's glance line) is now the first idea, so it no longer cuts mid-sentence
   with "…" unless one clause alone is over 12 words.
 
+## Lesson panel (features/drawer, pass 2)
+- The step text under the title shows one sentence per piece (`readable(text, { perIdea: true })`, `Prose perIdea`),
+  however short the paragraph. Before, a paragraph split only past 160 characters, two sentences per piece.
+- Shots: `shots/notch-lighter-panel-{before,after}-light.png`, `shots/notch-lighter-panel-after-dark.png`.
+
 ## See it
 `npm run dev:web -- --port 5741 --strictPort`, then `/?scenario=overview&os=mac&size=1440x900&clean`, wait ~9 s and
 hover the pill. Press the chevrons under the instruction.
@@ -25,5 +30,4 @@ hover the pill. Press the chevrons under the instruction.
 
 ## Notes
 - The island is black in both appearances; light mode changes only what's around it.
-- Not touched: the lesson panel (features/drawer). Its step text already splits long paragraphs (readable.ts).
 - Core requests: none.

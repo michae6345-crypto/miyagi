@@ -27,8 +27,8 @@ export function StepIntro({ title, instructions, done }: { title: string; instru
         </h2>
         {done && <DoneBadge />}
       </div>
-      {/* Short pieces, not one long paragraph (readable.ts, Eyuel Nov 28): the engine's breaks, lists, two sentences each. */}
-      {instructions && <Prose part="panel-instructions" text={instructions} style={{ fontSize: type2.md, lineHeight: '22px', color: tone.body }} />}
+      {/* One sentence per piece, never a paragraph (readable.ts perIdea; Eyuel Nov 28 and Dec 7, MIC-168). */}
+      {instructions && <Prose part="panel-instructions" perIdea text={instructions} style={{ fontSize: type2.md, lineHeight: '22px', color: tone.body }} />}
     </div>
   )
 }

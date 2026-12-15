@@ -85,3 +85,22 @@ describe('readable lesson text', () => {
     assert.equal(readable('One.\r\nTwo.').length, 2)
   })
 })
+
+describe('readable perIdea: the lesson panel step text, one sentence per piece (MIC-168)', () => {
+  test('a short two-sentence paragraph splits', () => {
+    assert.deepEqual(readable('Make a new cell. Then type the import.', { perIdea: true }), [
+      { kind: 'p', text: 'Make a new cell.' },
+      { kind: 'p', text: 'Then type the import.' }
+    ])
+  })
+
+  test('without perIdea a short paragraph stays whole', () => {
+    assert.deepEqual(readable('Make a new cell. Then type the import.'), [{ kind: 'p', text: 'Make a new cell. Then type the import.' }])
+  })
+
+  test('the step intro asks for perIdea', async () => {
+    const { readFileSync } = await import('node:fs')
+    const src = readFileSync(new URL('../src/renderer/src/features/drawer/v2/StepBody.tsx', import.meta.url), 'utf8')
+    assert.match(src, /part="panel-instructions" perIdea/)
+  })
+})

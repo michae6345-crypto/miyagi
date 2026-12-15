@@ -44,8 +44,8 @@ export const PROSE_MAX = '62ch'
  * sentences. `style` sets the size, line height and color of every piece; `gap` is the air between them. Inline
  * `code` spans as Inline does.
  */
-export function Prose({ text, style, gap = 8, codeColor, part }: { text: string; style?: CSSProperties; gap?: number; codeColor?: string; part?: string }): ReactNode {
-  const blocks = readable(text)
+export function Prose({ text, style, gap = 8, codeColor, part, perIdea }: { text: string; style?: CSSProperties; gap?: number; codeColor?: string; part?: string; perIdea?: boolean }): ReactNode {
+  const blocks = readable(text, { perIdea })
   if (!blocks.length) return null
   return (
     <div data-part={part} data-prose className="flex min-w-0 flex-col" style={{ gap, maxWidth: PROSE_MAX }}>
