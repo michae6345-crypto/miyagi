@@ -103,6 +103,20 @@ def test_a_slow_answer_outside_the_curated_lesson_is_not_cut(rig):
     asyncio.run(go())
 
 
+def test_a_hanging_answer_outside_the_curated_lesson_ends_at_the_deadline(rig):
+    """Dec 6 (answers lane): any lesson waited out 40 s plus retries (82 s seen). Now ANSWER_DEADLINE_S, then the
+    "Couldn't reach" card with Try again, and the action queue moves on."""
+    async def go():
+        assert not curated.active(rig.s)
+        rig.s.ANSWER_DEADLINE_S = 0.3
+        calls = hang_explain(rig)
+        t0 = time.monotonic()
+        with pytest.raises(ConnectionError, match="no answer within"):
+            await rig.s._explain_in_time({"id": "s1"}, "why?", {})
+        assert time.monotonic() - t0 < 2.0 and calls == ["why?"]
+    asyncio.run(go())
+
+
 def test_tiger_writes_never_wait_on_a_blocked_port(tmp_path):
     """Venue Wi-Fi blocks Tiger's port: connect hangs until its timeout. Every record_* returns at once, the rows go
     to the spool, and the engine never waits for the connect."""

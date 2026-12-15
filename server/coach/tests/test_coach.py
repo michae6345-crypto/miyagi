@@ -768,7 +768,7 @@ def test_cursor_reaches_the_prompt(monkeypatch):
 
     async def call(**kw):
         seen[kw["purpose"]] = kw["user_text"]
-        if kw["purpose"] == "explain":
+        if kw["purpose"].startswith("explain"):
             return llm.CallResult(data={"title": "t", "body": "b", "explanation_index": -1, "citation_id": "none"}, model="o")
         return llm.CallResult(data={"playbook_id": "lr_too_high", "severity": "warn", "title": "t", "body": "b.", "citation_id": "none",
                                     "diff_expected": "", "diff_yours": "", "diff_file": "", "diff_line": 0, "diff_command": "",
@@ -779,7 +779,7 @@ def test_cursor_reaches_the_prompt(monkeypatch):
     cur = {"x": 120.4, "y": 609.0, "under": {"text": "optimizer = torch.optim.Adam(model.parameters(), lr=0.3)", "app": "Code", "rect": {}}}
     run(coach.diagnose(d.STEP, d.HIGH_LR_FAILED, d.HIGH_LR_METRICS, d.HIGH_LR_CODE, cursor=cur))
     run(coach.explain(d.STEP, "why?", {"cursor": cur}))
-    for purpose in ("diagnose", "explain"):
+    for purpose in ("diagnose", "explain_deep"):  # "why?" is a hard question: Sonnet (coach/route.py)
         assert 'LEARNER CURSOR: at (120, 609) over "optimizer = torch.optim.Adam(model.parameters(), lr=0.3)" (Code)' in seen[purpose]
 
 
@@ -1177,6 +1177,7 @@ def test_live_paths_use_the_policy(monkeypatch, fake_web):
             "diagnose": {"playbook_id": "none", "severity": "fail", "title": "t", "body": "b. Do x.", "citation_id": "none", "diff_expected": "",
                          "diff_yours": "", "diff_file": "", "diff_line": 0, "diff_command": "", "actions": [], "guiding_question": "q?"},
             "explain": {"title": "t", "body": "b", "explanation_index": -1, "citation_id": "none"},
+            "explain_deep": {"title": "t", "body": "b", "explanation_index": -1, "citation_id": "none"},
             "point": {"box_ids": [], "where": "x"},
             "locate": {"box_ids": []},
             "do_it_for_me": {"summary": "s", "yours": "a = 1", "expected": "a = 2", "line": 1, "command": ""},
@@ -1187,12 +1188,14 @@ def test_live_paths_use_the_policy(monkeypatch, fake_web):
     monkeypatch.setattr(llm, "structured_call", call)
     common.set_lesson(g.REACT_LESSON)
     run(coach.diagnose(g.REACT_STEP, g.REACT_FAILED, None, g.REACT_CODE, error_text=g.REACT_ERROR))
-    run(coach.explain(g.REACT_STEP, "why?", {"screen": make_screen()}))
+    run(coach.explain(g.REACT_STEP, "what is this?", {"screen": make_screen()}))
+    run(coach.explain(g.REACT_STEP, "why does it fail?", {}))  # a hard question: Sonnet (coach/route.py)
     run(coach.locate("nothing like this", make_screen()))
     run(coach.do_it_for_me(g.REACT_STEP, "a.py", "a = 1\n", last_offtrack={}))
     run(coach.fix_outdated(g.PANDAS_ERROR, g.PANDAS_LIBS))
     assert {p: m for p, (m, _) in used.items()} == {
-        "triage": "claude-haiku-5-5", "diagnose": "claude-sonnet-5-5", "explain": "claude-haiku-5-5", "point": "claude-haiku-5-5",
+        "triage": "claude-haiku-5-5", "diagnose": "claude-sonnet-5-5", "explain": "claude-haiku-5-5",
+        "explain_deep": "claude-sonnet-5-5", "point": "claude-haiku-5-5",
         "locate": "claude-haiku-5-5", "do_it_for_me": "claude-haiku-5-5", "fix_outdated": "claude-haiku-5-5"}
     assert all(cached for _, cached in used.values())  # every system prompt is marked for prompt caching
 
