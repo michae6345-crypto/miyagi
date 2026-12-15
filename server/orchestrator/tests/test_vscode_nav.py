@@ -50,6 +50,14 @@ def test_navigation_questions_match(q, want):
     "what does the extensions field in package.json do",
     "where do I type the command",
     "explain this function to me please and also tell me how it uses the terminal to print stuff to the screen today",
+    "can you check the terminal for the error",
+    "look at my terminal output and tell me why it failed",
+    "view the terminal and explain the error",
+    "show me the terminal output meaning",
+    "check my files for errors",
+    "see my files and tell me what is wrong",
+    "open settings.json",
+    "find the extensions i need for python",
     "",
 ])
 def test_other_questions_do_not_match(q):
@@ -77,7 +85,7 @@ def test_the_activity_bar_icon_is_circled_with_the_line_and_its_keycaps():
     assert out["found"] and out["line"] == "Click here to open Extensions, or press ⇧⌘X."
     (m,) = out["marks"]
     assert (m["x"], m["y"], m["w"], m["h"]) == (10.0, 300.0, 48.0, 48.0)
-    assert m["why"] == "point" and m["keys"] == ["⇧⌘X"] and m["text"] == "Click here to open Extensions"
+    assert m["why"] == "point" and m["keys"] == ["⇧⌘X"] and "text" not in m
 
 
 def test_a_tiny_target_is_padded_to_a_square():
@@ -92,6 +100,19 @@ def test_terminal_tries_the_panel_tab_then_the_toggle():
     s, _ = rig({"ui:toggle_panel": {"x": 900.0, "y": 5.0, "w": 24.0, "h": 24.0}})
     out = run(nav.answer(s, "a1", nav.match("how do I open the terminal")))
     assert out["found"] and out["marks"][0]["x"] < 900.0 and "⌃`" in out["line"]
+    assert "panel" in out["line"] and "Terminal" in out["line"] and "text" not in out["marks"][0]
+
+
+def test_the_terminal_tab_itself_says_open_the_terminal():
+    s, _ = rig({"ui:terminal_tab": {"x": 400.0, "y": 600.0, "w": 60.0, "h": 24.0}})
+    out = run(nav.answer(s, "a1", nav.match("where's the terminal")))
+    assert out["line"] == "Click here to open the terminal, or press ⌃`."
+
+
+def test_no_nav_mark_carries_text_so_it_is_timed_and_shows_with_no_lesson():
+    s, _ = rig({})
+    out = run(nav.answer(s, "a1", nav.match("where are extensions")))
+    assert all("text" not in m for m in out["marks"])
 
 
 def test_palette_points_at_the_view_menu():

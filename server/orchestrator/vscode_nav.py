@@ -45,15 +45,16 @@ class Intent:
 
 _O = r"(?:the |my |all my |all the |me the |me |a |an |what |which )*"
 _OPEN = (r"(?:open(?:ing)?|show(?: me)?|see|view|find|get to|get into|go to|access|bring up|pull up|launch|reach|toggle|"
-         r"display|check|look at|locate)")
+         r"locate)")
+_END = r"(?:\s+(?:please|again|now|for me|in (?:vs ?code|vscode)))?$"  # the question ENDS at the control: "check the terminal for the error" is a real question
 _WHERE = r"where(?:'s|s| is| are| can i (?:find|see|open)| do i (?:find|see|open|go|click|get to)| to find)?"
 
 # id -> (Intent, object regex, extra full-question regexes)
 _TABLE: list[tuple[Intent, str, tuple[str, ...]]] = [
     (Intent("extensions", "Extensions", ("ui:activity:extensions",), "⇧⌘X"),
-     r"(?:extensions?(?: (?:tab|panel|icon|view|sidebar|marketplace|store|i (?:have|installed)|installed))?|plug-?ins?)", ()),
+     r"(?:extensions?(?: (?:tab|panel|icon|view|sidebar|marketplace|store|i (?:have(?: installed)?|installed)|installed))?|plug-?ins?)", ()),
     (Intent("explorer", "the Explorer", ("ui:activity:explorer",), "⇧⌘E"),
-     r"(?:(?:file )?explorer|file (?:tree|browser|list|sidebar|panel)|files (?:panel|sidebar|tab)|my files)", ()),
+     r"(?:(?:file )?explorer|file (?:tree|browser|list|sidebar|panel)|files (?:panel|sidebar|tab))", ()),
     (Intent("search", "Search", ("ui:activity:search",), "⇧⌘F"),
      r"(?:search (?:panel|tab|icon|sidebar|view|bar|across (?:all )?(?:my )?files|(?:all |through )?(?:my )?files)|"
      r"find in files)", (r"\bwhere(?:'s| is) (?:the )?search\b(?! for| a )",
@@ -78,8 +79,8 @@ _TABLE: list[tuple[Intent, str, tuple[str, ...]]] = [
 def _compile() -> list[tuple[Intent, list[re.Pattern]]]:
     out = []
     for it, obj, extra in _TABLE:
-        pats = [rf"\b{_WHERE}\s+{_O}{obj}\b", rf"\b{_OPEN}\b(?: up)?\s+{_O}{obj}\b", rf"^{_O}{obj}\s*$",
-                rf"\b(?:shortcut|hotkey|keys?) (?:for|to open) {_O}{obj}\b", *extra]
+        pats = [rf"\b{_WHERE}\s+{_O}{obj}{_END}", rf"\b{_OPEN}\b(?: up)?\s+{_O}{obj}{_END}", rf"^{_O}{obj}\s*$",
+                rf"\b(?:shortcut|hotkey|keys?) (?:for|to open) {_O}{obj}{_END}", *extra]
         out.append((it, [re.compile(p, re.I) for p in pats]))
     return out
 
@@ -113,21 +114,12 @@ def line_for(it: Intent, found: bool, in_front: bool = True) -> str:
     if it.id == "settings":
         return f"Click the gear, then Settings, or press {it.key}." if found else f"Press {it.key} to open Settings."
     if it.id == "terminal":
+        if found == "panel":  # only the Toggle Panel button was found: it opens the last-used panel, not always Terminal
+            return f"Click here to open the panel, then pick Terminal, or press {it.key}."
         return f"Click here to open the terminal, or press {it.key}." if found else f"Press {it.key} to open the terminal."
     if found:
         return f"Click here to open {it.name}, or {key}."
     return f"Press {it.key} to open {it.name}." if in_front else f"Switch to VS Code, then {key} to open {it.name}."
-
-
-def _short(it: Intent, found: bool) -> str:
-    """The mark's own text (<= 12 words), drawn next to the circle."""
-    if it.id == "run":
-        return "Click here to run your file"
-    if it.id == "palette":
-        return "Open View, then Command Palette"
-    if it.id == "settings":
-        return "Click the gear, then Settings"
-    return f"Click here to open {it.name}" if found else f"Press {it.key} to open {it.name}"
 
 
 # ---------------------------------------------------------------------------------------------- finding it
@@ -177,21 +169,24 @@ async def answer(s: Any, ask_id: str, it: Intent) -> dict:
     """-> {"line": str, "marks": [mark] (empty when nothing can be circled), "found": bool}. Never performs the action."""
     front = _in_front(s)
     rect: dict | None = None
+    hit = ""
     if front:
         for name in it.regions:
             if (rect := await _find(s, name)) is not None:
+                hit = name
                 break
     mark: dict[str, Any] = {"id": f"nav-{ask_id}-{it.id}", "why": "point", "askId": ask_id}
     if it.key:
         mark["keys"] = [it.key]
     if rect is not None:
         box = _rect(rect)
-        mark.update(box, label=it.name.replace("the ", "").title()[:30], text=_short(it, True))
-        return {"line": line_for(it, True), "marks": [mark], "found": True}
+        mark.update(box, label=it.name.replace("the ", "").title()[:30])  # no text: a timed mark (holdMs), never dropped by quiet()
+        found: Any = "panel" if (it.id == "terminal" and hit == "ui:toggle_panel") else True
+        return {"line": line_for(it, found), "marks": [mark], "found": True}
     line = line_for(it, False, front)
     cur = _cursor(s)
     if cur is None:
         return {"line": line, "marks": [], "found": False}
     half = CURSOR_BOX / 2
-    mark.update({"x": cur[0] - half, "y": cur[1] - half, "w": CURSOR_BOX, "h": CURSOR_BOX, "text": _short(it, False)})
+    mark.update({"x": cur[0] - half, "y": cur[1] - half, "w": CURSOR_BOX, "h": CURSOR_BOX, "label": it.key or it.name.replace("the ", "").title()[:30]})
     return {"line": line, "marks": [mark], "found": False}
