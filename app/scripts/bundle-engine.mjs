@@ -60,6 +60,10 @@ const ALLOW_UNCHECKED = args.has('--allow-unchecked')
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = resolve(app, '..')
 const out = join(app, 'build', 'engine')
+// tar: on Windows, the system's bsdtar (System32\tar.exe), named by path. From Git Bash (and the GitHub Windows
+// runner's bash steps) a plain `tar` is Git's GNU tar, which reads "C:\..." as a remote host and has no zip format.
+const WIN_TAR = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+const TAR = process.platform === 'win32' && existsSync(WIN_TAR) ? WIN_TAR : 'tar'
 const REF = process.env.MIYAGI_ENGINE_REF || 'HEAD' // one trunk (Nov 25): the engine from this same commit, so each build pins its engine
 const INSTALL_REFS = [process.env.MIYAGI_INSTALL_REF, REF, 'origin/claude/distribution'].filter(Boolean)
 /** What the engine needs at runtime (docs/DISTRIBUTION.md: server imports shared/contracts; demo/cache ships lessons;
@@ -161,7 +165,7 @@ if (!DRY) {
   const tar = join(app, 'build', 'engine.tar')
   execFileSync('git', ['archive', '--format=tar', '-o', tar, REF, ...paths], { cwd: repo, stdio: 'inherit' })
   // Relative path + cwd: GNU tar on Windows reads 'C:' as a remote host.
-  execFileSync('tar', ['-xf', join('..', '..', 'engine.tar')], { cwd: join(out, 'src'), stdio: 'inherit' })
+  execFileSync(TAR, ['-xf', join('..', '..', 'engine.tar')], { cwd: join(out, 'src'), stdio: 'inherit' })
   rmSync(tar, { force: true })
   say(`pruned ${pruneSrc(join(out, 'src'))} test folders/files from the engine source`)
   writeFileSync(join(out, 'VERSION'), version + '\n')
@@ -294,7 +298,7 @@ async function bundlePython() {
   const site = sitePath(T, pyDir)
 
   // The archive's top folder is python/.
-  run('tar', ['-xzf', archive, '-C', out])
+  run(TAR, ['-xzf', archive, '-C', out])
   if (!DRY && !existsSync(python)) die(`no python/${T.pythonRel.join('/')} in ${PY_FILE}`)
   const canRun = runnable(python)
 
@@ -430,10 +434,8 @@ function bundleCompanion() {
   )
   mkdirSync(dir, { recursive: true })
   const members = ['[Content_Types].xml', 'extension.vsixmanifest', 'extension']
-  // Windows has no zip: its bsdtar (System32\tar.exe) writes zip archives. Named by path: from Git Bash (and the
-  // GitHub Windows runner's bash steps) a plain `tar` is Git's GNU tar, which has no zip format.
-  const winTar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
-  if (process.platform === 'win32') execFileSync(existsSync(winTar) ? winTar : 'tar', ['-a', '-c', '--format', 'zip', '-f', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
+  // Windows has no zip: its bsdtar writes zip archives.
+  if (process.platform === 'win32') execFileSync(TAR, ['-a', '-c', '--format', 'zip', '-f', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
   else execFileSync('zip', ['-qrXD', join(dir, file), ...members], { cwd: stage, stdio: 'inherit' })
   rmSync(stage, { recursive: true, force: true })
   // main/localEngine.ts reads this to compare with what VS Code has installed.
