@@ -37,8 +37,8 @@ import type { Incoming, Outgoing } from '../common/wire'
 
 /** Commands that start (or explicitly choose) a lesson in this run. */
 const START = new Set<string>(['learn', 'learn_url', 'build_lesson', 'library.start'])
-/** action kinds that explicitly choose a lesson: "Continue" on a saved lesson, "Build" on this run's preflight card. */
-const START_ACTIONS = new Set<string>(['resume', 'build'])
+/** action kinds that explicitly choose a lesson: "Continue" on a saved lesson, "Build" on this run's preflight card (and "Warm up first", which builds a short lesson from it). */
+const START_ACTIONS = new Set<string>(['resume', 'build', 'prereq_learn'])
 
 /** Events that only mean something inside a lesson: dropped when this run has none. */
 const LESSON_EVENTS = new Set<string>([

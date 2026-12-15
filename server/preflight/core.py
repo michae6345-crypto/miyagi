@@ -853,6 +853,8 @@ async def _finish_late(key, res: dict, late: dict[str, asyncio.Task], late_s: fl
             return
         if "_firstHandsOn" in res:  # Claude came back late: its first hands-on chapter shapes the plan
             res["buildPlan"] = build_plan(m, res.pop("_firstHandsOn"))
+        if "_prereqs" in res:  # ...and so does its prerequisites list (and a late style change to conceptual)
+            _set_prereqs(res)
         res["editorNeeded"] = _editor_needed(res)
         res["partial"] = bool(res["missing"])
         res["late"] = True

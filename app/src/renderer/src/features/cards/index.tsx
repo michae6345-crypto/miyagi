@@ -965,7 +965,7 @@ function Prerequisites({ items }: { items: NonNullable<PreflightInfo['prerequisi
           />
           <span className="min-w-0 flex-1 truncate" title={x.why}>
             {x.title}
-            <span style={{ color: color.faint }}> · {x.why}</span>
+            {x.why && <span style={{ color: color.faint }}> · {x.why}</span>}
           </span>
           <button data-hit type="button" onClick={() => sendAction('prereq_learn', x.id)} className="shrink-0 text-[12px]" style={{ color: color.label }}>
             Warm up first
