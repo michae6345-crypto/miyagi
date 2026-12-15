@@ -39,7 +39,7 @@ import { ringBox } from './marks'
 import { setTrip, usePointing } from './pointing'
 import { bonsaiPoint, frame, useHere, useStandDown } from './Reach'
 import { canExplain, reply, useTalk, type ReplyKind } from './talk'
-import { along, beside, BODY, buddyWhy, catchUp, flight, gazeAt, gazeOf, markWords, NOTICE_PX, perch, perchPrefer, said, scaleAt, tiltAt, type Flight } from './trip'
+import { along, beside, BODY, buddyWhy, catchUp, flight, gazeAt, gazeOf, markWords, NOTICE_PX, perch, perchPrefer, said, scaleAt, tiltAt, VIA, viaPointer, type Flight } from './trip'
 // Talk to bon (Michael's features/voice-ask, Nov 28, off by default): while it owns a hold, bon's bubble is its voice
 // pill. bubbleState.ts imports nothing but zustand, so this static import pulls no other feature in early.
 import { useVoiceBubble } from '../voice-ask/bubbleState'
@@ -188,14 +188,18 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
   const here = useHere(marks, layout)
   const first = standDown ? undefined : here[0]
   const key = first?.key
+  /** The mark answers something the learner asked bon (it carries the ask's id): bon comes by their pointer first. */
+  const askedKey = first?.askId ? key : undefined
   const goal: 'mark' | 'follow' | 'home' = key !== undefined ? 'mark' : talk.summoned && !standDown ? 'follow' : 'home'
 
   // What it has to say right now.
   // A mark's own words first; a mark with none (a spotlight box) lets it say what it has to say anyway (it grew).
   const line = first ? (talk.sayFor === first.key && talk.say ? talk.say : (markWords(first) ?? (talk.sayFor ? undefined : talk.say))) : talk.sayFor ? undefined : talk.say
+  const pointedAnswer = !!first?.askId && talk.sayFor === first.key && !!talk.say
   const model = useMemo((): Model | undefined => {
     if (goal === 'home') return undefined
-    if (voice !== 'idle') return { kind: 'voice' }
+    // bon answered by pointing (talk.ts, an asked-for mark): its own line at the mark, not "My answer is on the right".
+    if (voice !== 'idle' && !(voice === 'answered' && pointedAnswer)) return { kind: 'voice' }
     if (talk.activity === 'thinking') return { kind: 'thinking' }
     if (talk.activity === 'listening' && !key) return { kind: 'listening', heard: talk.heard }
     if (key !== undefined) {
@@ -203,7 +207,7 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
       return line || footer === 'tour' ? { kind: 'words', text: line ?? '', footer, step: Math.max(1, total - marks.length + 1), total, forKey: key } : undefined
     }
     return line ? { kind: 'words', text: line, footer: 'none', step: 1, total: 1 } : undefined
-  }, [goal, voice, talk.activity, talk.heard, key, line, total, marks.length])
+  }, [goal, voice, pointedAnswer, talk.activity, talk.heard, key, line, total, marks.length])
   const modelKey = model ? (model.kind === 'words' ? `w:${model.forKey ?? ''}:${model.text}:${model.footer}:${model.step}/${model.total}` : model.kind) : ''
   const heardLen = model?.kind === 'listening' ? Math.min(model.heard.length, 45) : 0
 
@@ -329,6 +333,18 @@ export function CompanionLayer({ layout }: { layout: Layout }): ReactNode {
       alpha.set(0)
       const run = animate(alpha, 1, fades.in)
       return () => run.stop()
+    }
+    // An answer to the learner's ask: out to their pointer first, a beat there, then over to the thing (trip.ts viaPointer).
+    const stop = viaPointer({ fromHome, asked: !!askedKey, pointer: pointer.current, to, bounds: { x: 0, y: 0, w: layout.width, h: layout.height } })
+    if (stop) {
+      let leg = fly(stop, 'out', () => {
+        alpha.set(1)
+        const id = setTimeout(() => {
+          leg = fly(to, 'hop', land)
+        }, VIA.pauseMs)
+        leg = () => clearTimeout(id)
+      })
+      return () => leg()
     }
     return fly(to, fromHome ? 'out' : 'hop', land)
     // The trip is planned from the mark and its perch; the motion values and the layout are read as they are then.

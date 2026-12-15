@@ -1,0 +1,21 @@
+{
+  "name": "bon-cursor",
+  "on": {
+    "connect": "bc_ask"
+  },
+  "segments": {
+    "bc_ask": [
+      { "wait": 100, "type": "status", "payload": { "state": "idle" } },
+      { "wait": 2400, "type": "bon.answer", "payload": { "askId": "bon-nav-1", "pending": true, "question": "where is the terminal" } },
+      {
+        "wait": 120,
+        "type": "annotate",
+        "payload": {
+          "marks": [{ "id": "nav-bon-nav-1-terminal", "x": 338, "y": 640, "w": 70, "h": 22, "why": "point", "askId": "bon-nav-1", "label": "Terminal", "keys": ["⌃`"] }],
+          "holdMs": 12000
+        }
+      },
+      { "wait": 20, "type": "bon.answer", "payload": { "askId": "bon-nav-1", "question": "where is the terminal", "title": "bon", "lines": ["Click here to open the terminal, or press ⌃`."] } }
+    ]
+  }
+}
