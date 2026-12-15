@@ -196,7 +196,8 @@ function watchCompanion(on: boolean): void {
   if (!on) return
   staleTimer = setTimeout(() => {
     staleTimer = undefined
-    if (get().health?.items.find((i) => i.id === 'companion')?.state !== 'ok') set({ companionStale: true })
+    const c = get().health?.items.find((i) => i.id === 'companion')
+    if (!(c?.state === 'ok' && c.running !== false)) set({ companionStale: true })
   }, COMPANION_STALE_MS)
 }
 bridge.onFeature('onboarding:companion', (p) => {

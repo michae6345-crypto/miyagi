@@ -332,7 +332,7 @@ export interface CheckIssue {
 /** card kind "complete": what the lesson counted. Skips are counted as skips, never as passes. */
 export interface LessonResult { passed: number; skipped: number; total: number; minutes?: number; lessonId?: string; title?: string }
 export type HealthState = "ok" | "missing" | "off" | "checking" | "unknown";   // unknown = cannot tell without prompting (gray, never a failure)
-export interface HealthItem { id: "vscode" | "companion" | "python" | "jupyter" | "engine" | "cloud" | string; label: string; state: HealthState; detail?: string; fix?: string }   // fix: the action kind that fixes it ("install", "open_editor")
+export interface HealthItem { id: "vscode" | "companion" | "python" | "jupyter" | "engine" | "cloud" | string; label: string; state: HealthState; detail?: string; fix?: string; running?: boolean }   // fix: the action kind that fixes it ("install", "open_editor"); running (additive): companion only, a VS Code window answered
 export type PermissionKind = "screen" | "accessibility" | "automation";
 export type PauseReason = "editor_closed" | "kernel" | "network" | "permission" | "user";
 export type BlockerKind = "kernel" | "editor_closed" | "network";

@@ -276,6 +276,7 @@ class HealthItem(_Model):
     state: HealthState
     detail: str | None = None
     fix: str | None = None  # the action kind that fixes it
+    running: bool | None = None  # companion only (additive): a VS Code window answered
 
 
 class LibraryProgress(_Model):

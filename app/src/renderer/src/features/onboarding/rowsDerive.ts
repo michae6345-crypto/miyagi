@@ -123,13 +123,16 @@ function companionRow(i: RowInput): Row | undefined {
   // VS Code is the one editor miyagi supports (copy.editorName with no label is "VS Code").
   const base = { id: 'companion' as const, label: `${copy.editorName()} companion`, why: 'Lets miyagi run and check your code.' }
   const vscode = i.health?.items.find((x) => x.id === 'vscode')
-  if (comp.state === 'ok') return { ...base, state: 'passed', word: 'Connected', detail: 'Connected to VS Code.' }
+  // Installed is not connected: health says ok as soon as the extension is on disk, `running` once a window answers.
+  const connected = comp.state === 'ok' && comp.running !== false
+  if (connected) return { ...base, state: 'passed', word: 'Connected', detail: 'Connected to VS Code.' }
   if (i.installing) return { ...base, state: 'checking', word: 'Installing', detail: 'Installing in VS Code.' }
   if (comp.state === 'checking') return { ...base, state: 'checking', word: 'Checking', detail: 'Checking VS Code.' }
   if (comp.state === 'unknown') return { ...base, state: 'unknown', word: 'Not sure yet', detail: "miyagi can't check this yet." }
   if (vscode && (vscode.state === 'missing' || vscode.state === 'off'))
     return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
+  if (comp.state === 'ok' && !i.asked.companion) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code to connect.', action }
   // Installed, VS Code still not connected: a window that was open may need a reload, a closed VS Code needs opening.
   if (i.asked.companion && i.companionStale) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code, or reload its window, to connect.', action }
   if (i.asked.companion) return { ...base, state: 'watching', word: 'Watching', detail: 'Watching for VS Code to connect.', action }

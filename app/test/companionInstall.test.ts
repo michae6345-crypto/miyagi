@@ -119,9 +119,9 @@ test('only Visual Studio Code is ever found: a Mac with another editor has no CL
 })
 
 // ---- the setup row ----
-const item = (state: HealthItem['state'], id = 'companion'): HealthItem => ({ id, label: id, state, fix: state === 'ok' ? undefined : 'install_companion' })
-const rowFor = (i: Partial<RowInput> & { companion: HealthItem['state']; vscode?: HealthItem['state'] }) => {
-  const items = [item(i.companion), ...(i.vscode ? [item(i.vscode, 'vscode')] : [])]
+const item = (state: HealthItem['state'], id = 'companion', running?: boolean): HealthItem => ({ id, label: id, state, fix: state === 'ok' ? undefined : 'install_companion', ...(running === undefined ? {} : { running }) })
+const rowFor = (i: Partial<RowInput> & { companion: HealthItem['state']; running?: boolean; vscode?: HealthItem['state'] }) => {
+  const items = [item(i.companion, 'companion', i.running), ...(i.vscode ? [item(i.vscode, 'vscode')] : [])]
   return deriveRows({ asked: {}, installing: false, connected: true, os: 'mac', health: { items }, ...i } as RowInput).find((r) => r.id === 'companion')!
 }
 
@@ -131,12 +131,15 @@ test('no VS Code: the row offers Get VS Code, and never the install', () => {
   assert.equal(r.action?.label, 'Get VS Code')
 })
 
-test('the row goes Not yet, Installing, Watching, then passed once health says the companion runs', () => {
+test('the row goes Not yet, Installing, Watching, then passed only once a window answers', () => {
   assert.deepEqual([rowFor({ companion: 'missing' }).word, rowFor({ companion: 'missing' }).action?.id], ['Not yet', 'install-companion'])
   assert.equal(rowFor({ companion: 'missing', installing: true }).word, 'Installing')
-  const watching = rowFor({ companion: 'missing', asked: { companion: 1 } })
+  // health says ok as soon as the extension is on disk; running is false until a VS Code window answers
+  const watching = rowFor({ companion: 'ok', running: false, asked: { companion: 1 } })
   assert.equal(watching.state, 'watching')
-  assert.equal(rowFor({ companion: 'ok', asked: { companion: 1 } }).state, 'passed')
+  assert.equal(watching.word, 'Watching')
+  assert.equal(rowFor({ companion: 'ok', running: true, asked: { companion: 1 } }).state, 'passed')
+  assert.equal(rowFor({ companion: 'ok', asked: { companion: 1 } }).state, 'passed', 'an older engine sends no running field')
 })
 
 test('a failed install leaves the row with the install button to retry', () => {
@@ -145,10 +148,16 @@ test('a failed install leaves the row with the install button to retry', () => {
 })
 
 test('installed but VS Code never connects: one short line says what to do, never Watching forever', () => {
-  const r = rowFor({ companion: 'missing', asked: { companion: 1 }, companionStale: true })
+  const r = rowFor({ companion: 'ok', running: false, asked: { companion: 1 }, companionStale: true })
   assert.equal(r.state, 'notyet')
   assert.equal(r.detail, 'Open VS Code, or reload its window, to connect.')
   assert.ok(r.detail.split(/\s+/).length <= 12 && !/Cursor/i.test(r.detail))
   assert.equal(r.action?.id, 'install-companion', 'install again stays one click away')
-  assert.equal(rowFor({ companion: 'ok', asked: { companion: 1 }, companionStale: true }).state, 'passed', 'connecting always wins')
+  assert.equal(rowFor({ companion: 'ok', running: true, asked: { companion: 1 }, companionStale: true }).state, 'passed', 'connecting always wins')
+})
+
+test('installed earlier, VS Code closed, nothing asked: not green', () => {
+  const r = rowFor({ companion: 'ok', running: false })
+  assert.equal(r.state, 'notyet')
+  assert.equal(r.detail, 'Open VS Code to connect.')
 })
