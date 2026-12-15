@@ -767,6 +767,7 @@ class PreflightInfo(_Model):
     buildPlan: BuildPlan
     editorNeeded: bool | None = None
     partial: bool = False
+    prerequisites: list[Prerequisite] | None = None  # 2-5 things to know first (status "unknown"; id = a stable slug, title <= 5 words); "I know this" = action prereq_known {text: id}, "Warm up first" = prereq_learn {text: id}
 
 
 SkillState = Literal["mastered", "learning", "next"]
@@ -2002,7 +2003,7 @@ ActionKind = Literal["back", "goto_step", "explain", "diagram", "show_me", "hint
                      "confirm", "undo", "open_editor", "resume", "end_lesson", "install", "install_all", "skip_setup", "open_in_browser",
                      "build", "pick_another", "download", "skip_step", "check_step", "use_this_folder", "run_command",
                      "retry", "start", "have_it", "get_it", "alternative",
-                     "open_in_app", "setup_retry", "setup_continue", "setup_skip"]  # setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
+                     "open_in_app", "setup_retry", "setup_continue", "setup_skip", "prereq_known", "prereq_learn"]  # prereq_*: the preflight card's prerequisite checkboxes (text = id). setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
 # goto_step (Dec 6, MIC-158): the lesson panel's Next / "Continue to step N"; text = a stepId the learner already reached
 # have_it / get_it / alternative: a licensed app setup row (text = tool). start: "Start the lesson" on "Before you start" (step 1 waits for it)
 

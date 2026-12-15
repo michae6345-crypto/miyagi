@@ -2303,6 +2303,24 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 continue
             await self.emit("search.result", row)
 
+    async def _prereq(self, kind: str, pid: str) -> None:
+        """prereq_known: "I know this" is kept for good and the card is re-sent without it. prereq_learn: "Warm up first"
+        starts a short lesson on it from a typed goal (the same route as "Just teach me"). Only while a preflight card
+        waits; an unknown id changes nothing."""
+        from server.preflight import prereqs
+
+        pick = self.pending_pick
+        res = (pick or {}).get("preflight") or {}
+        item = next((i for i in res.get("prerequisites") or [] if i.get("id") == pid), None)
+        if pick is None or item is None:
+            return
+        if kind == "prereq_learn":
+            await self.learn_text(prereqs.warmup_goal(item))
+            return
+        prereqs.mark_known(pid)
+        if pick.get("card"):
+            await self._show_preflight(pick, res)
+
     async def _build_pick(self) -> None:
         pick, self.pending_pick = self.pending_pick, None
         if pick is None:
@@ -6380,6 +6398,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             return
         if kind == "pick_another":
             await self._pick_another()
+            return
+        if kind in ("prereq_known", "prereq_learn"):  # the preflight card's prerequisite boxes (text = the item id)
+            await self._prereq(kind, (text or "").strip())
             return
         if self.step is None and self.pending_pick is not None and kind == "download":
             self._download_after_build = True  # no lesson folder yet: download into it once it exists
