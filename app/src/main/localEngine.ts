@@ -51,11 +51,9 @@
  * Every window hears the state as feat:engine-local {state, line?, runtime?}; bridge.invoke('engine-local:get') reads it.
  * The macOS Screen Recording prompt names miyagi (the app started the engine), not Terminal.
  *
- * Also here (A12): the VS Code companion that ships in Resources/vscode, installed with VS Code's own `code` CLI.
- *   bridge.invoke('engine-local:companion')          → CompanionStatus (read-only probe, never prompts, no network)
- *   bridge.invoke('engine-local:companion-install')  → CompanionStatus after `code --install-extension <vsix> --force`
- *                                                      plus ms-python.python and ms-toolsai.jupyter when missing
- *   feat:engine-local-companion                        the same status while an install runs
+ * Also here (A12): the quiet update of an older VS Code companion (the one in Resources/vscode replaces it, a built
+ * Mac app only). The setup row's install is onboarding:install-companion (features/onboarding.ts); both run the same
+ * steps (features/companionInstall.ts). feat:engine-local-companion carries the status while an update runs.
  * Only Visual Studio Code (bundle id com.microsoft.VSCode). Never a `code` found on PATH: other editors ship one.
  */
 import { withOfflineSafe } from './offlineSafe'
@@ -68,6 +66,7 @@ import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, delimiter, join } from 'node:path'
 import type { EngineLink } from './engine'
+import { COMPANION_EXTENSIONS, COMPANION_ID, installCompanionExtensions, readCompanionManifest } from './features/companionInstall'
 import { cliEnvFor, cliInvocation, findCodeCli as findWinCodeCli, type CodeCli } from './features/vscodeCli'
 import {
   groupMembers,
@@ -564,7 +563,7 @@ export function setupLocalEngine(
   restartRef = () => restart()
 
   // The companion works whether or not this app manages the engine (an engine in Terminal still talks to it).
-  setupCompanion(broadcast, trusted)
+  setupCompanion(broadcast)
 
   const home = process.env.MIYAGI_HOME || join(homedir(), 'miyagi', 'engine')
   const logs = join(home, 'logs', 'engine.log')
@@ -1060,9 +1059,8 @@ export function setupLocalEngine(
 export type CompanionState = 'unavailable' | 'no-vscode' | 'missing' | 'outdated' | 'installed' | 'installing' | 'failed'
 export type CompanionStatus = { state: CompanionState; version?: string; bundled?: string; needs?: string[]; line?: string }
 
-const COMPANION_ID = 'miyagi.companion'
 /** Lessons run Python and notebooks in VS Code; installed from the Marketplace with the companion, only on Install. */
-const COMPANION_NEEDS = ['ms-python.python', 'ms-toolsai.jupyter']
+const COMPANION_NEEDS: readonly string[] = COMPANION_EXTENSIONS
 const VSCODE_BUNDLE_ID = 'com.microsoft.VSCode'
 
 type Bundled = { id: string; version: string; vsix: string }
@@ -1084,17 +1082,7 @@ export function autoUpdateCompanion(s: Pick<CompanionStatus, 'state' | 'version'
 
 /** The .vsix this app carries (bundle-engine.mjs writes companion.json next to it). */
 function bundledCompanion(): Bundled | null {
-  const dir = vscodeDir()
-  try {
-    const m = JSON.parse(readFileSync(join(dir, 'companion.json'), 'utf8')) as { id?: unknown; version?: unknown; file?: unknown }
-    if (m.id !== COMPANION_ID || typeof m.version !== 'string' || typeof m.file !== 'string') return null
-    // A plain file name in that folder, nothing else.
-    if (basename(m.file) !== m.file || !/^[\w.-]+\.vsix$/.test(m.file)) return null
-    const vsix = join(dir, m.file)
-    return existsSync(vsix) ? { id: m.id, version: m.version, vsix } : null
-  } catch {
-    return null
-  }
+  return readCompanionManifest(vscodeDir(), { exists: existsSync, readFile: (p) => readFileSync(p, 'utf8'), readdir: (p) => readdirSync(p) })
 }
 
 /** Numeric dotted-version compare: <0 when a is older. */
@@ -1165,11 +1153,9 @@ async function listExtensions(code: CodeCli): Promise<Map<string, string> | null
   return m
 }
 
-function setupCompanion(broadcast: (channel: string, payload: unknown) => void, trusted: (e: IpcMainInvokeEvent) => boolean): void {
+function setupCompanion(broadcast: (channel: string, payload: unknown) => void): void {
   let installing: Promise<CompanionStatus> | null = null
-  let live: CompanionStatus | null = null
   const tell = (s: CompanionStatus): CompanionStatus => {
-    live = s
     broadcast('engine-local-companion', s)
     return s
   }
@@ -1195,21 +1181,18 @@ function setupCompanion(broadcast: (channel: string, payload: unknown) => void, 
     if (!code) return tell({ state: 'no-vscode', bundled: bundled?.version })
     const before = await listExtensions(code)
     const has = before?.get(COMPANION_ID)
-    // Our own .vsix, from inside the signed app, unless VS Code already has this version or newer.
-    if (bundled && (has === undefined || compareVersions(has, bundled.version) < 0)) {
-      tell({ state: 'installing', bundled: bundled.version, line: 'Installing the companion' })
-      const r = await runCli(code, ['--install-extension', bundled.vsix, '--force'], 120_000)
-      if (!r.ok) return tell({ state: 'failed', bundled: bundled.version, line: "VS Code didn't install the companion." })
-    } else if (!bundled && has === undefined) {
-      return tell({ state: 'unavailable' })
-    }
-    // Python and Jupyter from the Marketplace (needs the network). The companion works without them, so a miss here
-    // leaves it installed with `needs` still listing what to add.
-    for (const id of COMPANION_NEEDS) {
-      if (opts.companionOnly || before?.has(id)) continue
-      tell({ state: 'installing', bundled: bundled?.version, line: id === 'ms-python.python' ? 'Adding Python support' : 'Adding notebook support' })
-      await runCli(code, ['--install-extension', id], 300_000)
-    }
+    // Our own .vsix, from inside the signed app, unless VS Code already has this version or newer; then Python and
+    // Jupyter from the Marketplace (needs the network). The companion works without them, so a miss there leaves it
+    // installed with `needs` still listing what to add. The same steps as the setup row (features/companionInstall.ts).
+    const stale = !!bundled && (has === undefined || compareVersions(has, bundled.version) < 0)
+    if (!bundled && has === undefined) return tell({ state: 'unavailable' })
+    const r = await installCompanionExtensions((args, ms) => runCli(code, args, ms).then((x) => x.ok), {
+      vsix: stale ? bundled?.vsix : undefined,
+      has: (id) => before?.has(id) ?? false,
+      companionOnly: opts.companionOnly,
+      onStep: (step) => tell({ state: 'installing', bundled: bundled?.version, line: step === 'companion' ? 'Installing the companion' : step === 'ms-python.python' ? 'Adding Python support' : 'Adding notebook support' })
+    })
+    if (!r.ok) return tell({ state: 'failed', bundled: bundled?.version, line: "VS Code didn't install the companion." })
     return tell(await probe())
   }
 
@@ -1239,14 +1222,4 @@ function setupCompanion(broadcast: (channel: string, payload: unknown) => void, 
     }, COMPANION_CHECK_MS)
     t.unref?.()
   }
-
-  ipcMain.handle('feat:engine-local:companion', async (e) => {
-    if (!trusted(e)) return undefined
-    if (installing && live) return live
-    return probe()
-  })
-  ipcMain.handle('feat:engine-local:companion-install', async (e) => {
-    if (!trusted(e)) return undefined
-    return runInstall()
-  })
 }

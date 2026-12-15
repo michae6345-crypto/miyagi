@@ -57,3 +57,18 @@ def test_payload_fits_the_health_contract():
     snap = health.summarize(health.from_probes({"companion": True, "companionVersion": "0.0.6"}))
     row = next(r for r in engine_message("health", contract_health(snap))["payload"]["items"] if r["id"] == "companion")
     assert row["state"] == "missing" and row["fix"] == "install_companion" and row["outdated"] is True
+
+
+def test_installed_but_not_running_is_ok_with_running_false():
+    """Installed (the folder listing) but no VS Code window answers: the row is ok, `running` False, no fix."""
+    row = _companion(companion=True, companionVersion="0.0.9", companionRunning=False)
+    assert row["state"] == health.OK and row["running"] is False and "fix" not in row
+
+
+def test_the_four_states_in_one_place():
+    missing = _companion(companion=False)
+    outdated = _companion(companion=True, companionVersion="0.0.6")
+    installed = _companion(companion=True, companionVersion="0.0.9")
+    running = _companion(companion=True, companionVersion="0.0.9", companionRunning=True)
+    assert [r["state"] for r in (missing, outdated, installed, running)] == ["missing", "missing", "ok", "ok"]
+    assert [r.get("running") for r in (missing, outdated, installed, running)] == [None, None, False, True]
