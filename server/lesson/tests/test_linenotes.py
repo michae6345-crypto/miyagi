@@ -86,3 +86,4 @@ def test_the_cached_nn_demo_lesson_carries_valid_notes_on_its_code_steps():
         meaningful = [ln for ln in s["code"].splitlines() if ln.strip() and not ln.strip().startswith("#")]
         assert len(notes) == len(meaningful)  # every meaningful line is explained
     assert all("lineNotes" not in s for s in steps if s.get("run_command") and s.get("code") == s.get("run_command"))
+

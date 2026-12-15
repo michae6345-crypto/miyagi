@@ -72,3 +72,14 @@ def test_config_keys_carries_the_choice():
     from shared.contracts.events import ConfigKeys
 
     assert ConfigKeys().lineNotes is None and ConfigKeys(lineNotes=False).lineNotes is False
+
+
+def test_redoing_a_lesson_after_finishing_it_in_the_same_run_drops_the_notes(rig, state):  # noqa: F811
+    graph = {"lesson": {"id": "lesson-redo", "title": "T", "goal": "g"}, "steps": [{"id": "s1", "title": "x"}]}
+    rig.s.graph = graph
+    assert _payload(rig)["lineNotes"] == NOTES  # first run: not finished
+    store.record_completed(graph)
+    import asyncio
+
+    asyncio.new_event_loop().run_until_complete(rig.s.load_graph(graph))  # the learner starts the same lesson again
+    assert "lineNotes" not in _payload(rig)
