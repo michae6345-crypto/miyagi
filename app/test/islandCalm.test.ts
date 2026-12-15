@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
-import { closedHeight, planRows, SHORT_WORDS, shortLine } from '../src/renderer/src/features/overview/calm'
+import { closedHeight, ideas, planRows, SHORT_WORDS, shortLine } from '../src/renderer/src/features/overview/calm'
 
 const words = (s: string): number => s.replace(/…$/, '').split(/\s+/).filter(Boolean).length
 
@@ -31,6 +31,42 @@ describe('shortLine', () => {
   test('code marks are dropped and a list gives its first item', () => {
     assert.deepEqual(shortLine('Call `print` here.'), { line: 'Call print here.', more: false })
     assert.deepEqual(shortLine('- open the file\n- type the line'), { line: 'open the file', more: true })
+  })
+})
+
+describe('ideas: one idea per piece (Eyuel, Dec 7, MIC-168)', () => {
+  test('a long sentence is cut at its commas into short clauses', () => {
+    const t = 'Read input.txt, build a vocabulary of its unique characters, map each one to an integer, and encode the whole text as one long tensor of token ids.'
+    assert.deepEqual(ideas(t), [
+      'Read input.txt, build a vocabulary of its unique characters.',
+      'Map each one to an integer.',
+      'Encode the whole text as one long tensor of token ids.'
+    ])
+    for (const i of ideas(t)) assert.ok(words(i) <= SHORT_WORDS, i)
+  })
+
+  test('every sentence and list item is its own idea', () => {
+    assert.deepEqual(ideas('Make a new cell. Then type the import and run it.'), ['Make a new cell.', 'Then type the import and run it.'])
+    assert.deepEqual(ideas('- open the file\n- type the line'), ['open the file', 'type the line'])
+  })
+
+  test('a short sentence stays whole, commas and all', () => {
+    assert.deepEqual(ideas('Keys, queries and values.'), ['Keys, queries and values.'])
+  })
+
+  test('never cut inside code, brackets or a number', () => {
+    const r = ideas('Call `foo(a, b, c)` with three arguments, then print the result and check it equals 1,000 exactly as expected.')
+    assert.deepEqual(r, ['Call `foo(a, b, c)` with three arguments.', 'Print the result and check it equals 1,000 exactly as expected.'])
+  })
+
+  test('code that starts a clause keeps its case', () => {
+    const r = ideas('Scale both image sets to values between zero and one, x_train first and then x_test, before the model sees them.')
+    assert.ok(r.every((x) => !/^X_/.test(x)), JSON.stringify(r))
+  })
+
+  test('empty text: no ideas', () => {
+    assert.deepEqual(ideas(''), [])
+    assert.deepEqual(ideas(undefined), [])
   })
 })
 
@@ -101,10 +137,12 @@ describe('closedHeight: the hover card is measured closed', () => {
 describe('island surfaces stay calm', () => {
   const src = (p: string): string => readFileSync(new URL(`../src/renderer/src/features/${p}`, import.meta.url), 'utf8')
 
-  test('the hover step card shows a glance line and folds the rest', () => {
+  test('the hover step card shows one idea at a time and folds the plan (MIC-168)', () => {
     const lines = src('overview/Lines.tsx')
-    assert.match(lines, /<GlanceLine/)
-    assert.match(lines, /<AllSteps>/)
+    assert.match(lines, /ideas\(text\)/)
+    assert.match(lines, /data-part="idea-pager"/)
+    assert.match(lines, /<AllSteps \/>/)
+    assert.doesNotMatch(lines, /FullText/)
   })
 
   test('the "Before you start" sheet keeps its sections behind "All steps"', () => {
