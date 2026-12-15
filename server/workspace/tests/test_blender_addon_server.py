@@ -901,3 +901,81 @@ def test_manifest_passes_blenders_own_check():
                          capture_output=True, text=True, timeout=60, env=env, check=False)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "Success" in out.stdout
+
+
+# ------------------------------------------------------------------ latency: dump only on change
+
+
+def _handlers(bpy):
+    bpy.app.handlers = SimpleNamespace(**{n: [] for n in ("depsgraph_update_post", "frame_change_post", "undo_post",
+                                                            "redo_post", "load_post")})
+    return bpy.app.handlers
+
+
+def _state_dump(server):
+    return handle_with_pump(server, "/state")[1]["dump"]
+
+
+def test_dump_is_served_from_cache_until_a_change_handler_fires(server, bpy, dumps):
+    h = _handlers(bpy)
+    assert server.install_handlers() and all(server.mark_dirty in lst for lst in vars(h).values())
+    _state_dump(server)
+    _state_dump(server)
+    _state_dump(server)
+    assert len(dumps) == 1  # one read of the scene for three /state
+    h.depsgraph_update_post[0](None)  # the scene changed
+    _state_dump(server)
+    assert len(dumps) == 2
+    for name in ("frame_change_post", "undo_post", "redo_post", "load_post"):
+        getattr(h, name)[0]()
+        _state_dump(server)
+    assert len(dumps) == 6
+    server.remove_handlers()
+    assert not any(vars(h).values())
+
+
+def test_without_handlers_every_state_rebuilds(server, bpy, dumps):  # no bpy.app.handlers (this fake): never cached
+    assert server.install_handlers() is False
+    _state_dump(server)
+    _state_dump(server)
+    assert len(dumps) == 2
+
+
+def test_edit_mode_is_never_cached(server, bpy, dumps):
+    _handlers(bpy)
+    server.install_handlers()
+    bpy.context.mode = "EDIT_MESH"  # not "EDIT": Blender's names are EDIT_MESH ...
+    _state_dump(server)
+    bpy.context.mode = "EDIT"
+    _state_dump(server)
+    _state_dump(server)
+    assert len(dumps) == 3
+    bpy.context.mode = "OBJECT"  # leaving Edit Mode: a fresh read, then cached again
+    _state_dump(server)
+    _state_dump(server)
+    assert len(dumps) == 4
+
+
+def test_mode_change_and_age_rebuild_and_volatile_fields_stay_fresh(server, bpy, monkeypatch):
+    _handlers(bpy)
+    server.install_handlers()
+    n = []
+    mod = types.ModuleType(f"{PKG}.scene_dump")
+
+    def dump(context=None):
+        n.append(1)
+        return {"dump": "dump_scene.py 1", "file": "scene.blend", "is_dirty": True, "mode": context.mode,
+                "objects": [{"name": "Cube"}]}
+
+    mod.dump = dump
+    monkeypatch.setitem(sys.modules, f"{PKG}.scene_dump", mod)
+    first = _state_dump(server)
+    bpy.data.filepath, bpy.data.is_dirty = "/tmp/lesson/other.blend", False  # saved as: no depsgraph update
+    again = _state_dump(server)
+    assert len(n) == 1 and first["is_dirty"] is True
+    assert again["file"] == "other.blend" and again["is_dirty"] is False and again["objects"] == first["objects"]
+    bpy.context.mode = "SCULPT"
+    assert _state_dump(server)["mode"] == "SCULPT" and len(n) == 2
+    monkeypatch.setattr(server, "DUMP_MAX_AGE_S", 0.0)  # a change no handler reports: the age bounds it
+    _state_dump(server)
+    assert len(n) == 3

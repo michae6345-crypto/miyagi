@@ -69,6 +69,18 @@ _op_seen: list[tuple[int, str]] = []  # the previous poll's (as_pointer, bl_idna
 _last_ops_poll = 0.0
 _tokens: tuple[float, str, list[str]] = (0.0, "", [])
 
+# Dump only on change: Blender's change handlers (depsgraph_update_post, frame_change_post, undo / redo / load_post)
+# bump _dump_gen; /state serves the cached dump while the generation, the mode and the age all still match, and
+# rebuilds it otherwise. Never cached: Edit Mode (its edits live in the edit mesh, synced on every read), or when
+# the handlers are not installed (then nothing says what changed). DUMP_MAX_AGE_S is the safety net for what no
+# handler reports (an image loaded from disk).
+DUMP_MAX_AGE_S = 5.0
+_HANDLER_NAMES = ("depsgraph_update_post", "frame_change_post", "undo_post", "redo_post", "load_post")
+_dump_gen = 0
+_dump_cache: tuple[int, float, str, dict] | None = None  # (generation, built at, mode, the dump)
+_handlers_on = False
+_dump_stats = {"built": 0, "served": 0}
+
 
 # ------------------------------------------------------------------ ports
 
@@ -236,6 +248,70 @@ def _refresh_cache() -> None:
     _cache["file"] = str(getattr(bpy.data, "filepath", "") or "")
 
 
+def mark_dirty(*_args) -> None:
+    """A Blender change handler: the scene may have changed, the next /state rebuilds its dump. Never raises."""
+    global _dump_gen
+    _dump_gen += 1
+
+
+def install_handlers() -> bool:
+    """Register mark_dirty on Blender's change handlers. -> True when all of them took (cached dumps are served only
+    then). No bpy / no handler lists (tests): False, and every /state rebuilds."""
+    global _handlers_on
+    try:
+        import bpy
+
+        lists = [getattr(bpy.app.handlers, n) for n in _HANDLER_NAMES]
+        for lst in lists:
+            if mark_dirty not in lst:
+                lst.append(mark_dirty)
+    except Exception:  # noqa: BLE001 - no bpy: serve uncached
+        _handlers_on = False
+        return False
+    _handlers_on = True
+    mark_dirty()
+    return True
+
+
+def remove_handlers() -> None:
+    global _handlers_on, _dump_cache
+    _handlers_on, _dump_cache = False, None
+    try:
+        import bpy
+
+        for n in _HANDLER_NAMES:
+            lst = getattr(bpy.app.handlers, n)
+            while mark_dirty in lst:
+                lst.remove(mark_dirty)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _dump_now(ctx) -> dict:
+    """The scene dump: the cached one while nothing changed (see the top), else a fresh read. The fields that move
+    without a scene change (the file's name, unsaved, the mode, the Blender version) are always read fresh."""
+    global _dump_cache
+    import bpy
+
+    mode = str(getattr(ctx, "mode", "") or "OBJECT")
+    now = time.monotonic()
+    hit = _dump_cache
+    if _handlers_on and mode != "EDIT" and hit is not None and hit[0] == _dump_gen and hit[2] == mode \
+            and now - hit[1] < DUMP_MAX_AGE_S:
+        _dump_stats["served"] += 1
+        doc = dict(hit[3])
+        fresh = {"file": os.path.basename(str(getattr(bpy.data, "filepath", "") or "")),
+                 "is_dirty": bool(getattr(bpy.data, "is_dirty", False)), "mode": mode,
+                 "blender": str(getattr(bpy.app, "version_string", "") or "")}
+        doc.update({k: v for k, v in fresh.items() if k in doc})
+        return doc
+    gen = _dump_gen  # read before the dump: a change during it leaves the cache already stale
+    doc = _scene_dump().dump(ctx)
+    _dump_stats["built"] += 1
+    _dump_cache = (gen, now, mode, doc) if _handlers_on and mode != "EDIT" and isinstance(doc, dict) else None
+    return doc
+
+
 def _selected_names(view_layer) -> list[str]:
     out = []
     for ob in getattr(view_layer, "objects", None) or []:
@@ -265,7 +341,7 @@ def state_payload() -> dict:
         "active": active.name if active is not None else None,
         "selected": _selected_names(view_layer),
         "frame_current": int(getattr(scene, "frame_current", 0) or 0),
-        "dump": _scene_dump().dump(ctx),
+        "dump": _dump_now(ctx),
     }
 
 
@@ -640,6 +716,7 @@ def start(port: int | None = None) -> int:
             _httpd, _port = srv, int(srv.server_address[1])
             _thread = threading.Thread(target=srv.serve_forever, name="miyagi-bridge", daemon=True)
             _thread.start()
+            install_handlers()
             return _port
     return 0
 
@@ -648,6 +725,7 @@ def stop() -> None:
     """Stop serving and answer every waiting job busy."""
     global _httpd, _thread, _port
     srv, _httpd, _thread, _port = _httpd, None, None, 0
+    remove_handlers()
     if srv is not None:
         srv.shutdown()
         srv.server_close()
