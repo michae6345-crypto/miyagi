@@ -7,6 +7,7 @@
 - Every change goes on its own branch, with a PR into `main`.
 - One feature per PR. Unrelated changes go in separate PRs.
 - Branch off the latest `origin/main`.
+- Delete your branch once its PR merges. Close a draft you've abandoned, with a one-line reason. Never delete someone else's branch without asking. See `docs/WORKFLOW.md`, "Keeping branches and PRs tidy".
 
 ## Test before review
 - Run `tools/test-pr.sh <PR number>`. It merges your PR onto the latest `main` in a fresh worktree, then runs the typecheck and the app, engine and vscode-ext tests.

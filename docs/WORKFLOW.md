@@ -10,7 +10,21 @@ explains them. The map of the system is [ARCHITECTURE.md](ARCHITECTURE.md).
   - `adrian/<feature>`: Adrian and his Claude sessions.
   - `michael/app-<feature>`: Michael's app work. `michael/<topic>` for anything else (`michael/dev-process`).
   - `claude/eng-<name>`: a Claude lane on the engine or the cloud (`claude/eng-proxy-ratelimit`).
+  - `claude/<auto-name>`: a branch a Claude session named for itself (`claude/magical-brown-1192fx`). Its PR's
+    author says whose it is.
 - Never push to `main`. Never push to `claude/eng-proxy`: every push there deploys the production cloud.
+
+## Keeping branches and PRs tidy
+
+The repo had about 690 branches and 30 open PRs by early December, most of them merged or abandoned. Keep it small:
+- **Delete your branch once its PR merges.** GitHub's "Delete branch" button on the merged PR does it. Long-lived
+  branches are only `main`, `claude/eng-proxy` and `claude/eng-proxy-next`.
+- **Close a draft you've stopped working on** within two weeks, with one line on why (superseded by #n, landed in
+  #n, dropped). Reopening is one click, and the branch stays until its work is in `main`.
+- **Never delete someone else's branch** without asking them. Adrian's are `adrian/*` and the `claude/*` branches
+  behind his PRs.
+- Before deleting a branch with no PR, check it has nothing that isn't in `main`:
+  `git log origin/main..origin/<branch>` prints nothing.
 
 ## Pull requests
 

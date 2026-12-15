@@ -15,7 +15,7 @@ each step, and coaches you from a pill in the notch.
 | Contract | `shared/contracts/` | The app-engine protocol: `events.ts` and its Python mirror `events.py`. | the header of [events.ts](../shared/contracts/events.ts) |
 | Cloud | `cloud/` on `claude/eng-proxy` | miyagi-cloud on Render: the AI key proxy, install tokens, caps, sign-in link, social. | `cloud/README.md` and `cloud/DEPLOY.md` on that branch |
 | VS Code companion | `vscode-ext/` | A small extension that tells the engine exactly what VS Code has open. | [vscode-ext/README.md](../vscode-ext/README.md) |
-| Blender bridge | `blender-addon/` | An add-on that tells the engine the live Blender scene. | [blender-addon/README.md](../blender-addon/README.md) |
+| Blender bridge | `blender-addon/` | An add-on that tells the engine the live Blender scene. A typed ("Just teach me") lesson for a GUI app like Blender builds with scene checks, no code steps. | [blender-addon/README.md](../blender-addon/README.md) |
 | `tut` CLI | `cli/` | `tut run <cmd>`: runs a training command and streams its metrics to the engine. | [cli/README.md](../cli/README.md) |
 | Web pages | `web/` | Privacy, terms and the download page text. | |
 | Evals, demo | `evals/`, `demo/` | Replay evals of scripted learners; cached demo lessons. | |
