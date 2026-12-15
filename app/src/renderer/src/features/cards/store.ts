@@ -133,7 +133,7 @@ export function act(kind: 'show_me' | 'explain' | 'apply_fix' | 'hint'): void {
 export type CardAction = NonNullable<Payload<'card'>['actions']>[number]
 
 /** Buttons that end the card right away. Every other kind waits for the engine with a spinner on the button. */
-const CLOSE_NOW = new Set<CardAction>(['pick_another', 'skip_setup'])
+const CLOSE_NOW = new Set<CardAction>(['pick_another', 'skip_setup', 'fit_window', 'fit_window_no'])
 /** Buttons that act on one row of the card (install / open a setup item): the card stays, no pending state. */
 const PER_ITEM = new Set<CardAction>(['install', 'open_in_browser'])
 /** Longest a card waits on its pressed button before it closes anyway (the engine may never say "thinking"). */
