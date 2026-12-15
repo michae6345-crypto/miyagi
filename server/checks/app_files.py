@@ -10,6 +10,7 @@ Saved-file readers (level 3: what the learner saved). Each module is pure, stdli
                                                    Premiere .prproj, .edl
     media          server/checks/media.py          an exported .mp4 / .mov / .m4v (duration, size, codecs)
     psd            server/checks/psd.py            Photoshop .psd / .psb (layers)
+    sqlite         server/checks/sqlite_db.py      SQLite .db / .sqlite (tables, rows), .sql (what each query returns)
 
 scan_text(path) is what evaluator.read_for_scan uses: None when no reader claims the file (read as usual). A text file
 reads raw, then "# miyagi view", then the view, so a pattern on the raw text still matches; a binary one (a PSD, a
@@ -42,6 +43,7 @@ _VIEWERS: dict[str, tuple[str, str, str]] = {
     "video_project": ("server.checks.video_project", "", "view"),
     "media": ("server.checks.media", "", "view"),
     "psd": ("server.checks.psd", "", "view"),
+    "sqlite": ("server.checks.sqlite_db", "is_sqlite", "view"),
 }
 
 STATE_FILES: dict[str, str] = {

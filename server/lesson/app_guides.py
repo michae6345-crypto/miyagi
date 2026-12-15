@@ -100,6 +100,30 @@ their most recently changed document, fresh:
   "feature \d+: extrude .*depth", "feature \d+: fillet", "mate .*: revolute". Never an exact size only the video uses
   (precision_checks)."""
 
+SQLITE_GUIDE = r"""
+SQL lessons on a SQLite database file (sqlite3, DB Browser, Python's sqlite3): grade the database and the query files.
+A file_contains check on the database ("shop.db", ".sqlite") reads what is in it now, never its raw pages:
+  database shop.db: 3 tables, 0 views
+  table albums: 12 rows
+  albums columns: id INTEGER primary key, artist_id INTEGER, title TEXT not null, price REAL
+  albums foreign key: artist_id -> artists.id
+  albums row 1: 1 | 3 | Abbey Road | 12.5
+A file_contains check on a query file ("report.sql") reads the file's text, then what each statement returns when run
+(read only) against the database next to it:
+  query 1 columns: title | copies
+  query 1 row 1: Abbey Road | 7
+  query 1: 5 rows
+  query 2: not run, only queries that read run here (UPDATE)
+- One database per lesson: pick one name and use it in every step. Each query goes in its own .sql file in the lesson
+  folder, named for what it answers (prices.sql), and the step's "file" is that .sql file.
+- Steps that create or change data: checks on the database, in `checks`: "^table sales: [1-9]\d* rows",
+  "^albums columns: .*price REAL", "^albums foreign key: artist_id -> artists\.id", "^albums row \d+: .*\| 9\.99".
+  An UPDATE / DELETE step checks the database after it ran (a deleted row is really gone from the view).
+- Query steps: one check on the query text ("JOIN", "GROUP BY") and one on its result, both on the .sql file in
+  `checks`: "^query 1 columns: title \| price$", "^query 1: 5 rows$". Never a value only the video's data has unless
+  the lesson's own steps inserted it."""
+
+
 _GUIDES = (
     (re.compile(r"\bphotoshop\b|\.psd\b", re.I), PSD_GUIDE),
     (re.compile(r"\b(premiere|final cut|davinci|resolve|shotcut|kdenlive|openshot|imovie|video edit\w*)\b", re.I),
@@ -109,6 +133,7 @@ _GUIDES = (
     (re.compile(r"\bgoogle sheets?\b", re.I), SHEETS_GUIDE),
     (re.compile(r"\bnotion\b", re.I), NOTION_GUIDE),
     (re.compile(r"\bonshape\b", re.I), ONSHAPE_GUIDE),
+    (re.compile(r"\b(sql|sqlite3?)\b|\.(db|sqlite3?)\b", re.I), SQLITE_GUIDE),
 )
 
 
