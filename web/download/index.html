@@ -592,15 +592,15 @@ footer a:hover { color: var(--text); }
         <li>
           <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="m10.5 9 4 2-4 2z"/><path d="M8 21h8"/></svg></div>
           <p class="when">First</p>
-          <h3>A short intro</h3>
-          <p>How a lesson works: you ask, miyagi finds a tutorial, you do each step.</p>
+          <h3>Sign in and a few questions</h3>
+          <p>Sign in with Google or go on without an account. Then pick what you want to learn and the apps you use.</p>
         </li>
         <li>
           <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
           <p class="when">Then, about a minute</p>
           <h3>Setup</h3>
-          <p class="v-mac cl-on">Let miyagi see your screen, point at buttons and connect to VS Code. One button each.</p>
-          <p class="v-win cl-on">Connect miyagi to VS Code and check it's ready. One button each.</p>
+          <p class="v-mac cl-on">Let miyagi see your screen and point at buttons, and connect VS Code if you'll write code. One button each.</p>
+          <p class="v-win cl-on">Connect VS Code if you'll write code, and check miyagi is ready. One button each.</p>
           <p class="v-mac cl-off">Let miyagi see your screen, point at buttons and connect to VS Code. After setup, add your Anthropic key in Settings.</p>
           <p class="v-win cl-off">Connect miyagi to VS Code and check it's ready. After setup, add your Anthropic key in Settings.</p>
         </li>
@@ -622,8 +622,8 @@ footer a:hover { color: var(--text); }
         <details>
           <summary>Is it safe to open?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
           <div class="a">
-            <p>Yes. Your computer warns you because miyagi isn't signed by Apple or Microsoft yet. That's on our list.</p>
-            <p>On a Mac, miyagi asks for two permissions, <b>Screen Recording</b> and <b>Accessibility</b>, and may ask once to control <b>VS Code</b> so it can open the right file. You can switch any of them off in System Settings at any time. It never uses your camera or microphone.</p>
+            <p>Yes. On a Mac, miyagi asks for two permissions, <b>Screen Recording</b> and <b>Accessibility</b>, and may ask once to control <b>VS Code</b> so it can open the right file. You can switch any of them off in System Settings at any time. It never uses your camera or microphone.</p>
+            <p>Windows may warn you once because miyagi isn't signed by Microsoft yet. That's on our list.</p>
             <div class="sha-wrap" hidden>
               <p>To check your file is the real one, compare its SHA-256:</p>
               <div class="sha"><code id="sha-value"></code><button type="button" id="copy-sha">Copy</button></div>
@@ -631,26 +631,38 @@ footer a:hover { color: var(--text); }
           </div>
         </details>
         <details>
-          <summary>What does it read on my screen?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <summary>What does it see?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
           <div class="a">
-            <p>During a lesson, miyagi looks at your screen to see which step you're on, read your code and its output, and point at the right button.</p>
+            <p>During a lesson, miyagi looks at your screen to see which step you're on, read your code and its output, and point at the right button. In apps it connects to, like VS Code, Blender, Excel and Godot, it reads your saved work directly, so checks are exact.</p>
             <p class="cl-off">Screenshots go straight from your computer to the AI provider, Anthropic, and are used only to guide your lesson. There's no miyagi server in between.</p>
-            <p class="cl-on">Screenshots go to the AI model and are used only to guide your lesson. Our server passes them along and doesn't keep them.</p>
+            <p class="cl-on">Your screen and code go to Anthropic's Claude only to guide your lesson. Our server passes them along and doesn't keep them. Before your first lesson, miyagi shows you this and asks you to agree.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Which apps can it teach?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <div class="a">
+            <p>Code in <b>VS Code</b>, <b>Jupyter</b> and <b>Terminal</b>, 3D in <b>Blender</b>, spreadsheets in <b>Excel</b>, games in <b>Godot</b>, and <b>Docker</b>, <b>Figma</b> and <b>Chrome</b>. Those get checks that read your real work.</p>
+            <p>Many more, like FreeCAD, Fusion, Unity, Xcode, Google Sheets and Arduino, are checked from your screen. The first time you open miyagi, it asks which apps you use and sets up your lessons for them.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Do I need an account?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <div class="a">
+            <p>No. Sign in with Google, or pick <b>Continue without an account</b>. You need to be 13 or older to use miyagi.</p>
           </div>
         </details>
         <details>
           <summary>Does it cost money?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
           <div class="a">
+            <p class="cl-on">No. miyagi is free right now. You don't need an API key.</p>
             <p class="cl-off">miyagi itself is free. For now it uses your own <b>Anthropic API key</b>, and Anthropic bills its use to your account.</p>
-            <p class="cl-off">After setup, add your key in miyagi's <b>Settings</b>. A <b>Gemini key</b> is optional; add it there too to learn from video tutorials.</p>
-            <p class="cl-on">No. miyagi is free right now. You don't need an account or an API key.</p>
-            <p class="cl-on">If you'd rather use your own Anthropic key, you can add it in Settings.</p>
+            <p class="cl-off">After setup, add your key in miyagi's <b>Settings</b>.</p>
           </div>
         </details>
         <details>
-          <summary>Which AI models does it use?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <summary>Which AI does it use?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
           <div class="a">
-            <p><b>Claude</b> by Anthropic builds your lesson, checks each step and answers your questions. <b>Gemini</b> by Google watches video tutorials so miyagi knows what each step shows.</p>
+            <p><b>Claude</b> by Anthropic builds your lesson, checks each step and answers your questions. Like any AI, it can be wrong sometimes.</p>
           </div>
         </details>
         <details>
@@ -658,13 +670,21 @@ footer a:hover { color: var(--text); }
           <div class="a">
             <p><b>Mac:</b> <span data-slot="mac-needs">Apple silicon (M1 or later), macOS 13 or later</span>. To check: Apple menu &gt; About This Mac &gt; Chip.</p>
             <p><b>Windows:</b> <span data-slot="win-needs">64-bit, Windows 10 or 11</span>.</p>
-            <p>miyagi teaches inside <b>VS Code</b>. Setup connects it for you, or links to it if you don't have it yet.</p>
+            <p>And the app you want to learn. Setup connects <b>VS Code</b> when your lessons need code, or links to it if you don't have it yet.</p>
+          </div>
+        </details>
+        <details>
+          <summary>Does it update itself?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
+          <div class="a">
+            <p><b>Mac:</b> yes. miyagi downloads updates in the background and installs them when you quit. You can turn this off in Settings.</p>
+            <p><b>Windows:</b> miyagi tells you when a new version is out. Download it from this page.</p>
           </div>
         </details>
         <details>
           <summary>How do I uninstall it?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary>
           <div class="a">
-            <p><b>Mac:</b> quit miyagi, then drag it from Applications to the Trash. To remove its settings too, delete <code>~/Library/Application Support/miyagi</code> and, in Keychain Access, the item <b>miyagi Safe Storage</b>. The <code>miyagi</code> folder in your home folder holds miyagi's engine and your lessons; it stays until you delete it.</p>
+            <p>To erase everything miyagi keeps, open <b>Settings &gt; Privacy &gt; Delete account</b> first.</p>
+            <p><b>Mac:</b> quit miyagi, then drag it from Applications to the Trash. The <code>miyagi</code> folder in your home folder holds miyagi's engine and your lessons; it stays until you delete it.</p>
             <p><b>Windows:</b> Settings &gt; Apps &gt; Installed apps &gt; miyagi &gt; Uninstall.</p>
           </div>
         </details>
