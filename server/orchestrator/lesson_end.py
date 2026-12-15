@@ -31,6 +31,7 @@ import re
 import time
 from typing import Any
 
+from server.lesson import goalscope
 from server.lesson.skillmap import attach_skill_map
 
 from .card_copy import ran
@@ -316,6 +317,10 @@ def card(s: Any) -> dict:
     if head := mastery_title(out.get("skillMap")):  # the header the app's complete panel draws from the same map
         out["title"] = head
     out["result"] = result(s)  # v2: what the lesson counted (an older app ignores the field)
+    if nxt := goalscope.next_part(lesson):  # MIC-162: a big goal's part 1 of N finished: offer the next part
+        out["nextPart"] = nxt
+        out["actions"] = ["next_part", "end_lesson"]
+        out["setup"]["actionLabels"]["next_part"] = f"Continue with part {nxt['index']}: {nxt['title']}"
     if getattr(s, "app_v2", False) is True:  # a v2 app draws its own completion panel (Prog-Completion)
         out["kind"] = "complete"
     return out

@@ -531,6 +531,8 @@ const ACTION: Partial<Record<CardAction, { label: string; Icon?: LucideIcon; pri
   download: { label: 'Download', Icon: Download },
   undo: { label: 'Undo', Icon: Undo2 },
   end_lesson: { label: 'Start a new lesson' },
+  // A big goal's finished part (the complete panel draws its own button, see complete/Panel.tsx): the engine names it in setup.actionLabels.
+  next_part: { label: 'Continue with next part' },
   skip_setup: { label: 'Skip' },
   open_in_browser: { label: 'Open in browser', Icon: BookOpen },
   // "Couldn't reach Claude" answer card: the engine re-sends the learner's last ask / explain / hint.

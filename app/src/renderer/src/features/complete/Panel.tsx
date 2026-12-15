@@ -49,7 +49,7 @@ import { useOverlayWidth, useSeries } from '../cards/store'
 import { fitLabel, fitsChars, resultLead } from './fit'
 import { lossStat, plain } from './net'
 import { useRoom } from './room'
-import { endLesson, startCached, startLesson, useComplete, type CompleteCard, type LessonResult } from './store'
+import { continueNextPart, endLesson, startCached, startLesson, useComplete, type CompleteCard, type LessonResult } from './store'
 import type { SkillNext } from './types'
 import { fade } from '../../core/ui/motion'
 import { LessonRecap, useLessonRecap } from '../skills/extras/LessonRecap'
@@ -313,9 +313,20 @@ function leadPick(pick: SkillGraphPick | undefined, pickStart: (() => void) | un
   return pick && (pickStart || !next) ? pick : undefined
 }
 
-function Actions({ next, pick, pickStart }: { next?: Next; pick?: SkillGraphPick; pickStart?: () => void }): ReactNode {
+function Actions({ next, pick, pickStart, partLabel }: { next?: Next; pick?: SkillGraphPick; pickStart?: () => void; partLabel?: string }): ReactNode {
   const ending = useComplete((s) => s.ending)
   const cached = useCapability('library.start')
+  if (partLabel)
+    return (
+      <div className="flex items-center gap-[8px]">
+        <div style={{ width: 104 }} className="shrink-0">
+          <QuietButton label="Done" size="lg" block busy={ending} onClick={endLesson} />
+        </div>
+        <div className="min-w-0 flex-1" data-complete-next-part>
+          <FitPrimary label={partLabel} onClick={continueNextPart} />
+        </div>
+      </div>
+    )
   if (pick)
     return (
       <div className="flex items-center gap-[8px]">
@@ -469,7 +480,7 @@ export function CompleteBody({ where }: { where: 'island' | 'panel' }): ReactNod
         )}
       </Middle>
       <motion.div className="shrink-0" {...enter(after + 2)}>
-        <Actions next={next} pick={pick} pickStart={pickStart} />
+        <Actions next={next} pick={pick} pickStart={pickStart} partLabel={card.nextPartLabel} />
       </motion.div>
     </section>
   )

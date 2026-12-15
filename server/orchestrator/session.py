@@ -39,6 +39,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from server.lesson import goalscope  # MIC-162: a big goal's parts
 from . import check_health, config, curated, editor_text, lesson_notebook, missing_module, perf, scene_watch, stage, where_row
 from .context import RunContext, RunInfo, metrics_summary
 from .modules import Modules
@@ -2746,7 +2747,26 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             st.pop("video", None)
         return new
 
-    async def _build_text(self, goal: str) -> None:
+    async def next_part(self) -> None:
+        """Action next_part: the finished lesson's completion card offered the next part of a big goal. It is built as a
+        new lesson in the SAME folder (the learner's code carries over); the earlier parts and the files are its context."""
+        lesson = (self.graph or {}).get("lesson") or {}
+        from . import lesson_end
+
+        nxt = goalscope.next_part(lesson) if lesson_end.finished(self) else None
+        if nxt is None:
+            await self._notice("next_part")
+            return
+        parts = [p for p in lesson["goalParts"] if isinstance(p, dict) and p.get("title")]
+        base = str(lesson.get("goalBase") or lesson.get("goal") or "")
+        part = {"parts": parts, "index": nxt["index"], "base": base, "workdir": lesson.get("workdir")}
+        goal = goalscope.part_goal(base, parts, nxt["index"])
+        await self.end_lesson("new lesson")
+        self.query = goal
+        self.results, self.pending_pick = {}, None
+        await self._run_build("", goal, factory=lambda: self._build_text(goal, part=part))
+
+    async def _build_text(self, goal: str, part: dict | None = None) -> None:
         """E2's build_text_lesson: step 1 arrives first (on_update) and the lesson starts on it; the rest are
         appended (lesson.updated). Same progress / failure handling as a video build, minus the player."""
         self.phase = "building"
@@ -2810,10 +2830,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             # S2 first: the builder adapts the steps to the starter files it finds in the lesson folder
             seed = {"lesson": {"id": "text-" + hashlib.sha1(goal.strip().lower().encode()).hexdigest()[:10],
                                "title": goal, "goal": goal, "mode": "lesson"}, "steps": [], "sources": []}
-            state["folder"] = await asyncio.to_thread(wsmod.prepare, seed, goal)
+            state["folder"] = (part or {}).get("workdir") or await asyncio.to_thread(wsmod.prepare, seed, goal)  # a later part: the same folder
             state["text"] = "Planning your lesson"
             graph = await self.m.build_text_lesson(goal, state["folder"] or wsmod.build_workdir("", goal),
-                                                   on_update=on_update, on_progress=on_progress)
+                                                   on_update=on_update, on_progress=on_progress,
+                                                   **({"part": part} if part else {}))
             if state["loaded"]:
                 await self._extend_lesson(self._as_text_lesson(graph), True)
             else:
@@ -3965,6 +3986,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if isinstance(lesson.get("goalParts"), list) and len(lesson["goalParts"]) >= 2:  # MIC-162: a goal bigger than one lesson (graph key goalParts: `parts` is the lazy video-parts dict)
             info["parts"] = [{k: p[k] for k in ("title", "summary") if isinstance(p.get(k), str) and p[k]}
                              for p in lesson["goalParts"] if isinstance(p, dict) and p.get("title")]
+            info["partIndex"] = goalscope.part_index(lesson)  # which part this lesson is (1-based)
         for k in ("build", "flow", "prerequisites", "learnFirst"):  # learn-anything screens (drawer v2, "Before you start")
             if lesson.get(k):
                 info[k] = lesson[k]
@@ -6408,6 +6430,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if kind == "end_lesson":  # the resume card's "Start a new lesson"
             await self.end_lesson("end_lesson")
             return
+        if kind == "next_part":  # the completion card's "Continue with part 2: <title>" (MIC-162 follow-up)
+            await self.next_part()
+            return
         if kind == "build":  # preflight card: build the picked video
             await self._build_pick()
             return
@@ -6507,6 +6532,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         "check_step": ("Not yet", "The checks haven't passed yet."),
         "show_me": ("Nothing to point at", "I can't find this step's spot on your screen yet."),
         "apply_fix": ("No fix to apply", "There's no fix for this step yet. Try a hint."),
+        "next_part": ("No next part", "This lesson has no part after it."),
         "diagram": ("No diagram", "The lesson changed while I was drawing. Press Diagram again."),
     }
 
