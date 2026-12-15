@@ -537,6 +537,9 @@ const ACTION: Partial<Record<CardAction, { label: string; Icon?: LucideIcon; pri
   open_in_browser: { label: 'Open in browser', Icon: BookOpen },
   // "Couldn't reach Claude" answer card: the engine re-sends the learner's last ask / explain / hint.
   retry: { label: 'Try again', Icon: RotateCcw },
+  // "Put VS Code beside the panel?" (engine resnap): the engine moves nothing until the learner presses the first.
+  fit_window: { label: 'Fit it beside', primary: true },
+  fit_window_no: { label: 'Not now' },
   // Judge "Not yet" card: the same Explain / Hint / Show me as the off-track card (drawn as OptionButtons in CardActions).
   explain: { label: 'Explain' },
   hint: { label: 'Hint' },

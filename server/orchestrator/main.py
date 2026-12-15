@@ -1020,6 +1020,7 @@ class Engine:
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
         caps.append("card.shown")  # E14: the app says which card is really on screen (Session.card_seen); the app sends it only when listed here
         caps.append("next_part")  # MIC-162: action next_part (the completion card's "Continue with part 2"); card.nextPart names it
+        caps.append("fit_window")  # Dec 14: action fit_window = layout.fit (and the "Put VS Code beside the panel?" card)
         caps.append("goto_step")  # MIC-158: action goto_step (the panel's Next after Back); the app sends it only when listed here
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
