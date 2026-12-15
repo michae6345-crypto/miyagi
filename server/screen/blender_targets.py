@@ -31,7 +31,8 @@ MIN_FUZZY = 80.0             # a header menu read almost right
 MIN_FUZZY_ITEM = 88.0        # an open menu's item: "Light" (the Outliner) must never pass for "Right"
 MENU_W = 340.0               # an open menu's item sits this close to the click before it (screen points)
 TOP_MENUS = frozenset({"file", "edit", "render", "window", "help"})
-_ITEM = r"[A-Z0-9][\w&/.-]*(?:[ \t]+(?!then\b|and\b|menu\b|in\b|from\b|to\b)[A-Z0-9][\w&/.-]*){0,4}"
+# one menu item's name; "to" / "as" only inside one ("Align Active Camera to View", "Set Active Object as Camera")
+_ITEM = r"[A-Z0-9][\w&/.-]*(?:[ \t]+(?:(?:to|as)[ \t]+)?[A-Z0-9][\w&/.-]*){0,5}"
 _ARROW = re.compile(rf"(?<![\w>])({_ITEM})((?:[ \t]*(?:>|→|›|»)[ \t]*{_ITEM})+)")
 _THEN = re.compile(rf"\b(?i:click|choose|open|pick|select)[ \t]+(?i:the[ \t]+)?({_ITEM})(?:[ \t]+(?i:menu))?"
                    rf"((?:,?[ \t]+(?i:then|and then)[ \t]+(?:(?i:click|choose|pick|select)[ \t]+)?{_ITEM})*)")

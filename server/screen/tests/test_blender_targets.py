@@ -82,6 +82,9 @@ def test_a_where_question_is_not_taken_over():
     ("Click Object, then Shade Smooth.", ("Object", "Shade Smooth")),
     ("Click the Add menu, then choose Mesh, then UV Sphere.", ("Add", "Mesh", "UV Sphere")),
     ("Open View and look around.", ()), ("Click the Material tab.", ()), ("Click New, then Base Color.", ()),
+    ("Click View, then Align View, then Align Active Camera to View.",
+     ("View", "Align View", "Align Active Camera to View")),
+    ("Click the mode menu, then choose Edit Mode.", ("Mode", "Edit Mode")),
     ("Click Render, then Render Image.", ("Render", "Render Image"))])
 def test_menu_path(words, path):
     assert B.menu_path(words) == path
