@@ -373,7 +373,6 @@ def cached_system(system: "str | tuple[str, ...]") -> list[dict] | str:
 
 
 async def _call_once(mid: str, system: "str | tuple[str, ...]", prompt: "str | list[dict]", *, effort: str, schema: dict | None):
-    global _fast_ok
     output_config: dict = {"effort": effort}
     if schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": strict_schema(schema)}
@@ -394,48 +393,79 @@ async def _call_once(mid: str, system: "str | tuple[str, ...]", prompt: "str | l
     fast = _use_fast() and mid.startswith("claude-opus-5-5")
     if refused := _refused_now():  # 451 this run, or today's limit / paused / not verified: the same answer, no call
         raise CloudRefusal(refused)
-    api = client().beta.messages if "betas" in kwargs else client().messages
-    try:
+
+    async def send(kw: dict):
+        global _fast_ok
+        api = client().beta.messages if "betas" in kw else client().messages
         try:
-            async with api.stream(**kwargs, **({"speed": "fast"} if fast else {})) as stream:
-                msg = await stream.get_final_message()
-        except (anthropic.RateLimitError, anthropic.BadRequestError) as e:
-            if not fast or (isinstance(e, anthropic.BadRequestError) and "speed" not in str(e).lower() and "fast" not in str(e).lower()):
-                raise
-            _fast_ok = False  # fast mode has its own rate limit; fall back to standard speed
-            log.warning("fast mode unavailable (%s); using standard speed", str(e)[:120])
-            async with api.stream(**kwargs) as stream:
-                msg = await stream.get_final_message()
-    except anthropic.RateLimitError as e:
-        _cloud_fail(e)
-        ra = None
-        try:
-            ra = float(e.response.headers.get("retry-after"))
-        except (AttributeError, TypeError, ValueError):
-            pass
-        raise _RateLimited(str(e)[:200], ra) from e
-    except anthropic.AuthenticationError as e:
-        _cloud_fail(e)
-        raise RuntimeError(f"Anthropic rejected the API key: {e}") from e
-    except anthropic.BadRequestError as e:
-        msg_l = str(e).lower()
-        if schema is not None and "schema" in msg_l and ("too complex" in msg_l or "too many" in msg_l or "contains too" in msg_l):
-            raise _SchemaTooComplex from e
-        raise RuntimeError(f"Claude call failed (400): {str(e)[:300]}") from e
-    except anthropic.APIStatusError as e:  # 4xx/5xx after the SDK's own retries
-        _cloud_fail(e)
-        raise RuntimeError(f"Claude call failed ({e.status_code}): {str(e)[:300]}") from e
-    except anthropic.APIConnectionError as e:  # (APITimeoutError too) after the SDK's own retries
-        log.warning("Claude unreachable: %s", str(e)[:200])
-        raise ClaudeOffline(type(e).__name__) from e
+            try:
+                async with api.stream(**kw, **({"speed": "fast"} if fast else {})) as stream:
+                    msg = await stream.get_final_message()
+            except (anthropic.RateLimitError, anthropic.BadRequestError) as e:
+                if not fast or (isinstance(e, anthropic.BadRequestError) and "speed" not in str(e).lower() and "fast" not in str(e).lower()):
+                    raise
+                _fast_ok = False  # fast mode has its own rate limit; fall back to standard speed
+                log.warning("fast mode unavailable (%s); using standard speed", str(e)[:120])
+                async with api.stream(**kw) as stream:
+                    msg = await stream.get_final_message()
+        except anthropic.RateLimitError as e:
+            _cloud_fail(e)
+            ra = None
+            try:
+                ra = float(e.response.headers.get("retry-after"))
+            except (AttributeError, TypeError, ValueError):
+                pass
+            raise _RateLimited(str(e)[:200], ra) from e
+        except anthropic.AuthenticationError as e:
+            _cloud_fail(e)
+            raise RuntimeError(f"Anthropic rejected the API key: {e}") from e
+        except anthropic.BadRequestError as e:
+            msg_l = str(e).lower()
+            if schema is not None and "schema" in msg_l and ("too complex" in msg_l or "too many" in msg_l or "contains too" in msg_l):
+                raise _SchemaTooComplex from e
+            raise RuntimeError(f"Claude call failed (400): {str(e)[:300]}") from e
+        except anthropic.APIStatusError as e:  # 4xx/5xx after the SDK's own retries
+            _cloud_fail(e)
+            raise RuntimeError(f"Claude call failed ({e.status_code}): {str(e)[:300]}") from e
+        except anthropic.APIConnectionError as e:  # (APITimeoutError too) after the SDK's own retries
+            log.warning("Claude unreachable: %s", str(e)[:200])
+            raise ClaudeOffline(type(e).__name__) from e
+        return msg
+
+    msg = await send(kwargs)
     # tokens, cache reads/writes and dollars into the build + session tallies; logs the cache hit rate
     cost.record_usage(getattr(msg, "model", None) or mid, getattr(msg, "usage", None) or {},
                       label="claude" + (" fast" if fast else ""))
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {getattr(msg, 'stop_details', None)}")
+    if msg.stop_reason == "max_tokens" and (off := _thinking_off(mid)) is not None:
+        # Thinking used up the output budget before the answer was done. Through the miyagi cloud every call is capped
+        # at MAX_TOKENS_CAP (4096 today), thinking included, so an ambitious goal ("an encryption scheme from
+        # Plato's ideas") thought itself out of room on the plan call, failed again on the escalation (Sonnet too:
+        # the cloud has no Opus) and the build died. Once more with thinking off: the whole budget goes to the JSON.
+        log.info("%s hit max_tokens while thinking; retrying once with thinking off", mid)
+        kw2 = {k: v for k, v in kwargs.items() if k not in ("betas", "fallbacks")}  # no Sonnet 5 rerun of this shape
+        kw2["thinking"] = off
+        fast = False
+        msg = await send(kw2)
+        cost.record_usage(getattr(msg, "model", None) or mid, getattr(msg, "usage", None) or {}, label="claude no-think")
+        if msg.stop_reason == "refusal":
+            raise RuntimeError(f"Claude declined: {getattr(msg, 'stop_details', None)}")
     if msg.stop_reason == "max_tokens":
         raise RuntimeError("Claude output hit max_tokens (incomplete JSON)")
     return msg, next((b.text for b in msg.content if b.type == "text"), "")
+
+
+def _thinking_off(mid: str) -> dict | None:
+    """The `thinking` value that turns thinking off on `mid`, or None where it can't be (Opus 5.5, Fable).
+    Sonnet 5.5 refuses {"type": "disabled"} (400) and takes {"type": "between_tools"} instead (effort high or below:
+    lesson calls use low / medium); Haiku 5.5 takes "disabled" at effort high or below."""
+    m = (mid or "").lower()
+    if m.startswith("claude-sonnet-5-5"):
+        return {"type": "between_tools"}
+    if m.startswith("claude-haiku") or m.startswith("claude-sonnet"):
+        return {"type": "disabled"}
+    return None
 
 
 class _SchemaTooComplex(Exception):

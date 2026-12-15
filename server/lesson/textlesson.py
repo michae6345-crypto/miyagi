@@ -166,6 +166,17 @@ terminal-only step. libraries: what the lesson uses, with current major versions
 The lesson title (top-level title): sentence case, <= 6 words: capitalize only the first word and proper nouns, and
 keep proper nouns and product names as they are spelled ("Make a Discord bot", "Build a Python calculator",
 "Pay with Stripe in Next.js")."""
+# SCOPE_RULES (Dec 12): loosely worded or original goals, beside goalscope.PARTS_RULE (big goals in parts). Philo's
+# "a really complicated encryption thing based on Plato" names no tutorial that exists: say which reading is taught.
+SCOPE_RULES = """Ambitious and original goals are welcome; never refuse one or swap it for something easier and unrelated.
+- A loosely worded or invented idea ("an encryption thing based on Plato", "a chess bot that plays like me"): pick
+  the most plausible concrete reading, build it from simple, standard parts the learner can follow (here: a
+  substitution or transposition cipher keyed by a passage of Plato), and say that reading in the overview and title.
+- Hard math or algorithms: one idea per step, small numbers first, plain Python before any library; a security
+  topic is taught for learning, with a one-line note in a step's why when real use needs a vetted library.
+
+"""
+
 PLAN_PROMPT = """Learner's goal: {goal}
 
 The learner's project folder (starter files from their workspace):
@@ -173,7 +184,7 @@ The learner's project folder (starter files from their workspace):
 
 Plan a hands-on lesson of 3-8 steps that reaches the goal from this starting point. """ + goalscope.PARTS_RULE + """
 
-""" + PLAN_RULES
+""" + SCOPE_RULES + PLAN_RULES
 
 # STEP_HEAD: the same for every step of a build (goal, outline, project folder, research notes, fixed rules), so it is
 # the cached part of the user message. STEP_BODY changes per step. Anything volatile belongs in STEP_BODY.
