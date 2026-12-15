@@ -7,10 +7,9 @@ name: app-visual
 # Intended UI change: the run fails on the diff, then re-shoots what differed and uploads app-visual-baselines (the full
 # __screenshots__ folder: committed PNGs plus this runner's new ones). Review the report, unzip the artifact over app/e2e/tests/__screenshots__
 # and commit. (workflow_dispatch update=true does the same.)
-# Mac minutes (~15 a run): nightly on main, by hand, or on a PR that carries the `run-ui-tests` label.
+# Mac minutes (~19 billed a run, the costliest job here): by hand, or on a PR that carries the `run-ui-tests` label.
+# No schedule (Dec 8): nightly it was about 60% of the Mac bill.
 on:
-  schedule:
-    - cron: "0 9 * * *" # 09:00 UTC, 1am Pacific, on the default branch (main)
   workflow_dispatch:
     inputs:
       ref:
@@ -26,18 +25,17 @@ on:
     paths: ["app/**", ".github/workflows/app-visual.yml"] # a labeled PR that touches no app file costs nothing
 permissions:
   contents: read
-# One run per branch/PR; a newer one cancels the older. A nightly run gets its own group so it is never cancelled
-# mid-way, and a PR event that will not run (no label) gets its own too, so it never cancels a labeled run.
+# One run per branch/PR; a newer one cancels the older. A PR event that will not run (no label) gets its own group,
+# so it never cancels a labeled run.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{
-      github.event_name == 'schedule' && format('nightly-{0}', github.run_id)
-      || (github.event_name == 'pull_request'
+      (github.event_name == 'pull_request'
           && !((github.event.action == 'labeled' && github.event.label.name == 'run-ui-tests')
                || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'run-ui-tests')))
           && format('skip-{0}', github.run_id))
       || inputs.ref || github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: true
 jobs:
   visual:
     if: >-
@@ -66,7 +64,7 @@ jobs:
       - name: report (expected / actual / diff)
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: app-visual-report, path: app/e2e/playwright-report, retention-days: 14 }
+        with: { name: app-visual-report, path: app/e2e/playwright-report, retention-days: 3 }
       - name: re-shoot as candidate baselines (after a diff)
         if: failure() && !inputs.update
         working-directory: app/e2e
@@ -74,4 +72,4 @@ jobs:
       - name: new baselines
         if: always() && (inputs.update || failure())
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: app-visual-baselines, path: app/e2e/tests/__screenshots__, retention-days: 14 }
+        with: { name: app-visual-baselines, path: app/e2e/tests/__screenshots__, retention-days: 3 }

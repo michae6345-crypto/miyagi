@@ -1,0 +1,3 @@
+# Values checked by hand and not secrets: the value prefix, then why. A real key gets rotated, never listed.
+sk-one-startup-plans  # a news URL slug ("...risk-one-startup-plans-...") in research/launch/privacy-legal/sources/insurance.md
+postgres://tsdbadmin:offline@10.255.255.1  # scripts/rehearse.py: a made-up DSN on an unroutable address, so nothing connects

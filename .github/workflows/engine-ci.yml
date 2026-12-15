@@ -1,13 +1,11 @@
 name: engine-ci
 # The engine (server/) and miyagi-cloud (cloud/) test suites, offline, on PRs and main pushes that touch them.
-# ci.yml runs the wider set (cli, evals, app, gitleaks) on PRs and main; this one is the fast engine-only signal, at the
-# Python the engine ships with (scripts/miyagi-engine.sh: `uv venv --python 3.12`). Lane branches pushed without a PR
-# get no run here: run the engine checks locally before merging (CI.md). The install loop gates on main's run.
+# Main pushes only (and by hand): hourly-ship.sh on Michael's Mac waits for this run on main before it ships. PRs get
+# the same tests from ci.yml's required `server` and `cloud` jobs (Dec 8: one run per PR, not two). At the Python the
+# engine ships with (scripts/miyagi-engine.sh: `uv venv --python 3.12`).
 on:
   push:
     branches: [main]
-    paths: ["server/**", "shared/**", "cloud/**", ".github/workflows/engine-ci.yml"]
-  pull_request:
     paths: ["server/**", "shared/**", "cloud/**", ".github/workflows/engine-ci.yml"]
   workflow_dispatch: {}
 # Read-only token; actions pinned to the commit their major tag pointed at, as in ci.yml.

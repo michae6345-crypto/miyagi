@@ -1,24 +1,67 @@
 name: ci
+# The only workflow on pull_request: the five required checks (server, app, cloud, gitleaks, contract), Linux only.
+# Minutes (Dec 8, Actions billing stopped): `changes` reads the PR's files and each suite runs only when its paths
+# changed; a draft PR runs only gitleaks and contract (the rest run when it is marked ready). A job skipped by `if:`
+# reports success, so all five stay required. No run on a push to main: each push is a PR that was already tested
+# (engine-ci still runs there, for hourly-ship.sh). The Mac jobs run weekly or by hand. See .github/CI.md.
 on:
-  push: { branches: [main] }
-  pull_request: {}
-  # Nightly on main: the only time the two Mac jobs (mac-build, replay-mac) run, besides a manual run.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Weekly on main (Sunday 09:30 UTC): the only time replay-mac runs, besides a manual run.
   schedule:
-    - cron: "30 9 * * *" # 09:30 UTC, 1:30am Pacific, after app-e2e / app-visual
+    - cron: "30 9 * * 0"
   workflow_dispatch: {}
-# Least privilege: no job writes to the repo, so the run's GITHUB_TOKEN can only read it. Actions are pinned to the
-# commit their major tag pointed at (the tag can be moved; the commit cannot). Tools are pinned to a version.
+# Least privilege: no job writes to the repo. pull-requests: read lets `changes` list the PR's files. Actions are pinned
+# to the commit their major tag pointed at (the tag can be moved; the commit cannot). Tools are pinned to a version.
 permissions:
   contents: read
-# One run per workflow and branch/PR: a newer commit cancels the older run, on main too (it is moot once superseded).
-# A nightly or manual run gets its own group, so a push to main never cancels it mid-way.
+  pull-requests: read
+# One run per workflow and branch/PR: a newer commit cancels the older run.
+# A weekly or manual run gets its own group, so nothing cancels it mid-way.
 concurrency:
   group: ${{ github.workflow }}-${{ contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name) && format('solo-{0}', github.run_id) || github.head_ref || github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    # Which suites this run needs. On a weekly or manual run: all of them. On a PR: the ones whose paths it touches,
+    # none on a draft. A PR the API can't list (an error, or 3,000 files or more) runs everything: a skipped job reports
+    # success, so this job must never fail towards skipping.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      server: ${{ steps.f.outputs.server }}
+      app: ${{ steps.f.outputs.app }}
+      cloud: ${{ steps.f.outputs.cloud }}
+    steps:
+      - id: f
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          all() { for k in server app cloud; do echo "$k=$1" >> "$GITHUB_OUTPUT"; done; }
+          if [ "$EVENT" != pull_request ]; then all true; exit 0; fi
+          if [ "$DRAFT" = true ]; then echo "draft PR: only gitleaks and contract"; all false; exit 0; fi
+          if ! gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename' > files.txt; then
+            echo "::warning::could not list the PR's files: running every suite"; all true; exit 0
+          fi
+          echo "$(wc -l < files.txt) files changed"
+          if [ "$(wc -l < files.txt)" -ge 3000 ]; then all true; exit 0; fi
+          hit() { grep -qE "$1" files.txt && echo true || echo false; }
+          wf='^\.github/workflows/ci\.yml$'
+          echo "server=$(hit "^(server|cli|evals|shared|scripts)/|$wf")" >> "$GITHUB_OUTPUT"
+          echo "app=$(hit "^(app|vscode-ext|shared)/|^scripts/check_supabase_keys\.py$|$wf")" >> "$GITHUB_OUTPUT"
+          echo "cloud=$(hit "^cloud/|$wf")" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
   server:
     # The engine (server/), the tut CLI (cli/) and the scripted-learner replay eval (evals/replay), for real (R04).
     # Offline: no API key, no cloud token. A test known to fail carries an xfail marker with its reason, in its file.
+    # Also what engine-ci ran on PRs: the [tiger] extra (psycopg; nothing connects) and the screencapture deselect.
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,7 +74,7 @@ jobs:
             server/pyproject.toml
             cli/pyproject.toml
       - name: install
-        run: pip install -e "server[dev]" -e cli ruff==0.17.6 pytest-timeout==2.4.0
+        run: pip install -e "server[dev,tiger]" -e cli ruff==0.17.6 pytest-timeout==2.4.0
       - name: ruff (syntax errors, undefined names)
         # Ruff's full default set reports ~700 style findings in server/ today. These four classes are bugs, and none is
         # in the tree, so they block.
@@ -55,11 +98,14 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:9
           ALL_PROXY: http://127.0.0.1:9
           NO_PROXY: 127.0.0.1,localhost,::1
-        run: python -m pytest server cli/tests evals/replay -q -p no:cacheprovider --timeout=120 -ra
+        # No model keys, ever. test_screencapture_backend_live takes a real screenshot of the main display: local only.
+        run: >-
+          env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY
+          python -m pytest server cli/tests evals/replay -q -p no:cacheprovider --timeout=120 -ra
+          --deselect server/screen/tests/test_capture.py::test_screencapture_backend_live
   replay-mac:
     # The replay eval on the learner's OS too: macOS's case-insensitive disk is where git-basics misgraded unseen
-    # (Linux CI is case-sensitive). Light: the replay only, offline, no app build. Mac minutes: nightly and manual only
-    # (macos-14 was retired, so on every push it was cancelled before it started and left ci "cancelled" on main).
+    # (Linux CI is case-sensitive). Light: the replay only, offline, no app build. Mac minutes: weekly and manual only.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 15
@@ -82,7 +128,10 @@ jobs:
   cloud:
     # miyagi-cloud as Render installs it (cloud/requirements.txt, Python 3.12 as in render.yaml). cloud/ has no test
     # suite on this branch yet, so this is a smoke: it starts, /healthz answers, and the proxy and admin routes refuse a
-    # request without a token. In process (TestClient): no upstream key, nothing leaves the runner.
+    # request without a token. In process (TestClient): no upstream key, nothing leaves the runner. Then cloud/tests
+    # (what engine-ci's engine-cloud ran on PRs), where the branch has them.
+    needs: changes
+    if: needs.changes.outputs.cloud == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults: { run: { working-directory: cloud } }
@@ -111,18 +160,32 @@ jobs:
               assert c.get("/admin/usage").status_code == 401
           print("cloud smoke: ok")
           EOF
+      - name: install pytest (before the dead proxy below)
+        if: hashFiles('cloud/tests/**/*.py') != ''
+        run: pip install pytest==8.4.2 pytest-timeout==2.4.0
+      - name: pytest cloud/tests
+        if: hashFiles('cloud/tests/**/*.py') != ''
+        env:
+          HTTP_PROXY: http://127.0.0.1:9
+          HTTPS_PROXY: http://127.0.0.1:9
+          ALL_PROXY: http://127.0.0.1:9
+          NO_PROXY: 127.0.0.1,localhost,::1,testserver
+        run: env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY python -m pytest tests -q -p no:cacheprovider --timeout=120 -ra
   app:
     # Typecheck, build, and the app's offline tests and checks for real (R04). The tests fake Electron, Supabase Auth and
     # the cloud (test/setup.mjs, test/harness.ts): nothing leaves the runner but the auth loopback on 127.0.0.1.
+    # Also what app-ci's app-unit ran on PRs: the 60 s per-test timeout and the TAP report guard.
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1" # typecheck, build and the tests never start Electron
     defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: "22", cache: npm, cache-dependency-path: app/package-lock.json }
+        with: { node-version-file: app/.nvmrc, cache: npm, cache-dependency-path: app/package-lock.json } # 22.15+ (test/setup.mjs)
       - name: no secret Supabase keys in app/ or the build env (R46)
         run: python3 ../scripts/check_supabase_keys.py --self-test && python3 ../scripts/check_supabase_keys.py --env .
       - run: npm ci
@@ -130,8 +193,16 @@ jobs:
       - run: npm run build
       - name: no secret Supabase keys in the built app (R46)
         run: python3 ../scripts/check_supabase_keys.py out
-      - name: unit tests (test/*.test.ts)
-        run: node --import tsx --import ./test/setup.mjs --test --test-force-exit test/*.test.ts
+      # spec to the log, TAP to a file for the guard below (app-ci.yml has the why).
+      - name: unit tests (test/*.test.ts, 60 s per test)
+        run: >-
+          node --import tsx --import ./test/setup.mjs --test --test-force-exit --test-timeout=60000
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=tap --test-reporter-destination=test-report.tap
+          test/*.test.ts
+      - name: every test file reported in full
+        if: ${{ !cancelled() }}
+        run: node scripts/check-test-report.mjs test-report.tap 1410
       - name: unit tests next to the code (src/**/*.test.ts)
         run: node --import tsx --test --test-force-exit $(find src -name '*.test.ts' | sort)
       - name: Node checks (src/**/*.check.ts)
@@ -169,43 +240,6 @@ jobs:
       - name: no merge-conflict markers
         run: |
           if git grep -nIE '^(<<<<<<<|>>>>>>>)( |$)'; then echo "merge-conflict markers above"; exit 1; fi
-  mac-build:
-    # A full Electron build (~3 Mac minutes): nightly and manual only, not on every main push. The mac-zip artifact
-    # comes from the latest nightly; run ci by hand (Actions -> ci -> Run workflow) for a fresh one.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: "22" }
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0: bundle-engine.mjs installs the engine's packages with uv
-      - run: |
-          if [ -f app/package.json ]; then
-            # The engine goes inside the app (Resources/engine), as `npm run ship:mac` does: this commit's server/ plus the
-            # installer from claude/distribution (main has no scripts/install.sh yet). localEngine.ts installs it on first launch.
-            git fetch --no-tags --depth=1 origin +refs/heads/claude/distribution:refs/remotes/origin/claude/distribution
-            cd app && npm ci && npm run build --if-present
-            MIYAGI_ENGINE_REF=HEAD MIYAGI_INSTALL_REF=origin/claude/distribution node scripts/bundle-engine.mjs
-            npx electron-builder --mac --dir --publish never
-          else echo "no app yet"; fi
-      - name: no secret Supabase keys in the build env or the built app (R46)
-        run: python3 scripts/check_supabase_keys.py --env app/out
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: hashFiles('app/dist/**') != ''
-        with: { name: mac-app, path: app/dist/mac*/** }
-      # The Mac download on miyagi.study. upload-artifact drops symlinks and the executable bit, so the
-      # raw .app above can't run once downloaded: ad-hoc sign it and zip it with ditto, which keeps both.
-      - name: zip for download
-        if: hashFiles('app/dist/**') != ''
-        continue-on-error: true
-        run: |
-          app_path=$(ls -d app/dist/mac*/Miyagi.app | head -1)
-          echo "engine inside: $(cat "$app_path/Contents/Resources/engine/VERSION" 2>/dev/null || echo none)"
-          codesign --force --deep --sign - "$app_path"
-          ditto -c -k --sequesterRsrc --keepParent "$app_path" app/dist/Miyagi-Mac.zip
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: hashFiles('app/dist/Miyagi-Mac.zip') != ''
-        with: { name: mac-zip, path: app/dist/Miyagi-Mac.zip, compression-level: 0 }
   contract:
     # every event / card kind / card action / action kind in shared/contracts/events.ts must have a handler or label in app/src
     runs-on: ubuntu-latest

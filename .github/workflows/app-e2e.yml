@@ -4,10 +4,10 @@ name: app-e2e
 # Covers Home / Library / Settings, first run, the overlay in the notch, and the sign-in card on a cloud.notice; each
 # test also fails on console errors from our own pages. Electron opens real windows (no headless on macOS): this runs
 # only here, never on a dev Mac. Traces, screenshots and the HTML report are uploaded on failure.
-# Mac minutes: nightly on main, by hand, or on a PR that carries the `run-ui-tests` label (not on every push).
+# Mac minutes: weekly on main (Sunday), by hand, or on a PR that carries the `run-ui-tests` label (not on every push).
 on:
   schedule:
-    - cron: "0 9 * * *" # 09:00 UTC, 1am Pacific, on the default branch (main)
+    - cron: "0 9 * * 0" # Sunday 09:00 UTC, 1am Pacific, on the default branch (main)
   workflow_dispatch:
     inputs:
       ref:
@@ -19,12 +19,12 @@ on:
     paths: ["app/**", ".github/workflows/app-e2e.yml"] # a labeled PR that touches no app file costs nothing
 permissions:
   contents: read
-# One run per branch/PR; a newer one cancels the older. A nightly run gets its own group so it is never cancelled
+# One run per branch/PR; a newer one cancels the older. A weekly run gets its own group so it is never cancelled
 # mid-way, and a PR event that will not run (no label) gets its own too, so it never cancels a labeled run.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{
-      github.event_name == 'schedule' && format('nightly-{0}', github.run_id)
+      github.event_name == 'schedule' && format('weekly-{0}', github.run_id)
       || (github.event_name == 'pull_request'
           && !((github.event.action == 'labeled' && github.event.label.name == 'run-ui-tests')
                || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'run-ui-tests')))
@@ -66,4 +66,4 @@ jobs:
           path: |
             app/e2e/playwright-report-electron
             app/e2e/test-results
-          retention-days: 14
+          retention-days: 3
