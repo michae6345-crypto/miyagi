@@ -160,6 +160,9 @@ jobs:
               assert c.get("/admin/usage").status_code == 401
           print("cloud smoke: ok")
           EOF
+      - name: install pytest (before the dead proxy below)
+        if: hashFiles('cloud/tests/**/*.py') != ''
+        run: pip install pytest==8.4.2 pytest-timeout==2.4.0
       - name: pytest cloud/tests
         if: hashFiles('cloud/tests/**/*.py') != ''
         env:
@@ -167,9 +170,7 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:9
           ALL_PROXY: http://127.0.0.1:9
           NO_PROXY: 127.0.0.1,localhost,::1,testserver
-        run: |
-          pip install pytest==8.4.2 pytest-timeout==2.4.0
-          env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY python -m pytest tests -q -p no:cacheprovider --timeout=120 -ra
+        run: env -u ANTHROPIC_API_KEY -u GEMINI_API_KEY python -m pytest tests -q -p no:cacheprovider --timeout=120 -ra
   app:
     # Typecheck, build, and the app's offline tests and checks for real (R04). The tests fake Electron, Supabase Auth and
     # the cloud (test/setup.mjs, test/harness.ts): nothing leaves the runner but the auth loopback on 127.0.0.1.
