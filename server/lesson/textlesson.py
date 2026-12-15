@@ -28,7 +28,8 @@ import time
 
 from server.untrusted import DATA_RULE, SCAFFOLDERS, strip_injection, wrap, wrap_stable
 
-from . import app_lesson, builder, claude, coverage, cost, gemini, runnames
+from . import app_lesson, builder, claude, coverage, cost, gemini, linenotes, runnames
+from .linenotes import LINE_NOTES_RULE, clean_line_notes
 from .schema import schema_errors
 from .workdir import scan
 
@@ -98,6 +99,10 @@ STEP_SCHEMA = {
             "required": ["file", "match", "caption"]}},
         "hints": {"type": "array", "items": {"type": "string"}},
         "common_mistakes": {"type": "array", "items": {"type": "string"}},
+        "lineNotes": {"type": "array", "items": {"type": "object", "properties": {
+            "line": {"type": "string", "description": "one line of `code`, copied exactly"},
+            "note": {"type": "string", "description": "what this line does, <= 12 words, plain words"}},
+            "required": ["line", "note"]}},
         "shows": {"type": "string", "description": "a run step only: <= 4 words starting with see/watch, what THIS run "
                   "shows that no other run in the lesson does ('see the untrained guesses', 'watch the loss fall'); '' for code"},
     },
@@ -197,6 +202,7 @@ or inside; call only names that exist by now. A step either types code or runs a
 {stack_guide}
 - the step's file already exists (the app creates it, empty, before the step starts): captions and hints never
   ask the learner to create it ("In calculator.py, type ...", never "Create calculator.py and ...");
+""" + LINE_NOTES_RULE + """
 - hints: 2-3, gentlest first; common_mistakes: concrete ones for this step."""
 
 STEP_BODY = """Write step {index}: "{title}". {instructions}
@@ -698,6 +704,8 @@ def _assemble_step(i: int, sp: dict, d: dict) -> dict:
          "explanations": [], "hints": [h for h in d.get("hints") or [] if h], "common_mistakes": [m for m in d.get("common_mistakes") or [] if m]}
     if (d.get("run_command") or "").strip():
         s["run_command"] = d["run_command"].strip()
+    if notes := clean_line_notes(d.get("lineNotes"), s["code"]):
+        s["lineNotes"] = notes  # validated again once the code is sanitised (_finalize)
     for t in s["targets"]:  # the overlay boxes the editor, and the file is what the step edits
         t.setdefault("app", "Code")
         t.setdefault("file", s["file"])
@@ -716,6 +724,8 @@ def _finalize(g: dict, info) -> None:
     builder.normalize_checks(g, info.metrics)
     fixed = builder.repair(g, info)
     g["steps"] = fixed["steps"]
+    for st in g["steps"]:  # the code was cleaned since the notes were written: keep only notes that still fit
+        linenotes.apply_to_step(st)
     for st in g["steps"]:  # a run step always keeps a check on its terminal, even if the model's was too vague
         if _is_run_step(st) and not st.get("checks"):
             from .schema import stack_of, standard_error_pattern

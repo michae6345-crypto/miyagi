@@ -422,7 +422,7 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
       {notYet?.missing ? (
         <MissingBlock key={`missing:${s.id}`} lines={notYet.missing} caption={notYet.fixCaption} />
       ) : (
-        <CodeBlock key={`code:${s.id}`} code={s.code} where={s.where} kind={s.kind} then={s.then} waiting />
+        <CodeBlock key={`code:${s.id}`} code={s.code} where={s.where} kind={s.kind} then={s.then} lineNotes={s.lineNotes} waiting />
       )}
       <div className="flex flex-col gap-[8px]" style={{ padding: '20px 20px 16px' }}>
         {jump && m.done ? (

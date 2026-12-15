@@ -37,6 +37,8 @@ export type Local = {
   confirmSkip: boolean
   /** Lessons: "about N min left" in the steps panel. */
   timeLeft: boolean
+  /** Lessons: a plain-English note under the code for each line (step.started.lineNotes, Eyuel Dec 7). */
+  lineNotes: boolean
 }
 export const DEFAULT_LOCAL: Local = {
   textSize: 'default',
@@ -49,9 +51,10 @@ export const DEFAULT_LOCAL: Local = {
   lineNumbers: false,
   wrapCode: false,
   confirmSkip: false,
-  timeLeft: true
+  timeLeft: true,
+  lineNotes: true
 }
-const FLAGS = ['sidebarCompact', 'sidebarStatus', 'lineNumbers', 'wrapCode', 'confirmSkip', 'timeLeft'] as const
+const FLAGS = ['sidebarCompact', 'sidebarStatus', 'lineNumbers', 'wrapCode', 'confirmSkip', 'timeLeft', 'lineNotes'] as const
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined => ((list as readonly string[]).includes(v as string) ? (v as T) : undefined)
 

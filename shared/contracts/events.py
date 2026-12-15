@@ -387,6 +387,11 @@ class LessonUpdated(_Model):
     parts: PartsProgress | None = None
 
 
+class LineNote(_Model):
+    line: str  # a line of the step's `code`
+    note: str  # what that line does, plain words, <= 12
+
+
 class StepStarted(_Model):
     stepId: str
     index: int
@@ -403,6 +408,7 @@ class StepStarted(_Model):
     replay: bool | None = None  # a reconnect's / restore's replay of the step already running (not a new step)
     where: str | None = None  # v2 (Les-Working): the line above the code ("Type this in the new cell")
     then: str | None = None  # v2: the line under it ("Then run it with the arrow beside the cell.")
+    lineNotes: list[LineNote] | None = None  # what each meaningful line of `code` does (note <= 12 words); absent when turned off / a replayed finished lesson
 
 
 class CheckUpdated(_Model):
@@ -2067,6 +2073,7 @@ class ConfigKeys(_Model):
     tigerUrl: str | None = None
     miyagiToken: str | None = None  # v2: the app's anonymous install token ("mi_...") for the miyagi cloud proxy; memory only
     miyagiCloud: str | None = None  # v2: the cloud proxy's https base URL
+    lineNotes: bool | None = None  # the learner's choice for step.started.lineNotes; None = on, off when replaying a finished lesson
 
 
 class CardShown(_Model):
