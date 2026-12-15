@@ -10,7 +10,9 @@ Saved-file readers (level 3: what the learner saved). Each module is pure, stdli
                                                    Premiere .prproj, .edl
     media          server/checks/media.py          an exported .mp4 / .mov / .m4v (duration, size, codecs)
     psd            server/checks/psd.py            Photoshop .psd / .psb (layers)
-    sqlite         server/checks/sqlite_db.py      SQLite .db / .sqlite (tables, rows), .sql (what each query returns)
+    duckdb         server/checks/duckdb_db.py      DuckDB .duckdb / .ddb (tables, rows) through the duckdb CLI
+    sqlite         server/checks/sqlite_db.py      SQLite .db / .sqlite (tables, rows), .sql (what each query returns on
+                                                   the SQLite or DuckDB database next to it, else the learner's Postgres)
 
 scan_text(path) is what evaluator.read_for_scan uses: None when no reader claims the file (read as usual). A text file
 reads raw, then "# miyagi view", then the view, so a pattern on the raw text still matches; a binary one (a PSD, a
@@ -44,6 +46,7 @@ _VIEWERS: dict[str, tuple[str, str, str]] = {
     "video_project": ("server.checks.video_project", "", "view"),
     "media": ("server.checks.media", "", "view"),
     "psd": ("server.checks.psd", "", "view"),
+    "duckdb": ("server.checks.duckdb_db", "claims", "view"),  # before sqlite: a .db can be DuckDB inside
     "sqlite": ("server.checks.sqlite_db", "is_sqlite", "view"),
 }
 
