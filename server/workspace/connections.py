@@ -9,6 +9,8 @@ Delete my data).
                                    "gid": "0", "added": 1733450000}]},     a sheet shared "Anyone with the link"
       "notion": {"token": "ntn_..."},                                       an internal integration's secret
       "onshape": {"access_key": "...", "secret_key": "..."}                 API keys from the Onshape dev portal
+      "postgres": {"host": "localhost", "port": "5432", "user": "postgres", "password": "...",
+                   "database": "sql_course"}                                the learner's own local Postgres (Dec 15)
     }
 
 get(service) / set_(service, data) / remove(service) never raise. The engine only reads it; secrets in it are never
@@ -25,7 +27,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-SERVICES = ("google_sheets", "notion", "onshape")
+SERVICES = ("google_sheets", "notion", "onshape", "postgres")
 _lock = threading.Lock()
 _SHEET = re.compile(r"^https://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]{20,100})(?:/[^?#]*)?(?:\?[^#]*)?(?:#gid=(\d+))?$")
 
