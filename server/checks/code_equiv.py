@@ -19,6 +19,8 @@ Pure: reads files in the lesson folder, never runs them.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import ast
 import builtins
 import json
@@ -82,6 +84,16 @@ def _names(spec: str) -> list[tuple[str, str]]:
 
 
 def _py_view(text: str) -> str:
+    """_py_view_uncached, remembered for the same text (pure in it; every check of every tick reads the same code)."""
+    return _py_view_cached(text) if len(text) <= 100_000 else _py_view_uncached(text)
+
+
+@lru_cache(maxsize=128)
+def _py_view_cached(text: str) -> str:
+    return _py_view_uncached(text)
+
+
+def _py_view_uncached(text: str) -> str:
     extra: list[str] = []
     body = text
     for m in _PY_FROM.finditer(text):

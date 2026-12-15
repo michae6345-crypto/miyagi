@@ -26,7 +26,7 @@ import { bridge } from '../../bridge'
 import { useKeys } from '../../core/keys'
 import { useLesson, useProgress, useThinking, type Offtrack as OfftrackPayload } from '../../core/lesson'
 import { defineFeature } from '../../core/registry'
-import { usePressed, type ActionKind } from '../../core/shortcuts'
+import { sendAction, usePressed, type ActionKind } from '../../core/shortcuts'
 import { CheckList, CloseButton, CodeText, OptionButton, PrimaryButton, Spinner, StatusDot, StatusGlyph } from '../../core/ui/atoms'
 import { actionTone, color, copy, fill } from '../../core/theme'
 import { isLinkRow, linkRowAct, refusedLink, useDrawer, useRefusedLinks } from '../drawer/store'
@@ -531,10 +531,15 @@ const ACTION: Partial<Record<CardAction, { label: string; Icon?: LucideIcon; pri
   download: { label: 'Download', Icon: Download },
   undo: { label: 'Undo', Icon: Undo2 },
   end_lesson: { label: 'Start a new lesson' },
+  // A big goal's finished part (the complete panel draws its own button, see complete/Panel.tsx): the engine names it in setup.actionLabels.
+  next_part: { label: 'Continue with next part' },
   skip_setup: { label: 'Skip' },
   open_in_browser: { label: 'Open in browser', Icon: BookOpen },
   // "Couldn't reach Claude" answer card: the engine re-sends the learner's last ask / explain / hint.
   retry: { label: 'Try again', Icon: RotateCcw },
+  // "Put VS Code beside the panel?" (engine resnap): the engine moves nothing until the learner presses the first.
+  fit_window: { label: 'Fit it beside', primary: true },
+  fit_window_no: { label: 'Not now' },
   // Judge "Not yet" card: the same Explain / Hint / Show me as the off-track card (drawn as OptionButtons in CardActions).
   explain: { label: 'Explain' },
   hint: { label: 'Hint' },
@@ -933,6 +938,45 @@ function Preflight({ card }: { card: EngineCard }): ReactNode {
         </div>
       )}
       {card.warning && <Note text={card.warning} />}
+      {p?.prerequisites && p.prerequisites.length > 0 && <Prerequisites items={p.prerequisites} />}
+    </div>
+  )
+}
+
+/**
+ * "Good to know first" (2-5 prerequisites the engine picked for this video, none the learner already ticked): a box per
+ * item ("I know this": kept for good, never asked again) and a quiet "Warm up first" that starts a short lesson on it.
+ */
+function Prerequisites({ items }: { items: NonNullable<PreflightInfo['prerequisites']> }): ReactNode {
+  const [ticked, setTicked] = useState<string[]>([])
+  const rows = items.filter((x) => !ticked.includes(x.id))
+  if (rows.length === 0) return null
+  return (
+    <div data-prereqs className="mt-[4px] flex flex-col gap-[2px]">
+      <div style={{ color: color.faint }}>Good to know first</div>
+      {rows.map((x) => (
+        <div key={x.id} className="flex min-h-[26px] items-center gap-[8px]">
+          <button
+            data-hit
+            type="button"
+            aria-label={`I know ${x.title}`}
+            title="I know this"
+            onClick={() => {
+              setTicked((t) => [...t, x.id])
+              sendAction('prereq_known', x.id)
+            }}
+            className="grid h-[16px] w-[16px] shrink-0 place-items-center rounded-[4px]"
+            style={{ border: `1px solid ${color.faint}` }}
+          />
+          <span className="min-w-0 flex-1 truncate" title={x.why}>
+            {x.title}
+            {x.why && <span style={{ color: color.faint }}> · {x.why}</span>}
+          </span>
+          <button data-hit type="button" onClick={() => sendAction('prereq_learn', x.id)} className="shrink-0 text-[12px]" style={{ color: color.label }}>
+            Warm up first
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

@@ -31,6 +31,7 @@ import re
 import time
 from typing import Any
 
+from server.lesson import goalscope
 from server.lesson.skillmap import attach_skill_map
 
 from .card_copy import ran
@@ -46,8 +47,11 @@ END_LABEL = "End lesson"  # the card's button (the app's default label for end_l
 
 def finished(s: Any) -> bool:
     """The lesson ran to its end (its last step passed, nothing more is being built)."""
+    from . import step_regress
+
     return (getattr(s, "phase", None) == "done" and getattr(s, "graph", None) is not None
-            and bool(getattr(s, "passed", False)) and not getattr(s, "waiting_more", False))
+            and bool(getattr(s, "passed", False)) and not getattr(s, "waiting_more", False)
+            and not step_regress.reopened(s))  # a step whose code was deleted again is not done
 
 
 def end_reason(s: Any, reason: str) -> str:
@@ -313,6 +317,10 @@ def card(s: Any) -> dict:
     if head := mastery_title(out.get("skillMap")):  # the header the app's complete panel draws from the same map
         out["title"] = head
     out["result"] = result(s)  # v2: what the lesson counted (an older app ignores the field)
+    if nxt := goalscope.next_part(lesson):  # MIC-162: a big goal's part 1 of N finished: offer the next part
+        out["nextPart"] = nxt
+        out["actions"] = ["next_part", "end_lesson"]
+        out["setup"]["actionLabels"]["next_part"] = f"Continue with part {nxt['index']}: {nxt['title']}"
     if getattr(s, "app_v2", False) is True:  # a v2 app draws its own completion panel (Prog-Completion)
         out["kind"] = "complete"
     return out

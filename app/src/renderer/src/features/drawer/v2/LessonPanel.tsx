@@ -57,6 +57,7 @@ import { goToStep } from './nav'
 import { clampOffset, dragClickGuard, isDrag, HOME, movedRect, ownsPress, setPanelOffset, usePanelOffset, type Offset } from './drag'
 import { handBackAfterCheck } from '../checkFocus'
 import { openPermission } from '../../settings/permissions'
+import { runAction } from '../../onboarding/store'
 import { CompleteBody } from '../../complete/Panel'
 import { useComplete } from '../../complete/store'
 
@@ -336,6 +337,8 @@ const NOT_YET_HELP = {
   onAction: (a: 'apply_fix' | 'run_command') => sendAction(a),
   onFix: (kind: string) => {
     if (kind === 'screen_off') openPermission('screen')
+    // The setup row's own install (onboarding/store.ts): VS Code's CLI adds the bundled companion, no new surface.
+    if (kind === 'vscode_ext') void runAction('install-companion')
   }
 }
 
@@ -422,7 +425,7 @@ function Work({ m, blocked }: { m: PanelModel; blocked: boolean }): ReactNode {
       {notYet?.missing ? (
         <MissingBlock key={`missing:${s.id}`} lines={notYet.missing} caption={notYet.fixCaption} />
       ) : (
-        <CodeBlock key={`code:${s.id}`} code={s.code} where={s.where} kind={s.kind} then={s.then} waiting />
+        <CodeBlock key={`code:${s.id}`} code={s.code} where={s.where} kind={s.kind} then={s.then} lineNotes={s.lineNotes} waiting />
       )}
       <div className="flex flex-col gap-[8px]" style={{ padding: '20px 20px 16px' }}>
         {jump && m.done ? (

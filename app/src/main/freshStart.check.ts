@@ -257,6 +257,11 @@ for (const start of [cmd('learn', { query: 'sin(x)' }), cmd('learn_url', { url: 
   g.command(cmd('action', { kind: 'build' }))
   ok(g.state().pending, 'preflight: Build keeps a lesson on its way')
   ok(g.admit(ready('v')), 'preflight: the built lesson passes')
+  const w = new RunGuard()
+  w.command(cmd('learn_url', { url: 'https://youtu.be/x' }))
+  w.command(cmd('action', { kind: 'prereq_learn', text: 'pandas' }))
+  ok(w.state().pending, 'preflight: Warm up first keeps a lesson on its way')
+  ok(w.admit(ready('v')), 'preflight: the warm-up lesson passes')
 }
 
 /** The kept lesson's events an engine may still send while this run's start is on its way (review round 3). */
