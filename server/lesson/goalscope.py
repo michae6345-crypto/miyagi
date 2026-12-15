@@ -77,18 +77,57 @@ def fit_plan(plan: dict) -> dict:
     return dict(plan, steps=steps[:MAX_STEPS], parts=parts if len(parts) >= 2 else [])
 
 
-def scope_sentence(parts: list[dict]) -> str:
+def scope_sentence(parts: list[dict], index: int = 1) -> str:
     """"This lesson is part 1 of 4: the cipher." ('' for a lesson that is the whole goal)."""
-    if len(parts) < 2:
+    if len(parts) < 2 or not 1 <= index <= len(parts):
         return ""
-    return f"This lesson is part 1 of {len(parts)}: {parts[0]['title']}."
+    return f"This lesson is part {index} of {len(parts)}: {parts[index - 1]['title']}."
 
 
-def with_scope(overview: str, parts: list[dict], limit: int = 60) -> str:
+def with_scope(overview: str, parts: list[dict], limit: int = 60, index: int = 1) -> str:
     """The overview with the scope sentence first, cut to `limit` words on a sentence or word boundary."""
-    scope = scope_sentence(parts)
+    scope = scope_sentence(parts, index)
     if not scope:
         return overview
-    rest = " ".join(re.sub(r"^This lesson is part 1 of \d+:[^.]*\.\s*", "", overview or "").split())
+    rest = " ".join(re.sub(r"^This lesson is part \d+ of \d+:[^.]*\.\s*", "", overview or "").split())
     words = (scope + " " + rest).split()
     return " ".join(words[:limit])
+
+
+# ---------------------------------------------------------------------------------------------- the next part
+# The lesson graph keeps goalParts (the milestones), goalPart (1-based: which one this lesson is) and goalBase (the
+# learner's own goal). All three are lesson keys, so they are saved with the lesson and survive a restart.
+
+
+def part_index(lesson: dict) -> int:
+    """Which part this lesson is (1-based); 1 for a lesson that never said."""
+    n = lesson.get("goalPart")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
+
+
+def next_part(lesson: dict) -> dict | None:
+    """{"index": 2, "total": 4, "title": "the command line"} when a part follows this lesson, else None (the last part,
+    a goal that was one lesson, a lesson with no parts)."""
+    parts = [p for p in lesson.get("goalParts") or [] if isinstance(p, dict) and p.get("title")]
+    i = part_index(lesson)
+    if len(parts) < 2 or i >= len(parts):
+        return None
+    return {"index": i + 1, "total": len(parts), "title": parts[i]["title"]}
+
+
+def part_goal(base: str, parts: list[dict], index: int) -> str:
+    """The goal text a later part is built from: "<goal>, part 2: the command line"."""
+    return f"{base}, part {index}: {parts[index - 1]['title']}"
+
+
+def part_rule(base: str, parts: list[dict], index: int) -> str:
+    """The plan prompt's block for part `index` (>= 2): what is built, what comes, and that the folder is the work so far."""
+    cur = parts[index - 1]
+    done = "; ".join(f"part {i}: {p['title']}" for i, p in enumerate(parts[:index - 1], 1))
+    later = "; ".join(f"part {i}: {p['title']}" for i, p in enumerate(parts[index:], index + 1))
+    return (f"PART {index} OF {len(parts)} (this replaces the scope rule above: do not split the goal again). The whole goal is "
+            f"\"{_clip(base, 60)}\". Already built, and its files are in the project folder above: {done}. Plan ONLY part {index}: "
+            f"{cur['title']}" + (f" ({cur['summary']})" if cur.get("summary") else "") + ". Build on the existing files: never "
+            "recreate or rename them; a step that changes one gives only the new lines, anchored to existing code, or adds a new file. "
+            + (f"Parts still to come (do not build them): {later}. " if later else "This is the last part. ")
+            + "Use 3-8 steps that end in something that runs. `parts` is [] (they are known).")

@@ -41,3 +41,18 @@ def test_overview_starts_with_the_scope_sentence_within_sixty_words():
     out = gs.with_scope("This lesson is part 1 of 9: x. " + "word " * 80, parts)
     assert out.startswith("This lesson is part 1 of 2: the cipher. word") and len(out.split()) == 60
     assert gs.with_scope("Just this.", []) == "Just this."
+
+
+def test_scope_sentence_names_the_part_and_the_next_part_is_found():
+    parts = [{"title": "the cipher"}, {"title": "the CLI"}, {"title": "tests"}]
+    assert gs.scope_sentence(parts, 2) == "This lesson is part 2 of 3: the CLI."
+    assert gs.scope_sentence(parts, 4) == "" and gs.scope_sentence(parts[:1]) == ""
+    assert gs.with_scope("This lesson is part 1 of 3: the cipher. We build it.", parts, index=2).startswith("This lesson is part 2 of 3: the CLI. We build it.")
+    assert gs.next_part({"goalParts": parts}) == {"index": 2, "total": 3, "title": "the CLI"}  # no goalPart: part 1
+    assert gs.next_part({"goalParts": parts, "goalPart": 2}) == {"index": 3, "total": 3, "title": "tests"}
+    assert gs.next_part({"goalParts": parts, "goalPart": 3}) is None
+    assert gs.next_part({"goalParts": parts[:1]}) is None and gs.next_part({}) is None
+    assert gs.part_goal("a project", parts, 2) == "a project, part 2: the CLI"
+    rule = gs.part_rule("a project", parts, 2)
+    assert "PART 2 OF 3" in rule and "part 1: the cipher" in rule and "part 3: tests" in rule and "Plan ONLY part 2" in rule
+    assert "This is the last part" in gs.part_rule("a project", parts, 3)

@@ -355,6 +355,14 @@ class LessonPart(_Model):
     summary: str | None = None
 
 
+class LessonNextPart(_Model):
+    """MIC-162: the part of a big goal that follows a finished lesson (card.nextPart); action next_part builds it."""
+
+    index: int  # 1-based: the part the button starts
+    total: int
+    title: str
+
+
 class LessonInfo(_Model):
     id: str
     title: str
@@ -366,6 +374,7 @@ class LessonInfo(_Model):
     provisional: bool | None = None  # True: a placeholder from the chapter list; a fresh lesson.ready replaces it
     primer: list[PrimerItem] | None = None  # "Before you start": the concepts the steps rely on (lesson mode)
     overview: str | None = None  # "What we're building": the project and the plan in plain words, <= 60 words
+    partIndex: int | None = None  # MIC-162: which of `parts` this lesson is (1-based); 1 when absent
     parts: list[LessonPart] | None = None  # MIC-162: a goal bigger than one lesson: all its parts in order (this lesson is part 1); overview says "This lesson is part 1 of N."
     build: LessonBuild | None = None  # learn-anything: what you'll build + the finished result + minutes
     flow: list[FlowBox] | None = None  # learn-anything: the "How it works" diagram
@@ -987,7 +996,7 @@ class SkillGraphInfo(_Model):
 CardAction = Literal["confirm", "undo", "apply_fix", "open_editor", "resume", "end_lesson", "install", "install_all", "skip_setup",
                      "open_in_browser", "build", "pick_another", "download", "skip_step", "check_step", "use_this_folder", "run_command",
                      "retry", "hint", "show_me", "explain", "have_it", "get_it", "alternative",
-                     "open_in_app"]  # open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
+                     "open_in_app", "next_part"]  # next_part (MIC-162): the complete card's "Continue with part 2: <title>" (label in setup.actionLabels.next_part, card.nextPart). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
 # explain (Nov 25): on a "Not yet" / "Couldn't check" card, action explain (no text). have_it / get_it / alternative (Nov 22): a licensed app row. retry: "Couldn't reach Claude" card -> action retry; hint / show_me: the off-track card's actions, on a judge "Not yet" card
 
 
@@ -1027,6 +1036,7 @@ class Card(_Model):
     fixCaption: str | None = None  # Not yet: what to do about them
     waiting: str | None = None  # footer while the engine waits ("Watching for a kernel to start")
     result: LessonResult | None = None  # kind "complete"
+    nextPart: LessonNextPart | None = None  # MIC-162: the finished lesson is part N of a bigger goal: part N+1 (action next_part); absent on the last part
     checkIssue: CheckIssue | None = None  # Nov 25: what a manual Check couldn't see (blocking: "Couldn't check")
     checkedAt: int | None = None  # Nov 25: epoch ms of the manual Check this card answers
     readFrom: CheckReadFrom | None = None  # Nov 28: a "Not yet": what the check read ("Read nn.py in VS Code")
@@ -1998,7 +2008,7 @@ ActionKind = Literal["back", "goto_step", "explain", "diagram", "show_me", "hint
                      "confirm", "undo", "open_editor", "resume", "end_lesson", "install", "install_all", "skip_setup", "open_in_browser",
                      "build", "pick_another", "download", "skip_step", "check_step", "use_this_folder", "run_command",
                      "retry", "start", "have_it", "get_it", "alternative",
-                     "open_in_app", "setup_retry", "setup_continue", "setup_skip"]  # setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
+                     "open_in_app", "setup_retry", "setup_continue", "setup_skip", "next_part"]  # next_part (MIC-162): see CardAction  # setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
 # goto_step (Dec 6, MIC-158): the lesson panel's Next / "Continue to step N"; text = a stepId the learner already reached
 # have_it / get_it / alternative: a licensed app setup row (text = tool). start: "Start the lesson" on "Before you start" (step 1 waits for it)
 

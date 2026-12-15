@@ -396,21 +396,24 @@ async def research(goal: str) -> dict:
     return {"notes": "\n".join(notes).strip()[:4000], "sources": [{"url": u, "title": t} for u, t in sources.items()]}
 
 
-async def build_text_lesson(goal: str, workdir: str, on_update=None, *, cache: bool = True, refresh: bool = False) -> dict:
+async def build_text_lesson(goal: str, workdir: str, on_update=None, *, cache: bool = True, refresh: bool = False,
+                            part: dict | None = None) -> dict:
     """See module docstring. Returns the complete graph; on_update(graph, complete) gets step 1 first.
-    A fresh cost counter per build; build_cost is emitted however the build ends (ok / failed / cancelled)."""
+    A fresh cost counter per build; build_cost is emitted however the build ends (ok / failed / cancelled).
+    `part` ({"parts": [...], "index": 2, "base": the learner's goal}): build that later part of a big goal (goalscope) in
+    this same folder; `goal` is then goalscope.part_goal(...)."""
     from .builder import _untrusted, _validated_updates  # LLM06: the model's graph is checked like a video lesson's
 
     counter = cost.start()
     with cost.build_scope(counter, kind="text") as scope:
         g = await _build_text_lesson(goal, workdir, _validated_updates(on_update, workdir), counter, cache=cache,
-                                     refresh=refresh)
+                                     refresh=refresh, part=part)
         scope["lesson_id"] = (g.get("lesson") or {}).get("id")
         return _untrusted(g, workdir)
 
 
 async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, *, cache: bool, refresh: bool,
-                             page=None) -> dict:
+                             page=None, part: dict | None = None) -> dict:
     """`page` (pagelesson.PageBuild, lessons from any link): the page's text stands in for the web research, the plan
     follows its sections and each step carries the section it comes from (pageRef). Same calls, models and checks."""
     t0 = time.time()
@@ -448,12 +451,15 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         plan_schema = PLAN_SCHEMA
     else:
         plan_prompt, plan_schema = PLAN_PROMPT.format(goal=goal, workdir=wrap("workdir", summary)), PLAN_SCHEMA
+    part_no = int(part["index"]) if part else 1
+    if part:  # a later part of a big goal: the folder holds the earlier parts' files (in the workdir summary above)
+        plan_prompt += "\n\n" + goalscope.part_rule(part["base"], part["parts"], part_no)
     plan = strip_injection(await claude._generate_json(system, plan_prompt, plan_schema, effort="medium", role="segment",
                                                        check=plan_ok))
     plan = goalscope.fit_plan(plan)  # at most 8 steps (part 1); the milestones of a bigger goal are kept as `parts`
-    parts = plan.get("parts") or []
+    parts = list(part["parts"]) if part else plan.get("parts") or []  # a later part: the parts are already known
     primer = make_primer(plan.get("primer") or [])
-    overview = goalscope.with_scope(_words(plan.get("overview") or "", 60), parts) if parts else _words(plan.get("overview") or "", 60)
+    overview = goalscope.with_scope(_words(plan.get("overview") or "", 60), parts, index=part_no) if parts else _words(plan.get("overview") or "", 60)
     plan_steps = list(plan["steps"])
     # E23: ONE built step per plan step, so the outline is final. An app lesson has no run steps to order or add.
     steps_plan = app_plan_files(plan_steps, app) if app else plan_runs(order_plan(plan_steps))
@@ -493,7 +499,7 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         g = {"lesson": {"id": f"lesson-{key[5:13]}", "title": plan.get("title") or goal, "goal": goal, "workdir": workdir,
                         "libraries": libs, "mode": "lesson", "complete": complete, "builtBy": "claude", "primer": primer,
                         "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:], app=bool(app)),
-                        **({"overview": overview} if overview else {}), **({"goalParts": parts} if parts else {}),
+                        **({"overview": overview} if overview else {}), **({"goalParts": parts, "goalPart": part_no, "goalBase": part["base"] if part else goal} if parts else {}),
                         **{k: v for k, v in needs.items() if v}},
              "sources": [{"id": f"src{i}", "kind": "repo" if "github.com/" in s["url"] else "blog", "title": s["title"][:200], "url": s["url"]}
                          for i, s in enumerate(sources, 1)],
