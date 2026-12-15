@@ -20,3 +20,7 @@ demo/.nn-state/
 auth.bin
 install.bin
 keys.bin
+
+# Claude Code: personal settings and local worktrees
+.claude/settings.local.json
+.claude/worktrees/
