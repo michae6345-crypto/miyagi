@@ -68,6 +68,11 @@ def _applies(s: Any, step: Any) -> bool:
     return not any((state.get(c.get("id")) or {}).get("status") == "pass" for c in rows)
 
 
+def _launching(s: Any) -> bool:
+    last = oia._state(s)["launched"].get(str(oia.blend_path(s)))
+    return last is not None and oia._now(s) - last < oia.LAUNCH_GRACE_S
+
+
 def card_for(step: dict, kind: str) -> dict | None:
     if kind == "running":
         title, body = RUNNING_TITLE, RUNNING_BODY
@@ -87,6 +92,8 @@ async def tick(s: Any, probe: Any = None) -> bool:
             return False
         st = _state(s)
         now = s.clock()
+        if _launching(s):  # the learner just pressed Open in Blender: the bridge is still coming up
+            return False
         if st["done"] or now - getattr(s, "step_t0", now) < AFTER_S:
             return False
         if st["looked"] is not None and now - st["looked"] < EVERY_S:

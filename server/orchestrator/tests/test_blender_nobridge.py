@@ -154,3 +154,16 @@ def test_the_button_on_the_card_opens_blender_once_it_has_quit(rig):
         assert [a for a in rig.fakes.launched if a[:1] == [O.blender.find_blender()]]
 
     run(go())
+
+
+def test_no_card_while_blender_is_launching_then_one_after_the_grace(rig):
+    async def go():
+        await _at_scene_step(rig)
+        rig.fakes.unbridged = True
+        O._state(rig.s)["launched"][str(O.blend_path(rig.s))] = O._now(rig.s)
+        await _ticks(rig, 10)
+        assert not cards(rig, N.RUNNING_TITLE)  # just pressed Open in Blender: no false hint
+        await _ticks(rig, int(O.LAUNCH_GRACE_S))
+        assert len(cards(rig, N.RUNNING_TITLE)) == 1  # still unbridged after the grace: say so
+
+    run(go())

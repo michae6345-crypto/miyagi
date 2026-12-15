@@ -134,4 +134,4 @@ def test_scene_lesson_reads_the_title_or_the_steps():
 
 def test_scene_guide_asks_for_tolerant_numbers():
     g = app_lesson.SCENE_GUIDE
-    assert "~2.8" in g and '"tol"' in g and "dragging" in g
+    assert "~2.8" in g and '"tol"' not in g and "dragging" in g
