@@ -305,6 +305,11 @@ def remove_handlers() -> None:
         pass
 
 
+def _editing(mode: str) -> bool:
+    """Blender's context.mode in Edit Mode is EDIT_MESH, EDIT_CURVE, EDIT_ARMATURE ... (never plain "EDIT")."""
+    return mode.startswith("EDIT")
+
+
 def _dump_now(ctx) -> dict:
     """The scene dump: the cached one while nothing changed (see the top), else a fresh read. The fields that move
     without a scene change (the file's name, unsaved, the mode, the Blender version) are always read fresh."""
@@ -314,7 +319,7 @@ def _dump_now(ctx) -> dict:
     mode = str(getattr(ctx, "mode", "") or "OBJECT")
     now = time.monotonic()
     hit = _dump_cache
-    if _handlers_on and mode != "EDIT" and hit is not None and hit[0] == _dump_gen and hit[2] == mode \
+    if _handlers_on and not _editing(mode) and hit is not None and hit[0] == _dump_gen and hit[2] == mode \
             and now - hit[1] < DUMP_MAX_AGE_S and _handlers_present():
         _dump_stats["served"] += 1
         doc = dict(hit[3])
@@ -326,7 +331,7 @@ def _dump_now(ctx) -> dict:
     gen = _dump_gen  # read before the dump: a change during it leaves the cache already stale
     doc = _scene_dump().dump(ctx)
     _dump_stats["built"] += 1
-    _dump_cache = (gen, now, mode, doc) if _handlers_on and mode != "EDIT" and isinstance(doc, dict) else None
+    _dump_cache = (gen, now, mode, doc) if _handlers_on and not _editing(mode) and isinstance(doc, dict) else None
     return doc
 
 
