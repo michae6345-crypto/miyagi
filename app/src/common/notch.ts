@@ -27,9 +27,14 @@ export type NotchLayout = NotchGeom & { place: IslandPlace; coexist?: boolean; k
  */
 export type IslandFacts = { hasNotch: boolean; known: boolean; place?: IslandPlace; here?: boolean }
 
-/** layout.notch.island from the notch service's layout for the island's display (undefined: no service yet). */
-export function islandFacts(isl: Pick<NotchLayout, 'hasNotch' | 'known' | 'place'> | undefined, here: boolean): IslandFacts {
-  return { hasNotch: !!isl?.hasNotch, known: !!isl?.known, ...(isl ? { place: isl.place } : {}), here }
+/**
+ * layout.notch.island from the notch service's layout for the island's display (undefined: no service yet). `display`:
+ * Electron's display for it. An external display (`internal: false`) never has a notch, so "no notch" is a fact there
+ * even before the helper reads it, or when it can't (lid closed, helper missing; MIC-106).
+ */
+export function islandFacts(isl: Pick<NotchLayout, 'hasNotch' | 'known' | 'place'> | undefined, here: boolean, display?: { internal?: boolean }): IslandFacts {
+  const known = !!isl?.known || (display?.internal === false && !isl?.hasNotch)
+  return { hasNotch: !!isl?.hasNotch, known, ...(isl ? { place: isl.place } : {}), here }
 }
 
 type R = { x: number; y: number; w: number; h: number }
@@ -182,9 +187,14 @@ export function parseScreens(text: string): ScreenInfo[] {
   }
 }
 
-/** The browser stage's notch: `?notch=fake|real|below` (default real-ish 200x32, notch place). */
-export function stageNotch(mode: string | null, width: number): NotchLayout {
+/**
+ * The browser stage's notch: `?notch=fake|real|below` (default real-ish 200x32, notch place). `?island=` sets what
+ * Settings knows about the island's display (MIC-106 shots): `none` a Mac without a notch, `unknown` the helper has not
+ * read it. Default: the stage's own notch, known.
+ */
+export function stageNotch(mode: string | null, width: number, island: string | null = null): NotchLayout {
   const real = mode !== 'fake'
   const w = mode === 'fake' ? FAKE_NOTCH_WIDTH : 200
-  return { hasNotch: real, x: (width - w) / 2, width: w, height: 32, place: mode === 'below' ? 'below' : 'notch', coexist: false }
+  const fact: IslandFacts = island === 'none' ? { hasNotch: false, known: true } : island === 'unknown' ? { hasNotch: false, known: false } : { hasNotch: real, known: true }
+  return { hasNotch: real, x: (width - w) / 2, width: w, height: 32, place: mode === 'below' ? 'below' : 'notch', coexist: false, island: fact }
 }

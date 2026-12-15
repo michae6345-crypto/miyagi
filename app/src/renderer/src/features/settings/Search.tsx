@@ -8,7 +8,8 @@ import { useMemo, type ReactNode } from 'react'
 import { color, fill, radius2, type2 } from '../../core/theme'
 import { riseIn } from '../../core/ui/motion'
 import { FINDABLE } from './rows'
-import { searchSettings } from './local'
+import { findableOn, searchSettings } from './local'
+import { isMac } from './here'
 import { flashRow, setQuery, useNav } from './nav'
 import { panelOf, type PanelId } from './panels'
 
@@ -49,7 +50,7 @@ export function SearchField(): ReactNode {
 }
 
 export function SearchResults({ query, onPick }: { query: string; onPick: (panel: PanelId) => void }): ReactNode {
-  const hits = useMemo(() => searchSettings(FINDABLE, query), [query])
+  const hits = useMemo(() => searchSettings(findableOn(FINDABLE, isMac()), query), [query])
   return (
     <motion.div data-settings-results className="flex flex-col gap-[16px]" {...riseIn}>
       <header className="flex flex-col gap-[4px]">

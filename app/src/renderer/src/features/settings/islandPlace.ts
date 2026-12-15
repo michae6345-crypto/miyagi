@@ -1,6 +1,6 @@
 /**
  * Settings > Island: which places to offer (tester, Nov 28: "In the notch" showed on a Mac without a notch, selected,
- * with "Moving miyagi..." forever under it). Pure, so it is tested offline (test/islandPlace.test.ts).
+ * with "Moving miyagi..." forever under it; MIC-106). Pure, so it is tested offline (test/islandPlace.test.ts).
  *
  * The prefs default is 'notch', and main already puts the island below the menu bar on a display with no notch
  * (common/notch.ts effectivePlace). So the row follows the island's display (layout.notch.island, the overlay's, never the
@@ -29,7 +29,10 @@ export const MOVING_CAPTION = 'Moving miyagi…'
 /** A pick says "Moving miyagi…" at most this long: a helper read (2 s timeout, one retry) and the resend fit in it. */
 export const MOVE_WAIT_MS = 5000
 
-/** island: main's layout.notch.island (the island's display, not this window's). Absent or not known: both places. */
+/**
+ * island: main's layout.notch.island (the island's display, not this window's). Absent or not known: both places.
+ * noNotch: one place only; the row shows it as plain text, never a one-choice control (MIC-106).
+ */
 export function islandPlaces(island: { hasNotch: boolean; known: boolean } | undefined, pref: IslandPlace): { options: readonly PlaceOption[]; value: IslandPlace; noNotch: boolean } {
   if (island?.known === true && island.hasNotch === false) return { options: PLACES.filter((p) => p.value === 'below'), value: 'below', noNotch: true }
   return { options: PLACES, value: pref, noNotch: false }

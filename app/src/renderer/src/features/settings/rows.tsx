@@ -345,7 +345,7 @@ export const SETTINGS: readonly Setting[] = [
 
 /** Settings that live in panels rendered by their own components: searchable, no row here. */
 export const ELSEWHERE: readonly Findable[] = [
-  { id: 'island', panel: 'general', label: 'Island', caption: 'In the notch or below the menu bar.', keywords: 'notch pill place' },
+  { id: 'island', panel: 'general', label: 'Island', caption: 'In the notch or below the menu bar.', keywords: 'notch pill place', macOnly: true },
   { id: 'launch-login', panel: 'general', label: 'Launch at login', caption: 'miyagi waits in the pill until you need it.', keywords: 'startup boot' },
   { id: 'push-to-talk', panel: 'general', label: 'Push to talk', caption: 'Hold to ask. Speech stays on this Mac.', keywords: 'voice microphone speak' },
   { id: 'setup', panel: 'general', label: 'Set up miyagi', caption: 'Check permissions and VS Code again.', keywords: 'onboarding tour' },

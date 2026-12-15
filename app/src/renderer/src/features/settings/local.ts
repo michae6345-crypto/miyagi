@@ -118,7 +118,11 @@ if (typeof window !== 'undefined') {
 
 // ---- search --------------------------------------------------------------------------------------------------------
 
-export type Findable = { id: string; panel: string; label: string; caption?: string; keywords?: string }
+/** macOnly: a row that only renders on a Mac (the island place, MIC-106): never a search hit on Windows. */
+export type Findable = { id: string; panel: string; label: string; caption?: string; keywords?: string; macOnly?: boolean }
+
+/** The findable rows this platform renders. */
+export const findableOn = <T extends Findable>(items: readonly T[], mac: boolean): T[] => items.filter((i) => mac || !i.macOnly)
 
 /** Settings that match every word of the query, best first (label hits before caption and keyword hits). */
 export function searchSettings<T extends Findable>(items: readonly T[], query: string): T[] {
