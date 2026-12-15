@@ -118,14 +118,61 @@ def app_words(text: str, label: str) -> str:
 
 def _kept(c, app: str) -> bool:
     """Does an app lesson keep this check? Everything but file / command / output checks, and in Blender a
-    file_contains on the scene dump too (the engine keeps mug.scene.json fresh, see the module doc)."""
+    file_contains on the scene dump too (the engine keeps mug.scene.json fresh, see the module doc), unless it can never
+    match a real dump (scene_check_problem)."""
     if not isinstance(c, dict) or c.get("type") not in FILE_CHECKS:
         return True
     f = str(c.get("file") or "").strip()
     if c.get("type") != "file_contains":
         return False
-    return (app == "blender" and bool(SCENE_DUMP.search(f))) or (app in SHEET_APPS and bool(SHEET_FILE.search(f))) \
+    if app == "blender" and SCENE_DUMP.search(f):
+        return scene_check_problem(c) is None
+    return (app in SHEET_APPS and bool(SHEET_FILE.search(f))) \
         or app_state_file(f)  # Dec 6: a PSD's layers, a video timeline, figma-state.txt ... (app_state_file)
+
+
+# Dec 14 (first real Blender text-lesson build, "Make a donut in Blender"): 2 of its 13 scene checks could never pass.
+# "material_slots":\s*[1-9] (material_slots is a list of slots) and "faces":\s*512 (a default torus has 576 faces; the
+# guide now says never to pin a count, but an exact count is a fair check after an edit, so only the guide says it).
+# The value shape of each key the dump writes ("dump_scene.py 1", blender-addon/miyagi_bridge/scene_dump.py), so a
+# pattern that compares a key to the wrong kind of value is dropped; keys not listed here (camera, world, parent: a name
+# or null) are never judged.
+DUMP_SHAPES: dict[str, str] = {
+    **dict.fromkeys(("objects", "modifiers", "materials", "material_slots", "constraints", "uv_layers", "location",
+                     "rotation_deg", "scale", "dimensions", "base_color", "emission_color", "keyframes", "fcurves",
+                     "interpolation", "nodes", "links", "lights", "cameras", "images", "resolution", "users",
+                     "in_view"), "list"),
+    **dict.fromkeys(("verts", "edges", "faces", "islands", "seams", "levels", "render_levels", "width", "segments",
+                     "thickness", "count", "energy", "lens", "fps", "fps_base", "frame_start", "frame_end",
+                     "frame_current", "roughness", "metallic", "ior", "transmission_weight", "emission_strength",
+                     "coverage", "overlapping_islands", "slot", "index"), "number"),
+    **dict.fromkeys(("smooth", "use_nodes", "hide_viewport", "show_viewport", "show_render", "is_dirty"), "bool"),
+    **dict.fromkeys(("name", "type", "unit_system", "engine", "file_format", "data_path", "from_socket",
+                     "to_socket"), "str"),
+}
+_KEY_VALUE = re.compile(r'"(\w+)"(?:\\s[*+?]?|\s)*:(?:\\s[*+?]?|\s)*')
+_SHAPE_START = (("list", re.compile(r"\\\[")), ("obj", re.compile(r"\\\{")), ("str", re.compile(r'\\?"')),
+                ("bool", re.compile(r"\(?(?:\?:)?(?:true|false)\b")),
+                ("number", re.compile(r"\(?(?:\?:)?(?:-|\\-|\\d|\[\^?(?:\\d|\d)|\d)")))  # 2, \d, [1-9], [\d.]
+
+
+def _value_shape(rest: str) -> str | None:
+    """The kind of JSON value a pattern expects at its start ("list", "obj", "str", "bool", "number"), else None."""
+    return next((shape for shape, rx in _SHAPE_START if rx.match(rest)), None)
+
+
+def scene_check_problem(c) -> str | None:
+    """Why a file_contains on a Blender scene dump can never pass for any learner, else None: it compares a key to the
+    wrong kind of value ("material_slots" is a list, never a number)."""
+    pattern = str((c or {}).get("pattern") or "") if isinstance(c, dict) else ""
+    for m in _KEY_VALUE.finditer(pattern):
+        key, want = m.group(1), DUMP_SHAPES.get(m.group(1))
+        got = _value_shape(pattern[m.end():])
+        if want is None or got is None:
+            continue
+        if got != want:
+            return f'"{key}" is a {want} in the scene dump, never a {got}'
+    return None
 
 
 # Apps whose lessons are written in code (a sketch, a script, a model file): a text lesson in one of them keeps the code
@@ -191,7 +238,8 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   fps_base, frame_current, camera}; objects[] {name, type, location, rotation_deg, scale, dimensions, parent,
   hide_viewport, mesh {verts, edges, faces, smooth, islands, seams, uv_layers}, modifiers[] {name, type, then levels /
   render_levels / width / segments / thickness / count by type, show_viewport, show_render}, materials,
-  material_slots, constraints, animation {action, fcurves[] {data_path, index, keyframes, interpolation}}};
+  material_slots[] {slot, name, material, faces}, constraints, animation {action, fcurves[] {data_path, index,
+  keyframes, interpolation}}};
   materials[] {name, users, principled {base_color, roughness, metallic, ior, transmission_weight, emission_color,
   emission_strength}, use_nodes, nodes[] {name, type, inputs}, links[] {from, from_socket, to, to_socket}};
   lights[] {name, type, energy}; camera {name, lens, in_view}; cameras; world; images.
@@ -207,7 +255,14 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
 - Short regexes with \s* that pass for ANY learner's names: "type":\s*"SUBSURF", "levels":\s*2\b,
   "smooth":\s*true, "type":\s*"SOLIDIFY", "frame_end":\s*96\b, "to_socket":\s*"Base Color". Names only the demo
   uses (its object and material names, exact colours) go in precision_checks.
+- A size, position, angle or other number the learner sets by dragging is never exact. Write it with a tilde: ~2.8
+  matches any number within 5 % of 2.8 (about 0.02 either way near zero): "dimensions":\s*\[\s*~2.8,\s*~2.8,\s*~0.8\s*\],
+  "location":\s*\[\s*~0,\s*~0,\s*~1.5\s*\]. Use a plain number
+  only for counts (levels, segments, verts), frames and anything typed into a field. No capturing groups next to ~.
 - Render engine: match BLENDER_EEVEE\w* or CYCLES, never a longer engine name.
+- Never pin a mesh's verts / edges / faces count (it depends on the primitive's options): check the object's type,
+  name or a modifier. A list key (materials, material_slots, modifiers, scale...) is never compared to a number: to
+  ask for a material on an object, match "materials":\s*\[\s*" (a list holding a name).
 - A step with a scene check gets no screen_contains check: the scene already proves it (the engine drops them).
 - Opening a menu is part of the step that uses it ("Shift+A > Mesh > Torus" is one step, graded by the torus).
 - A UI-only step (a tab or panel shown, nothing in the scene changes) keeps screen_contains with app "Blender" on

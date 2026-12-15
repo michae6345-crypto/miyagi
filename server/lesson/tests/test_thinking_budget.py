@@ -77,5 +77,5 @@ def test_opus_is_not_retried_without_thinking(monkeypatch):
 
 def test_plan_prompt_scopes_ambitious_and_loose_goals():
     p = textlesson.PLAN_PROMPT.format(goal="a really complicated Plato encryption thing", workdir="(empty)")
-    assert "smallest version that" in p and "most plausible concrete reading" in p
+    assert "PARTS" in p and "most plausible concrete reading" in p  # big goals: main's parts rule; loose ones: ours
     assert "never refuse" in p

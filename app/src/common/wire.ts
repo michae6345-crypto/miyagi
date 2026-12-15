@@ -32,6 +32,7 @@ const KNOWN = new Set<string>([
   'step.started',
   'check.updated',
   'step.passed',
+  'step.reopened',
   'offtrack',
   'spotlight',
   'video.seek',

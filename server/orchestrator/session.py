@@ -39,6 +39,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from server.lesson import goalscope  # MIC-162: a big goal's parts
+from . import resnap
 from . import check_health, config, curated, editor_text, lesson_notebook, missing_module, perf, scene_watch, stage, where_row
 from .context import RunContext, RunInfo, metrics_summary
 from .modules import Modules
@@ -49,8 +51,10 @@ from .card_copy import ran as _ran  # t7: a run in plain words ("Ran nn.py", not
 from . import spot_lines  # t5: which editor line a lesson box goes on
 from . import typo_card  # Nov 15: terminal-command typos on run steps, no model call
 from . import ui_targets  # t6: VS Code's real controls (AX) boxed: Terminal, save, open the file, ...
+from . import line_notes  # Dec 14 (Eyuel): what each line of a code step does, off for a replayed finished lesson
 from . import onscreen_coach  # Nov 24: an app lesson's step circled on screen, its words beside it (free)
 from . import skill_hooks  # skill tree (server/skilltree): assisted steps, passes, proofs; never breaks the lesson
+from . import step_regress  # Eyuel Dec 7: a passed step whose code was deleted is not done any more
 from . import start_hold  # t6: the Before-you-start hold gates checks only; the step's line on screen
 from . import setup_gate  # Nov 25: the lesson waits while its environment installs (setup.gate)
 from . import notebook_deps  # Nov 25 (Eyuel): a step that runs the .venv checks its packages first
@@ -65,7 +69,7 @@ from . import run_pointing  # t7: the Run ▷ found once VS Code filled its AX t
 from . import offtrack_targets  # t8: a lesson's Not yet carries the culprit lines as its targets (the card steps off)
 from . import setup_rows  # t9 V12: the setup card's rows stay put while it installs; Install all
 from . import setup_apps  # Nov 22: licensed apps (AutoCAD): I have it / Get it / free alternative, noticed when in front
-from . import open_in_app  # Nov 24: a Blender lesson's setup card opens its scene in Blender, the bridge loaded
+from . import blender_nobridge, open_in_app  # Nov 24: a Blender lesson's setup card opens its scene in Blender, the bridge loaded
 from . import context_memory  # Nov 22: short local notes of what the lesson saw and did, for context-aware coaching
 from . import nb_coach  # T11: a notebook run still going keeps its output rows pending and the coach quiet
 
@@ -115,6 +119,7 @@ ANSWER_EVENTS = {"card", "offtrack", "diagram", "spotlight", "video.seek", "vide
 QUIET_ACTIONS = {"voice_toggle", "skip_setup", "install", "install_all", "open_editor", "open_in_browser",
                  "have_it", "get_it", "alternative", "open_in_app",
                  "setup_retry", "setup_continue", "setup_skip",  # the setup gate's buttons answer with setup.gate
+                 "fit_window", "fit_window_no",  # the "Put VS Code beside the panel?" card (resnap.py)
                  "goto_step"}  # answers itself (step.started, or its notice); a press on the current step says nothing
 # t10: an off-track box is placed from a screen read at most this old (a repeat warning's box went to the line's
 # position in an older read, then jumped 454 pt to where it was on screen)
@@ -825,6 +830,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self.paused: dict | None = None  # the lesson.paused payload while the lesson waits (VS Code closed)
         self.blockers: dict[str, dict] = {}  # kind -> the blocker payload on screen (kernel / editor_closed)
         self._editor_poll_t = -1e9
+        self._resnap = resnap.Offer()  # "Put VS Code beside the panel?": once per step, never after a no
         self._editor_misses = 0
         self._kernel_poll_t = -1e9
         self._kernel_misses = 0
@@ -973,6 +979,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             offtrack_targets.carded(self)  # it takes the off-track card's place: no off-track re-send on top of it
         if type_ in ("card", "offtrack", "diagram"):
             self._slot_n += 1
+        step_regress.observe(self, type_, payload)  # the steps this lesson passed (a deleted one reopens)
         if type_ in ("card", "step.passed", "lesson.building"):
             try:  # v2 fields (optional, additive); a failure here never costs the event itself
                 payload = await self._v2_shape(type_, dict(payload or {}))
@@ -1741,11 +1748,37 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
         got = await asyncio.to_thread(editor_mod.lesson_window_layout, self.workdir)
         payload = dict(got) if isinstance(got, dict) else {}
+        await self._resnap_check(payload)
         key = (self.lesson_epoch, repr(sorted(payload.items())))
         if key == getattr(self, "_layout_editor_sent", None):
             return
         self._layout_editor_sent = key
         await self.emit("layout.editor", payload)
+
+    async def _resnap_check(self, layout: dict) -> None:
+        """The lesson window sits under the panel (moved, maximized, full screen): ONE "Put VS Code beside the panel?"
+        card per step (resnap.py), never after a "no", never a move without the press. Never raises."""
+        try:
+            step = self.step
+            if step is None or self.paused is not None or not layout.get("rect"):
+                return
+            from server.workspace import editor as editor_mod
+
+            if getattr(editor_mod, "_opening", False):  # the open's own layout is still coming
+                return
+            panel = editor_mod.panel_rect()
+            if panel is None:  # a v1 app: the drawer's strip on the right of the display
+                scr = await asyncio.to_thread(editor_mod.lesson_screen)
+                if scr is None:
+                    return
+                v, r = scr.visible, editor_mod.drawer_reserve()
+                panel = {"x": v.right - r, "y": v.y, "w": r, "h": v.h}
+            if self._resnap.should_offer(self.lesson_epoch, step.get("id"), layout["rect"], panel,
+                                         bool(layout.get("fullscreen"))):
+                await self.emit("card", {"kind": "step", "title": resnap.OFFER_TITLE, "body": "",
+                                         "actions": list(resnap.OFFER_ACTIONS), "stepId": step["id"]})
+        except Exception:  # noqa: BLE001 - a layout refinement: the lesson runs without it
+            log.exception("resnap check failed")
 
     def _held_by_pause(self, type_: str, payload: dict) -> bool:
         """While the lesson is paused (VS Code closed) the app shows its own paused surface: the engine's screen
@@ -2300,6 +2333,24 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 continue
             await self.emit("search.result", row)
 
+    async def _prereq(self, kind: str, pid: str) -> None:
+        """prereq_known: "I know this" is kept for good and the card is re-sent without it. prereq_learn: "Warm up first"
+        starts a short lesson on it from a typed goal (the same route as "Just teach me"). Only while a preflight card
+        waits; an unknown id changes nothing."""
+        from server.preflight import prereqs
+
+        pick = self.pending_pick
+        res = (pick or {}).get("preflight") or {}
+        item = next((i for i in res.get("prerequisites") or [] if i.get("id") == pid), None)
+        if pick is None or item is None:
+            return
+        if kind == "prereq_learn":
+            await self.learn_text(prereqs.warmup_goal(item))
+            return
+        prereqs.mark_known(pid)
+        if pick.get("card"):
+            await self._show_preflight(pick, res)
+
     async def _build_pick(self) -> None:
         pick, self.pending_pick = self.pending_pick, None
         if pick is None:
@@ -2725,7 +2776,26 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             st.pop("video", None)
         return new
 
-    async def _build_text(self, goal: str) -> None:
+    async def next_part(self) -> None:
+        """Action next_part: the finished lesson's completion card offered the next part of a big goal. It is built as a
+        new lesson in the SAME folder (the learner's code carries over); the earlier parts and the files are its context."""
+        lesson = (self.graph or {}).get("lesson") or {}
+        from . import lesson_end
+
+        nxt = goalscope.next_part(lesson) if lesson_end.finished(self) else None
+        if nxt is None:
+            await self._notice("next_part")
+            return
+        parts = [p for p in lesson["goalParts"] if isinstance(p, dict) and p.get("title")]
+        base = str(lesson.get("goalBase") or lesson.get("goal") or "")
+        part = {"parts": parts, "index": nxt["index"], "base": base, "workdir": lesson.get("workdir")}
+        goal = goalscope.part_goal(base, parts, nxt["index"])
+        await self.end_lesson("new lesson")
+        self.query = goal
+        self.results, self.pending_pick = {}, None
+        await self._run_build("", goal, factory=lambda: self._build_text(goal, part=part))
+
+    async def _build_text(self, goal: str, part: dict | None = None) -> None:
         """E2's build_text_lesson: step 1 arrives first (on_update) and the lesson starts on it; the rest are
         appended (lesson.updated). Same progress / failure handling as a video build, minus the player."""
         self.phase = "building"
@@ -2789,10 +2859,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             # S2 first: the builder adapts the steps to the starter files it finds in the lesson folder
             seed = {"lesson": {"id": "text-" + hashlib.sha1(goal.strip().lower().encode()).hexdigest()[:10],
                                "title": goal, "goal": goal, "mode": "lesson"}, "steps": [], "sources": []}
-            state["folder"] = await asyncio.to_thread(wsmod.prepare, seed, goal)
+            state["folder"] = (part or {}).get("workdir") or await asyncio.to_thread(wsmod.prepare, seed, goal)  # a later part: the same folder
             state["text"] = "Planning your lesson"
             graph = await self.m.build_text_lesson(goal, state["folder"] or wsmod.build_workdir("", goal),
-                                                   on_update=on_update, on_progress=on_progress)
+                                                   on_update=on_update, on_progress=on_progress,
+                                                   **({"part": part} if part else {}))
             if state["loaded"]:
                 await self._extend_lesson(self._as_text_lesson(graph), True)
             else:
@@ -3208,11 +3279,22 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         on_screen = {_norm_line(x) for x in shown.splitlines()} & want
         if not on_screen:
             return None
+        return frozenset(on_screen - self._disk_lines(p)) or None
+
+    def _disk_lines(self, p: Path) -> frozenset:
+        """The file's lines in compare form; re-read only when its mtime / size / inode changed (this runs on every
+        tick and Check while the screen shows step code: the file is nearly always what it was a moment ago)."""
         try:
-            disk = {_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines()}
+            st = p.stat()
+            sig = (str(p), st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            memo = getattr(self, "_disk_lines_memo", None)
+            if memo is not None and memo[0] == sig:
+                return memo[1]
+            lines = frozenset(_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines())
         except OSError:
-            disk = set()
-        return frozenset(on_screen - disk) or None
+            return frozenset()
+        self._disk_lines_memo = (sig, lines)
+        return lines
 
     def _screen_ahead(self, step: dict) -> str | None:
         """The step's file name while _ahead_lines has lines (the screen shows step code the disk lacks), else None."""
@@ -3809,10 +3891,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         _metric_labels(graph)  # t10: "at least 95%", never "reaches 0.95" beside "at least 95"
         _app_lesson(graph)  # Nov 22: a cached AutoCAD lesson too talks about AutoCAD and checks the app, never files
         self.graph = graph
+        self._line_notes_replay = None  # a redo of the same lesson id re-reads "finished before?" (line_notes.replaying)
         context_memory.lesson_loaded(self)  # a fresh start (not a Resumer restore) forgets the earlier run's notes
         _session_cost_start(graph)  # roadmap 3.8: the running cost tally (build included) belongs to this lesson
         self.lesson_wall_t0 = None  # v2: set by the first start_step (minutes only from step 1)
         self._entered_steps = set()  # MIC-158: the last lesson's steps never count as reached (goto_step) in this one
+        step_regress.reset(self)
         self._build_v2 = None
         self.runs = {}
         self._extend_failed = False
@@ -3928,6 +4012,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             ]
         if isinstance(lesson.get("overview"), str) and lesson["overview"].strip():  # "What we're building"
             info["overview"] = lesson["overview"].strip()
+        if isinstance(lesson.get("goalParts"), list) and len(lesson["goalParts"]) >= 2:  # MIC-162: a goal bigger than one lesson (graph key goalParts: `parts` is the lazy video-parts dict)
+            info["parts"] = [{k: p[k] for k in ("title", "summary") if isinstance(p.get(k), str) and p[k]}
+                             for p in lesson["goalParts"] if isinstance(p, dict) and p.get("title")]
+            info["partIndex"] = goalscope.part_index(lesson)  # which part this lesson is (1-based)
         for k in ("build", "flow", "prerequisites", "learnFirst"):  # learn-anything screens (drawer v2, "Before you start")
             if lesson.get(k):
                 info[k] = lesson[k]
@@ -4034,6 +4122,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                file=self._step_file(step))
             lines.update(curated.step_copy(self, step))
             p.update({k: v for k, v in lines.items() if v})
+            if not rc and (notes := line_notes.for_step(self, step)):
+                p["lineNotes"] = notes
         if isinstance(step.get("estMinutes"), int) and step["estMinutes"] > 0:
             p["estMinutes"] = step["estMinutes"]
         seg = self._segment(step)
@@ -4758,7 +4848,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             self.phase = "done"
             # t11: pause, never play: the video's outro, credits and end cards played behind the completion panel
             await self.emit("video.pause", {})
-            self._spawn_lesson_end()  # t5: the completion card (its skill count, their run's numbers, End lesson)
+            if not step_regress.reopened(self):  # a reopened step holds the ending until its code is back
+                self._spawn_lesson_end()  # t5: the completion card (its skill count, their run's numbers, End lesson)
 
     def _spawn_lesson_end(self) -> None:
         from . import lesson_end
@@ -4929,6 +5020,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
             if await notebook_runs.poll(self) and trigger in ("file", "screen"):
                 return  # its run_end evaluation graded the step (and the coach explains a failed cell now)
+        await step_regress.check(self, trigger)  # a passed step whose code was deleted: reopened (no model call)
         async with self._lock:
             step = self.step
             if step is None or self.passed or self.phase != "active":
@@ -5114,6 +5206,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if self.awaiting_start:
                 return  # "Before you start" is up: no look, judge, stuck card or idle ladder yet
         await quiet_save.poll(self)  # Nov 15: the buffer changed -> re-graded now, not at the next 2-5 s scene look
+        await blender_nobridge.tick(self)  # Blender lesson, no bridge: once per step, say why the scene is unseen
         await scene_watch.tick(self)  # a Haiku glance at the screen every ~5 s during a step (scene_watch.py)
         if step is not None and not self.passed and not self.awaiting_resume:
             if self._go_t <= self.step_t0 or self.learner_started():  # after Continue: once they work again (E4)
@@ -6366,11 +6459,17 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if kind == "end_lesson":  # the resume card's "Start a new lesson"
             await self.end_lesson("end_lesson")
             return
+        if kind == "next_part":  # the completion card's "Continue with part 2: <title>" (MIC-162 follow-up)
+            await self.next_part()
+            return
         if kind == "build":  # preflight card: build the picked video
             await self._build_pick()
             return
         if kind == "pick_another":
             await self._pick_another()
+            return
+        if kind in ("prereq_known", "prereq_learn"):  # the preflight card's prerequisite boxes (text = the item id)
+            await self._prereq(kind, (text or "").strip())
             return
         if self.step is None and self.pending_pick is not None and kind == "download":
             self._download_after_build = True  # no lesson folder yet: download into it once it exists
@@ -6462,6 +6561,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         "check_step": ("Not yet", "The checks haven't passed yet."),
         "show_me": ("Nothing to point at", "I can't find this step's spot on your screen yet."),
         "apply_fix": ("No fix to apply", "There's no fix for this step yet. Try a hint."),
+        "next_part": ("No next part", "This lesson has no part after it."),
         "diagram": ("No diagram", "The lesson changed while I was drawing. Press Diagram again."),
     }
 
@@ -6509,11 +6609,18 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                   "have_it", "get_it", "alternative", "open_in_app",
                                   "setup_retry", "setup_continue", "setup_skip",
                                   "use_this_folder", "voice_toggle", "build", "pick_another",
-                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back", "goto_step"})
+                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back", "goto_step",
+                                  "fit_window", "fit_window_no"})
 
     async def _action(self, kind: str, text: str | None = None, *, region: Any = None,
                       ask_id: str | None = None, capture: Any = None, release_t: float | None = None) -> None:
         step = self.step
+        if kind == "fit_window":  # "Fit it beside": the existing layout.fit path (full screen gets its own card)
+            await self.layout_fit()
+            return
+        if kind == "fit_window_no":  # "Not now": never asked again this lesson
+            self._resnap.decline()
+            return
         if kind != "show_me":  # Show me counts once its box / snippet is actually up (below), never on "Nothing to point at"
             skill_hooks.note_assist(self, kind)  # skill tree: a hint / show me / Do it for me on a step is not unassisted
         if step is not None:
@@ -7436,6 +7543,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         cloud_job = check_health.start_cloud_probe()
         fresh_ok: bool | None = None
         self._eval_error = None
+        # The fresh capture + OCR (~0.3-0.5 s) doesn't depend on the save / autosave wait / folder look below, and
+        # they don't depend on it: it starts now and is awaited where it was (so Check costs the longer, not the sum).
+        fresh_job: asyncio.Future | None = None
+        if self.screen is not None and (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
+            fresh_job = asyncio.ensure_future(fresh(self.check_wait_s))
+            fresh_job.add_done_callback(lambda t: t.cancelled() or t.exception())  # unread on the early returns
         if self.lesson_mode:
             # Nov 28 (tester: pasted code failed, "it's checking something saved somewhere"): the check reads what is
             # on screen. VS Code saves the step's file first (the companion); without it, the folder's autosave gets
@@ -7448,10 +7561,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             # one line naming both copies, never a "Not yet" or "Save".
             await self._refresh_wrong_folder(step)
             if await self._wrong_copy_card(step, check=True):
+                if fresh_job is not None:
+                    fresh_job.cancel()
                 return
         if self.screen is not None:  # a new frame, not one from before their last keystroke
-            if (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
-                fresh_ok = bool(await fresh(self.check_wait_s))  # returns as soon as that frame is in (was a flat 1.2 s sleep)
+            if fresh_job is not None:
+                fresh_ok = bool(await fresh_job)  # returns as soon as that frame is in (was a flat 1.2 s sleep)
             else:
                 self.screen.poke()
                 if self.check_wait_s:
@@ -7507,9 +7622,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._status("watching", check=True)
             return
         screen, files, exact = self._judge_inputs(step)
-        rep = await check_health.self_check(self, fresh=fresh_ok, exact=exact, has_files=bool(files), cloud_job=cloud_job)
+        run_step = bool(self._run_command(step)) and self.lesson_mode  # its run is reported by the companion only
+        rep = await check_health.self_check(self, fresh=fresh_ok, exact=exact, has_files=bool(files) or run_step, cloud_job=cloud_job)
         if gen != self.step_gen or self.passed:
             return
+        self._terminal_blind = (gen, check_health.terminal_blind(rep, run_step=run_step, lesson_mode=self.lesson_mode))
         step_file = self._step_file(step) or step.get("file")
         blocker = check_health.screen_issue(rep, has_files=bool(files), file=step_file)
         if blocker is not None and blocker.get("blocking"):  # no frame and no file: a judge would see nothing new
@@ -7590,7 +7707,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if fixed["title"] != "Not yet":
                 title = fixed["title"]
         issue = check_health.issue_for(rep, has_files=bool(files), file=step_file, judge_error=judge_error,
-                                       exact=exact, lesson_mode=self.lesson_mode)
+                                       exact=exact, lesson_mode=self.lesson_mode, run_step=run_step)
         if check_health.explains_blank(issue) and body.startswith(code_gate.GENERIC_NOT_YET):
             await self._check_issue_card(step, {**issue, "blocking": True})  # nothing specific to say, and the check
             return  # was blind (no screen / no judge): say why it couldn't tell, never a bare "Not yet"
@@ -7864,7 +7981,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         count, same, out = (self._checks_fn(n) for n in ("terminal_runs", "command_matches", "run_output"))
         if not cmd or count is None or same is None or out is None:
             return results, gate
-        base = {"checkId": f"{step['id']}-ran", "label": _ran(cmd), "status": "pending", "detail": self._run_how(step, cmd)}
+        blind = getattr(self, "_terminal_blind", (None, False)) == (self.step_gen, True)  # the last Check found no companion
+        base = {"checkId": f"{step['id']}-ran", "label": _ran(cmd), "status": "pending",
+                "detail": check_health.TERMINAL_BLIND if blind else self._run_how(step, cmd)}
         from . import terminal_run
 
         def ended(code: int | None, lines: Any) -> dict:  # a run that finished: green, or why not

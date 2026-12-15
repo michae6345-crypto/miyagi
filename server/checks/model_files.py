@@ -22,6 +22,7 @@ import json
 import os
 import re
 import struct
+from typing import Any
 
 # ---------------------------------------------------------------- scene dumps (JSON)
 
@@ -1125,6 +1126,55 @@ def rounded(text: str) -> str:
     """``text`` with every long decimal (6+ places: float32 / binary noise) written at 4 places, line structure kept:
     ``90.00000250447816`` -> ``90.0``, ``1.5707963705062866`` -> ``1.5708``."""
     return _LONG_DECIMAL.sub(_short, text)
+
+
+# ---------------------------------------------------------------- about this number (Dec 14)
+# A learner who drags a face gets 2.7634, not 2.8. A pattern writes "about 2.8" as ~2.8 (a tilde before the number; a
+# dump never holds one, so it cannot be mistaken for text): "dimensions":\s*\[~2.8,\s*~2.8,\s*~0.8\]. Each ~N reads any
+# number within APPROX_REL of N, and never less than APPROX_FLOOR (about 0 is a few hundredths either way).
+APPROX_REL = 0.05
+APPROX_FLOOR = 0.02
+_APPROX_TOKEN = re.compile(r"~(-?\d+(?:\.\d+)?)")
+_APPROX_NUMBER = r"(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)"
+
+
+def is_approx(pattern: Any) -> bool:
+    return isinstance(pattern, str) and bool(_APPROX_TOKEN.search(pattern))
+
+
+def close_enough(got: float, want: float, rel: float = APPROX_REL, floor: float = APPROX_FLOOR) -> bool:
+    return abs(got - want) <= max(rel * abs(want), floor) + 1e-9
+
+
+class ApproxPattern:
+    """A regex whose ~N tokens match a number near N: each token becomes a number group, and a match counts only when
+    every group is near its N. The reading API of re.Pattern the checks use (search, match, finditer)."""
+
+    def __init__(self, pattern: str, compile_fn: Any, rel: Any = None) -> None:
+        self.targets = [float(t) for t in _APPROX_TOKEN.findall(pattern)]
+        self.rel = APPROX_REL if not isinstance(rel, (int, float)) or isinstance(rel, bool) else min(max(float(rel), 0.001), 0.25)
+        # one capture group per token, in order (a pattern's own groups are not used with ~, so the groups line up)
+        self.rx = compile_fn(_APPROX_TOKEN.sub(lambda _m: _APPROX_NUMBER, pattern))
+        self.pattern = pattern
+
+    def _near(self, m: Any) -> bool:
+        try:
+            gs = m.groups()
+            if len(gs) < len(self.targets):
+                return False
+            return all(close_enough(float(g), t, self.rel) for g, t in zip(gs[-len(self.targets):], self.targets) if g is not None)
+        except (TypeError, ValueError):
+            return False
+
+    def finditer(self, text: str, *a: Any):
+        return (m for m in self.rx.finditer(text, *a) if self._near(m))
+
+    def search(self, text: str, *a: Any):
+        return next(self.finditer(text, *a), None)
+
+    def match(self, text: str, *a: Any):
+        m = self.rx.match(text, *a)
+        return m if m is not None and self._near(m) else None
 
 
 # ---------------------------------------------------------------- every / all

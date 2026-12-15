@@ -82,7 +82,7 @@ to `files`; checked in app-builder-lib 26.18.0).
 - Dev: `MIYAGI_AUTOSTART=1 MIYAGI_BUNDLE_DIR=$PWD/build/engine` tries the bundled path in `npm run dev` (ignored
   when packaged). Use `MIYAGI_HOME=<scratch>` and an `ENGINE_URL` port other than 8787 to stay off the live engine.
 
-**VS Code companion IPC** (same file, registered whether or not the app manages the engine):
+**VS Code companion IPC** (historical: the two `engine-local:companion*` handlers below were removed in MIC-145; the setup row's `onboarding:install-companion` runs the shared `features/companionInstall.ts` instead, and no renderer or preload called them):
 - `bridge.invoke('engine-local:companion')` → `{state, version?, bundled?, needs?, line?}`, states
   `unavailable | no-vscode | missing | outdated | installed | installing | failed`. Read-only, never prompts, no
   network: finds VS Code's own CLI (`/Applications/Visual Studio Code.app/.../bin/code`, `~/Applications/...`, then
