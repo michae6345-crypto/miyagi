@@ -979,7 +979,7 @@ class SkillGraphInfo(_Model):
 CardAction = Literal["confirm", "undo", "apply_fix", "open_editor", "resume", "end_lesson", "install", "install_all", "skip_setup",
                      "open_in_browser", "build", "pick_another", "download", "skip_step", "check_step", "use_this_folder", "run_command",
                      "retry", "hint", "show_me", "explain", "have_it", "get_it", "alternative",
-                     "open_in_app"]  # open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
+                     "open_in_app", "fit_window", "fit_window_no"]  # fit_window / fit_window_no: the "Put VS Code beside the panel?" step card; open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
 # explain (Nov 25): on a "Not yet" / "Couldn't check" card, action explain (no text). have_it / get_it / alternative (Nov 22): a licensed app row. retry: "Couldn't reach Claude" card -> action retry; hint / show_me: the off-track card's actions, on a judge "Not yet" card
 
 
@@ -1990,7 +1990,7 @@ ActionKind = Literal["back", "goto_step", "explain", "diagram", "show_me", "hint
                      "confirm", "undo", "open_editor", "resume", "end_lesson", "install", "install_all", "skip_setup", "open_in_browser",
                      "build", "pick_another", "download", "skip_step", "check_step", "use_this_folder", "run_command",
                      "retry", "start", "have_it", "get_it", "alternative",
-                     "open_in_app", "setup_retry", "setup_continue", "setup_skip"]  # setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
+                     "open_in_app", "setup_retry", "setup_continue", "setup_skip", "fit_window", "fit_window_no"]  # fit_window (Dec 14): re-snap the lesson window beside the panel now = layout.fit as an action (engine.hello lists "fit_window"); fit_window_no: "Not now", never asked again this lesson. setup_*: the setup gate's buttons (Nov 25). open_in_app (Nov 24): an app lesson's setup card: open the lesson's scene in its desktop app (Blender, with the miyagi bridge); label setup.actionLabels.open_in_app; text? = tool id; holdVideo false
 # goto_step (Dec 6, MIC-158): the lesson panel's Next / "Continue to step N"; text = a stepId the learner already reached
 # have_it / get_it / alternative: a licensed app setup row (text = tool). start: "Start the lesson" on "Before you start" (step 1 waits for it)
 

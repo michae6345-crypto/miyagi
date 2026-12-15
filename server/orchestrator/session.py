@@ -39,6 +39,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from . import resnap
 from . import check_health, config, curated, editor_text, lesson_notebook, missing_module, perf, scene_watch, stage, where_row
 from .context import RunContext, RunInfo, metrics_summary
 from .modules import Modules
@@ -115,6 +116,7 @@ ANSWER_EVENTS = {"card", "offtrack", "diagram", "spotlight", "video.seek", "vide
 QUIET_ACTIONS = {"voice_toggle", "skip_setup", "install", "install_all", "open_editor", "open_in_browser",
                  "have_it", "get_it", "alternative", "open_in_app",
                  "setup_retry", "setup_continue", "setup_skip",  # the setup gate's buttons answer with setup.gate
+                 "fit_window", "fit_window_no",  # the "Put VS Code beside the panel?" card (resnap.py)
                  "goto_step"}  # answers itself (step.started, or its notice); a press on the current step says nothing
 # t10: an off-track box is placed from a screen read at most this old (a repeat warning's box went to the line's
 # position in an older read, then jumped 454 pt to where it was on screen)
@@ -825,6 +827,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self.paused: dict | None = None  # the lesson.paused payload while the lesson waits (VS Code closed)
         self.blockers: dict[str, dict] = {}  # kind -> the blocker payload on screen (kernel / editor_closed)
         self._editor_poll_t = -1e9
+        self._resnap = resnap.Offer()  # "Put VS Code beside the panel?": once per step, never after a no
         self._editor_misses = 0
         self._kernel_poll_t = -1e9
         self._kernel_misses = 0
@@ -1741,11 +1744,37 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
         got = await asyncio.to_thread(editor_mod.lesson_window_layout, self.workdir)
         payload = dict(got) if isinstance(got, dict) else {}
+        await self._resnap_check(payload)
         key = (self.lesson_epoch, repr(sorted(payload.items())))
         if key == getattr(self, "_layout_editor_sent", None):
             return
         self._layout_editor_sent = key
         await self.emit("layout.editor", payload)
+
+    async def _resnap_check(self, layout: dict) -> None:
+        """The lesson window sits under the panel (moved, maximized, full screen): ONE "Put VS Code beside the panel?"
+        card per step (resnap.py), never after a "no", never a move without the press. Never raises."""
+        try:
+            step = self.step
+            if step is None or self.paused is not None or not layout.get("rect"):
+                return
+            from server.workspace import editor as editor_mod
+
+            if getattr(editor_mod, "_opening", False):  # the open's own layout is still coming
+                return
+            panel = editor_mod.panel_rect()
+            if panel is None:  # a v1 app: the drawer's strip on the right of the display
+                scr = await asyncio.to_thread(editor_mod.lesson_screen)
+                if scr is None:
+                    return
+                v, r = scr.visible, editor_mod.drawer_reserve()
+                panel = {"x": v.right - r, "y": v.y, "w": r, "h": v.h}
+            if self._resnap.should_offer(self.lesson_epoch, step.get("id"), layout["rect"], panel,
+                                         bool(layout.get("fullscreen"))):
+                await self.emit("card", {"kind": "step", "title": resnap.OFFER_TITLE, "body": "",
+                                         "actions": list(resnap.OFFER_ACTIONS), "stepId": step["id"]})
+        except Exception:  # noqa: BLE001 - a layout refinement: the lesson runs without it
+            log.exception("resnap check failed")
 
     def _held_by_pause(self, type_: str, payload: dict) -> bool:
         """While the lesson is paused (VS Code closed) the app shows its own paused surface: the engine's screen
@@ -6509,11 +6538,18 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                   "have_it", "get_it", "alternative", "open_in_app",
                                   "setup_retry", "setup_continue", "setup_skip",
                                   "use_this_folder", "voice_toggle", "build", "pick_another",
-                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back", "goto_step"})
+                                  "explain", "diagram", "show_me", "hint", "ask", "retry", "back", "goto_step",
+                                  "fit_window", "fit_window_no"})
 
     async def _action(self, kind: str, text: str | None = None, *, region: Any = None,
                       ask_id: str | None = None, capture: Any = None, release_t: float | None = None) -> None:
         step = self.step
+        if kind == "fit_window":  # "Fit it beside": the existing layout.fit path (full screen gets its own card)
+            await self.layout_fit()
+            return
+        if kind == "fit_window_no":  # "Not now": never asked again this lesson
+            self._resnap.decline()
+            return
         if kind != "show_me":  # Show me counts once its box / snippet is actually up (below), never on "Nothing to point at"
             skill_hooks.note_assist(self, kind)  # skill tree: a hint / show me / Do it for me on a step is not unassisted
         if step is not None:
