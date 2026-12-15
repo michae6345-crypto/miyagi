@@ -979,3 +979,26 @@ def test_mode_change_and_age_rebuild_and_volatile_fields_stay_fresh(server, bpy,
     monkeypatch.setattr(server, "DUMP_MAX_AGE_S", 0.0)  # a change no handler reports: the age bounds it
     _state_dump(server)
     assert len(n) == 3
+
+
+def test_handler_is_marked_persistent_so_a_file_load_keeps_it(server, bpy):
+    h = _handlers(bpy)
+    seen = []
+    h.persistent = lambda fn: seen.append(fn) or fn
+    assert server.install_handlers()
+    assert seen == [server.mark_dirty]
+
+
+def test_dropped_handlers_are_noticed_and_the_cache_is_not_served(server, bpy, dumps):
+    h = _handlers(bpy)
+    server.install_handlers()
+    _state_dump(server)
+    _state_dump(server)
+    assert len(dumps) == 1
+    for lst in vars(h).values():  # Blender dropped the non-persistent handlers on File > Open
+        lst.clear()
+    _state_dump(server)
+    assert len(dumps) == 2  # rebuilt, not served stale
+    assert all(server.mark_dirty in lst for lst in vars(h).values())  # and put back
+    _state_dump(server)
+    assert len(dumps) == 2  # cached again

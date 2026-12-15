@@ -262,6 +262,9 @@ def install_handlers() -> bool:
         import bpy
 
         lists = [getattr(bpy.app.handlers, n) for n in _HANDLER_NAMES]
+        mark = getattr(bpy.app.handlers, "persistent", None)
+        if callable(mark):
+            mark(mark_dirty)  # marks in place: a handler survives File > Open / revert only when persistent
         for lst in lists:
             if mark_dirty not in lst:
                 lst.append(mark_dirty)
@@ -271,6 +274,21 @@ def install_handlers() -> bool:
     _handlers_on = True
     mark_dirty()
     return True
+
+
+def _handlers_present() -> bool:
+    """True while mark_dirty is still in every handler list. Blender drops non-persistent handlers on a file load, so
+    a missing one means the cache can no longer be trusted: re-register, bump the generation, and say no."""
+    try:
+        import bpy
+
+        lists = [getattr(bpy.app.handlers, n) for n in _HANDLER_NAMES]
+    except Exception:  # noqa: BLE001
+        return False
+    if all(mark_dirty in lst for lst in lists):
+        return True
+    install_handlers()
+    return False
 
 
 def remove_handlers() -> None:
@@ -297,7 +315,7 @@ def _dump_now(ctx) -> dict:
     now = time.monotonic()
     hit = _dump_cache
     if _handlers_on and mode != "EDIT" and hit is not None and hit[0] == _dump_gen and hit[2] == mode \
-            and now - hit[1] < DUMP_MAX_AGE_S:
+            and now - hit[1] < DUMP_MAX_AGE_S and _handlers_present():
         _dump_stats["served"] += 1
         doc = dict(hit[3])
         fresh = {"file": os.path.basename(str(getattr(bpy.data, "filepath", "") or "")),
