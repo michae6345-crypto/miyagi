@@ -143,6 +143,22 @@ export function said(ms: number, length: number): number {
   return clamp(Math.floor((ms - SPEECH.afterMs) / SPEECH.letterMs) + 1, 0, length)
 }
 
+/**
+ * The learner asked bon something (MIC-169, Eyuel's beta note: "at my cursor when I ask for it ... show me where to
+ * click"): bon comes to them first, then goes to the thing. A mark that answers an ask (it carries the ask's askId)
+ * while bon is still home: it pops out beside the pointer, waits `pauseMs` so the learner sees it there, then hops
+ * to the mark. Not when the pointer is already within `nearPx` of the mark (the second leg would be a twitch), nor
+ * before the overlay has seen the pointer.
+ */
+export const VIA = { pauseMs: 260, nearPx: 140 } as const
+
+/** Where bon stops on the way to an asked-for mark (beside the pointer), or undefined: straight there. */
+export function viaPointer(s: { fromHome: boolean; asked: boolean; pointer?: Point; to: Point; bounds: Rect }): Point | undefined {
+  if (!s.fromHome || !s.asked || !s.pointer) return undefined
+  const stop = beside(s.pointer, s.bounds)
+  return Math.hypot(stop.x - s.to.x, stop.y - s.to.y) < VIA.nearPx ? undefined : stop
+}
+
 /** The pointer within this many px of the buddy: it turns to look at it. */
 export const NOTICE_PX = 150
 
@@ -157,6 +173,23 @@ export function firstSentence(text: string): string {
   if (one.length <= SAY_MAX) return one
   const cut = one.slice(0, SAY_MAX)
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), SAY_MAX - 24)).replace(/[\s,;:]+$/, '')}…`
+}
+
+/**
+ * A short explanation in the bubble (MIC-169: "explain certain topics in its bubble"): up to two sentences, cut at a
+ * word to BRIEF_MAX, about three lines at the bubble's width (236 px). One sentence that fits is said whole. Longer
+ * answers stay in the right-side panel.
+ */
+export const BRIEF_MAX = 132
+
+export function brief(text: string): string {
+  // Code spans lose their backticks; a lone one is a key (VS Code's terminal is ⌃`) and stays.
+  const flat = text.replace(/`([^`\n]+)`/g, '$1').replace(/\s+/g, ' ').trim()
+  const ends = [...flat.matchAll(/[.!?](?=\s|$)/g)].map((m) => (m.index ?? 0) + 1)
+  const two = ends.length >= 2 && ends[1] <= BRIEF_MAX ? flat.slice(0, ends[1]) : ends.length && ends[0] <= BRIEF_MAX ? flat.slice(0, ends[0]) : flat
+  if (two.length <= BRIEF_MAX) return two
+  const cut = two.slice(0, BRIEF_MAX)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), BRIEF_MAX - 24)).replace(/[\s,;:]+$/, '')}…`
 }
 
 /**

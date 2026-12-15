@@ -19,7 +19,7 @@
 import { create } from 'zustand'
 import { onMessage, onUi } from '../../core/bus'
 import { fade, reached, usePointing } from './pointing'
-import { firstSentence } from './trip'
+import { brief, firstSentence } from './trip'
 
 export type Activity = 'idle' | 'listening' | 'thinking'
 
@@ -65,9 +65,12 @@ export function setActivity(activity: Activity, heard = ''): void {
   stay()
 }
 
-/** It says a sentence of its own. `forKey`: beside that mark (else wherever it is). Nothing: it stops. */
-export function say(text?: string, forKey?: string): void {
-  const line = text ? firstSentence(text) : undefined
+/**
+ * It says a sentence of its own. `forKey`: beside that mark (else wherever it is). Nothing: it stops. `long`: up to two
+ * short sentences (trip.ts brief), for an answer it gives in its bubble; else one (firstSentence).
+ */
+export function say(text?: string, forKey?: string, long = false): void {
+  const line = text ? (long ? brief(text) : firstSentence(text)) : undefined
   if (line) summon()
   set({ say: line || undefined, sayFor: line ? forKey : undefined })
   stay()
@@ -129,6 +132,16 @@ onMessage('card', (p) => {
   if (p.kind !== 'answer' || !get().summoned || !p.body) return
   const at = usePointing.getState().marks.find((m) => m.why === 'answer')
   say(p.body, at?.key)
+})
+
+// bon answered an ask by pointing (MIC-169: "where is the terminal" circles the terminal's toggle, engine
+// orchestrator/vscode_nav.py): the engine's annotate mark carries the ask's askId and comes before the answer, so bon
+// says the answer's line in its bubble beside that mark, where the learner is looking. A model's answer with no mark
+// stays in the right-side panel only (features/voice-ask).
+onMessage('bon.answer', (p) => {
+  if (!p || p.pending || p.error || !p.lines?.length) return
+  const at = usePointing.getState().marks.find((m) => m.askId === p.askId)
+  if (at) say(p.lines.join(' '), at.key, true)
 })
 
 onUi('dismiss', () => {
