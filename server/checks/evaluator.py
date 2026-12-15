@@ -730,7 +730,7 @@ def _file_contains(check: dict, ctx: RunContext) -> CheckResult:
     if rel.lower().endswith(".dxf"):
         accept = lambda n, s: model_files.dxf_numeric_ok(lines, n, s)  # noqa: E731
     try:  # 64 KB windows (up to 1 MB), no line over 2 KB: what one lesson search may cost is bounded
-        rx = _compile(pattern)
+        rx = model_files.ApproxPattern(pattern, _compile, check.get("tol")) if model_files.is_approx(pattern) else _compile(pattern)
         # float noise in a model / data dump (90.00000250447816 is 90.0); never in code, where 0.0010004 is a value
         dump = model_files.is_dump(rel)
         if why := model_files.every_instance(check, model_files.rounded(view) if dump else view, rx):

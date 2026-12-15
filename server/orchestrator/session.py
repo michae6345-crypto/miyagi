@@ -67,7 +67,7 @@ from . import run_pointing  # t7: the Run ▷ found once VS Code filled its AX t
 from . import offtrack_targets  # t8: a lesson's Not yet carries the culprit lines as its targets (the card steps off)
 from . import setup_rows  # t9 V12: the setup card's rows stay put while it installs; Install all
 from . import setup_apps  # Nov 22: licensed apps (AutoCAD): I have it / Get it / free alternative, noticed when in front
-from . import open_in_app  # Nov 24: a Blender lesson's setup card opens its scene in Blender, the bridge loaded
+from . import blender_nobridge, open_in_app  # Nov 24: a Blender lesson's setup card opens its scene in Blender, the bridge loaded
 from . import context_memory  # Nov 22: short local notes of what the lesson saw and did, for context-aware coaching
 from . import nb_coach  # T11: a notebook run still going keeps its output rows pending and the coach quiet
 
@@ -5141,6 +5141,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if self.awaiting_start:
                 return  # "Before you start" is up: no look, judge, stuck card or idle ladder yet
         await quiet_save.poll(self)  # Nov 15: the buffer changed -> re-graded now, not at the next 2-5 s scene look
+        await blender_nobridge.tick(self)  # Blender lesson, no bridge: once per step, say why the scene is unseen
         await scene_watch.tick(self)  # a Haiku glance at the screen every ~5 s during a step (scene_watch.py)
         if step is not None and not self.passed and not self.awaiting_resume:
             if self._go_t <= self.step_t0 or self.learner_started():  # after Continue: once they work again (E4)

@@ -17,7 +17,7 @@
    "instructions": "In the Adjust Last Operation panel set Minor Radius to 0.4 so the torus looks like a donut.",
    "checks": [
     {"id": "s2c1", "type": "screen_contains", "label": "Add Torus panel", "app": "Blender", "pattern": "Minor\\s+Radius"},
-    {"id": "s2c2", "type": "file_contains", "label": "Fatter donut", "file": "donut.scene.json", "pattern": "\"dimensions\":\\s*\\[\\s*2\\.8,\\s*2\\.8,\\s*0\\.8\\s*\\]"}
+    {"id": "s2c2", "type": "file_contains", "label": "Fatter donut", "file": "donut.scene.json", "pattern": "\"dimensions\":\\s*\\[\\s*~2.8,\\s*~2.8,\\s*~0.8\\s*\\]"}
    ]},
   {"id": "s3", "title": "Smooth it", "file": "donut.blend",
    "instructions": "Add a Subdivision Surface modifier with Ctrl+2, then right-click > Shade Smooth.",
