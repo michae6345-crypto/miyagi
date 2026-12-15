@@ -252,7 +252,8 @@ def test_state_runs_on_the_main_thread(server, bpy, dumps):
     assert code == 200
     assert body == {"ok": True, "app": "blender", "port": 0, "file": "/tmp/lesson/scene.blend", "dirty": True,
                     "mode": "OBJECT", "active": "Cube", "selected": ["Cube"], "frame_current": 7,
-                    "dump": {"dump": "dump_scene.py 1", "objects": [{"name": "Cube"}]}}
+                    "dump": {"dump": "dump_scene.py 1", "objects": [{"name": "Cube"}], "active": "Cube",
+                             "selected": ["Cube"], "select_mode": []}}
     assert dumps == [bpy.context]
 
 

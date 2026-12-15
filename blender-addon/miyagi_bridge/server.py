@@ -265,8 +265,98 @@ def state_payload() -> dict:
         "active": active.name if active is not None else None,
         "selected": _selected_names(view_layer),
         "frame_current": int(getattr(scene, "frame_current", 0) or 0),
-        "dump": _scene_dump().dump(ctx),
+        "dump": {**_scene_dump().dump(ctx), **_live_facts(ctx, view_layer, active)},
     }
+
+
+# What the learner did to the 3D view (Dec 14): the scene itself never changes when they orbit, pan, zoom or look from
+# the front, so a lesson on the viewport had nothing real to check and its steps passed by themselves. The flags say
+# what moved since this file was opened; _watch_view compares the view on every pump.
+_view: dict = {"file": None, "last": None, "orbited": False, "panned": False, "zoomed": False}
+_AXES = {"FRONT": (0.7071, 0.7071, 0.0, 0.0), "BACK": (0.0, 0.0, 0.7071, 0.7071), "RIGHT": (0.5, 0.5, 0.5, 0.5),
+         "LEFT": (0.5, 0.5, -0.5, -0.5), "TOP": (1.0, 0.0, 0.0, 0.0), "BOTTOM": (0.0, 1.0, 0.0, 0.0)}
+
+
+def _main_view():
+    """(area, region_3d) of the largest 3D Viewport on screen, else None. Main thread only."""
+    import bpy
+
+    best = None
+    for win in getattr(getattr(bpy.context, "window_manager", None), "windows", None) or []:
+        for area in getattr(getattr(win, "screen", None), "areas", None) or []:
+            rv3d = getattr(_space(area), "region_3d", None) if str(area.type) == "VIEW_3D" else None
+            size = int(area.width) * int(area.height) if rv3d is not None else 0
+            if size and (best is None or size > best[0]):
+                best = (size, area, rv3d)
+    return best[1:] if best else None
+
+
+def _unit(q) -> list[float]:
+    """A rotation as a unit quaternion (Blender's drifts off length 1 as the view is dragged)."""
+    q = [float(v) for v in q]
+    n = sum(v * v for v in q) ** 0.5
+    return [v / n for v in q] if n > 0 else [1.0, 0.0, 0.0, 0.0]
+
+
+def view_axis(rotation) -> str:
+    """"FRONT", "TOP", ... when the view looks straight along an axis, else "USER"."""
+    q = _unit(rotation)
+    return next((n for n, a in _AXES.items() if abs(sum(x * y for x, y in zip(q, a))) > 0.99999), "USER")
+
+
+def _watch_view() -> None:
+    """Note an orbit, a pan or a zoom since the last look. Cheap, and never raises into the pump."""
+    try:
+        found = _main_view()
+        if found is None:
+            return
+        rv3d = found[1]
+        now = (_unit(rv3d.view_rotation), [float(v) for v in rv3d.view_location],
+               float(rv3d.view_distance))
+        if _view["file"] != _cache.get("file"):  # another scene was opened: start over
+            _view.update(file=_cache.get("file"), last=None, orbited=False, panned=False, zoomed=False)
+        last, _view["last"] = _view["last"], now
+        if last is None:
+            return
+        turned = abs(sum(a * b for a, b in zip(last[0], now[0]))) < 1.0 - 1e-9
+        moved = max(abs(a - b) for a, b in zip(last[1], now[1])) > 1e-5
+        zoomed = abs(last[2] - now[2]) > 1e-5
+        _view["orbited"] |= turned and view_axis(now[0]) == "USER"
+        _view["panned"] |= moved and not turned and not zoomed
+        _view["zoomed"] |= zoomed and not turned and not moved
+    except Exception:  # noqa: BLE001 - no view facts rather than a broken bridge
+        return
+
+
+def _framed(ctx, area, view_layer, active) -> bool:
+    """The active object fills a good part of the view and sits in its middle (View > Frame Selected)."""
+    region = next((r for r in area.regions if str(r.type) == "WINDOW"), None)
+    boxes = _view3d_objects(ctx, area, view_layer) if region is not None and active is not None else None
+    b = next((o for o in boxes or [] if o["name"] == active.name), None)
+    if b is None:
+        return False
+    cx = (b["x"] + b["width"] / 2 - float(region.x)) / float(region.width)
+    cy = (b["y"] + b["height"] / 2 - float(region.y)) / float(region.height)
+    return abs(cx - 0.5) < 0.1 and abs(cy - 0.5) < 0.1 and b["height"] > 0.3 * float(region.height)
+
+
+def _live_facts(ctx, view_layer, active) -> dict:
+    """The dump's keys only a running Blender knows: view, active, selected, select_mode. {} on any error."""
+    try:
+        scene = getattr(ctx, "scene", None)
+        on = list(getattr(getattr(scene, "tool_settings", None), "mesh_select_mode", None) or [])
+        out: dict = {"active": active.name if active is not None else None, "selected": _selected_names(view_layer),
+                     "select_mode": [n for n, v in zip(("VERT", "EDGE", "FACE"), on) if v]}
+        found = _main_view()
+        if found is not None:
+            area, rv3d = found
+            kind = str(rv3d.view_perspective)
+            out["view"] = {"axis": "CAMERA" if kind == "CAMERA" else view_axis(rv3d.view_rotation),
+                           "perspective": kind, "orbited": bool(_view["orbited"]), "panned": bool(_view["panned"]),
+                           "zoomed": bool(_view["zoomed"]), "framed": _framed(ctx, area, view_layer, active)}
+        return out
+    except Exception:  # noqa: BLE001 - the scene still grades without them
+        return {}
 
 
 def _rect(x) -> dict:
@@ -543,6 +633,7 @@ def pump() -> float | None:
     _run_jobs()
     with contextlib.suppress(Exception):
         _refresh_cache()
+    _watch_view()
     now = time.monotonic()
     if now - _last_ops_poll >= OPS_POLL_S:
         _last_ops_poll = now

@@ -417,6 +417,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     app = app_lesson.gui_app(goal) if page is None else None
     app_label = _apps_label(app)
     system = page.system if page is not None else APP_SYSTEM.format(app=app_label) if app else SYSTEM
+    if app == "blender":
+        system += "\n" + app_lesson.BLENDER_WORDS
     if cache and not refresh and path.is_file():
         g = json.loads(path.read_text(encoding="utf-8"))
         g["lesson"]["workdir"] = workdir
@@ -452,6 +454,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     plan_steps = list(plan["steps"])
     # E23: ONE built step per plan step, so the outline is final. An app lesson has no run steps to order or add.
     steps_plan = app_plan_files(plan_steps, app) if app else plan_runs(order_plan(plan_steps))
+    if app == "blender":
+        steps_plan = [app_lesson.plain_blender_step(s) for s in steps_plan]
     is_run_plan = (lambda sp: False) if app else _is_run_plan
     builder._emit("writing_steps", f"{len(steps_plan)} steps planned")  # build metrics: the plan ends, step 1 starts
     if page is not None:
@@ -562,9 +566,20 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
 
     async def draft(i: int, notes: str, earlier: str) -> dict:
         head, body = prompt_for(i, notes, earlier)
-        return strip_injection(await claude._generate_json(system, body, step_schema, effort="low", structured=False,
-                                                           role="detail", check=ok, prefix=head,
-                                                           cache_site="lesson.text_step"), plan_libs)
+
+        async def write(more: str = "") -> dict:
+            return strip_injection(await claude._generate_json(system, body + more, step_schema, effort="low",
+                                                               structured=False, role="detail", check=ok, prefix=head,
+                                                               cache_site="lesson.text_step"), plan_libs)
+
+        d = await write()
+        if app == "blender" and (problem := app_lesson.blender_draft_problem(d)):  # asked again once, never a failure
+            log.info("step %d: %s; asking again", i, problem)
+            try:
+                d = await write(f"\n\nYour previous answer for this step was wrong: {problem}.")
+            except RuntimeError as e:
+                log.warning("step %d: the second draft failed (%s); keeping the first", i, str(e)[:120])
+        return app_lesson.plain_blender_step(d) if app == "blender" else d
 
     async def step(i: int, notes: str, d: dict | None = None) -> list[dict]:
         """Build plan step i against the files the earlier steps produced. d: its draft, written in parallel with the

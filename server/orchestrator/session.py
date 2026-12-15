@@ -1172,6 +1172,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         waits out typing, so it never steals focus mid-keystroke."""
         if self.workspace is None or self.editor_open or getattr(self, "_auto_opening", None) == folder:
             return  # (t10: an early open for a lesson built before is already on its way)
+        if onscreen_coach.is_app_lesson(self):  # Dec 14: a Blender lesson has nothing to show in VS Code
+            return
         if self._editor_waits_for_learner():
             return
         self._auto_opening = folder
@@ -2821,7 +2823,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 self.phase = "idle" if self.graph is None else self.phase
 
     async def _open_editor_full(self, folder: str) -> None:
-        """Lesson mode: the editor IS the lesson, so it opens (full screen) without asking."""
+        """Lesson mode: the editor IS the lesson, so it opens (full screen) without asking. Never for a lesson done in
+        another app (Dec 14: VS Code opened full screen over Michael's Blender lesson)."""
+        if onscreen_coach.is_app_lesson(self):
+            return
         if self.workspace is None or getattr(self.workspace, "blocked", False):  # ORCH_OPEN_WORKSPACE=0: never on its own
             return
         if self._editor_waits_for_learner():
@@ -3664,6 +3669,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         rel = (self._step_file(step) or step.get("file") or "").strip()
         if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts or not Path(self.workdir).is_dir():
             return
+        if rel.lower().endswith((".blend", ".scene.json")):  # made from a real scene (open_in_app, scene_refresh)
+            return
         if wsmod.resolve_file(self.workdir, rel) is not None:
             return
         p = Path(self.workdir) / rel
@@ -4142,7 +4149,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                                    "actions": ["run_command"]})
         await curated.on_step_started(self, step)  # curated lesson: the step's network in the right-hand panel
         await self._maybe_pass_setup_step()
-        if self.lesson_mode and not self.passed and self.step is step:  # t6: held too (the hold gates checks only)
+        app_lesson_on = onscreen_coach.is_app_lesson(self)
+        if self.lesson_mode and not self.passed and self.step is step and not app_lesson_on:  # t6: held too (the hold
+            # gates checks only); an app lesson's one pointer is the on-screen coach's circle
             self._spawn(self._lesson_spot(self.step_gen, step), timer=True)
             if self._run_command(step):  # the terminal panel open, the window beside the drawer
                 self._spawn(self._ready_run_step(self.step_gen, step), timer=True)

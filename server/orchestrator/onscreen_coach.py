@@ -29,12 +29,14 @@ import logging
 import re
 from typing import Any
 
-from server.screen import app_target
+from server.screen import app_target, blender_targets
 
 log = logging.getLogger("orchestrator.session")
 
 FIRST_TRY_S = 0.8            # the first look, after the step's own events went out
 STEP_DELAYS_S = (FIRST_TRY_S, 1.0, 1.0, 1.2)   # the first try + 3 retries, ~4 s in all
+FOLLOW_POLL_S = 0.8          # a Blender step: look again this often for the next click of its menu path
+FOLLOW_S = 120.0             # ... for this long
 HOLD_POLL_S = 0.5            # "Before you start" / "Continue?" up: wait for it to go, then look
 HOLD_WAIT_MAX_S = 600.0
 SAME_PT = 12.0               # a rect within this of the last one is the same mark
@@ -294,9 +296,9 @@ def _mark(s, step: dict, t: app_target.Target) -> dict:
                          "x": r.x, "y": r.y, "w": r.w, "h": r.h}
     if label := short_label(t.label):
         m["label"] = label
-    if text := short_text(step.get("instructions") or step.get("title") or ""):
+    if text := t.text or short_text(step.get("instructions") or step.get("title") or ""):
         m["text"] = text
-    if ks := keys(" ".join(str(step.get(k) or "") for k in ("instructions",))):
+    if t.text is None and (ks := keys(" ".join(str(step.get(k) or "") for k in ("instructions",)))):
         m["keys"] = ks
     return m
 
@@ -369,9 +371,40 @@ async def on_step(s, gen: int, step: dict) -> None:
         mark = _mark(s, step, t)
         last = st["last"]
         if last is not None and last.get("gen") == gen and _same(last, step, mark):
-            return
+            break
         await _send(s, step, mark, "step", t, gen)
-        return
+        break
+    if _follows(s, step):
+        await _follow(s, gen, step)
+
+
+def _follows(s, step: dict) -> bool:
+    """A Blender step is followed: the app may still be opening, and a menu path is one circle per click."""
+    return str((_app(s) or {}).get("tool") or "").lower() == "blender"
+
+
+async def _follow(s, gen: int, step: dict) -> None:
+    """Dec 14: after the first look, keep up with the learner until the step is done: the menu opens -> circle the next
+    item in it; Blender comes to the front late -> the first circle. A circle that is still right is never re-sent, and
+    a step with no menu path stops once it has its circle."""
+    menu = len(blender_targets.path_of(step)) > 1
+    end = FOLLOW_S
+    while end > 0:
+        if not menu and (_state(s)["last"] or {}).get("gen") == gen:
+            return
+        await asyncio.sleep(FOLLOW_POLL_S)
+        end -= FOLLOW_POLL_S
+        if not _current(s, gen, step):
+            return
+        if _held(s):
+            continue
+        t = await _resolve(s, step)
+        if t is None or not _current(s, gen, step):
+            continue
+        mark, last = _mark(s, step, t), _state(s)["last"]
+        if last is not None and last.get("gen") == gen and _same(last, step, mark):
+            continue
+        await _send(s, step, mark, "next click", t, gen)
 
 
 def not_yet_card(s, card: dict, pressed: bool) -> None:

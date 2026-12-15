@@ -23,6 +23,7 @@ Code lessons are never touched, even when their title names an app ("Read Excel 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 # code-like apps that app_in_text spots in titles keep their gating checks: Arduino (.ino), Processing (.pde),
 # Godot (.gd, .gdshader), OpenSCAD (.scad), shaders, HDL, Flutter, Vue / Svelte...
@@ -141,14 +142,15 @@ DUMP_SHAPES: dict[str, str] = {
     **dict.fromkeys(("objects", "modifiers", "materials", "material_slots", "constraints", "uv_layers", "location",
                      "rotation_deg", "scale", "dimensions", "base_color", "emission_color", "keyframes", "fcurves",
                      "interpolation", "nodes", "links", "lights", "cameras", "images", "resolution", "users",
-                     "in_view"), "list"),
+                     "in_view", "selected", "select_mode"), "list"),
     **dict.fromkeys(("verts", "edges", "faces", "islands", "seams", "levels", "render_levels", "width", "segments",
                      "thickness", "count", "energy", "lens", "fps", "fps_base", "frame_start", "frame_end",
                      "frame_current", "roughness", "metallic", "ior", "transmission_weight", "emission_strength",
                      "coverage", "overlapping_islands", "slot", "index"), "number"),
-    **dict.fromkeys(("smooth", "use_nodes", "hide_viewport", "show_viewport", "show_render", "is_dirty"), "bool"),
+    **dict.fromkeys(("smooth", "use_nodes", "hide_viewport", "show_viewport", "show_render", "is_dirty",
+                     "orbited", "panned", "zoomed", "framed"), "bool"),
     **dict.fromkeys(("name", "type", "unit_system", "engine", "file_format", "data_path", "from_socket",
-                     "to_socket"), "str"),
+                     "to_socket", "perspective", "mode"), "str"),
 }
 _KEY_VALUE = re.compile(r'"(\w+)"(?:\\s[*+?]?|\s)*:(?:\\s[*+?]?|\s)*')
 _SHAPE_START = (("list", re.compile(r"\\\[")), ("obj", re.compile(r"\\\{")), ("str", re.compile(r'\\?"')),
@@ -243,6 +245,9 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   materials[] {name, users, principled {base_color, roughness, metallic, ior, transmission_weight, emission_color,
   emission_strength}, use_nodes, nodes[] {name, type, inputs}, links[] {from, from_socket, to, to_socket}};
   lights[] {name, type, energy}; camera {name, lens, in_view}; cameras; world; images.
+  mode ("OBJECT", "EDIT_MESH"); active: the active object's name; selected: names; select_mode: "VERT" / "EDGE" /
+  "FACE"; view {axis ("FRONT", "RIGHT", "TOP", "BACK", "LEFT", "BOTTOM", "CAMERA", "USER"), perspective ("ORTHO",
+  "PERSP", "CAMERA"), orbited, panned, zoomed, framed (true once the learner did it)}.
   rotation_deg is in degrees; fcurve keyframes are [frame, value] pairs with raw values (radians for
   rotation_euler); floats carry up to 6 decimals; colours are [r, g, b, a].
 - One scene file per lesson: miyagi opens "<stem>.blend" from the lesson folder in the learner's Blender and reads
@@ -252,6 +257,12 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
   file_contains check per scene fact on "<stem of that .blend>.scene.json" (e.g. "donut.scene.json"). These go in
   the step's `checks`, NOT precision_checks: the engine refreshes the dump from the live scene, so they grade in any
   setup like a screen check. Every other file / command check stays out of `checks`.
+- Looking around is graded on `view`, never on the screen: "orbited":\s*true, "panned":\s*true, "zoomed":\s*true,
+  "axis":\s*"FRONT", "framed":\s*true. Edit Mode is "mode":\s*"EDIT_MESH", leaving it "mode":\s*"OBJECT", face select
+  "select_mode":\s*\[\s*"FACE".
+- A check must FAIL until the learner does the step. The scene starts with a selected Cube, a Camera, a Light and a
+  material, in Object Mode, so "type":\s*"MESH", "name":\s*"Cube", "type":\s*"CAMERA" or "Edit Mode" on a step
+  inside Edit Mode pass before they start. Check what is new: the new object's name, a changed number.
 - Short regexes with \s* that pass for ANY learner's names: "type":\s*"SUBSURF", "levels":\s*2\b,
   "smooth":\s*true, "type":\s*"SOLIDIFY", "frame_end":\s*96\b, "to_socket":\s*"Base Color". Names only the demo
   uses (its object and material names, exact colours) go in precision_checks.
@@ -263,6 +274,82 @@ learner's "<name>.blend" whenever the scene changes or is saved (JSON, indent 1,
 - Opening a menu is part of the step that uses it ("Shift+A > Mesh > Torus" is one step, graded by the torus).
 - A UI-only step (a tab or panel shown, nothing in the scene changes) keeps screen_contains with app "Blender" on
   text that stays on screen once it is open (a tab's own panel titles, not a menu that closes)."""
+
+
+# The words of a Blender step (Dec 14, Michael: "this is extremely confusing, why does it tell me to press Numpad?").
+# miyagi circles each thing named, in order (server/screen/blender_targets.py reads exactly these forms).
+BLENDER_WORDS = """Write every Blender step for a laptop with a trackpad: no number pad, no middle mouse button, no
+mouse wheel. Never write "Numpad", "middle mouse" or "scroll wheel" anywhere, hints included.
+- A step that has a menu says the clicks in order, by their exact names: "Click View, then Viewpoint, then Front.",
+  "Click Add, then Mesh, then Torus.", "Click Object, then Shade Smooth.", "Click View, then Frame Selected." Never
+  give the shortcut instead; a hint may name it.
+- Looking around uses Blender's own buttons at the top right of the view: "Drag the colored balls to orbit.", "Drag the
+  hand icon to pan.", "Drag the magnifier icon to zoom."
+- A button or tab: "Click the Material tab.", "Click Add Modifier."
+- A key only when Blender has no menu for it (moving, scaling or extruding by a number): one key idea per step, said
+  plainly: "Press G, then Z, type 1, press Return."
+- Blender opens with a cube already selected, a camera and a light. Never ask for what is already true, and never
+  make "select the cube" a step of its own."""
+
+
+# A default Blender scene's live dump: what is already true before step 1 (recorded from Blender 5.3).
+_FACTORY = Path(__file__).with_name("blender_factory_scene.json")
+_NO_SUCH_KEY = re.compile(r"\bnum\s?pad\b|\bmiddle[\s-]+mouse\b|\bmiddle[\s-]+button\b|\bscroll\s+wheel\b|"
+                          r"\bmouse\s+wheel\b|\bwheel\b|\bMMB\b", re.I)
+_RESTS = re.compile(r'"mode\\?":')  # back to Object Mode is the factory state, and a fair last step
+
+
+def factory_scene() -> str:
+    try:
+        return _FACTORY.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def already_true(checks) -> bool:
+    """Every check of a Blender step passes on the scene Blender opens with: the step would pass untouched."""
+    cs = [c for c in checks or [] if isinstance(c, dict)]
+    scene = factory_scene()
+    if not cs or not scene or not all(is_scene_check(c) for c in cs) or any(
+            _RESTS.search(str(c.get("pattern"))) for c in cs):
+        return False
+    try:
+        return all(re.search(str(c.get("pattern") or ""), scene) for c in cs)
+    except re.error:
+        return False
+
+
+def blender_draft_problem(step: dict) -> str | None:
+    """What to tell the writer about a Blender step's draft, once: keys a laptop does not have, or checks that pass
+    before the learner does anything. None: fine."""
+    if already_true(step.get("checks")):
+        return ("every check already passes on the scene Blender opens with (a selected Cube, a Camera, a Light, a "
+                "material, Object Mode): check what is NEW after this step")
+    words = " ".join(str(x) for k in ("hints", "common_mistakes") for x in step.get(k) or [])
+    if _NO_SUCH_KEY.search(words):
+        return "it mentions the number pad, the middle mouse button or a wheel: name the menu or on-screen button"
+    return None
+
+
+def plain_blender_step(st: dict) -> dict:
+    """In place: a Blender step's action in clicks miyagi can circle. "Press Numpad 1" -> "Click View, then Viewpoint,
+    then Front."; a hint or mistake that needs a key or button a laptop does not have goes."""
+    from server.screen import blender_targets
+
+    text = str(st.get("instructions") or "")
+    if _NO_SUCH_KEY.search(text):
+        path = blender_targets.menu_path(text) or blender_targets.key_path(text)
+        nav = blender_targets.nav_kind(text + " " + str(st.get("title") or ""))
+        if len(path) > 1:
+            st["instructions"] = "Click " + ", then ".join(path) + "."
+        elif nav:
+            st["instructions"] = {"orbit": "Drag the colored balls at the top right to orbit.",
+                                  "pan": "Drag the hand icon at the top right to pan.",
+                                  "zoom": "Drag the magnifier icon at the top right to zoom."}[nav]
+    for k in ("hints", "common_mistakes"):
+        if isinstance(st.get(k), list):
+            st[k] = [h for h in st[k] if not _NO_SUCH_KEY.search(str(h))]
+    return st
 
 
 def is_scene_check(c) -> bool:

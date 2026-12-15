@@ -42,6 +42,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
+from . import blender_targets
 from .types import OVERLAY_ROLES, Rect
 
 log = logging.getLogger("server.screen.app_target")
@@ -160,6 +161,7 @@ class Target:
     rect: Rect
     via: str      # "bridge" | "ax" | "ocr"
     label: str    # the phrase that was found (<= 4 words on the mark)
+    text: str | None = None  # the words for this one click ("Click Viewpoint"); None: the step's own instruction
 
 
 @dataclass(frozen=True)
@@ -601,7 +603,12 @@ def _raw_shape(ui: dict, window: Rect | None) -> dict | None:
             tabs = None
         context, contexts = _str(p.get("context")), _strs(p.get("contexts"))
     return {"window": window, "areas": areas, "regions": regions, "objects": objects, "tabs": tabs,
-            "context": context, "contexts": contexts, "mode": _str(ui.get("mode")), "active": _str(ui.get("active"))}
+            "context": context, "contexts": contexts, "mode": _str(ui.get("mode")), "active": _str(ui.get("active")),
+            "unit": k * _num(ui.get("ui_scale"), 1.0)}  # screen points per Blender UI pixel at UI scale 1
+
+
+def _num(v, default: float) -> float:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else default
 
 
 def _units_match(bw: dict, braw: Rect) -> Rect | None:
@@ -982,6 +989,16 @@ def resolve(step: dict, app: dict, obs, overlay_rects: Iterable = (), *, front: 
         r = ok(gate(r, bwin, overlay, area=area))
         return Target(r, "bridge", label) if r is not None else None
 
+    def blender(find: Callable) -> Target | None:  # Dec 14: menus click by click, on-screen buttons, shortcuts
+        if not shape or phrase_list is not None or not fresh:
+            return None
+        h = find(step, shape, obs)
+        r = ok(gate(h.rect, bwin, overlay)) if h is not None else None
+        return Target(r, h.via, h.label, h.text) if r is not None else None
+
+    # 0. the step's menu path, one click at a time, or the viewport's orbit / pan / zoom buttons
+    if (t := blender(blender_targets.first)) is not None:
+        return t
     # 1. an object the step acts on (or names, when it names no control or tab); for a where ask (phrase_list), only
     # an object the ask itself names, never the step's ("Select the Cube" + "where is the Modifier tab?": the tab)
     hit = None
@@ -1016,6 +1033,9 @@ def resolve(step: dict, app: dict, obs, overlay_rects: Iterable = (), *, front: 
                 return t
         if (t := from_bridge(shape.get("tabs"), label)) is not None:
             return t
+    # 4b. a keyboard-only step: the menu that does what its key does
+    if (t := blender(blender_targets.shortcut)) is not None:
+        return t
     # 5. a region, then an area (the chain's last resort)
     for ph in plist:
         if ph.kind == "region" and (r := _bridge_region(ph.text, shape)) is not None:
@@ -1030,4 +1050,5 @@ def resolve(step: dict, app: dict, obs, overlay_rects: Iterable = (), *, front: 
         r = _bridge_area(want, shape) if want else None
         if r is not None and (t := from_bridge(r, _AREA_LABEL.get(want, ph.text), area=True)) is not None:
             return t
-    return None
+    # 6. keys alone, and the step names no place at all: the object they act on
+    return blender(blender_targets.active_object) if not plist else None
