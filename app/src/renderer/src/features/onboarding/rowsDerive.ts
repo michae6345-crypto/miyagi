@@ -53,6 +53,8 @@ export type RowInput = {
   health?: { items: HealthItem[] }
   asked: Asked
   installing: boolean
+  /** The companion was installed but VS Code still hasn't connected (store.ts COMPANION_STALE_MS). */
+  companionStale?: boolean
   connected: boolean
   localEngine?: { state: string }
   cloud?: CloudView
@@ -128,6 +130,8 @@ function companionRow(i: RowInput): Row | undefined {
   if (vscode && (vscode.state === 'missing' || vscode.state === 'off'))
     return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
+  // Installed, VS Code still not connected: a window that was open may need a reload, a closed VS Code needs opening.
+  if (i.asked.companion && i.companionStale) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code, or reload its window, to connect.', action }
   if (i.asked.companion) return { ...base, state: 'watching', word: 'Watching', detail: 'Watching for VS Code to connect.', action }
   return { ...base, state: 'notyet', word: 'Not yet', detail: 'Not yet. One click adds it to VS Code.', action }
 }

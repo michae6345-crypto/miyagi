@@ -73,6 +73,8 @@ type State = {
   asked: Asked
   /** The companion install is running (main's execFile, or the engine's install action). */
   installing: boolean
+  /** The install finished but VS Code hasn't connected after COMPANION_STALE_MS: the row says what to do, never Watching forever. */
+  companionStale: boolean
   /** onboarding.json done flag (main/features/onboarding.ts). */
   done: boolean
   /** onboarding.json introSeen: the branded intro plays once per Mac, not again after a relaunch mid-setup. */
@@ -97,7 +99,7 @@ type State = {
   consent: boolean
 }
 
-export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
+export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
 const set = useOnboarding.setState
 const get = useOnboarding.getState
 
@@ -184,11 +186,27 @@ if (hostsRecovery()) {
   useLesson.subscribe(sync)
 }
 bridge.onFeature('cloud', (c) => c && typeof c === 'object' && set({ cloud: c as CloudView }))
+/** An installed companion that VS Code hasn't started yet (a window already open may need a reload; a closed VS Code needs opening). */
+export const COMPANION_STALE_MS = 20_000
+let staleTimer: ReturnType<typeof setTimeout> | undefined
+function watchCompanion(on: boolean): void {
+  if (staleTimer) clearTimeout(staleTimer)
+  staleTimer = undefined
+  set({ companionStale: false })
+  if (!on) return
+  staleTimer = setTimeout(() => {
+    staleTimer = undefined
+    if (get().health?.items.find((i) => i.id === 'companion')?.state !== 'ok') set({ companionStale: true })
+  }, COMPANION_STALE_MS)
+}
 bridge.onFeature('onboarding:companion', (p) => {
   const st = (p as { state?: string } | undefined)?.state
-  if (st === 'installing') set({ installing: true })
-  else if (st === 'done' || st === 'failed') {
+  if (st === 'installing') {
+    set({ installing: true })
+    watchCompanion(false)
+  } else if (st === 'done' || st === 'failed') {
     set({ installing: false })
+    watchCompanion(st === 'done')
     requestHealth()
   }
 })
@@ -196,6 +214,7 @@ onMessage('health', (p) => {
   set({ health: { items: Array.isArray(p.items) ? p.items : [], ready: p.ready, total: p.total } })
   const companion = p.items?.find((i) => i.id === 'companion')
   if (companion && companion.state !== 'checking') set({ installing: false })
+  if (companion?.state === 'ok' && get().companionStale) watchCompanion(false)
 })
 // A new engine: ask again (its health answer is what the rows show). The stage's window asks from its own effect.
 onMessage('engine.hello', () => {
@@ -271,9 +290,11 @@ async function openPane(kind: PermissionKind): Promise<void> {
 async function installCompanion(item?: HealthItem): Promise<void> {
   noteAsked('companion')
   set({ installing: true })
+  watchCompanion(false)
   const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:install-companion').catch(() => ({ ok: false, reason: 'unavailable' }))
   if (r?.ok) {
     set({ installing: false })
+    watchCompanion(true)
     requestHealth()
     return
   }

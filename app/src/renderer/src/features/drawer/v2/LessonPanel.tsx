@@ -57,6 +57,7 @@ import { goToStep } from './nav'
 import { clampOffset, dragClickGuard, isDrag, HOME, movedRect, ownsPress, setPanelOffset, usePanelOffset, type Offset } from './drag'
 import { handBackAfterCheck } from '../checkFocus'
 import { openPermission } from '../../settings/permissions'
+import { runAction } from '../../onboarding/store'
 import { CompleteBody } from '../../complete/Panel'
 import { useComplete } from '../../complete/store'
 
@@ -336,6 +337,8 @@ const NOT_YET_HELP = {
   onAction: (a: 'apply_fix' | 'run_command') => sendAction(a),
   onFix: (kind: string) => {
     if (kind === 'screen_off') openPermission('screen')
+    // The setup row's own install (onboarding/store.ts): VS Code's CLI adds the bundled companion, no new surface.
+    if (kind === 'vscode_ext') void runAction('install-companion')
   }
 }
 

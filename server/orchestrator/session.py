@@ -7507,9 +7507,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._status("watching", check=True)
             return
         screen, files, exact = self._judge_inputs(step)
-        rep = await check_health.self_check(self, fresh=fresh_ok, exact=exact, has_files=bool(files), cloud_job=cloud_job)
+        run_step = bool(self._run_command(step)) and self.lesson_mode  # its run is reported by the companion only
+        rep = await check_health.self_check(self, fresh=fresh_ok, exact=exact, has_files=bool(files) or run_step, cloud_job=cloud_job)
         if gen != self.step_gen or self.passed:
             return
+        self._terminal_blind = (gen, check_health.terminal_blind(rep, run_step=run_step, lesson_mode=self.lesson_mode))
         step_file = self._step_file(step) or step.get("file")
         blocker = check_health.screen_issue(rep, has_files=bool(files), file=step_file)
         if blocker is not None and blocker.get("blocking"):  # no frame and no file: a judge would see nothing new
@@ -7590,7 +7592,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             if fixed["title"] != "Not yet":
                 title = fixed["title"]
         issue = check_health.issue_for(rep, has_files=bool(files), file=step_file, judge_error=judge_error,
-                                       exact=exact, lesson_mode=self.lesson_mode)
+                                       exact=exact, lesson_mode=self.lesson_mode, run_step=run_step)
         if check_health.explains_blank(issue) and body.startswith(code_gate.GENERIC_NOT_YET):
             await self._check_issue_card(step, {**issue, "blocking": True})  # nothing specific to say, and the check
             return  # was blind (no screen / no judge): say why it couldn't tell, never a bare "Not yet"
@@ -7864,7 +7866,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         count, same, out = (self._checks_fn(n) for n in ("terminal_runs", "command_matches", "run_output"))
         if not cmd or count is None or same is None or out is None:
             return results, gate
-        base = {"checkId": f"{step['id']}-ran", "label": _ran(cmd), "status": "pending", "detail": self._run_how(step, cmd)}
+        blind = getattr(self, "_terminal_blind", (None, False)) == (self.step_gen, True)  # the last Check found no companion
+        base = {"checkId": f"{step['id']}-ran", "label": _ran(cmd), "status": "pending",
+                "detail": check_health.TERMINAL_BLIND if blind else self._run_how(step, cmd)}
         from . import terminal_run
 
         def ended(code: int | None, lines: Any) -> dict:  # a run that finished: green, or why not
