@@ -216,6 +216,7 @@ def _uv(me) -> dict | None:
     layer = me.uv_layers.active
     if layer is None or len(me.polygons) > UV_FACE_LIMIT:
         return None
+    name = layer.name  # before anything else touches the mesh: in Edit Mode the layer struct can go stale under us
     uvs = _flat(layer.data, "uv", 2)
     loops = _poly_loops(me)
     if len(uvs) < 2 * len(me.loops):  # Edit Mode: RNA has no UV data, the edit mesh has it
@@ -223,7 +224,7 @@ def _uv(me) -> dict | None:
             uvs, loops = edit
         else:
             return None
-    return _uv_stats(layer.name, uvs, loops)
+    return _uv_stats(name, uvs, loops)
 
 
 def _mesh(me) -> dict:
