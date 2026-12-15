@@ -3229,11 +3229,22 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         on_screen = {_norm_line(x) for x in shown.splitlines()} & want
         if not on_screen:
             return None
+        return frozenset(on_screen - self._disk_lines(p)) or None
+
+    def _disk_lines(self, p: Path) -> frozenset:
+        """The file's lines in compare form; re-read only when its mtime / size / inode changed (this runs on every
+        tick and Check while the screen shows step code: the file is nearly always what it was a moment ago)."""
         try:
-            disk = {_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines()}
+            st = p.stat()
+            sig = (str(p), st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            memo = getattr(self, "_disk_lines_memo", None)
+            if memo is not None and memo[0] == sig:
+                return memo[1]
+            lines = frozenset(_norm_line(x) for x in p.read_text(encoding="utf-8", errors="replace").splitlines())
         except OSError:
-            disk = set()
-        return frozenset(on_screen - disk) or None
+            return frozenset()
+        self._disk_lines_memo = (sig, lines)
+        return lines
 
     def _screen_ahead(self, step: dict) -> str | None:
         """The step's file name while _ahead_lines has lines (the screen shows step code the disk lacks), else None."""
@@ -7467,6 +7478,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         cloud_job = check_health.start_cloud_probe()
         fresh_ok: bool | None = None
         self._eval_error = None
+        # The fresh capture + OCR (~0.3-0.5 s) doesn't depend on the save / autosave wait / folder look below, and
+        # they don't depend on it: it starts now and is awaited where it was (so Check costs the longer, not the sum).
+        fresh_job: asyncio.Future | None = None
+        if self.screen is not None and (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
+            fresh_job = asyncio.ensure_future(fresh(self.check_wait_s))
+            fresh_job.add_done_callback(lambda t: t.cancelled() or t.exception())  # unread on the early returns
         if self.lesson_mode:
             # Nov 28 (tester: pasted code failed, "it's checking something saved somewhere"): the check reads what is
             # on screen. VS Code saves the step's file first (the companion); without it, the folder's autosave gets
@@ -7479,10 +7496,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             # one line naming both copies, never a "Not yet" or "Save".
             await self._refresh_wrong_folder(step)
             if await self._wrong_copy_card(step, check=True):
+                if fresh_job is not None:
+                    fresh_job.cancel()
                 return
         if self.screen is not None:  # a new frame, not one from before their last keystroke
-            if (fresh := getattr(self.screen, "fresh_frame", None)) is not None:
-                fresh_ok = bool(await fresh(self.check_wait_s))  # returns as soon as that frame is in (was a flat 1.2 s sleep)
+            if fresh_job is not None:
+                fresh_ok = bool(await fresh_job)  # returns as soon as that frame is in (was a flat 1.2 s sleep)
             else:
                 self.screen.poke()
                 if self.check_wait_s:

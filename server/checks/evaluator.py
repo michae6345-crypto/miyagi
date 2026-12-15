@@ -27,6 +27,8 @@ import os
 import re
 import shlex
 import statistics
+import threading
+from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict
@@ -366,6 +368,36 @@ def search_respelled(pattern: str, code: str, lang: str | None = "py", search: A
     return None
 
 
+_TEXT_CACHE: "OrderedDict[str, tuple[tuple, str]]" = OrderedDict()
+_TEXT_CACHE_LOCK = threading.Lock()
+_TEXT_CACHE_SIZE, _TEXT_CACHE_MAX_BYTES = 48, 1_000_000
+TEXT_CACHE_STATS = {"hit": 0, "miss": 0}
+
+
+def read_text_cached(path: str | os.PathLike) -> str:
+    """The file's text (utf-8, undecodable bytes replaced), re-read only when its mtime / size / inode / ctime changed:
+    a check runs on every frame and save, and the file is nearly always what it was a second ago. OSError as open()
+    raises it (a missing file is never cached)."""
+    key = os.fspath(path)
+    with open(key, encoding="utf-8", errors="replace") as fh:
+        st = os.fstat(fh.fileno())
+        sig = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+        with _TEXT_CACHE_LOCK:
+            hit = _TEXT_CACHE.get(key)
+            if hit is not None and hit[0] == sig:
+                _TEXT_CACHE.move_to_end(key)
+                TEXT_CACHE_STATS["hit"] += 1
+                return hit[1]
+        text = fh.read()
+    TEXT_CACHE_STATS["miss"] += 1
+    if sig[2] <= _TEXT_CACHE_MAX_BYTES:
+        with _TEXT_CACHE_LOCK:
+            _TEXT_CACHE[key] = (sig, text)
+            while len(_TEXT_CACHE) > _TEXT_CACHE_SIZE:
+                _TEXT_CACHE.popitem(last=False)
+    return text
+
+
 def read_for_scan(path: str | os.PathLike) -> str:
     """A lesson file's text for its checks. A big notebook (over FILE_SCAN_CHARS) is written out again as two parts:
     first every cell's printed output, without image / binary payloads (base64 PNGs are most of an .ipynb and never
@@ -383,8 +415,7 @@ def read_for_scan(path: str | os.PathLike) -> str:
     # reads as its view, after the raw text when it is text
     if (app_text := app_files.scan_text(path)) is not None:
         return app_text
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
+    text = read_text_cached(path)
     if not os.fspath(path).lower().endswith(".ipynb") or len(text) <= FILE_SCAN_CHARS:
         return text
     try:
