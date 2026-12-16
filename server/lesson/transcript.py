@@ -182,9 +182,15 @@ def _best_track(tracks: list[dict]) -> str:
     return sorted(tracks, key=rank)[0]["baseUrl"] + "&fmt=json3"
 
 
+# json3 auto-captions carry one JSON object per word: a 4-hour course's track can pass the 8 MB page cap, which
+# dropped the direct track (and the slower fallback could fail too). Captions get their own, larger cap and timeout.
+CAPTIONS_MAX_BYTES = 32 * 1024 * 1024
+CAPTIONS_TIMEOUT_S = 60
+
+
 async def _direct_captions(tracks: list[dict]) -> list[dict]:
     """The caption track's baseUrl comes out of the watch page, so it goes through netsafe like any other link."""
-    r = await netsafe.get(_best_track(tracks), headers=_HEADERS, timeout=30, max_bytes=netsafe.PAGE_MAX_BYTES)
+    r = await netsafe.get(_best_track(tracks), headers=_HEADERS, timeout=CAPTIONS_TIMEOUT_S, max_bytes=CAPTIONS_MAX_BYTES)
     r.raise_for_status()
     return _parse_json3(r.text)
 
