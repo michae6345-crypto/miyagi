@@ -27,6 +27,10 @@
 # uv on first use and synced again when server/pyproject.toml changes (from uv's cache first, the network only when
 # the cache misses). MIYAGI_TEST_PYTHON=/path/to/python uses another interpreter instead.
 # Runs on macOS's bash 3.2: no associative arrays, no mapfile.
+#
+# On Linux (cloud sessions, CI) there is no adrian-ui worktree: point MIYAGI_NODE_MODULES at an app/node_modules
+# installed for main, e.g. `MIYAGI_NODE_MODULES=~/miyagi/app/node_modules tools/test-pr.sh 338`. The suites run
+# under caffeinate only where it exists (macOS).
 set -o pipefail
 
 GH_REPO="${MIYAGI_GH_REPO:-michae6345-crypto/miyagi}"
@@ -74,7 +78,7 @@ LOGS="$STATE/$ID.logs"
 LOCK="$STATE/$ID.lock"
 mkdir -p "$STATE"
 mkdir "$LOCK" 2>/dev/null || die "another test-pr.sh run for $ID is going (if not, rmdir \"$LOCK\")"
-TMP="$(mktemp -d -t test-pr)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/test-pr.XXXXXX")"
 trap 'rm -rf "$TMP"; rmdir "$LOCK" 2>/dev/null' EXIT
 
 remove_worktree() {
@@ -212,10 +216,15 @@ record() {
   say "$1: $2${4:+ ($4)}"
 }
 
+# Keep the Mac awake while the suites run. caffeinate is macOS-only, so elsewhere run without it.
+AWAKE=""
+command -v caffeinate >/dev/null 2>&1 && AWAKE="caffeinate -i"
+
 # run <log name> <dir> <command string> [VAR=value ...]: one suite, niced, awake, with no model keys.
 run() {
   local log="$LOGS/$1.log" dir="$2" cmd="$3"; shift 3
-  ( cd "$dir" && exec env "${NO_KEYS[@]}" "$@" caffeinate -i nice -n 10 bash -c "$cmd" ) >"$log" 2>&1 </dev/null
+  # $AWAKE is unquoted on purpose: empty, it vanishes; on a Mac it splits into "caffeinate -i".
+  ( cd "$dir" && exec env "${NO_KEYS[@]}" "$@" $AWAKE nice -n 10 bash -c "$cmd" ) >"$log" 2>&1 </dev/null
 }
 
 # The spec reporter's closing "failing tests:" list: "test at <file>:<line>:<col>" then "✖ <name> (<time>)".
