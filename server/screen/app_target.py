@@ -16,8 +16,8 @@ a Properties tab, "area" an editor, "region" a sidebar / toolbar / header); the 
   3. OCR     the latest frame's text in that app's window: equal to the phrase, or a fuzzy ratio >= 92 for phrases of
              4+ chars, confidence >= 0.5; exactly one candidate, or a best that beats the second by >= 8.
   4. tab     a Properties tab the step names ("the Modifier tab", "Material properties", the wrench): the bridge's tab
-             column (NAVIGATION_BAR). One tab's own rect only once TAB_LAYOUT_CONFIDENT (tab positions are an estimate
-             nothing has verified yet), so today the column.
+             column (NAVIGATION_BAR). That one tab's own rect while TAB_LAYOUT_CONFIDENT (estimate_tab, measured on a real
+             Blender 5.3 window Dec 14), else the column; a tab not shown now always gets the column.
   5. area    last, the bridge's region ("the sidebar" / "N panel", "the toolbar", "the viewport header") or area for an
              area word the step uses as an area ("in the viewport", "the Outliner"; never "the Levels Viewport field",
              "Viewport Display" or a bare "modifier"): a precise control (AX / OCR) always beats a whole editor.
@@ -64,9 +64,10 @@ UNITS_TOLERANCE = 0.03  # areas' right edge vs the window width: within 3% of 1x
 MIN_OBJECT_NAME = 3          # object names shorter than this are never matched in a step's words
 OVERLAY_APPS = frozenset({"miyagi", "electron", "miyagi-overlay"})  # our own overlay in front is not "another app"
 
-# A Properties tab's own rect (estimate_tab) only once its layout is verified against a real Blender window; tab
-# positions cannot be checked headless, so until then a tab phrase circles the whole tab column.
-TAB_LAYOUT_CONFIDENT = False
+# A Properties tab's own rect (estimate_tab), verified Dec 14 against a real Blender 5.3 window on a Retina Mac
+# (ui_scale 2): every one of the 15 tabs' estimates sat on its icon, the largest centre error 1.1 pt on 28 pt cells.
+# False: a tab phrase circles the whole tab column again.
+TAB_LAYOUT_CONFIDENT = True
 
 # Blender area words -> area types (the bridge's area["type"]; a shader editor is a NODE_EDITOR). "modifier" names the
 # Properties editor only as "modifier(s) tab / panel / properties": a bare "modifier" is the thing added, not a place.
@@ -757,21 +758,24 @@ _AREA_LABEL = {"VIEW_3D": "3D Viewport", "PROPERTIES": "Properties", "OUTLINER":
 _REGION_LABEL = {"VIEW_3D:UI": "Sidebar", "VIEW_3D:TOOLS": "Toolbar"}
 
 
-# ------------------------------------------------------------------ Properties tabs (estimate, not yet trusted)
+# ------------------------------------------------------------------ Properties tabs (estimate, measured Dec 14)
 
 # Blender's tab column, top-down, with a gap between groups (ED_buttons_tabs_list); the bridge's `contexts` gives the
 # real order of the tabs shown now, this only says where the gaps go.
 TAB_GROUPS: tuple[frozenset[str], ...] = (
     frozenset({"TOOL"}),
-    frozenset({"RENDER", "OUTPUT", "VIEW_LAYER", "SCENE", "COMPOSITOR", "WORLD", "COLLECTION"}),
+    frozenset({"RENDER", "OUTPUT", "VIEW_LAYER", "SCENE", "COMPOSITOR", "WORLD"}),
+    frozenset({"COLLECTION"}),  # a group of its own: Blender 5.3 draws a gap before and after it (Dec 14, measured)
     frozenset({"OBJECT", "MODIFIER", "SHADERFX", "PARTICLES", "PHYSICS", "CONSTRAINT", "DATA", "BONE",
                "BONE_CONSTRAINT", "MATERIAL"}),
     frozenset({"TEXTURE"}),
     frozenset({"STRIP", "STRIP_MODIFIER"}),
 )
-TAB_CELL = 1.0       # a tab button's height, in column widths (the buttons are square)
-TAB_GAP = 0.5        # the gap between two groups, in column widths
-TAB_TOP_PAD = 0.25   # the column's top padding, in column widths
+# Fitted Dec 14 to a real Blender 5.3 tab column (29.5 pt wide, ui_scale 2): tabs every 27.9 pt, 8.6 pt between groups,
+# the first tab 6.8 pt below the column's top. In column widths, so they follow the UI scale.
+TAB_CELL = 0.945     # a tab button's pitch, in column widths
+TAB_GAP = 0.29       # the gap between two groups, in column widths
+TAB_TOP_PAD = 0.23   # the column's top padding, in column widths
 
 
 def _group(ctx: str) -> int:

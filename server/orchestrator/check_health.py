@@ -265,8 +265,18 @@ def explains_blank(issue: dict | None) -> bool:
     return issue.get("kind") == "screen_stale" and (issue.get("selfCheck") or {}).get("screen") != "ok"
 
 
+TERMINAL_BLIND = "miyagi can't see VS Code's terminal yet."  # a run step with no companion (MIC-145)
+
+
+def terminal_blind(rep: dict | None, *, run_step: bool, lesson_mode: bool) -> bool:
+    """A run step waits on VS Code's terminal and no companion window answers: only the companion reports a command's
+    end, so miyagi can't see the run (a learner had to press Run it for me). Never when the check could not tell."""
+    return bool(lesson_mode and run_step and (rep or {}).get("vscode") == "not_connected")
+
+
 def issue_for(rep: dict | None, *, has_files: bool, file: str | None = None, judge_error: dict | None = None,
-              eval_error: str | None = None, exact: bool = False, lesson_mode: bool = False) -> dict | None:
+              eval_error: str | None = None, exact: bool = False, lesson_mode: bool = False,
+              run_step: bool = False) -> dict | None:
     """The one issue to show with this check's answer, most serious first, or None when the check saw what it needs."""
     rep = rep or {}
     if eval_error:
@@ -297,6 +307,9 @@ def issue_for(rep: dict | None, *, has_files: bool, file: str | None = None, jud
             return _issue("cloud_unreachable", "Couldn't reach miyagi cloud",
                           "Only the automatic checks ran, so I can't say exactly what's missing.",
                           "Check your internet connection, then press Check again.", False, rep)
+    if terminal_blind(rep, run_step=run_step, lesson_mode=lesson_mode):
+        # The app's "Install in VS Code" button is the fix (health.py fix install_companion); one line, one next step.
+        return _issue("vscode_ext", "VS Code terminal not connected", TERMINAL_BLIND, "Install the companion in VS Code, then run it again.", False, rep)
     if lesson_mode and has_files and not exact and rep.get("vscode") == "not_connected":
         name = Path(file).name if file else "your file"
         return _issue("vscode_ext", "VS Code extension not connected",

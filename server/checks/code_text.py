@@ -12,6 +12,8 @@ on OCR'd screen text (no indentation, one visual line per line).
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import ast
 import re
 
@@ -33,7 +35,20 @@ def lang_of(filename: str | None) -> str | None:
 _FULL_LINE_COMMENT = re.compile(r"^[ \t]*(?:#(?!\w)|//).*$", re.M)  # language unknown: whole-line comments only
 
 
+CACHE_MAX_CHARS = 100_000  # a bigger text (a notebook) is not kept: 128 of those would be a lot of memory
+
+
 def strip_comments(text: str, lang: str | None) -> str:
+    """strip_comments_uncached, remembered for the same text: every check of every tick strips the same code."""
+    return _strip_cached(text, lang) if len(text) <= CACHE_MAX_CHARS else strip_comments_uncached(text, lang)
+
+
+@lru_cache(maxsize=128)
+def _strip_cached(text: str, lang: str | None) -> str:
+    return strip_comments_uncached(text, lang)
+
+
+def strip_comments_uncached(text: str, lang: str | None) -> str:
     """``text`` without comments, line structure kept (a block comment keeps its newlines). Strings are left whole
     (docstrings too: a docstring is not always a comment). A single-quoted string ends at its line's end, so one OCR
     misread quote cannot swallow the rest of the screen. Unknown language: only whole-line ``#`` / ``//`` comments."""

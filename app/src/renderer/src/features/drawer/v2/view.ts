@@ -86,6 +86,8 @@ export type PanelStep = {
   code?: string
   where?: string
   then?: string
+  /** What each line of `code` does (step.started.lineNotes). */
+  lineNotes?: Array<{ line: string; note: string }>
   video?: { start: number; end: number }
 }
 
@@ -196,6 +198,7 @@ export function usePanelModel(): PanelModel {
     code: st?.code?.trim() ? st.code.replace(/^\s*\n/, '').replace(/\s+$/, '') : det?.code,
     where: st?.where?.trim() || undefined,
     then: st?.then?.trim() || undefined,
+    lineNotes: st?.lineNotes?.length ? st.lineNotes : undefined,
     video: (holding ? row?.video : l.stepVideo) ?? undefined
   }
   const passed = l.passedIds.filter((id) => !l.skippedIds.includes(id)).map(pos).filter((i) => i >= 0)

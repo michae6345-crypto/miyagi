@@ -114,12 +114,17 @@ returns on that database (read only; writes are listed as not run):
   query 1 columns: job_id | job_title | salary_year_avg
   query 1 row 1: 226942 | Data Analyst | 650000
   query 1: 10 rows
+  query 1 column job_location: no NULL, all Anywhere
+  query 1 column salary_year_avg: no NULL, 10 distinct, descending
 - Step 1's check: "^postgres: connected" on postgres-state.txt. Name the database in the steps that create it.
 - Steps that create tables or load data: checks on postgres-state.txt in `checks`: "^table company_dim: [1-9]\d* rows",
   "^job_postings_fact columns: .*salary_year_avg numeric", "foreign key: company_id -> company_dim\.company_id".
 - Query steps: each query in its own .sql file in the lesson folder, ending with a semicolon; one check on the text
-  ("LEFT JOIN", "GROUP BY") and one on the result ("^query 1 columns: job_id \| job_title", "^query 1: 10 rows$"),
-  both in `checks`. Never a value only the video's data has (precision_checks)."""
+  ("LEFT JOIN", "GROUP BY") and checks on the result, all in `checks`: the columns ("^query 1 columns: job_id \|
+  job_title"), the count ("^query 1: 10 rows$"), and what the query's WHERE / IS NOT NULL / ORDER BY make true of a
+  column, so a learner whose text differs passes and one whose result is wrong fails: "^query 1 column job_location:
+  no NULL, all Anywhere", "^query 1 column salary_year_avg: no NULL, .*descending". Never a value only the video's
+  data has (precision_checks); a value the course's own data files give everyone (its top skill) may be a check."""
 
 
 SQLITE_GUIDE = r"""
