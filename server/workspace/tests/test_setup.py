@@ -335,3 +335,85 @@ def test_real_probe_against_this_python():
              tool("no-such-mod-xyz", "python_package", import_name="no_such_mod_xyz", pip_name="no-such-mod-xyz")]
     S.check_python_packages(items, _sys.executable)
     assert items[0]["installed"] is True and items[1]["installed"] is False and not items[1].get("unknown")
+
+
+# --------------------------------------------------------------------------- PostgreSQL: installed is not running (Dec 16)
+
+def _pg_home(tmp_path, ready_code):
+    """A Homebrew-looking psql + pg_isready pair; the runner answers pg_isready with ready_code (a list: one per call)."""
+    bindir = tmp_path / "opt" / "homebrew" / "opt" / "postgresql@16" / "bin"
+    bindir.mkdir(parents=True)
+    for n in ("psql", "pg_isready"):
+        (bindir / n).write_text("#!/bin/sh\n")
+        (bindir / n).chmod(0o755)
+    codes = list(ready_code)
+    seen = []
+
+    def run(argv):
+        seen.append(argv)
+        if Path(argv[0]).name == "pg_isready":
+            return (codes.pop(0) if len(codes) > 1 else codes[0]), ""
+        if argv[-1] == "--version":
+            return 0, "psql (PostgreSQL) 16.6\n"
+        return 0, ""
+    return bindir, run, seen
+
+
+def test_postgres_service_ready_reads_pg_isready(tmp_path):
+    bindir, run, _ = _pg_home(tmp_path, [2])
+    assert S.service_ready("postgresql", str(bindir / "psql"), run=run) is False
+    bindir, run, _ = _pg_home(tmp_path / "b", [0])
+    assert S.service_ready("postgresql", str(bindir / "psql"), run=run) is True
+    assert S.service_ready("blender", "", run=run) is True  # nothing to probe
+
+
+def test_postgres_homebrew_installed_but_stopped_is_not_ok(monkeypatch, tmp_path):
+    bindir, run, _ = _pg_home(tmp_path, [2])
+    psql = "/opt/homebrew/opt/postgresql@16/bin/psql"
+    monkeypatch.setattr(S, "find_app", lambda *a, **k: None)
+    monkeypatch.setattr(S.shutil, "which", lambda n: psql if n == "psql" else None)
+    monkeypatch.setattr(S, "service_ready", lambda tool, where="", run=None: False)
+    it = S.check(tool("postgresql", "app"), run=run)
+    assert it["installed"] is True and it["ok"] is False and it["notRunning"] is True
+    monkeypatch.setattr(S, "service_ready", lambda tool, where="", run=None: True)
+    it = S.check(tool("postgresql", "app"), run=run)
+    assert it["ok"] is True and "notRunning" not in it
+
+
+def test_postgres_app_not_running_stays_ok(monkeypatch):
+    """Postgres.app / EDB start their own server: never an Install that would add a second one."""
+    monkeypatch.setattr(S, "find_app", lambda *a, **k: "/Applications/Postgres.app")
+    monkeypatch.setattr(S, "service_ready", lambda *a, **k: False)
+    it = S.check(tool("postgresql", "app"), run=lambda argv: (0, "16.4\n"))
+    assert it["ok"] is True
+
+
+def test_postgres_install_starts_the_service_and_waits(mac, monkeypatch):
+    FakePopen.calls = []
+    lines, ready = [], iter([False, False, True])
+    monkeypatch.setattr(S, "check", lambda it, workdir=None, run=None: {**it, "installed": True, "version": "16.6",
+                                                                         "where": "/opt/homebrew/opt/postgresql@16/bin/psql"})
+    monkeypatch.setattr(S, "service_ready", lambda *a, **k: next(ready))
+    slept = []
+    res = install(tool("postgresql", "app", label="PostgreSQL"), on_line=lines.append, popen=FakePopen, sleep=slept.append)
+    assert FakePopen.calls == [["/opt/homebrew/bin/brew", "install", "postgresql@16"],
+                               ["/opt/homebrew/bin/brew", "services", "start", "postgresql@16"]]
+    assert "$ brew services start postgresql@16" in lines
+    assert res["ok"] is True and res["running"] is True and "error" not in res
+    assert slept == [1.0, 1.0]
+
+
+def test_postgres_install_that_never_answers_is_not_ok(mac, monkeypatch):
+    FakePopen.calls = []
+    monkeypatch.setattr(S, "check", lambda it, workdir=None, run=None: {**it, "installed": True, "version": "16.6",
+                                                                         "where": "/opt/homebrew/opt/postgresql@16/bin/psql"})
+    monkeypatch.setattr(S, "service_ready", lambda *a, **k: False)
+    res = install(tool("postgresql", "app", label="PostgreSQL"), popen=FakePopen, sleep=lambda _s: None)
+    assert res["ok"] is False and "isn't answering" in res["error"] and "brew services restart postgresql@16" in res["error"]
+
+
+def test_other_brew_formulas_start_no_service(mac, monkeypatch):
+    FakePopen.calls = []
+    monkeypatch.setattr(S, "check", lambda it, workdir=None, run=None: {**it, "installed": True, "version": "2.4"})
+    res = install(tool("git"), popen=FakePopen)
+    assert res["ok"] is True and FakePopen.calls == [["/opt/homebrew/bin/brew", "install", "git"]]

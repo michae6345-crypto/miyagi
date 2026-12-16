@@ -85,7 +85,11 @@ CATALOG: dict[str, dict] = {
                    "url": "https://www.postgresql.org/download/macosx/",
                    "paths": ("/Library/PostgreSQL/*/bin/psql", "/Applications/Postgres.app/Contents/Versions/*/bin/psql",
                              "/opt/homebrew/opt/postgresql@*/bin/psql", "/usr/local/opt/postgresql@*/bin/psql",
-                             "/opt/homebrew/bin/psql", "/usr/local/bin/psql")},
+                             "/opt/homebrew/bin/psql", "/usr/local/bin/psql"),
+                   # Dec 16: `brew install postgresql@16` installs the server but doesn't start it, so the step said
+                   # Installed and every query failed with "connection refused". install() starts it as a Homebrew
+                   # service and waits for pg_isready; check() reads a Homebrew Postgres that isn't answering as not ok.
+                   "service": "postgresql@16", "ready": "pg_isready"},
 }
 ALIASES = {
     "visual-studio-code": "vscode", "visual studio code": "vscode", "code": "vscode", "vs code": "vscode",
@@ -447,8 +451,66 @@ def check(item: dict, *, workdir: Path | str | None = None, run: Runner = _run) 
             if code == 0 or binary != "python3":  # our python pick must run: one that can't print its version isn't there
                 installed, where = True, b
                 version = _version(out) if code == 0 else ""
-    item.update(installed=installed, version=version, where=where, ok=installed and meets(version, item.get("min_version", "")))
+    ok = installed and meets(version, item.get("min_version", ""))
+    if ok and cat.get("service") and _homebrew_bin(where) and not service_ready(item["tool"], where, run=run):
+        # Homebrew's Postgres is on disk but its server isn't running: Install starts it (install(): brew services).
+        # Never for Postgres.app or EDB's installer: they start their own server, and Install would add a second one.
+        ok = False
+        item["notRunning"] = True
+    item.update(installed=installed, version=version, where=where, ok=ok)
     return item
+
+
+def _homebrew_bin(where: str) -> bool:
+    """A binary Homebrew installed (its prefix on Apple silicon or Intel)."""
+    return bool(where) and (where.startswith("/opt/homebrew/") or where.startswith("/usr/local/opt/")
+                            or where.startswith("/usr/local/Cellar/") or where.startswith("/usr/local/bin/"))
+
+
+def service_ready(tool: str, where: str = "", *, run: Runner = _run) -> bool:
+    """The catalog's "ready" probe (pg_isready beside psql, else on PATH) answers 0: its server takes connections.
+    True when there is nothing to probe (no "ready" entry, no probe binary found): never a wrong Install prompt."""
+    probe = CATALOG.get(tool, {}).get("ready")
+    if not probe:
+        return True
+    cands = [str(Path(where).parent / probe)] if where else []
+    cands += [c for c in (shutil.which(probe),) if c]
+    exe = next((c for c in cands if os.path.isfile(c) and os.access(c, os.X_OK)), None)
+    if not exe:
+        return True
+    code, _ = run([exe, "-q", "-t", "2"])
+    return code == 0
+
+
+SERVICE_WAIT_S = 20.0  # how long install() waits for a freshly started service to take connections
+
+
+def _start_service(out: dict, item: dict, brew: str, *, emit, env, timeout, popen, cancel, sleep, run) -> dict:
+    """After a Homebrew install of a server (PostgreSQL): `brew services start <formula>`, then wait for it to answer.
+    Fills ok / error on out."""
+    cat = CATALOG.get(item["tool"], {})
+    formula = cat["service"]
+    emit(f"$ brew services start {formula}")
+    code, txt = _stream([brew, "services", "start", formula], emit, env, min(timeout, 120.0), popen, cancel)
+    if code == CANCELLED_EXIT:
+        out.update(ok=False, error="cancelled", errorCode=pyinstall.CANCELLED, cancelled=True)
+        return out
+    if code != 0:
+        out.update(ok=False, error=f"{item.get('label') or item['tool']} is installed but didn't start: "
+                                   f"{_last_error(txt) or f'exit {code}'}. Try `brew services restart {formula}`.")
+        return out
+    after = check(dict(item), run=run)
+    waited = 0.0
+    while not service_ready(item["tool"], after.get("where", ""), run=run):
+        if waited >= SERVICE_WAIT_S or (cancel is not None and cancel.is_set()):
+            out.update(ok=False, error=f"{item.get('label') or item['tool']} started but isn't answering yet. "
+                                       f"Try `brew services restart {formula}`.")
+            return out
+        sleep(1.0)
+        waited += 1.0
+    out.update(ok=True, running=True)
+    out.pop("error", None)
+    return out
 
 
 # --------------------------------------------------------------------------- install recipes
@@ -1212,6 +1274,10 @@ def install(item: dict, *, workdir: Path | str | None = None, on_line: Callable[
     out.update(ok=bool(after["installed"]), version=after.get("version", ""))
     if not after["installed"]:
         out["error"] = "installer finished but the tool still isn't found (open a new terminal / check PATH)"
+        return out
+    if r["method"] == "brew" and CATALOG.get(item["tool"], {}).get("service") == r["package"]:
+        return _start_service(out, item, brew, emit=emit, env=env, timeout=timeout, popen=popen, cancel=cancel,
+                              sleep=sleep, run=run or _run)
     return out
 
 
