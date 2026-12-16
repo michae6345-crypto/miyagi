@@ -2208,6 +2208,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     # ------------------------------------------------------------------ search + build
     async def learn(self, query: str, mode: str | None = None) -> None:
         query = clip_topic(query)  # a pasted essay as the topic: search, build and the model see at most 500 chars
+        if stage.offline_safe():  # the hidden live-demo mode (DEMO=1 has no real search or build): every learn, the Demo
+            await self.learn_text(query, force=True)  # chip and the video path too, is the hero lesson, graded for real
+            return
         if stage.wanted(mode):  # the launcher's Demo option (or MIYAGI_STAGE=1): the staged neural-net lesson
             await self.learn_demo(query)
             return
@@ -2262,6 +2265,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self._pick(url, picked[0] if picked else None)
 
     async def learn_url(self, url: str, skip_preflight: bool = False, transcript_only: bool = False) -> None:
+        if stage.offline_safe():  # the live-demo mode: a pasted link starts the hero lesson too (never a cached build)
+            await self.learn_text(stage.GOAL, force=True)
+            return
         if stage.forced():  # MIYAGI_STAGE=1: a pasted link starts the Demo lesson too
             await self.learn_demo(stage.GOAL)
             return
@@ -2676,8 +2682,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             return True
 
     # ---------------------------------------------------------- "Just teach me" (no video)
-    async def learn_text(self, goal: str) -> None:
-        graph = curated.lesson_for(goal)  # "build a neural network": the curated lesson, instantly (curated.py)
+    async def learn_text(self, goal: str, force: bool = False) -> None:
+        # "build a neural network": the curated lesson, instantly (curated.py). force: whatever the goal (offline-safe).
+        graph = curated.lesson_for(goal, force=force)
         if graph is not None and self._same_lesson_running(graph):  # Nov 15: a re-sent learn never restarts it
             log.info("curated lesson %s already running at step %d: continuing", self._lesson_id_of(graph), self.idx + 1)
             for type_, payload in self.snapshot():

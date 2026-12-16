@@ -4,7 +4,7 @@
  *   link        main's engine link ({open, attempting, failures}); "N of 5" while reconnecting, then the offline card.
  *               5 tries is a UI threshold only: main keeps retrying, and the card goes the moment the link is back.
  *   flash       a short pill line after a recovery ("Back. Picking up where you were.", "Online. ...", "Back on ...").
- *   online      navigator.onLine (with the engine's network blocker, the offline line).
+ *   online      navigator.onLine (with the engine's network blocker, the offline line). Always true in offline-safe.
  *   dismissed   cards the learner closed (Esc / a button), keyed so the NEXT failure shows again.
  *   crash       the crash report main kept from the last launch (Err-CrashConsent), shown only with no lesson.
  *
@@ -144,8 +144,20 @@ useErrors.subscribe((s, prev) => {
 })
 
 // ---- the network -------------------------------------------------------------------------------------------------
+/**
+ * Offline-safe (the hidden live-demo mode, main/offlineSafe.ts): the lesson runs offline on purpose, so the Mac's own
+ * offline signal is ignored (online stays true) and Check my work and help never wait on it. Asked once, at load.
+ */
+let offlineSafe = false
+export function setOfflineSafe(on: boolean): void {
+  offlineSafe = on
+  if (on) set({ online: true, wasOffline: false })
+}
+if (isElectron) bridge.invoke<boolean>('offline-safe:get').then((on) => setOfflineSafe(on === true), () => undefined)
 if (typeof window !== 'undefined') {
-  window.addEventListener('offline', () => set({ online: false, wasOffline: true }))
+  window.addEventListener('offline', () => {
+    if (!offlineSafe) set({ online: false, wasOffline: true })
+  })
   window.addEventListener('online', () => {
     set({ online: true })
     settleOnline()
