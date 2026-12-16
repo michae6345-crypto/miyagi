@@ -15,6 +15,9 @@ import os
 import sys
 import tempfile
 
+# No __pycache__ for scene_dump.py beside it: inside miyagi.app a .pyc breaks the app's code signature (start_bridge.py).
+sys.dont_write_bytecode = True
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENE_DUMP = os.path.join(HERE, "miyagi_bridge", "scene_dump.py")
 

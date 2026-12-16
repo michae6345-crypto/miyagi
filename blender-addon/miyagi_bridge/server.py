@@ -33,6 +33,7 @@ import json
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -230,15 +231,28 @@ def _run_jobs() -> None:
 
 # ------------------------------------------------------------------ bpy readers (main thread only)
 
+@contextlib.contextmanager
+def _no_pyc():
+    """No __pycache__ beside these files while one loads (start_bridge.py: inside miyagi.app a .pyc breaks the app's
+    code signature). Restores the learner's Blender's own setting after."""
+    was = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        sys.dont_write_bytecode = was
+
+
 def _scene_dump():
     """The scene dumper next to this file (miyagi_bridge.scene_dump), imported only when /state asks."""
-    if __package__:
-        from . import scene_dump
+    with _no_pyc():
+        if __package__:
+            from . import scene_dump
 
-        return scene_dump
-    import importlib
+            return scene_dump
+        import importlib
 
-    return importlib.import_module("scene_dump")
+        return importlib.import_module("scene_dump")
 
 
 def _refresh_cache() -> None:
@@ -369,13 +383,14 @@ def _rect(x) -> dict:
 
 def _ui_geom():
     """The pure projection helpers next to this file (miyagi_bridge.ui_geom)."""
-    if __package__:
-        from . import ui_geom
+    with _no_pyc():
+        if __package__:
+            from . import ui_geom
 
-        return ui_geom
-    import importlib
+            return ui_geom
+        import importlib
 
-    return importlib.import_module("ui_geom")
+        return importlib.import_module("ui_geom")
 
 
 MAX_UI_OBJECTS = 200        # object boxes per 3D Viewport
