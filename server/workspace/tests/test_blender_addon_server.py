@@ -811,6 +811,47 @@ def test_start_bridge_registers(monkeypatch, bpy, tmp_path):
             del sys.modules[name]
 
 
+def test_bridge_writes_no_pyc_beside_itself(tmp_path):
+    """Dec 16: in the packaged app blender-addon/ is inside miyagi.app; a __pycache__ written there by Blender's Python
+    broke the app's code signature. start_bridge.py and the lazy loaders import with bytecode writing off, then
+    restore it. Run in a copy of the folder with a stub bpy, in a fresh Python that would otherwise write .pycs."""
+    import shutil
+
+    addon = tmp_path / "blender-addon"
+    shutil.copytree(ADDON_DIR, addon, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    stubs = tmp_path / "stubs"
+    (stubs / "bpy").mkdir(parents=True)
+    (stubs / "bpy" / "__init__.py").write_text(
+        "import types\n"
+        "_t = set()\n"
+        "app = types.SimpleNamespace(timers=types.SimpleNamespace(is_registered=lambda f: f in _t, register=lambda f, **k: _t.add(f), unregister=lambda f: _t.discard(f)))\n"
+    )
+    code = (
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(stubs)!r})\n"
+        f"runpy.run_path({str(addon / 'start_bridge.py')!r})\n"
+        "assert sys.dont_write_bytecode is False, 'not restored'\n"
+        "s = sys.modules['miyagi_bridge.server']\n"
+        "s._ui_geom()\n"
+        "assert sys.dont_write_bytecode is False, 'not restored after a lazy import'\n"
+        "sys.modules['miyagi_bridge'].unregister()\n"
+        "print('ok')\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+    env["MIYAGI_ENGINE_TOKEN_DIR"] = str(tmp_path / "tokens")
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        env["MIYAGI_BLENDER_PORTS"] = str(probe.getsockname()[1])
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30, env=env, check=False)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "ok"
+    assert not list(addon.rglob("*.pyc")), list(addon.rglob("*.pyc"))
+
+
+def test_dump_scene_turns_off_pyc():
+    assert re.search(r"^sys\.dont_write_bytecode = True$", (ADDON_DIR / "dump_scene.py").read_text(), re.M)
+
+
 # ------------------------------------------------------------------ real Blender, headless (skipped when missing)
 
 

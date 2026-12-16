@@ -215,6 +215,7 @@ def test_run_blender_drops_paid_keys_and_maps_timeout(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert blender.run_blender(["/bin/blender", "--background"], 5.0) == 3
     assert "ANTHROPIC_API_KEY" not in seen["env"] and "GEMINI_API_KEY" not in seen["env"]
+    assert seen["env"]["PYTHONDONTWRITEBYTECODE"] == "1"  # no __pycache__ inside miyagi.app (code signature)
     assert seen["timeout"] == 5.0 and seen["capture_output"] is True
 
     def slow(argv, **kw):

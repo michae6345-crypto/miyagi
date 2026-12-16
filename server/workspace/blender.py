@@ -114,7 +114,11 @@ def dump_argv(blend_path: str | os.PathLike, out_path: str | os.PathLike, *, ble
 
 
 def _clean_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in PAID_KEYS}
+    """The environment for a headless Blender: no paid keys, and no .pyc written beside the scripts it runs (inside
+    miyagi.app a __pycache__ breaks the app's code signature; dump_scene.py also turns it off itself)."""
+    env = {k: v for k, v in os.environ.items() if k not in PAID_KEYS}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
 
 
 def run_blender(argv: list[str], timeout: float) -> int:
