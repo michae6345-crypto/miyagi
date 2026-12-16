@@ -261,6 +261,7 @@ _step_props["properties"]["section"] = {"type": "integer", "description": "the ย
                                         "comes from; 0 when the page has none for it (e.g. a run step it never shows)"}
 _step_props["required"] = [*_step_props["required"], "section"]
 
+# A page lesson follows its page: no `parts` rule here. A page plan over 8 steps is trimmed by goalscope.fit_plan.
 PAGE_PLAN_HEAD = """The learner pasted a link to learn from ({site}). The page, section by section (ยง numbers), with its code blocks:
 {page}
 

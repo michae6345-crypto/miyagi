@@ -163,7 +163,7 @@ INSTANT = frozenset({"video.state", "overlay.bounds", "end_lesson", "card.shown"
 LESSON_STARTS = frozenset({"learn", "learn_url", "build_lesson", "library.start", "review.start"})  # each replaces a running build
 # Nov 21 (launch-quiet): what counts as the learner asking for a lesson on this connection (session.learner_asked)
 LEARNER_ASKS = LESSON_STARTS
-LEARNER_ASK_ACTIONS = frozenset({"start", "resume", "build"})  # Start, Continue, the preflight card's Build (a pick)
+LEARNER_ASK_ACTIONS = frozenset({"start", "resume", "build", "next_part"})  # Start, Continue, the preflight card's Build (a pick)
 SECRET_COMMANDS = frozenset({"config.keys", "config.validate"})  # payloads hold keys: never logged, never echoed
 PERMISSION_KINDS = ("screen", "accessibility", "automation")
 LIBRARY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -1019,6 +1019,8 @@ class Engine:
         caps.append("data.delete")  # Delete my data, engine part (the lesson notes); the app's settings:delete sends it
         caps.append("proof.get")  # ui-v4 skill tree: a pass's proof (server/skilltree/proofs.py); the tree rides on progress
         caps.append("card.shown")  # E14: the app says which card is really on screen (Session.card_seen); the app sends it only when listed here
+        caps.append("next_part")  # MIC-162: action next_part (the completion card's "Continue with part 2"); card.nextPart names it
+        caps.append("fit_window")  # Dec 14: action fit_window = layout.fit (and the "Put VS Code beside the panel?" card)
         caps.append("goto_step")  # MIC-158: action goto_step (the panel's Next after Back); the app sends it only when listed here
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
@@ -1774,6 +1776,8 @@ class Engine:
         elif msg.type == "config.keys":
             # Delete my data is data.delete (the app's settings:delete sends it); config.keys never wipes anything.
             await self.hub.emit("config.status", apply_keys(p.model_dump()))
+            # True / False: the learner's choice; None (also when omitted: every config.keys sets it): on, off on a replay
+            s.line_notes_pref = p.lineNotes if isinstance(p.lineNotes, bool) else None
             if server_config.token_invalid_pending():  # the same dead token again (e.g. after a reconnect): say it again
                 await self.hub.emit("cloud.token_invalid", {"reason": "unknown_token"})
         elif msg.type in ("card.shown", "card.closed"):  # E14: what the learner really has on screen
