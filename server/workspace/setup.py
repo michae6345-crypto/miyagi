@@ -410,8 +410,8 @@ def check(item: dict, *, workdir: Path | str | None = None, run: Runner = _run) 
     """Fill installed / version / ok on an item. Read-only, a few seconds at most."""
     kind, cat = item["kind"], CATALOG.get(item["tool"], {})
     installed, version, where = False, "", ""
-    if item["tool"] == VSCODE_NOTEBOOK:  # VS Code's Python + Jupyter extensions (its extensions folder, no subprocess)
-        have = vscode_extensions()
+    if item["tool"] in EXT_ROWS:  # VS Code extensions (Python + Jupyter, SQLTools): its extensions folder, no subprocess
+        have = vscode_extensions(EXT_ROWS[item["tool"]][0])
         installed = have is None or all(have.values())  # unreadable: never a wrong Install prompt
         item.update(installed=installed, version="", where=str(_vscode_extensions_dir()), ok=installed)
         if have:
@@ -467,9 +467,10 @@ def recipe(item: dict, brew: str | None) -> dict:
         return {"method": "download", "package": "", "command": "", "url": lic["vendor_url"], "licensed": True}
     if item["kind"] == "web_app":
         return {"method": "open", "package": "", "command": "", "url": url}
-    if item["tool"] == VSCODE_NOTEBOOK:  # a fixed pair of Marketplace ids, never a name from the model
-        return {"method": "vscode_ext", "package": " ".join(NOTEBOOK_EXTENSIONS), "url": _MARKETPLACE,
-                "command": "code " + " ".join(f"--install-extension {i}" for i in NOTEBOOK_EXTENSIONS)}
+    if item["tool"] in EXT_ROWS:  # a fixed set of Marketplace ids, never a name from the model
+        ids, page = EXT_ROWS[item["tool"]]
+        return {"method": "vscode_ext", "package": " ".join(ids), "url": page,
+                "command": "code " + " ".join(f"--install-extension {i}" for i in ids)}
     if item["kind"] == "python_package":
         pkg = pip_requirement(item.get("pip_name") or cat.get("pip") or item["tool"])
         if pkg:
@@ -614,6 +615,23 @@ NOTEBOOK_EXT_ROW = {"tool": VSCODE_NOTEBOOK, "label": "Python and Jupyter for VS
                     "min_version": "", "binary": "", "import_name": "", "pip_name": "", "brew": "", "brew_cask": False,
                     "url": _MARKETPLACE}
 NOTEBOOK_EDITOR_WHY = "You run the notebook's cells in VS Code."
+# SQL courses that run their queries in VS Code (Luke Barousse's "SQL for Data Analytics", Dec 16): SQLTools and its
+# PostgreSQL driver. Claude's tool list names it ("sqltools", kind cli); with no binary and no installer that row read
+# as missing forever with nothing to press. It is a fixed pair of Marketplace ids, installed like the notebook row.
+SQLTOOLS_EXTENSIONS = ("mtxr.sqltools", "mtxr.sqltools-driver-pg")
+VSCODE_SQLTOOLS = "vscode-sqltools"
+_SQLTOOLS_MARKETPLACE = "https://marketplace.visualstudio.com/items?itemName=mtxr.sqltools"
+SQLTOOLS_EXT_ROW = {"tool": VSCODE_SQLTOOLS, "label": "SQLTools for VS Code", "kind": "cli",
+                    "why": "You run the SQL queries in VS Code with SQLTools and its PostgreSQL driver.", "needed": True,
+                    "min_version": "", "binary": "", "import_name": "", "pip_name": "", "brew": "", "brew_cask": False,
+                    "url": _SQLTOOLS_MARKETPLACE}
+SQL_EDITOR_WHY = "You write and run the SQL queries in VS Code."
+_SQLTOOLS_TEXT = re.compile(r"\bsql\s*tools\b", re.I)
+# The VS Code extension rows: tool id -> (its fixed Marketplace ids, the Marketplace page). Never a name from a model.
+EXT_ROWS: dict[str, tuple[tuple[str, ...], str]] = {
+    VSCODE_NOTEBOOK: (NOTEBOOK_EXTENSIONS, _MARKETPLACE),
+    VSCODE_SQLTOOLS: (SQLTOOLS_EXTENSIONS, _SQLTOOLS_MARKETPLACE),
+}
 MAX_EXT_INDEX_BYTES = 4 * 1024 * 1024
 
 
@@ -841,6 +859,13 @@ def _items(raw: dict, graph: dict | None = None) -> list[dict]:
             continue
         if nb_vscode and tool in _JUPYTER_FAMILY - {"ipykernel"}:
             continue  # no Jupyter server in VS Code: the kernel (ipykernel) is all it needs, as the local list says
+        if "sqltools" in tool.replace(" ", "") and tool != VSCODE_SQLTOOLS:  # sqltools, mtxr.sqltools, its pg driver
+            tool = VSCODE_SQLTOOLS
+        if tool == VSCODE_SQLTOOLS:
+            if tool not in seen:
+                seen.add(tool)
+                items.append(dict(SQLTOOLS_EXT_ROW))
+            continue
         seen.add(tool)
         cat = CATALOG.get(tool, {})
         lic = _apps.licensed(tool)
@@ -861,6 +886,14 @@ def _items(raw: dict, graph: dict | None = None) -> list[dict]:
         items.append({"tool": app, "label": _apps.label(app), "kind": cat.get("kind") or "app",
                       "why": f"The video works in {_apps.label(app)}.", "needed": True, "min_version": "", "binary": "",
                       "import_name": "", "pip_name": "", "brew": "", "brew_cask": False, "url": cat.get("url", "")})
+    if VSCODE_SQLTOOLS not in seen and graph is not None and _SQLTOOLS_TEXT.search(_lesson_json(graph)):
+        seen.add(VSCODE_SQLTOOLS)  # the steps run queries in SQLTools but Claude's list (or the local one) left it out
+        items.append(dict(SQLTOOLS_EXT_ROW))
+    if VSCODE_SQLTOOLS in seen:
+        if not items[0]["needed"]:  # SQLTools lives in VS Code: the editor is needed, whatever the list said
+            items[0].update(needed=True, why=SQL_EDITOR_WHY)
+        at = next(i for i, it in enumerate(items) if it["tool"] == VSCODE_SQLTOOLS)
+        items.insert(1, items.pop(at))  # right under the editor, as the notebook row
     if nb_vscode:
         if "ipykernel" not in seen:
             # VS Code runs a notebook's cells with the lesson .venv's ipykernel; Claude's list often leaves it out. It
@@ -1185,7 +1218,9 @@ def install(item: dict, *, workdir: Path | str | None = None, on_line: Callable[
         out.update(error=OFFLINE, offline=True)
         return out
     if r["method"] == "vscode_ext":
-        return _install_vscode_extensions(out, emit=emit, env=env, timeout=timeout, popen=popen, cancel=cancel)
+        ids, page = EXT_ROWS.get(item["tool"], (NOTEBOOK_EXTENSIONS, _MARKETPLACE))
+        return _install_vscode_extensions(out, emit=emit, env=env, timeout=timeout, popen=popen, cancel=cancel,
+                                          ids=ids, page=page)
     if r["method"] == "pip":
         if not workdir and not python:
             out["error"] = "pip installs go into the lesson's .venv: no lesson folder given"
@@ -1323,27 +1358,28 @@ def _pip_install(item: dict, r: dict, out: dict, *, workdir, python, emit, env, 
     return out
 
 
-def _install_vscode_extensions(out: dict, *, emit, env: dict, timeout: float, popen, cancel) -> dict:
-    """VS Code's Python + Jupyter extensions for a notebook lesson: `code --install-extension <id>` for each one it
-    doesn't have yet (VS Code's own CLI: no window opens). Only the fixed NOTEBOOK_EXTENSIONS ids, never a name from a
-    model or the app. -> install()'s result dict."""
+def _install_vscode_extensions(out: dict, *, emit, env: dict, timeout: float, popen, cancel,
+                               ids: tuple[str, ...] = NOTEBOOK_EXTENSIONS, page: str = _MARKETPLACE) -> dict:
+    """An extension row's VS Code extensions (a notebook lesson's Python + Jupyter, a SQL lesson's SQLTools):
+    `code --install-extension <id>` for each one it doesn't have yet (VS Code's own CLI: no window opens). Only the
+    fixed EXT_ROWS ids, never a name from a model or the app. -> install()'s result dict."""
     cli = _vscode_cli()
     if not cli:
         out.update(error="VS Code isn't on this Mac yet. Install it first, then press Install again.",
                    errorCode="no_vscode", url=_editor.EDITORS["vscode"]["url"])
         return out
-    have = vscode_extensions() or {}
-    for ext in [i for i in NOTEBOOK_EXTENSIONS if not have.get(i)]:
+    have = vscode_extensions(ids) or {}
+    for ext in [i for i in ids if not have.get(i)]:
         emit(f"$ code --install-extension {ext}")
         code, txt = _stream([cli, "--install-extension", ext], emit, env, min(timeout, 600.0), popen, cancel)
         if code == CANCELLED_EXIT:
             out.update(error="cancelled", errorCode=pyinstall.CANCELLED, cancelled=True)
             return out
         if code != 0:
-            out.update(error=f"VS Code couldn't add {ext}: {_last_error(txt) or f'exit {code}'}", url=_MARKETPLACE,
+            out.update(error=f"VS Code couldn't add {ext}: {_last_error(txt) or f'exit {code}'}", url=page,
                        log="\n".join(txt.splitlines()[-40:]))
             return out
-    after = vscode_extensions()
+    after = vscode_extensions(ids)
     out["ok"] = after is None or all(after.values())
     if not out["ok"]:
         out["error"] = ("VS Code finished, but it doesn't list "
