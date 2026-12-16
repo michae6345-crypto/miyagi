@@ -271,8 +271,10 @@ def sql_view(path: str | os.PathLike) -> str:
     except OSError:
         return ""
     db = database_for(p, text)
+    if not db:  # no SQLite database next to it: the learner's Postgres, when the engine reads it (off in tests)
+        return _postgres_view(p)
     stmts = split_statements(text)
-    if not db or not stmts:
+    if not stmts:
         return ""
     con = _connect(db)
     if con is None:
@@ -293,6 +295,14 @@ def sql_view(path: str | os.PathLike) -> str:
     finally:
         con.close()
     return _cap("\n".join(out))
+
+
+def _postgres_view(p: Path) -> str:
+    try:
+        from server.workspace import postgres_state
+    except Exception:  # noqa: BLE001
+        return ""
+    return postgres_state.sql_view(p)
 
 
 def _run(con: sqlite3.Connection, stmt: str, i: int) -> list[str]:

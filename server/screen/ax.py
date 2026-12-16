@@ -536,6 +536,10 @@ _UI_PROBLEMS = re.compile(r"\bErrors?:\s*\d+|\b\d+\s+errors?\b|^Problems\b", re.
 _UI_INTERPRETER = re.compile(r"^Select (?:a )?(?:Python )?Interpreter$", re.IGNORECASE)
 _UI_NOTE = re.compile(r"interpreter|notification", re.IGNORECASE)  # the toast around the button says so
 _UI_CLOSE = re.compile(r"^Close\b", re.IGNORECASE)
+# The Activity Bar's icons ("Extensions (⇧⌘X)", "Source Control (⌃⇧G) - 3 pending changes") and the gear ("Manage").
+_ACTIVITY = {"explorer": "Explorer", "search": "Search", "scm": "Source Control", "debug": "Run and Debug",
+             "extensions": "Extensions", "manage": "Manage"}
+_ACTIVITY_ROLES = {"AXRadioButton", "AXTab", "AXButton", "AXCheckBox"}
 _ui_cache: dict = {}  # {key: {"pid", "el"}}
 
 
@@ -579,6 +583,9 @@ def _ui_spec(key: str):
         return {"AXRow"}, lambda el, lbs: any(rx.search(lb) for lb in lbs) or any(
             rx.search(str(attr(k, "AXValue") or attr(k, "AXTitle") or "")) for k in (attr(el, "AXChildren") or [])[:4]
         ), _UI_SKIP | {"AXList", "AXTable"}, None
+    if kind == "activity" and name in _ACTIVITY:
+        rx = re.compile(r"^" + re.escape(_ACTIVITY[name]) + r"(?:\s*\([^)]*\))?(?:\s*[-\u2013,].*)?$", re.IGNORECASE)
+        return _ACTIVITY_ROLES, lambda el, lbs: any(rx.search(lb) for lb in lbs), run_skip, None
     if kind == "problems":
         return {"AXButton", "AXRadioButton", "AXTab"}, lambda el, lbs: any(_UI_PROBLEMS.search(lb) for lb in lbs), \
             run_skip, None

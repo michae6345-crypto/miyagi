@@ -34,22 +34,23 @@ Neither VS Code nor its built-in extensions bind Ctrl+Cmd+E on macOS (checked ag
 Miyagi's own global shortcuts use Option (Option+E explains the step). The binding is active while the text editor
 has focus. Change it under Keyboard Shortcuts → "Miyagi: Explain this".
 
-## Install (not done yet: waiting for Michael's OK)
+## Install
 
-Package the `.vsix` (`.vscodeignore` keeps the tests out) and install it:
+**Setup installs it in one click.** miyagi's setup row "VS Code companion" has an **Install in VS Code** button. It runs
+VS Code's own `code` CLI (`--install-extension <the .vsix inside miyagi.app> --force`, found even when `code` was never
+added to PATH), then adds the Python and Jupyter extensions the lessons use. The row turns green once a VS Code window
+answers. If VS Code was closed, open it; if a window was already open and the row doesn't turn green after about 20
+seconds, reload that window (**Cmd+Shift+P → "Developer: Reload Window"**). A lesson's run step that can't see
+VS Code's terminal offers the same install. A newer miyagi quietly replaces an older companion.
+
+By hand (development only), package the `.vsix` and install it:
 
 ```bash
 cd vscode-ext && npx @vscode/vsce@3.2.1 package --allow-missing-repository --skip-license --no-dependencies -o dist/miyagi-companion-0.0.6.vsix
 "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --install-extension dist/miyagi-companion-0.0.6.vsix --force
 ```
 
-Or, from the repo root, copy the folder into VS Code's extensions folder:
-
-```bash
-rm -rf ~/.vscode/extensions/miyagi.companion-0.0.* && cp -R vscode-ext ~/.vscode/extensions/miyagi.companion-0.0.6
-```
-
-Then reload each open VS Code window: **Cmd+Shift+P → "Developer: Reload Window"**. To check it:
+To check it:
 
 ```bash
 curl -s 127.0.0.1:8791/health
@@ -58,8 +59,7 @@ curl -s 127.0.0.1:8791/health
 The output channel "Miyagi Companion" (Output panel, never opened by the extension) logs the port and each
 `terminal/run`.
 
-- **Update:** run the same copy command again, then reload the window.
-- **Uninstall:** `rm -rf ~/.vscode/extensions/miyagi.companion-0.0.*`, then reload the window.
+- **Uninstall:** `code --uninstall-extension miyagi.companion`, then reload the window.
 - **If it doesn't show up** under Extensions → `@installed miyagi`, you can try it without installing. This opens
   a separate "Extension Development Host" window with the extension loaded (`code` isn't on PATH on this Mac,
   hence the full path):

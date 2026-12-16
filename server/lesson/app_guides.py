@@ -100,6 +100,33 @@ their most recently changed document, fresh:
   "feature \d+: extrude .*depth", "feature \d+: fillet", "mate .*: revolute". Never an exact size only the video uses
   (precision_checks)."""
 
+POSTGRES_GUIDE = r"""
+PostgreSQL lessons (pgAdmin, DBeaver, psql, VS Code): grade the learner's own database and their query files. miyagi
+reads the learner's local Postgres read only. A file_contains check on "postgres-state.txt" reads it fresh:
+  postgres: connected, PostgreSQL 17.2, database sql_course
+  database sql_course: 4 tables, 0 views
+  table job_postings_fact: 787686 rows
+  job_postings_fact columns: job_id integer primary key, company_id integer, salary_year_avg numeric
+  job_postings_fact foreign key: company_id -> company_dim.company_id
+  job_postings_fact row 1: 4593 | 4593 | Data Analyst | ...
+A file_contains check on a query file ("project_sql/1_top_paying_jobs.sql") reads its text, then what each query
+returns on that database (read only; writes are listed as not run):
+  query 1 columns: job_id | job_title | salary_year_avg
+  query 1 row 1: 226942 | Data Analyst | 650000
+  query 1: 10 rows
+  query 1 column job_location: no NULL, all Anywhere
+  query 1 column salary_year_avg: no NULL, 10 distinct, descending
+- Step 1's check: "^postgres: connected" on postgres-state.txt. Name the database in the steps that create it.
+- Steps that create tables or load data: checks on postgres-state.txt in `checks`: "^table company_dim: [1-9]\d* rows",
+  "^job_postings_fact columns: .*salary_year_avg numeric", "foreign key: company_id -> company_dim\.company_id".
+- Query steps: each query in its own .sql file in the lesson folder, ending with a semicolon; one check on the text
+  ("LEFT JOIN", "GROUP BY") and checks on the result, all in `checks`: the columns ("^query 1 columns: job_id \|
+  job_title"), the count ("^query 1: 10 rows$"), and what the query's WHERE / IS NOT NULL / ORDER BY make true of a
+  column, so a learner whose text differs passes and one whose result is wrong fails: "^query 1 column job_location:
+  no NULL, all Anywhere", "^query 1 column salary_year_avg: no NULL, .*descending". Never a value only the video's
+  data has (precision_checks); a value the course's own data files give everyone (its top skill) may be a check."""
+
+
 SQLITE_GUIDE = r"""
 SQL lessons on a SQLite database file (sqlite3, DB Browser, Python's sqlite3): grade the database and the query files.
 A file_contains check on the database ("shop.db", ".sqlite") reads what is in it now, never its raw pages:
@@ -133,6 +160,7 @@ _GUIDES = (
     (re.compile(r"\bgoogle sheets?\b", re.I), SHEETS_GUIDE),
     (re.compile(r"\bnotion\b", re.I), NOTION_GUIDE),
     (re.compile(r"\bonshape\b", re.I), ONSHAPE_GUIDE),
+    (re.compile(r"\b(postgres(?:ql)?|pgadmin|psql|dbeaver)\b", re.I), POSTGRES_GUIDE),
     (re.compile(r"\b(sql|sqlite3?)\b|\.(db|sqlite3?)\b", re.I), SQLITE_GUIDE),
 )
 

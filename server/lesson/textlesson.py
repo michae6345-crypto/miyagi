@@ -28,7 +28,8 @@ import time
 
 from server.untrusted import DATA_RULE, SCAFFOLDERS, strip_injection, wrap, wrap_stable
 
-from . import app_lesson, builder, claude, coverage, cost, gemini, runnames
+from . import app_lesson, builder, claude, coverage, cost, gemini, goalscope, linenotes, runnames
+from .linenotes import LINE_NOTES_RULE, clean_line_notes
 from .schema import schema_errors
 from .workdir import scan
 
@@ -48,6 +49,8 @@ PLAN_SCHEMA = {
         "libraries": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "string"}},
                                                  "required": ["name", "version"]}},
         "overview": {"type": "string", "description": "<= 60 words: what we build and the plan, in plain words"},
+        "parts": {"type": "array", "description": "a goal bigger than one lesson: its 2-6 milestones in order, part 1 first (steps plans part 1 only); [] otherwise",
+                  "items": {"type": "object", "properties": {"title": {"type": "string"}, "summary": {"type": "string"}}, "required": ["title"]}},
         "primer": {"type": "array", "description": "3-5 core concepts a beginner needs before the steps", "items": {"type": "object", "properties": {
             "title": {"type": "string"}, "body": {"type": "string"}, "code": {"type": "string"}, "diagramPrompt": {"type": "string"}},
             "required": ["title", "body", "code", "diagramPrompt"]}},
@@ -98,6 +101,10 @@ STEP_SCHEMA = {
             "required": ["file", "match", "caption"]}},
         "hints": {"type": "array", "items": {"type": "string"}},
         "common_mistakes": {"type": "array", "items": {"type": "string"}},
+        "lineNotes": {"type": "array", "items": {"type": "object", "properties": {
+            "line": {"type": "string", "description": "one line of `code`, copied exactly"},
+            "note": {"type": "string", "description": "what this line does, <= 12 words, plain words"}},
+            "required": ["line", "note"]}},
         "shows": {"type": "string", "description": "a run step only: <= 4 words starting with see/watch, what THIS run "
                   "shows that no other run in the lesson does ('see the untrained guesses', 'watch the loss fall'); '' for code"},
     },
@@ -164,7 +171,9 @@ PLAN_PROMPT = """Learner's goal: {goal}
 The learner's project folder (starter files from their workspace):
 {workdir}
 
-Plan a hands-on lesson of 3-8 steps that reaches the goal from this starting point. """ + PLAN_RULES
+Plan a hands-on lesson of 3-8 steps that reaches the goal from this starting point. """ + goalscope.PARTS_RULE + """
+
+""" + PLAN_RULES
 
 # STEP_HEAD: the same for every step of a build (goal, outline, project folder, research notes, fixed rules), so it is
 # the cached part of the user message. STEP_BODY changes per step. Anything volatile belongs in STEP_BODY.
@@ -197,6 +206,7 @@ or inside; call only names that exist by now. A step either types code or runs a
 {stack_guide}
 - the step's file already exists (the app creates it, empty, before the step starts): captions and hints never
   ask the learner to create it ("In calculator.py, type ...", never "Create calculator.py and ...");
+""" + LINE_NOTES_RULE + """
 - hints: 2-3, gentlest first; common_mistakes: concrete ones for this step."""
 
 STEP_BODY = """Write step {index}: "{title}". {instructions}
@@ -251,7 +261,7 @@ APP_PLAN_PROMPT = """Learner's goal: {goal}
 The learner's project folder (starter files from their workspace):
 {workdir}
 
-Plan a hands-on lesson of 3-8 steps in {app} that reaches the goal. """ + APP_PLAN_RULES
+Plan a hands-on lesson of 3-8 steps in {app} that reaches the goal. """ + goalscope.PARTS_RULE + "\n" + APP_PLAN_RULES
 
 APP_FILE_RULES = {
     "blender": 'file: the same "<stem>.blend" in EVERY step (pick one short stem, e.g. "viewport.blend"): miyagi '
@@ -392,21 +402,24 @@ async def research(goal: str) -> dict:
     return {"notes": "\n".join(notes).strip()[:4000], "sources": [{"url": u, "title": t} for u, t in sources.items()]}
 
 
-async def build_text_lesson(goal: str, workdir: str, on_update=None, *, cache: bool = True, refresh: bool = False) -> dict:
+async def build_text_lesson(goal: str, workdir: str, on_update=None, *, cache: bool = True, refresh: bool = False,
+                            part: dict | None = None) -> dict:
     """See module docstring. Returns the complete graph; on_update(graph, complete) gets step 1 first.
-    A fresh cost counter per build; build_cost is emitted however the build ends (ok / failed / cancelled)."""
+    A fresh cost counter per build; build_cost is emitted however the build ends (ok / failed / cancelled).
+    `part` ({"parts": [...], "index": 2, "base": the learner's goal}): build that later part of a big goal (goalscope) in
+    this same folder; `goal` is then goalscope.part_goal(...)."""
     from .builder import _untrusted, _validated_updates  # LLM06: the model's graph is checked like a video lesson's
 
     counter = cost.start()
     with cost.build_scope(counter, kind="text") as scope:
         g = await _build_text_lesson(goal, workdir, _validated_updates(on_update, workdir), counter, cache=cache,
-                                     refresh=refresh)
+                                     refresh=refresh, part=part)
         scope["lesson_id"] = (g.get("lesson") or {}).get("id")
         return _untrusted(g, workdir)
 
 
 async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, *, cache: bool, refresh: bool,
-                             page=None) -> dict:
+                             page=None, part: dict | None = None) -> dict:
     """`page` (pagelesson.PageBuild, lessons from any link): the page's text stands in for the web research, the plan
     follows its sections and each step carries the section it comes from (pageRef). Same calls, models and checks."""
     t0 = time.time()
@@ -430,9 +443,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
     research_task = builder.end_with_build(asyncio.ensure_future(_safe_research(goal) if page is None else _no_research()))
     summary = info.summary_for_prompt().replace(str(info.root), "the lesson folder")
 
-    def plan_ok(o: dict) -> str | None:
-        n = len(o.get("steps") or [])
-        return None if 3 <= n <= 8 else f"{n} steps"
+    def plan_ok(o: dict) -> str | None:  # MIC-162: more than 8 steps is a big goal to fit (goalscope), not a failure
+        return goalscope.plan_problem(o)
 
     builder._emit("planning", "planning the lesson")
     if page is not None:
@@ -445,10 +457,15 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         plan_schema = PLAN_SCHEMA
     else:
         plan_prompt, plan_schema = PLAN_PROMPT.format(goal=goal, workdir=wrap("workdir", summary)), PLAN_SCHEMA
+    part_no = int(part["index"]) if part else 1
+    if part:  # a later part of a big goal: the folder holds the earlier parts' files (in the workdir summary above)
+        plan_prompt += "\n\n" + goalscope.part_rule(part["base"], part["parts"], part_no)
     plan = strip_injection(await claude._generate_json(system, plan_prompt, plan_schema, effort="medium", role="segment",
                                                        check=plan_ok))
+    plan = goalscope.fit_plan(plan)  # at most 8 steps (part 1); the milestones of a bigger goal are kept as `parts`
+    parts = list(part["parts"]) if part else plan.get("parts") or []  # a later part: the parts are already known
     primer = make_primer(plan.get("primer") or [])
-    overview = _words(plan.get("overview") or "", 60)
+    overview = goalscope.with_scope(_words(plan.get("overview") or "", 60), parts, index=part_no) if parts else _words(plan.get("overview") or "", 60)
     plan_steps = list(plan["steps"])
     # E23: ONE built step per plan step, so the outline is final. An app lesson has no run steps to order or add.
     steps_plan = app_plan_files(plan_steps, app) if app else plan_runs(order_plan(plan_steps))
@@ -488,7 +505,8 @@ async def _build_text_lesson(goal: str, workdir: str, on_update, counter: dict, 
         g = {"lesson": {"id": f"lesson-{key[5:13]}", "title": plan.get("title") or goal, "goal": goal, "workdir": workdir,
                         "libraries": libs, "mode": "lesson", "complete": complete, "builtBy": "claude", "primer": primer,
                         "outline": make_outline(ordered, [] if complete else steps_plan[tried[0]:], app=bool(app)),
-                        **({"overview": overview} if overview else {}), **{k: v for k, v in needs.items() if v}},
+                        **({"overview": overview} if overview else {}), **({"goalParts": parts, "goalPart": part_no, "goalBase": part["base"] if part else goal} if parts else {}),
+                        **{k: v for k, v in needs.items() if v}},
              "sources": [{"id": f"src{i}", "kind": "repo" if "github.com/" in s["url"] else "blog", "title": s["title"][:200], "url": s["url"]}
                          for i, s in enumerate(sources, 1)],
              "steps": ordered,
@@ -698,6 +716,8 @@ def _assemble_step(i: int, sp: dict, d: dict) -> dict:
          "explanations": [], "hints": [h for h in d.get("hints") or [] if h], "common_mistakes": [m for m in d.get("common_mistakes") or [] if m]}
     if (d.get("run_command") or "").strip():
         s["run_command"] = d["run_command"].strip()
+    if notes := clean_line_notes(d.get("lineNotes"), s["code"]):
+        s["lineNotes"] = notes  # validated again once the code is sanitised (_finalize)
     for t in s["targets"]:  # the overlay boxes the editor, and the file is what the step edits
         t.setdefault("app", "Code")
         t.setdefault("file", s["file"])
@@ -716,6 +736,8 @@ def _finalize(g: dict, info) -> None:
     builder.normalize_checks(g, info.metrics)
     fixed = builder.repair(g, info)
     g["steps"] = fixed["steps"]
+    for st in g["steps"]:  # the code was cleaned since the notes were written: keep only notes that still fit
+        linenotes.apply_to_step(st)
     for st in g["steps"]:  # a run step always keeps a check on its terminal, even if the model's was too vague
         if _is_run_step(st) and not st.get("checks"):
             from .schema import stack_of, standard_error_pattern

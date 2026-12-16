@@ -291,6 +291,8 @@ onMessage('check.updated', (p) => {
   const exists = s.checks.some((c) => c.id === p.checkId)
   set({ checks: exists ? s.checks.map((c) => (c.id === p.checkId ? item : c)) : [...s.checks, item] })
 })
+// A passed step whose code was deleted: not done again (its already:true step.passed brings it back).
+onMessage('step.reopened', (p) => set({ passed: get().passed.filter((id) => id !== p.stepId) }))
 onMessage('step.passed', (p) => {
   const s = get()
   const summary = (p as typeof p & { summary?: string }).summary

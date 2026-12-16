@@ -162,6 +162,15 @@ export const SETTINGS: readonly Setting[] = [
     control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.timeLeft), (v) => stageLocal({ timeLeft: v })] }
   },
   {
+    id: 'line-notes',
+    panel: 'lessons',
+    group: 'Help',
+    label: 'Explain each line',
+    caption: 'A short note under the code for every line.',
+    keywords: 'comments notes code explain line by line',
+    control: { kind: 'toggle', use: () => [useStagedLocal((s) => s.lineNotes), (v) => stageLocal({ lineNotes: v })] }
+  },
+  {
     id: 'tips',
     panel: 'lessons',
     group: 'Help',

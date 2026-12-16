@@ -41,14 +41,15 @@ export type NotYetHelp = {
   disabled?: boolean
 }
 
-const FIX_LABEL: Partial<Record<CheckIssue['kind'], string>> = { screen_off: 'Open Screen Recording settings' }
+const FIX_LABEL: Partial<Record<CheckIssue['kind'], string>> = { screen_off: 'Open Screen Recording settings', vscode_ext: 'Install in VS Code' }
 
 export function NotYetBox({ lines, issue, again, actions, help }: { lines: string[]; issue?: CheckIssue; again?: boolean; actions?: string[]; help?: NotYetHelp }): ReactNode {
   const [first, ...rest] = lines
   const reduced = useReducedMotion()
   const blocked = !!issue?.blocking
   const heading = blocked ? issue!.title : 'Not yet'
-  const fix = blocked && issue && FIX_LABEL[issue.kind] ? issue : undefined
+  // The companion's install shows on the plain "Not yet" too (a note, never blocking): the run can't be seen without it.
+  const fix = issue && FIX_LABEL[issue.kind] && (blocked || issue.kind === 'vscode_ext') ? issue : undefined
   const step = (actions ?? []).filter((a): a is 'apply_fix' | 'run_command' => a === 'apply_fix' || a === 'run_command')
   return (
     <div style={{ padding: '16px 20px 0' }}>

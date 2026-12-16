@@ -13,6 +13,9 @@ highlight; never Opus):
   - else the step's file around the code the step is about (session._coach_excerpt: secret files are masked);
   - what the lesson already saw (server/context memory), when memory is on.
 
+A VS Code navigation ask ("where are extensions", "open the terminal", "command palette") never reaches the model:
+vscode_nav.py circles the control (annotate) and answers in one line with the shortcut; not counted in the hourly cap.
+
 Never a `card` and never a `status` change: the island, the lesson panel and the step's state stay as they are, so a
 passed step stays passed and an answer that lands after Next step still shows (stepId / stepTitle say which step it was
 about). The engine does nothing until the app sends bon.ask: there is no background work and nothing is kept. At most
@@ -31,6 +34,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import vscode_nav
 from .selection_watch import STYLES, to_lines
 
 log = logging.getLogger("orchestrator.bon_ask")
@@ -122,6 +126,10 @@ class BonAsk:
                 where["stepTitle"] = str(step["title"])[:120]
         else:
             step = None
+        nav = vscode_nav.match(q)
+        if nav is not None and (ws, ask_id) not in self._inflight:
+            await self._nav(nav, ask_id, q, style, source, step, where, reply)
+            return
         key = (ws, ask_id)
         fut = self._inflight.get(key)
         if fut is None:
@@ -146,13 +154,34 @@ class BonAsk:
             return
         await reply("bon.answer", {**base, "question": q, "style": style, **where, **out})
 
-    def _record(self, step: dict | None, q: str, style: str, source: str | None, with_sel: bool) -> None:
+    async def _nav(self, nav: Any, ask_id: str, q: str, style: str, source: str | None, step: dict | None, where: dict,
+                   reply: Reply) -> None:
+        """A "where is X in VS Code" ask (vscode_nav.py): bon points at it (annotate) and says one line. No model call, so
+        it isn't counted against the hourly cap; it never clicks."""
+        base = {"askId": ask_id, "question": q, "style": style, **where}
+        await reply("bon.answer", {**base, "pending": True})
+        try:
+            out = await vscode_nav.answer(self.session, ask_id, nav)
+        except Exception:  # noqa: BLE001 - a failed lookup still says the shortcut
+            log.exception("bon.ask: vscode nav failed")
+            out = {"line": vscode_nav.line_for(nav, False), "marks": []}
+        self._record(step, q, style, source, False, nav=nav.id)
+        emit = getattr(self.session, "emit", None)
+        if out["marks"] and callable(emit):
+            try:
+                await emit("annotate", {"marks": out["marks"], "holdMs": vscode_nav.HOLD_MS})
+            except Exception:  # noqa: BLE001 - the words still go
+                log.exception("bon.ask: annotate failed")
+        await reply("bon.answer", {**base, "title": "bon", "lines": [out["line"]]})
+
+    def _record(self, step: dict | None, q: str, style: str, source: str | None, with_sel: bool, nav: str | None = None) -> None:
         rec = getattr(self.session, "_record", None)
         if not callable(rec):
             return
         try:  # the learning stats count it like a typed ask (the first 300 characters, as every ask)
             rec("question", {"kind": "ask", "via": "bon", "source": source or "voice", "style": style,
-                             "selection": with_sel, "text": q[:300]}, step)
+                             "selection": with_sel, "text": q[:300],
+                             **({"nav": nav} if nav else {})}, step)
         except Exception:  # noqa: BLE001 - stats never block the answer
             log.debug("bon.ask: record failed")
 

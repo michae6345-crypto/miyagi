@@ -3539,3 +3539,48 @@ def test_app_command_learn_url_accepts_transcript_only():
     cmd = parse_app_message({"type": "learn_url", "payload": {"url": "https://youtu.be/abcdefghijk", "transcriptOnly": True}})
     assert cmd.payload.transcriptOnly is True
     assert parse_app_message({"type": "learn_url", "payload": {"url": "https://youtu.be/abcdefghijk"}}).payload.transcriptOnly is None
+
+
+def test_prereq_actions_remember_or_start_a_warmup(rig, tmp_path, monkeypatch):
+    """The preflight card's prerequisite boxes: prereq_known is kept and the card is re-sent without it; prereq_learn
+    builds a short text lesson from a typed goal; an unknown id or no pending pick changes nothing."""
+    monkeypatch.setenv("MIYAGI_STATE_DIR", str(tmp_path / "state"))
+    from server.preflight import prereqs
+
+    items = prereqs.fallback(["pandas", "numpy"])
+    mod = _fake_preflight([])
+    inner = mod.preflight
+
+    async def preflight(url, goal, row=None, on_late=None, api_keys=None):
+        return {**await inner(url, goal, row, None, api_keys), "prerequisites": items}
+
+    def card(res):
+        return {"kind": "preflight", "title": "v", "body": "b", "actions": ["build", "pick_another"],
+                "preflight": {"url": res["url"], "buildPlan": res["buildPlan"], "chapters": 0,
+                                  "prerequisites": prereqs.unknown(res.get("prerequisites"))}}
+
+    mod.preflight, mod.preflight_card = preflight, card
+    rig.s.m._preflight_mod = lambda: mod
+    goals = []
+
+    async def text(goal):
+        goals.append(goal)
+
+    rig.s.learn_text = text
+
+    async def go():
+        await rig.s.action("prereq_known", "numpy-basics")  # no pending pick: nothing
+        assert prereqs.known_ids() == set()
+        await rig.s.learn("build chat gpt")
+        await rig.s.build_lesson(["r1"])
+        await rig.settle()
+        await rig.s.action("prereq_known", "nope")
+        assert prereqs.known_ids() == set()
+        await rig.s.action("prereq_known", "numpy-basics")
+        last = [c for c in rig.of("card") if c["kind"] == "preflight"][-1]
+        assert [i["id"] for i in last["preflight"]["prerequisites"]] == ["python-basics", "pandas-basics"]
+        await rig.s.action("prereq_learn", "pandas-basics")
+
+    run(go())
+    assert prereqs.known_ids() == {"numpy-basics"}
+    assert goals == ["Pandas for cleaning data, basics, 10 minutes"]
