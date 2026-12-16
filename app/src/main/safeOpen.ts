@@ -67,6 +67,7 @@ export const SETUP_PAGES: Readonly<Record<string, readonly string[]>> = {
   'blender.org': ['/download'], // CATALOG blender
   'figma.com': ['/downloads'], // CATALOG figma
   'unity.com': ['/download'], // CATALOG unity
+  'unrealengine.com': ['/download', '/en-US/download'], // CATALOG unreal (the Epic Games Launcher's page)
   'jupyter.org': ['/install'], // CATALOG jupyter
   // The engine's ipykernel row and the Jupyter family; never pypi.org/project/<anything>.
   'pypi.org': ['/project/ipykernel', '/project/jupyter', '/project/notebook', '/project/jupyterlab'],

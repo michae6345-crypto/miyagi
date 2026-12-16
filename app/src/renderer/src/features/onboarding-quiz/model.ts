@@ -33,7 +33,7 @@ const TOPIC_MATCH: Record<TopicId, (p: CatalogPlan) => boolean> = {
   cad: (p) => p.topic === 'cad',
   sheets: (p) => p.tool.id === 'excel' || p.tool.id === 'sheets',
   design: (p) => p.topic === 'design',
-  games: (p) => p.tool.id === 'godot' || p.tool.id === 'unity'
+  games: (p) => p.tool.id === 'godot' || p.tool.id === 'unity' || p.tool.id === 'unreal'
 }
 
 /** The catalog tool ids an app answer covers (answers.ts QUIZ_APPS). */

@@ -26,6 +26,7 @@ export type Art =
   | 'network'
   | 'terminal'
   | 'game'
+  | 'level'
   | 'database'
   | 'git'
   | 'design'
@@ -34,7 +35,7 @@ export type Art =
   | 'containers'
   | 'project'
 
-const ARTS: readonly Art[] = ['code', 'mug', 'lamp', 'plate', 'web', 'table', 'plot', 'network', 'terminal', 'game', 'database', 'git', 'design', 'phone', 'circuit', 'containers', 'project']
+const ARTS: readonly Art[] = ['code', 'mug', 'lamp', 'plate', 'web', 'table', 'plot', 'network', 'terminal', 'game', 'level', 'database', 'git', 'design', 'phone', 'circuit', 'containers', 'project']
 
 /** A plan's picture, from its tool, topic and track. */
 export function artFor(p: CatalogPlan | undefined): Art {
@@ -44,6 +45,7 @@ export function artFor(p: CatalogPlan | undefined): Art {
   if (p.group === 'language' && HERO[p.track]) return 'project'
   if (p.id === 'intro-blender') return 'lamp'
   if (t === 'blender') return 'mug'
+  if (t === 'unreal') return 'level'
   if (t === 'unity' || t === 'godot' || p.topic === '3d') return 'game'
   if (p.topic === 'cad') return 'plate'
   if (p.topic === 'ai') return 'network'
@@ -68,7 +70,7 @@ type Hue = 'sky' | 'pink' | 'lilac' | 'peach' | 'seafoam' | 'sand'
 const HUES: Record<Hue, string> = { sky: brand.pastel.sky, pink: brand.pastel.pink, lilac: brand.pastel.lilac, peach: brand.pastel.peachLight, seafoam: brand.pastel.seafoam, sand: brand.pastel.sand }
 const ORDER: readonly Hue[] = ['sky', 'peach', 'seafoam', 'lilac', 'sand', 'pink']
 /** Each kind's own pastel when there's no plan to pick one from. */
-const ART_HUE: Record<Art, Hue> = { code: 'sky', mug: 'peach', lamp: 'peach', plate: 'seafoam', web: 'lilac', table: 'sand', plot: 'pink', network: 'lilac', terminal: 'seafoam', game: 'sky', database: 'sand', git: 'pink', design: 'pink', phone: 'sky', circuit: 'seafoam', containers: 'sky', project: 'sky' }
+const ART_HUE: Record<Art, Hue> = { code: 'sky', mug: 'peach', lamp: 'peach', plate: 'seafoam', web: 'lilac', table: 'sand', plot: 'pink', network: 'lilac', terminal: 'seafoam', game: 'sky', level: 'lilac', database: 'sand', git: 'pink', design: 'pink', phone: 'sky', circuit: 'seafoam', containers: 'sky', project: 'sky' }
 /** The first plans people see, each in its own color. */
 const PLAN_HUE: Record<string, Hue> = { 'intro-c': 'sand', 'intro-csharp': 'lilac', 'intro-cpp': 'sky', 'intro-go': 'seafoam', 'intro-html-css': 'peach', 'intro-java': 'pink', 'intro-r': 'lilac', 'intro-rust': 'peach', 'intro-sql': 'seafoam', 'intro-swift': 'pink', 'intro-typescript': 'sky', 'intro-python': 'sky', 'intro-blender': 'peach', 'intro-cad': 'seafoam', 'intro-javascript': 'lilac', pandas: 'sand', plotting: 'pink', 'neural-networks': 'lilac', 'intro-terminal': 'seafoam' }
 
@@ -636,6 +638,48 @@ function Game({ p }: { p: Pal }): ReactNode {
   )
 }
 
+/**
+ * A tiny 3D level (Intro to Unreal's project, MIC-144): an isometric room with a crate, a pillar and a lamp, the
+ * player walking up to a door that has swung open over its dashed trigger box. No engine marks, just the work.
+ */
+function Level({ p }: { p: Pal }): ReactNode {
+  const f = isoAt(160, 46, 0.92)
+  const wallTop = mix(p.bg, WHITE, 0.35)
+  const wallL = mix(p.mid, WHITE, 0.15)
+  const wallR = p.line
+  const [px, py] = f(70, 40, 0)
+  const [lx, ly] = f(30, 74, 52)
+  return (
+    <g>
+      <circle cx={276} cy={30} r={16} fill={WHITE} />
+      <rect x={22} y={22} width={58} height={14} rx={7} fill={p.soft} />
+      {/* The floor slab. */}
+      <Box f={f} at={[0, 0, -10]} size={[124, 124, 10]} top={mix(p.bg, WHITE, 0.55)} left={p.line} right={p.deep} />
+      {/* The back walls, with a doorway in the right one. */}
+      <Box f={f} at={[0, 0, 0]} size={[6, 124, 36]} top={wallTop} left={wallL} right={wallR} />
+      <Box f={f} at={[6, 0, 0]} size={[62, 6, 36]} top={wallTop} left={wallL} right={wallR} />
+      <Box f={f} at={[90, 0, 0]} size={[34, 6, 36]} top={wallTop} left={wallL} right={wallR} />
+      <Box f={f} at={[68, 0, 28]} size={[22, 6, 8]} top={wallTop} left={wallL} right={wallR} />
+      {/* The trigger box on the floor, and the door swung open on its hinge. */}
+      <polygon points={pts(f(62, 6, 0.5), f(98, 6, 0.5), f(98, 38, 0.5), f(62, 38, 0.5))} fill="none" stroke={INK} strokeWidth={1.6} strokeDasharray="4 3" strokeLinejoin="round" />
+      <Box f={f} at={[84, 6, 0]} size={[5, 22, 27]} top={mix(p.acc, WHITE, 0.3)} left={p.acc} right={p.accDeep} />
+      {/* The player, walking up to the door. */}
+      <rect x={px - 9} y={py - 30} width={18} height={30} rx={9} fill={p.acc2} stroke={INK} strokeWidth={2.2} />
+      <circle cx={px - 3} cy={py - 21} r={2} fill={INK} />
+      <circle cx={px + 3} cy={py - 21} r={2} fill={INK} />
+      {/* A crate and a pillar. */}
+      <Box f={f} at={[20, 62, 0]} size={[24, 24, 24]} top={mix(p.acc, WHITE, 0.35)} left={p.acc} right={p.accDeep} />
+      <Box f={f} at={[86, 88, 0]} size={[14, 14, 44]} top={WHITE} left={mix(p.bg, WHITE, 0.6)} right={p.mid} />
+      {/* The lamp over the crate. */}
+      <line x1={lx} y1={ly - 22} x2={lx} y2={ly - 7} stroke={INK} strokeWidth={1.6} />
+      <circle cx={lx} cy={ly} r={7} fill={WHITE} stroke={INK} strokeWidth={2} />
+      {[-1, 1].map((d) => (
+        <line key={d} x1={lx + d * 11} y1={ly + 6} x2={lx + d * 16} y2={ly + 12} stroke={INK} strokeWidth={1.6} strokeLinecap="round" />
+      ))}
+    </g>
+  )
+}
+
 function Database({ p }: { p: Pal }): ReactNode {
   const disc = (y: number, c: string, key: string): ReactNode => (
     <g key={key}>
@@ -1171,6 +1215,8 @@ function Scene({ art, p, seed }: { art: Art; p: Pal; seed?: string }): ReactNode
       return <Terminal p={p} />
     case 'game':
       return <Game p={p} />
+    case 'level':
+      return <Level p={p} />
     case 'database':
       return <Database p={p} />
     case 'git':

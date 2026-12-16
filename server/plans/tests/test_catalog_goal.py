@@ -9,9 +9,9 @@ from server.plans import catalog, goal
 
 def test_shipped_catalog_loads_every_plan_with_lessons_and_skills():
     plans = catalog.plans()
-    assert len(plans) == 40
+    assert len(plans) == 41
     ids = [p["id"] for p in plans]
-    assert len(set(ids)) == 40 and "intro-python" in ids and "intro-blender" in ids
+    assert len(set(ids)) == 41 and "intro-python" in ids and "intro-blender" in ids
     for p in plans:
         assert 6 <= len(p["lessons"]) <= 12, p["id"]
         assert all(le["goal"].startswith("Teach") for le in p["lessons"]), p["id"]

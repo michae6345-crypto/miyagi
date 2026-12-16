@@ -45,7 +45,10 @@ export type AppMeta = {
  * same round's second pass (saved scenes / projects / scripts; Arduino's build through arduino-cli). Third pass: Figma
  * (the miyagi plugin, installed to ~/.miyagi/figma-plugin), Google Sheets (a link-shared sheet), Onshape (API keys),
  * Notion (an integration secret): each only after the learner connects it in Settings › Apps › Connect your accounts.
- * No Get button where the download page is not on main's setup list.
+ * No Get button where the download page is not on main's setup list. Unreal Engine joined Dec 7 (MIC-144): the miyagi
+ * script inside the Unreal Editor (Python Editor Script Plugin) posts the open level's actors, transforms, components,
+ * materials, Blueprints and Play in Editor to the engine on this Mac (server/workspace/unreal_state.py). It is free but
+ * comes through the Epic Games Launcher, so Get opens unrealengine.com's download page; nothing installs it for you.
  */
 export const APPS: readonly AppMeta[] = [
   { id: 'vscode', tools: ['vscode', 'jupyter', 'terminal'], glyph: 'code', getUrl: 'https://code.visualstudio.com/download' },
@@ -56,6 +59,7 @@ export const APPS: readonly AppMeta[] = [
   { id: 'godot', tools: ['godot'], glyph: 'game' },
   { id: 'docker', tools: ['docker'], glyph: 'container', fullName: 'Docker Desktop', getUrl: 'https://www.docker.com/products/docker-desktop' },
   { id: 'unity', tools: ['unity'], glyph: 'game', getUrl: 'https://unity.com/download' },
+  { id: 'unreal', tools: ['unreal'], glyph: 'game', getUrl: 'https://www.unrealengine.com/download', fullName: 'Unreal Engine' },
   { id: 'xcode', tools: ['xcode'], glyph: 'hammer' },
   { id: 'rstudio', tools: ['rstudio'], glyph: 'chart' },
   { id: 'arduino', tools: ['arduino'], glyph: 'chip', fullName: 'Arduino IDE' },
@@ -85,6 +89,7 @@ const INTEGRATIONS: Readonly<Record<string, Integration>> = {
   godot: { depth: 'files', how: 'Reading the scenes and scripts you save' },
   docker: { depth: 'state', how: 'Reading your containers, images and compose services' },
   unity: { depth: 'files', how: 'Reading the scenes, prefabs and scripts you save' },
+  unreal: { depth: 'state', how: 'Reading your level through the miyagi script in Unreal' },
   xcode: { depth: 'files', how: 'Reading your project, targets and Swift files' },
   rstudio: { depth: 'files', how: 'Reading the R scripts and notebooks you save' },
   arduino: { depth: 'state', how: 'Reading your sketch and whether it builds' },

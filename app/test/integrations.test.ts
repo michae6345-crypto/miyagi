@@ -98,3 +98,26 @@ describe('quick integrations (Dec 6): Terminal, Jupyter in the browser, Godot, D
     for (const t of ['figma', 'sheets', 'onshape']) assert.equal(appForTool(t)?.id, t)
   })
 })
+
+describe('Unreal Engine (Dec 7, MIC-144)', () => {
+  const plan = PLANS.find((p) => p.id === 'intro-unreal')
+  test('a supported app with a Get link, found through the Epic Games Launcher', () => {
+    assert.equal(appForTool('unreal')?.id, 'unreal')
+    assert.equal(appForTool('unreal')?.getUrl, 'https://www.unrealengine.com/download')
+    assert.ok(APP_BUNDLES.unreal.includes('Epic Games Launcher.app'))
+    assert.match(renderToStaticMarkup(React.createElement(AppIcon, { id: 'unreal' })), /<svg/)
+  })
+  test('its plan says exactly what is read: the level, through the miyagi script', () => {
+    assert.ok(plan)
+    assert.equal(integrationFor('unreal').depth, 'state')
+    assert.equal(checkedBy(plan!), 'Reading your level through the miyagi script in Unreal')
+  })
+  test('8 to 10 beginner lessons, each with one verifiable sentence, ending in a project', () => {
+    assert.ok(plan!.lessons.length >= 8 && plan!.lessons.length <= 10)
+    assert.equal(plan!.level, 'start')
+    for (const l of plan!.lessons) assert.ok(l.passes.length > 20 && words(l.passes) <= 20, l.title)
+    // the engine builds each lesson from its goal and picks Unreal's check guide from it
+    for (const l of plan!.lessons) assert.match(l.goal, /\bUnreal\b/, l.title)
+    assert.ok(plan!.project.checks.length >= 3)
+  })
+})

@@ -55,7 +55,8 @@ describe('the questions', () => {
     const asked = QUESTIONS.flatMap((q) => [q.id, ...(q.also ? [q.also.id] : [])])
     assert.deepEqual(asked.sort(), ['apps', 'level', 'topics', 'why', 'wish'])
     for (const q of QUESTIONS) {
-      assert.ok(q.options.length >= 3 && q.options.length <= 16, q.id)
+      // The apps screen is a 4-column grid of every app miyagi teaches (17 with Unreal, Dec 7): five rows at most.
+      assert.ok(q.options.length >= 3 && q.options.length <= (q.id === 'apps' ? 20 : 16), q.id)
       for (const o of q.options) assert.ok(o.label.split(' ').length <= 4, o.label)
       assert.equal(new Set(q.options.map((o) => o.id)).size, q.options.length, `${q.id}: ids are unique`)
     }

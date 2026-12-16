@@ -48,7 +48,7 @@ miyagi needs to see your work to help with it. Here is everything it reads, said
 | Your screen | During a lesson, screenshots and screen text. Text from password apps dropped. | Anthropic |
 | Your code | The step’s code, when miyagi checks your work or helps. | Anthropic |
 | Your editor | miyagi reads VS Code here to follow your step. | Read on this Mac, then sent as your code |
-| Your apps | Notebooks, project files, Docker, local Chrome pages, Figma plugin. | Read on this Mac, then sent as your code |
+| Your apps | Notebooks, project files, Docker, local Chrome pages, Figma and Unreal plugins. | Read on this Mac, then sent as your code |
 | Terminal | If you allow it, lesson-folder commands may go to Anthropic for checking. | Anthropic, only if you turn it on |
 | Connected apps | Only if you connect them: your sheet, Notion pages, Onshape documents. | Google, Notion or Onshape, only if you connect them |
 | Your searches | What you ask to learn goes to search sites and the AI. | Search sites (YouTube first) and Anthropic |
@@ -130,6 +130,12 @@ During a lesson in these apps, miyagi also reads, on this Mac:
   never read.
 - **Figma, only while you run the miyagi plugin** in the Figma app: the current page's layers (names, sizes, colors,
   text, layout) are sent to miyagi on this Mac. Nothing goes to Figma's servers from miyagi.
+- **Unreal Engine, only while the miyagi script runs** in the Unreal Editor (you start it, or add it to your
+  project): the open level's name and the project's name, each actor's name, class, folder, position, rotation and
+  scale, its components and their meshes and materials, light colors and intensities, the Blueprints in your project
+  (their parent class, components and variables), material colors and parameters, the project's default maps,
+  whether the level has unsaved changes, and, while you play in the editor, where the actors and the player are.
+  It is sent to miyagi on this Mac only. Never your meshes, textures, code, other projects or your Epic account.
 
 - **Apps you connect, and only those** (Settings › Apps › Connect your accounts; Remove takes each out):
   - **Google Sheets:** a sheet you shared with "Anyone with the link" and pasted into miyagi. miyagi downloads it

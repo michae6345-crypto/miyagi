@@ -10323,6 +10323,190 @@
    ]
   },
   {
+   "id": "intro-unreal",
+   "title": "Intro to Unreal",
+   "group": "environment",
+   "topic": "3d",
+   "track": "unreal",
+   "tool": {
+    "id": "unreal",
+    "label": "Unreal Engine"
+   },
+   "also": [],
+   "level": "start",
+   "needs": [],
+   "line": "Build a small 3D level with actors, materials, light and a Blueprint door.",
+   "project": {
+    "title": "A tiny room with a door that opens",
+    "brief": "Build a small level alone. Wall in a floor with four walls, give the floor its own material, light the room and put a BP_Door in one wall that opens when the player walks up in Play in Editor.",
+    "checks": [
+     "Four wall actors stand around a floor that has its own material",
+     "A light is inside the room and a BP_Door stands in a wall",
+     "In Play in Editor the door turned when the player reached it"
+    ]
+   },
+   "skills": [
+    {
+     "id": "ue.editor",
+     "label": "Viewport and panels",
+     "needs": []
+    },
+    {
+     "id": "ue.actors",
+     "label": "Actors and transforms",
+     "needs": [
+      "ue.editor"
+     ]
+    },
+    {
+     "id": "ue.materials",
+     "label": "Materials",
+     "needs": [
+      "ue.actors"
+     ]
+    },
+    {
+     "id": "ue.lighting",
+     "label": "Lighting",
+     "needs": [
+      "ue.actors"
+     ]
+    },
+    {
+     "id": "ue.play",
+     "label": "Play in Editor",
+     "needs": [
+      "ue.editor"
+     ]
+    },
+    {
+     "id": "ue.blueprints",
+     "label": "Blueprints",
+     "needs": [
+      "ue.actors"
+     ]
+    },
+    {
+     "id": "ue.triggers",
+     "label": "Triggers and events",
+     "needs": [
+      "ue.blueprints",
+      "ue.play"
+     ]
+    },
+    {
+     "id": "ue.levels",
+     "label": "Levels and project settings",
+     "needs": [
+      "ue.editor"
+     ]
+    }
+   ],
+   "lessons": [
+    {
+     "title": "Find your way around the editor",
+     "goal": "Teach a complete beginner Unreal Engine 5. Make a new Blank project, tour the Viewport, Outliner, Details panel and Content Browser, fly the viewport with the right mouse button and WASD, and save a new Basic level as Intro in a Maps folder.",
+     "grows": [
+      "ue.editor"
+     ],
+     "minutes": 10,
+     "steps": 5,
+     "check": "scene",
+     "passes": "The open level is saved as /Game/Maps/Intro and holds a Floor and a Directional Light."
+    },
+    {
+     "title": "Place and move actors",
+     "goal": "Teach Unreal actors and transforms by adding a Cube named Crate and a Cylinder named Pillar from the Quickly Add menu, then typing Location, Rotation and Scale values in the Details panel.",
+     "grows": [
+      "ue.actors"
+     ],
+     "minutes": 15,
+     "steps": 5,
+     "check": "scene",
+     "passes": "A Cube actor named Crate is at 200, 0, 50 and a Pillar actor has Z scale 2."
+    },
+    {
+     "title": "Your first material",
+     "goal": "Teach Unreal materials by making M_Crate in a Materials folder, wiring a Constant3Vector color into Base Color and a Constant into Roughness in the Material Editor, saving it and dragging it onto Crate.",
+     "grows": [
+      "ue.materials"
+     ],
+     "minutes": 15,
+     "steps": 6,
+     "check": "scene",
+     "passes": "Crate uses the material M_Crate, whose Base Color input is a constant color."
+    },
+    {
+     "title": "Material instances",
+     "goal": "Teach Unreal material instances by turning M_Crate's color into a parameter named Color, making MI_Pillar from it, setting its Color to blue and applying it to Pillar.",
+     "grows": [
+      "ue.materials"
+     ],
+     "minutes": 15,
+     "steps": 5,
+     "check": "scene",
+     "passes": "Pillar uses MI_Pillar, an instance of M_Crate with a Color parameter set."
+    },
+    {
+     "title": "Light the scene",
+     "goal": "Teach Unreal lighting by turning the Directional Light into a low evening sun, adding a Point Light named Lamp above Crate and giving it a warm Light Color and its own Intensity.",
+     "grows": [
+      "ue.lighting"
+     ],
+     "minutes": 15,
+     "steps": 5,
+     "check": "scene",
+     "passes": "A Point Light named Lamp is above Crate and its Light Color is not white."
+    },
+    {
+     "title": "Play in Editor",
+     "goal": "Teach Play in Editor in Unreal. Move the Player Start to face Crate, press Play, walk around with WASD and the mouse, press Shift+F1 to free the cursor, and stop with Esc.",
+     "grows": [
+      "ue.play"
+     ],
+     "minutes": 10,
+     "steps": 4,
+     "check": "run",
+     "passes": "Play in Editor has run in the Intro level, starting from a Player Start."
+    },
+    {
+     "title": "Your first Blueprint",
+     "goal": "Teach Unreal Blueprint classes by making BP_Door from Actor in a Blueprints folder, adding a Static Mesh component named DoorMesh shaped like a door, compiling, saving and placing one in the level.",
+     "grows": [
+      "ue.blueprints"
+     ],
+     "minutes": 20,
+     "steps": 6,
+     "check": "scene",
+     "passes": "BP_Door is an Actor Blueprint with a DoorMesh Static Mesh, placed once in the level."
+    },
+    {
+     "title": "A door that opens when you walk up",
+     "goal": "Teach Unreal Blueprint events by adding a Box Collision named Trigger to BP_Door, using its On Component Begin Overlap event to turn DoorMesh 90 degrees with Set Relative Rotation, then testing it with Play in Editor.",
+     "grows": [
+      "ue.triggers"
+     ],
+     "minutes": 25,
+     "steps": 6,
+     "check": "run",
+     "passes": "BP_Door has a Box Collision named Trigger, and in Play its DoorMesh turned."
+    },
+    {
+     "title": "Save and set the startup level",
+     "goal": "Teach saving and project settings in Unreal by saving all, setting Intro as the Editor Startup Map and the Game Default Map in Project Settings, Maps and Modes, and tidying the Outliner into folders.",
+     "grows": [
+      "ue.levels"
+     ],
+     "minutes": 10,
+     "steps": 4,
+     "check": "file",
+     "passes": "Intro is the project's Game Default Map and the level has no unsaved changes."
+    }
+   ],
+   "minutes": 135,
+   "playlists": []
+  },
+  {
    "id": "intro-vscode",
    "title": "Intro to VS Code",
    "group": "environment",

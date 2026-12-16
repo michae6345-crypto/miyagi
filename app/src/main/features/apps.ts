@@ -23,6 +23,8 @@ export const APP_BUNDLES: Readonly<Record<string, readonly string[]>> = {
   godot: ['Godot.app', 'Godot_mono.app'],
   docker: ['Docker.app'],
   unity: ['Unity Hub.app'],
+  // Unreal's editor lives under /Users/Shared/Epic Games/UE_5.x; the launcher that installs it is in /Applications.
+  unreal: ['Epic Games Launcher.app'],
   xcode: ['Xcode.app'],
   rstudio: ['RStudio.app'],
   arduino: ['Arduino IDE.app'],

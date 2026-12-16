@@ -24,7 +24,9 @@
  *             Second pass: Unity / Xcode / RStudio / Arduino / Photoshop / video project files in the lesson folder
  *             (server/checks/app_files.py), arduino-cli compile (workspace/arduino_build.py), miyagi's own Chrome
  *             profile on localhost pages only (workspace/browser_state.py), the miyagi Figma plugin (figma-plugin/,
- *             workspace/figma_state.py)
+ *             workspace/figma_state.py). Dec 7 (MIC-144): the miyagi script in the Unreal Editor posts the open level's
+ *             actors, transforms, components, materials, Blueprints and Play in Editor to the engine on localhost
+ *             (server/workspace/unreal_bridge/, workspace/unreal_state.py); nothing leaves the Mac from it
  *   connected Third pass, only after the learner connects them in Settings › Apps (main/features/connections.ts,
  *             ~/.miyagi/connections.json): a link-shared Google Sheet downloaded from docs.google.com
  *             (workspace/google_sheets.py), pages shared with their Notion integration (api.notion.com,
@@ -108,7 +110,7 @@ export const FACTS: readonly Fact[] = [
   { id: 'screen', label: 'Your screen', line: 'During a lesson, screenshots and screen text. Text from password apps dropped.', where: 'To Anthropic', leaves: true },
   { id: 'code', label: 'Your code', line: 'The step’s code, when miyagi checks your work or helps.', where: 'To Anthropic', leaves: true },
   { id: 'editor', label: 'Your editor', line: 'miyagi reads VS Code here to follow your step.', where: 'Read on this Mac', leaves: false },
-  { id: 'apps', label: 'Your apps', line: 'Notebooks, project files, Docker, local Chrome pages, Figma plugin.', where: 'Read on this Mac', leaves: false },
+  { id: 'apps', label: 'Your apps', line: 'Notebooks, project files, Docker, local Chrome pages, Figma and Unreal plugins.', where: 'Read on this Mac', leaves: false },
   { id: 'terminal', label: 'Terminal', line: 'If you allow it, lesson-folder commands may go to Anthropic for checking.', where: 'To Anthropic', leaves: true },
   { id: 'connected', label: 'Connected apps', line: 'Only if you connect them: your sheet, Notion pages, Onshape documents.', where: 'To that app, if on', leaves: true },
   { id: 'searches', label: 'Your searches', line: 'What you ask to learn goes to search sites and the AI.', where: 'To search sites', leaves: true },
