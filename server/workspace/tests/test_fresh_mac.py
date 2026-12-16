@@ -308,3 +308,38 @@ def test_repair_kernel_force_reinstalls_only_ipykernel_and_pyzmq(tmp_path):
     assert S.repair_kernel(wd, popen=popen)["ok"]
     assert ran == [[str(py), "-m", "pip", "install", "--force-reinstall", "ipykernel", "pyzmq"]]
     assert S.repair_kernel(tmp_path / "nothing", popen=popen)["errorCode"] == "no_python"
+
+
+def test_sql_lesson_gets_one_installable_sqltools_row_under_the_editor(tmp_path, monkeypatch):
+    # Luke Barousse's SQL course (Dec 16): queries run in VS Code with SQLTools. Claude names it as a cli tool with no
+    # binary, which read as missing forever with no Install; now it is a fixed VS Code extension row.
+    sql = {"lesson": {"title": "SQL for Data Analytics"},
+           "steps": [{"id": "s1", "title": "Connect SQLTools to sql_course", "instructions": "", "file": "1_query.sql"}]}
+    raw = {"editor": {"needed": False, "why": "queries run in a database tool"},
+           "tools": [{"tool": "postgresql", "kind": "app"}, {"tool": "SQLTools", "kind": "cli"},
+                     {"tool": "sqltools-driver-pg", "kind": "cli"}]}
+    items = S._items(raw, sql)
+    tools = [it["tool"] for it in items]
+    assert tools == ["vscode", S.VSCODE_SQLTOOLS, "postgresql"]
+    assert items[0]["needed"] and items[0]["why"] == S.SQL_EDITOR_WHY
+    # Claude's list left it out, but the steps use SQLTools: the row is still there
+    assert S.VSCODE_SQLTOOLS in [it["tool"] for it in S._items({"editor": {"needed": True, "why": ""}, "tools": []}, sql)]
+    plain = {"lesson": {"title": "Intro to SQL"}, "steps": [{"id": "s1", "title": "Run sqlite3 shop.db", "instructions": ""}]}
+    assert S.VSCODE_SQLTOOLS not in [it["tool"] for it in S._items({"editor": {"needed": True, "why": ""}, "tools": []}, plain)]
+
+    d = _ext_dir(tmp_path, monkeypatch, folders=("mtxr.sqltools-0.28.3",))
+    row = S.check(dict(S.SQLTOOLS_EXT_ROW))
+    assert not row["ok"] and row["missingExtensions"] == ["mtxr.sqltools-driver-pg"]
+    r = S.recipe(row, None)
+    assert r["method"] == "vscode_ext" and r["package"] == "mtxr.sqltools mtxr.sqltools-driver-pg"
+    monkeypatch.setattr(S, "_vscode_cli", lambda: "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code")
+    ran = []
+
+    def popen(argv, **kw):
+        ran.append(argv)
+        (d / f"{argv[-1]}-1.0.0").mkdir()
+        return subprocess.Popen(["true"], stdout=subprocess.PIPE, text=True)
+
+    res = S.install({**row, "install": r}, popen=popen, net=lambda host: True)
+    assert res["ok"] and ran == [[ran[0][0], "--install-extension", "mtxr.sqltools-driver-pg"]]
+    assert S.check(dict(S.SQLTOOLS_EXT_ROW))["ok"]
