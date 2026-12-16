@@ -294,6 +294,11 @@ class Modules:
         # The timeout only covers the wait for the FIRST steps: once part 1 of a long video has arrived the
         # learner is working, and later parts may take minutes (Karpathy: complete at ~400 s).
         timeout = float(os.environ.get("ORCH_BUILD_TIMEOUT_S", "300"))
+        try:  # a multi-hour course reads a much longer transcript before step 1: up to the session's 480 s deadline
+            if float((video_meta or {}).get("length_s") or (video_meta or {}).get("duration_s") or 0) > 45 * 60:
+                timeout = max(timeout, float(os.environ.get("ORCH_LONG_BUILD_TIMEOUT_S", "480")))
+        except (TypeError, ValueError):
+            pass
         task = asyncio.ensure_future(self._run("lesson", "build_lesson",
                                                lambda: stubs.build_lesson(source_url, goal, workdir),
                                                source_url, goal, workdir, **kwargs))
