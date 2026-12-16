@@ -22,17 +22,23 @@ The text, one fact per line (the same shape as SQLite's view, so a lesson's chec
     query 1 columns: job_id | job_title
     query 1 row 1: 226942 | Data Analyst
     query 1: 10 rows
+    query 1 column job_id: no NULL, 10 distinct
+    query 1 column job_location: no NULL, all Anywhere           (what a column holds, whatever the data:
+    query 1 column salary_year_avg: no NULL, 10 distinct, descending   a query missing its WHERE reads differently)
 
 How it connects: the `psql` the learner already has (Postgres.app, the EDB installer that ships pgAdmin, Homebrew:
 setup.CATALOG["postgresql"]["paths"]), with the connection the learner saved in miyagi (connections.json "postgres":
-host, port, user, password, database), else libpq's own defaults (the local socket as this Mac's user, ~/.pgpass,
-PGHOST / PGUSER ...). The password goes in PGPASSWORD for that child only, never on the command line or in a log.
+host, port, user, password, database), else the PostgreSQL connection the learner made in VS Code's SQLTools
+("sqltools.connections" in the lesson's .vscode/settings.json, then VS Code's user settings: the course's setup),
+else libpq's own defaults (the local socket as this Mac's user, ~/.pgpass, PGHOST / PGUSER ...). The password goes in PGPASSWORD for that child only, never on the command line or in a log.
 
 Read only, three times over: every session starts with default_transaction_read_only (PGOPTIONS), a query runs as
 `DECLARE ... CURSOR FOR <query>` inside `BEGIN READ ONLY` (Postgres refuses a cursor over anything but a query, and
-over a data-modifying WITH), and only SELECT / WITH / VALUES / TABLE statements are sent at all. Functions with side
+over a data-modifying WITH), and only SELECT / WITH / VALUES / TABLE statements are sent at all, one per message (a
+semicolon outside quotes, read with and without backslash escapes, and it isn't sent). Functions with side
 effects outside the transaction (pg_sleep, pg_terminate_backend, pg_read_file, lo_export, dblink, set_config ...) are
-never sent. statement_timeout 2 s and lock_timeout 0.5 s per statement; 20 rows a result (MOVE counts the rest).
+never sent. statement_timeout 2 s and lock_timeout 0.5 s per statement; 20 rows a result shown, 500 read for the column
+summaries (MOVE counts the rest).
 
 Off until the engine enables it (enable(), server/orchestrator/main.py via app_files.enable_all), like Docker's. Never
 raises.
@@ -62,6 +68,7 @@ TIMEOUT_S = 8.0           # one psql process, wall clock
 STATEMENT_MS = 2000
 MAX_TABLES = 40
 MAX_ROWS = 20
+SUMMARY_ROWS = 500        # rows a query's column summaries read (MAX_ROWS of them shown)
 MAX_STATEMENTS = 12
 MAX_CELL = 80
 MAX_VIEW = 60_000
@@ -95,6 +102,8 @@ def reset() -> None:
     _on = False
     with _lock:
         _last.clear()
+    _sqltools_memo.clear()
+    _lesson.clear()
 
 
 # --------------------------------------------------------------------------- connecting
@@ -117,14 +126,103 @@ def psql_path() -> str | None:
 
 
 def saved() -> dict:
-    """The connection the learner saved in miyagi ({host, port, user, password, database}), else {}."""
+    """The connection the learner saved in miyagi ({host, port, user, password, database}), else the PostgreSQL
+    connection they made in VS Code's SQLTools (sqltools_connection), else {} (libpq's defaults)."""
     try:
         from server.workspace import connections
 
         c = connections.get("postgres") or {}
     except Exception:  # noqa: BLE001
         c = {}
-    return {k: str(v) for k, v in c.items() if k in ("host", "port", "user", "password", "database") and v}
+    out = {k: str(v) for k, v in c.items() if k in ("host", "port", "user", "password", "database") and v}
+    return out or sqltools_connection()
+
+
+# the lesson folder the current read is for (refresh / sql_view set it): its .vscode/settings.json may hold SQLTools'
+# connection (a workspace setting), and its .sql files name the database to prefer among the user's connections
+_lesson: list[Path] = []  # nearest first: the .sql file's folder, then the lesson folder above it
+
+
+def _jsonc(text: str):
+    """VS Code's settings.json: JSON with // and /* */ comments and trailing commas. None when it doesn't parse."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i:j + 1])
+            i = j + 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+        else:
+            out.append(ch)
+            i += 1
+    try:
+        return json.loads(re.sub(r",(\s*[}\]])", r"\1", "".join(out)))
+    except ValueError:
+        return None
+
+
+def _sqltools_files() -> list[Path]:
+    from server.workspace import core
+
+    files = [d / ".vscode" / "settings.json" for d in _lesson]
+    user = core.vscode_user_settings()
+    files.append(user)
+    if not os.environ.get("MIYAGI_VSCODE_USER_SETTINGS"):  # Cursor and VS Code Insiders keep theirs beside Code's
+        files += [user.parent.parent.parent / app / "User" / "settings.json" for app in ("Code - Insiders", "Cursor")]
+    return files
+
+
+_sqltools_memo: dict = {}
+
+
+def sqltools_connection() -> dict:
+    """_sqltools_connection, read at most once every 2 s per lesson folder (each psql run asks for it)."""
+    key, now = "|".join(map(str, _lesson)), time.monotonic()
+    hit = _sqltools_memo.get(key)
+    if hit and now - hit[0] < 2.0:
+        return dict(hit[1])
+    got = _sqltools_connection()
+    _sqltools_memo.clear()
+    _sqltools_memo[key] = (now, got)
+    return dict(got)
+
+
+def _sqltools_connection() -> dict:
+    """The PostgreSQL connection the learner saved in VS Code's SQLTools extension ("sqltools.connections" in the
+    lesson folder's .vscode/settings.json, else their user settings), as {host, port, user, password?, database?,
+    from: "sqltools"}: SQL courses (Luke Barousse's) connect VS Code to Postgres this way. When there are several,
+    the one on a database the lesson's .sql files name, else the first. {} when there is none."""
+    try:
+        files = _sqltools_files()
+    except Exception:  # noqa: BLE001
+        return {}
+    named = set(_lesson_db_names(_lesson[-1])) if _lesson else set()
+    for f in files:
+        try:
+            if not f.is_file() or f.stat().st_size > 1_000_000:
+                continue
+            data = _jsonc(f.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        conns = data.get("sqltools.connections") if isinstance(data, dict) else None
+        pg = [c for c in conns or [] if isinstance(c, dict) and str(c.get("driver") or "").lower() in
+              ("postgresql", "pg", "postgres") and not c.get("connectString")]
+        if not pg:
+            continue
+        c = next((c for c in pg if str(c.get("database") or "") in named), pg[0])
+        out = {"host": c.get("server") or c.get("host"), "port": c.get("port"), "user": c.get("username"),
+               "password": None if c.get("askForPassword") else c.get("password"), "database": c.get("database")}
+        out = {k: str(v) for k, v in out.items() if v not in (None, "")}
+        return {**out, "from": "sqltools"}
+    return {}
 
 
 def _env(db: str | None) -> dict[str, str]:
@@ -156,16 +254,38 @@ def _psql(args: list[str], db: str | None, runner=subprocess.run) -> tuple[int, 
     return r.returncode, r.stdout or "", r.stderr or ""
 
 
+_WHERE = re.compile(r'^connection to server (?:at "([^"]*)"(?: \([^)]*\))?, port (\d+)|on socket "([^"]*)") failed:\s*')
+
+
 def _error(stderr: str) -> str:
-    """psql's first error line, without its prefix (never a password: libpq doesn't print one)."""
+    """psql's first error line, without its prefix, said the way a learner can act on (never a password: libpq
+    doesn't print one)."""
     for ln in (stderr or "").splitlines():
         ln = ln.strip()
         for pre in ("psql: error: ", "ERROR:  ", "FATAL:  ", "ERROR: ", "FATAL: "):
             if ln.startswith(pre):
-                return ln[len(pre):].strip()
+                return _friendly(ln[len(pre):].strip())
         if ln:
-            return ln
+            return _friendly(ln)
     return "unknown error"
+
+
+def _friendly(msg: str) -> str:
+    where = ""
+    if m := _WHERE.match(msg):
+        where = f"{m.group(1)}:{m.group(2)}" if m.group(1) else "the local socket"
+        msg = re.sub(r"^(?:FATAL|ERROR):\s+", "", msg[m.end():])
+    low = msg.lower()
+    if "connection refused" in low or "no such file or directory" in low:
+        return (f"no PostgreSQL server answers on {where or 'this Mac'}: start it (Postgres.app, "
+                "brew services start postgresql, or the PostgreSQL installer's server)")
+    if "password authentication failed" in low:
+        return f"{msg}: the saved password is wrong"
+    if "no password supplied" in low:
+        return "the server wants a password: save it in SQLTools' connection, miyagi, or ~/.pgpass"
+    if m := re.match(r'role "([^"]+)" does not exist', msg):
+        return f'the server has no user "{m.group(1)}" (connect as the user you made, often postgres)'
+    return msg
 
 
 def _rows(text: str) -> list[list[str]]:
@@ -214,11 +334,8 @@ def _sql_files(folder: str | os.PathLike | None, cap: int = 60) -> list[Path]:
     return out[:cap]
 
 
-def pick_database(workdir: str | os.PathLike | None = None, runner=subprocess.run) -> str | None:
-    """The database the lesson works in: the one the learner saved, else one the lesson's .sql files create or
-    \\connect to, else the only one besides "postgres", else the default (None: libpq's default database)."""
-    if db := saved().get("database"):
-        return db
+def _lesson_db_names(workdir: str | os.PathLike | None) -> list[str]:
+    """The databases the lesson's .sql files create or \\connect to, in order."""
     named: list[str] = []
     for f in _sql_files(workdir):
         try:
@@ -226,10 +343,23 @@ def pick_database(workdir: str | os.PathLike | None = None, runner=subprocess.ru
                 named += _DB_NAMED.findall(f.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
+    return named
+
+
+def pick_database(workdir: str | os.PathLike | None = None, runner=subprocess.run) -> str | None:
+    """The database the lesson works in: the one the learner saved in miyagi, else one the lesson's .sql files create
+    or \\connect to, else SQLTools' (unless it is the default "postgres"), else the only one besides "postgres", else
+    the default (None: libpq's default database)."""
+    c = saved()
+    if (db := c.get("database")) and c.get("from") != "sqltools":
+        return db
+    named = _lesson_db_names(workdir)
     have = databases(runner) or []
     for n in named:
         if n in have:
             return n
+    if db and db != "postgres" and db in have:
+        return db
     own = [d for d in have if d != "postgres"]
     return own[0] if len(own) == 1 else None
 
@@ -364,6 +494,7 @@ def refresh(path: str | os.PathLike, runner=subprocess.run) -> bool:
         _last[key] = now
     try:
         p = Path(key)
+        _lesson[:] = [p.parent]
         text = state_text(snapshot(pick_database(p.parent, runner), runner))
         if p.is_file() and p.read_text(encoding="utf-8", errors="replace") == text:
             return True
@@ -412,7 +543,11 @@ def split_statements(text: str) -> list[str]:
             continue
         if ch in ("'", '"'):
             j = i + 1
+            escapes = ch == "'" and _e_string(text, i)
             while j < n:
+                if escapes and text[j] == "\\":
+                    j += 2
+                    continue
                 if text[j] == ch:
                     if j + 1 < n and text[j + 1] == ch:
                         j += 2
@@ -440,6 +575,54 @@ def split_statements(text: str) -> list[str]:
     if _has_sql("".join(buf)):
         out.append("".join(buf).strip())
     return out
+
+
+def _e_string(text: str, i: int) -> bool:
+    """The quote at text[i] opens an E'...' string, where a backslash escapes the next character (E'it\\'s')."""
+    return i > 0 and text[i - 1] in "Ee" and (i < 2 or not (text[i - 2].isalnum() or text[i - 2] in "_$"))
+
+
+def _one_statement(stmt: str) -> bool:
+    """No semicolon outside quotes and comments, read both with and without backslash escapes in '...' (a server
+    with standard_conforming_strings off reads them so): what the splitter missed never reaches Postgres as a second
+    statement (a COMMIT, then a write, in the same message)."""
+    for backslash in (False, True):
+        i, n = 0, len(stmt)
+        while i < n:
+            ch = stmt[i]
+            if stmt.startswith("--", i):
+                j = stmt.find("\n", i)
+                i = n if j < 0 else j
+            elif stmt.startswith("/*", i):
+                depth, i = 1, i + 2
+                while i < n and depth:
+                    if stmt.startswith("/*", i):
+                        depth, i = depth + 1, i + 2
+                    elif stmt.startswith("*/", i):
+                        depth, i = depth - 1, i + 2
+                    else:
+                        i += 1
+            elif ch in ("'", '"'):
+                j = i + 1
+                while j < n:
+                    if ch == "'" and (backslash or _e_string(stmt, i)) and stmt[j] == "\\":
+                        j += 2
+                        continue
+                    if stmt[j] == ch:
+                        if j + 1 < n and stmt[j + 1] == ch:
+                            j += 2
+                            continue
+                        break
+                    j += 1
+                i = j + 1
+            elif ch == "$" and (m := re.match(r"\$([A-Za-z_]\w*)?\$", stmt[i:])):
+                j = stmt.find(m.group(0), i + len(m.group(0)))
+                i = n if j < 0 else j + len(m.group(0))
+            elif ch == ";":
+                return False
+            else:
+                i += 1
+    return True
 
 
 def _strip_comments(s: str) -> str:
@@ -489,8 +672,10 @@ def _run_query(stmt: str, i: int, db: str | None, runner) -> list[str]:
         return [f"query {i}: not run, only queries that read run here ({word or 'not a query'})"]
     if m := _UNSAFE_CALL.search(re.sub(r"'(?:[^']|'')*'", "''", stmt)):
         return [f"query {i}: not run, it calls {m.group(1)}"]
+    if not _one_statement(stmt):
+        return [f"query {i}: not run, it holds more than one statement (end each query with a semicolon)"]
     code, out, err = _psql(["-c", "BEGIN READ ONLY", "-c", f"DECLARE miyagi_q NO SCROLL CURSOR FOR {stmt}",
-                            "-c", "\\echo @@ROWS", "-c", f"FETCH {MAX_ROWS} FROM miyagi_q",
+                            "-c", "\\echo @@ROWS", "-c", f"FETCH {SUMMARY_ROWS} FROM miyagi_q",
                             "-c", "\\echo @@MOVE", "-c", "MOVE FORWARD ALL IN miyagi_q", "-c", "ROLLBACK"], db, runner)
     if code != 0:
         msg = _error(err) if code > 0 else err
@@ -502,17 +687,56 @@ def _run_query(stmt: str, i: int, db: str | None, runner) -> list[str]:
     data = _rows(data_text)
     if not data:
         return [f"query {i}: no result"]
-    out_lines = [f"query {i} columns: {' | '.join(data[0])}"]
-    out_lines += [f"query {i} row {n}: {' | '.join(_cell(c) for c in r)}" for n, r in enumerate(data[1:], 1)]
+    cols, got = data[0], data[1:]
+    out_lines = [f"query {i} columns: {' | '.join(cols)}"]
+    out_lines += [f"query {i} row {n}: {' | '.join(_cell(c) for c in r)}" for n, r in enumerate(got[:MAX_ROWS], 1)]
     m = re.search(r"^MOVE (\d+)", move_text, re.M)
-    total = len(data) - 1 + (int(m.group(1)) if m else 0)
+    more = int(m.group(1)) if m else 0
+    total = len(got) + more
     out_lines.append(f"query {i}: {total} row{'s' * (total != 1)}")
+    if got:
+        tail = f" (first {len(got)} rows)" if more else ""
+        out_lines += [f"query {i} column {name}: {column_summary([r[k] if k < len(r) else '' for r in got])}{tail}"
+                      for k, name in enumerate(cols)]
     return out_lines
+
+
+_TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(?:[+-]\d\d(?::?\d\d)?)?$")
+
+
+def _sort_key(v: str):
+    """A number or a date/time compares as one (None: neither, so no order is claimed: text collation is the server's)."""
+    try:
+        return (0, float(v))
+    except ValueError:
+        return (1, v) if _TIMESTAMP.match(v) else None
+
+
+def column_summary(values: list[str]) -> str:
+    """What a result column holds, for a check that holds whatever the data is: "no NULL" / "3 NULL", then "all
+    Anywhere" (one value) or "10 distinct", then "descending" / "ascending" (numbers and dates, NULLs aside).
+    A query that forgot its WHERE, IS NOT NULL or ORDER BY reads differently even when its first row is the same."""
+    nulls = sum(v == "NULL" for v in values)
+    vals = [v for v in values if v != "NULL"]
+    parts = ["no NULL" if not nulls else f"{nulls} NULL"]
+    distinct = set(vals)
+    if len(distinct) == 1:
+        parts.append(f"all {_cell(vals[0])}")
+    elif distinct:
+        parts.append(f"{len(distinct)} distinct")
+    keys = [_sort_key(v) for v in vals]
+    if len(distinct) > 1 and None not in keys and len({k[0] for k in keys}) == 1:
+        pairs = list(zip(keys, keys[1:]))
+        if all(a >= b for a, b in pairs):
+            parts.append("descending")
+        elif all(a <= b for a, b in pairs):
+            parts.append("ascending")
+    return ", ".join(parts)
 
 
 def sql_view(path: str | os.PathLike, runner=subprocess.run) -> str:
     """What each statement of a .sql file returns against the learner's Postgres database; "" when off, or when the
-    database can't be reached (the check then reads the file's text alone)."""
+    psql is missing; "results on postgres: not connected (why)" when the server can't be reached."""
     if not _on:
         return ""
     p = Path(path)
@@ -528,15 +752,17 @@ def sql_view(path: str | os.PathLike, runner=subprocess.run) -> str:
     # a query in project_sql/ runs on the database sql_load/1_create_database.sql made: look one folder up too
     home = Path.home().resolve()
     up = p.parent.parent
-    db = pick_database(up if up.resolve() not in (home, Path("/")) and home in up.resolve().parents else p.parent,
-                       runner)
+    lesson = up if up.resolve() not in (home, Path("/")) and home in up.resolve().parents else p.parent
+    _lesson[:] = [p.parent] if lesson == p.parent else [p.parent, lesson]
+    db = pick_database(lesson, runner)
     if m := re.search(r"^\s*\\c(?:onnect)?\s+\"?([A-Za-z_][\w$]*)", text, re.M):  # the file says where it runs
         db = m.group(1)
     if db is not None and not _NAME.match(db):
         return ""
     probe = _psql(["-c", "SELECT 1"], db, runner)
-    if probe[0] != 0:
-        return ""
+    if probe[0] != 0:  # said in the view, so the tutor can tell the learner why no result shows
+        why = _error(probe[2]) if probe[0] > 0 else probe[2]
+        return f"results on postgres: not connected ({' '.join(why.split())[:300]})"
     out = [f"results on postgres {db or 'default database'}"]
     t0 = time.monotonic()
     queue, i = list(stmts), 0

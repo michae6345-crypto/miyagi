@@ -105,6 +105,89 @@ def test_not_connected_says_why_and_off_writes_nothing(tmp_path, monkeypatch):
     assert app_files.is_state_file("postgres-state.txt")
 
 
+def test_e_strings_split_like_postgres_and_one_statement_per_message():
+    """E'\\'' is one quote in Postgres: a splitter that ends the string there let "COMMIT; BEGIN READ WRITE; UPDATE"
+    reach the server in the same message as the read-only cursor (Dec 16)."""
+    sql = "SELECT E'\\'' ; COMMIT; BEGIN READ WRITE; UPDATE t SET a = 99; COMMIT; SELECT '';"
+    assert pg.split_statements(sql) == ["SELECT E'\\''", "COMMIT", "BEGIN READ WRITE", "UPDATE t SET a = 99", "COMMIT",
+                                        "SELECT ''"]
+    assert pg.split_statements("SELECT 'a\\'; SELECT 2") == ["SELECT 'a\\'", "SELECT 2"]  # plain '' strings: no escapes
+    for one in ("SELECT 'a;b'", "SELECT $x$;$x$", "SELECT 1 -- ;", 'SELECT "a;" FROM t', "SELECT /* ; */ 1"):
+        assert pg._one_statement(one), one
+    for two in ("SELECT 1; COMMIT", "SELECT 'x\\'; COMMIT; --'"):  # the second: a server reading backslashes
+        assert not pg._one_statement(two), two
+        assert pg._run_query(two, 3, None, runner=None) == [
+            "query 3: not run, it holds more than one statement (end each query with a semicolon)"]
+
+
+def test_column_summary_tells_a_wrong_result_from_a_right_one():
+    assert pg.column_summary(["Anywhere"] * 3) == "no NULL, all Anywhere"
+    assert pg.column_summary(["Anywhere", "Boston", "NULL"]) == "1 NULL, 2 distinct"
+    assert pg.column_summary(["650000.0", "336500", "255829.5"]) == "no NULL, 3 distinct, descending"
+    assert pg.column_summary(["1", "2", "2", "10"]) == "no NULL, 3 distinct, ascending"  # as numbers, not text
+    assert pg.column_summary(["2023-02-01 10:00:00", "2023-01-05 09:00:00"]) == "no NULL, 2 distinct, descending"
+    assert pg.column_summary(["b", "a"]) == "no NULL, 2 distinct"  # text order is the server's collation: not claimed
+    assert pg.column_summary(["3", "1", "2"]) == "no NULL, 3 distinct"
+    assert pg.column_summary([""]) == "no NULL, all "
+
+
+def test_errors_say_what_to_do():
+    assert pg._error('psql: error: connection to server at "localhost" (::1), port 5432 failed: Connection refused\n'
+                     '\tIs the server running on that host and accepting TCP/IP connections?').startswith(
+        "no PostgreSQL server answers on localhost:5432: start it")
+    assert pg._error('psql: error: connection to server on socket "/tmp/.s.PGSQL.5432" failed: No such file or '
+                     'directory').startswith("no PostgreSQL server answers on the local socket")
+    assert pg._error('psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password '
+                     'authentication failed for user "postgres"') == \
+        'password authentication failed for user "postgres": the saved password is wrong'
+    assert pg._error('psql: error: connection to server on socket "/tmp/.s.PGSQL.5432" failed: FATAL:  role "luke" '
+                     'does not exist').startswith('the server has no user "luke"')
+    assert pg._error("ERROR:  relation \"jobs\" does not exist\nLINE 1: ...") == 'relation "jobs" does not exist'
+
+
+SQLTOOLS = """{
+  // user settings: JSON with comments
+  "editor.fontSize": 14,
+  "sqltools.connections": [
+    {"driver": "SQLite", "name": "shop", "database": "/x/shop.db"},
+    {"previewLimit": 50, "server": "localhost", "port": 5432, "driver": "PostgreSQL", "name": "other",
+     "database": "postgres", "username": "postgres", "password": "pw1"},
+    {"server": "localhost", "port": 5433, "driver": "PostgreSQL", "name": "course", /* the course's */
+     "database": "sql_course", "username": "postgres", "askForPassword": true, "password": "ignored"},
+  ],
+}"""
+
+
+def test_sqltools_connection_from_vs_code_settings(tmp_path, monkeypatch):
+    """Luke Barousse's SQL course connects VS Code to Postgres with SQLTools: with nothing saved in miyagi, that is
+    the connection (the one on the database the lesson's files name), and a password it asks for is never used."""
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "dot"))
+    user = tmp_path / "user-settings.json"
+    user.write_text(SQLTOOLS)
+    monkeypatch.setenv("MIYAGI_VSCODE_USER_SETTINGS", str(user))
+    pg.reset()
+    assert pg.saved() == {"host": "localhost", "port": "5432", "user": "postgres", "password": "pw1",
+                          "database": "postgres", "from": "sqltools"}  # no lesson: the first Postgres one
+    lesson = tmp_path / "lesson"
+    (lesson / "sql_load").mkdir(parents=True)
+    (lesson / "sql_load" / "1_create_database.sql").write_text("CREATE DATABASE sql_course;\n")
+    pg._lesson[:] = [lesson]
+    pg._sqltools_memo.clear()
+    assert pg.saved() == {"host": "localhost", "port": "5433", "user": "postgres", "database": "sql_course",
+                          "from": "sqltools"}
+    env = pg._env("sql_course")
+    assert env["PGPORT"] == "5433" and env["PGUSER"] == "postgres" and "PGPASSWORD" not in env
+    (lesson / ".vscode").mkdir()
+    (lesson / ".vscode" / "settings.json").write_text('{"sqltools.connections": [{"driver": "PostgreSQL", '
+                                                     '"server": "db.local", "username": "me", "password": "pw2"}]}')
+    pg._sqltools_memo.clear()
+    assert pg.saved()["host"] == "db.local" and pg.saved()["password"] == "pw2"  # the workspace's wins
+    connections.set_("postgres", {"host": "h", "user": "u", "database": "d"})
+    assert pg.saved() == {"host": "h", "user": "u", "database": "d"}  # saved in miyagi wins over both
+    pg.reset()
+    assert pg._jsonc("{") is None and pg._jsonc('{"a": "//not a comment", }') == {"a": "//not a comment"}
+
+
 # --------------------------------------------------------------------------- a real server
 
 def _free_port() -> int:
@@ -170,6 +253,7 @@ def server(tmp_path_factory):
 def connected(server, tmp_path, monkeypatch):
     host, port, user, password, psql = server
     monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "dot"))
+    monkeypatch.setenv("MIYAGI_VSCODE_USER_SETTINGS", str(tmp_path / "no-user-settings.json"))
     connections.set_("postgres", {"host": host, "port": port, "user": user, "password": password, "database": DB})
     pg.reset()
     pg.enable()
@@ -249,9 +333,47 @@ def test_runaway_query_stops(connected, monkeypatch):
 def test_wrong_password_reads_not_connected(connected, tmp_path):
     lesson, _psql = connected
     c = connections.get("postgres")
-    connections.set_("postgres", {**c, "password": "wrong"})
+    connections.set_("postgres", {**c, "password": "n0t-it"})
     snap = pg.snapshot(DB)
     assert not snap["ok"] and "password authentication failed" in pg.state_text(snap)
-    assert "wrong" not in pg.state_text(snap)
+    assert "n0t-it" not in pg.state_text(snap)
     (lesson / "q.sql").write_text("SELECT 1;")
-    assert pg.sql_view(lesson / "q.sql") == ""  # can't reach it: the file reads as its text alone
+    assert pg.sql_view(lesson / "q.sql") == ('results on postgres: not connected (password authentication failed for '
+                                             f'user "{c["user"]}": the saved password is wrong)')  # the tutor can say why
+
+
+def test_result_summaries_and_a_write_smuggled_after_a_quote(connected):
+    lesson, psql = connected
+    q = lesson / "q.sql"
+    q.write_text("SELECT job_id, job_location, salary_year_avg FROM job_postings_fact WHERE job_location = 'Anywhere'"
+                 " AND salary_year_avg IS NOT NULL ORDER BY salary_year_avg DESC LIMIT 5;\n"
+                 "SELECT job_id, job_location FROM job_postings_fact ORDER BY salary_year_avg DESC NULLS LAST LIMIT 5;\n"
+                 "SELECT E'\\'' ; COMMIT; BEGIN READ WRITE; DELETE FROM company_dim; COMMIT; SELECT '';\n")
+    v = pg.sql_view(q)
+    assert "query 1 column job_location: no NULL, all Anywhere" in v
+    assert "query 1 column salary_year_avg: no NULL, 5 distinct, descending" in v
+    assert "query 2 column job_location: no NULL, 2 distinct" in v  # forgot the WHERE: reads differently
+    assert "not run, only queries that read run here (DELETE)" in v and "(COMMIT)" in v
+    c = connections.get("postgres")
+    out = subprocess.run(["psql", "-X", "-tA", "-d", DB, "-c", "SELECT count(*) FROM company_dim"],
+                         env={**os.environ, "PGHOST": c["host"], "PGPORT": c["port"], "PGUSER": c["user"],
+                              "PGPASSWORD": c["password"]}, capture_output=True, text=True).stdout.strip()
+    assert out == "2"
+
+
+def test_sqltools_connection_reaches_the_server(server, tmp_path, monkeypatch):
+    host, port, user, password, _psql = server
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "dot"))
+    monkeypatch.setenv("MIYAGI_VSCODE_USER_SETTINGS", str(tmp_path / "none.json"))
+    (tmp_path / ".vscode").mkdir()
+    (tmp_path / ".vscode" / "settings.json").write_text(
+        '{"sqltools.connections": [{"driver": "PostgreSQL", "server": "%s", "port": %s, "username": "%s", '
+        '"password": "%s", "database": "%s"}]}' % (host, port, user, password, DB))
+    pg.reset()
+    pg.enable()
+    try:
+        assert pg.refresh(tmp_path / pg.STATE_FILE)
+        assert (tmp_path / pg.STATE_FILE).read_text().startswith("postgres: connected")
+        assert f"database {DB}: 2 tables" in (tmp_path / pg.STATE_FILE).read_text()
+    finally:
+        pg.reset()
