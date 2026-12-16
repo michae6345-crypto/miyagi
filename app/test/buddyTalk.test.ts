@@ -162,6 +162,29 @@ describe('the back and forth (talk.ts)', () => {
       say('Here.')
       go()
       assert.deepEqual([talk().summoned, talk().activity, talk().heard, talk().say], [false, 'idle', '', undefined])
+      assert.equal(talk().leave, 'fly') // the payload a reset or lesson.ended carries is not a way to leave
     }
+  })
+
+  test('the lesson-complete card takes the stage: it fades out where it is, off the card (MIC-107)', () => {
+    for (const card of [{ kind: 'complete', title: 'You built a neural net' }, { kind: 'step', skillMap: { headline: 'Next' } }]) {
+      say('bon grew to level 2: Sprout.') // the level-up, said 2.5 s before the engine sends the card
+      assert.equal(talk().summoned, true)
+      send('card', card)
+      assert.deepEqual([talk().summoned, talk().say, talk().leave], [false, undefined, 'fade'])
+      summon() // called out again later, it flies home as before
+      assert.equal(talk().leave, 'fly')
+      sendHome()
+    }
+  })
+
+  test('the lesson-complete card leaves it be while the learner is talking to it, and other cards leave it out', () => {
+    setActivity('listening', 'what did I')
+    send('card', { kind: 'complete', title: 'Done' })
+    assert.deepEqual([talk().summoned, talk().activity], [true, 'listening'])
+    setActivity('idle')
+    say('bon grew to level 2: Sprout.')
+    send('card', { kind: 'step', title: 'Next step' })
+    assert.equal(talk().summoned, true)
   })
 })

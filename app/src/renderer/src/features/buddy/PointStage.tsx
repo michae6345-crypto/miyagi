@@ -176,7 +176,7 @@ export function PointStage(): ReactNode {
           {p.name}
         </button>
       ))}
-      <button data-preset="Home" style={chip} onClick={sendHome}>
+      <button data-preset="Home" style={chip} onClick={() => sendHome()}>
         Home
       </button>
       <button data-preset="Spot" style={chip} title="Today's pointing: a spotlight box, as the engine sends it. Only before the first annotate (reload first)." onClick={() => spotlight(spotOn ? { clear: true } : { rect: SPOT.loss, caption: 'Watch the loss fall' })}>
