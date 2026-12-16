@@ -128,8 +128,9 @@ returns on that database (read only; writes are listed as not run):
 
 
 SQLITE_GUIDE = r"""
-SQL lessons on a SQLite database file (sqlite3, DB Browser, Python's sqlite3): grade the database and the query files.
-A file_contains check on the database ("shop.db", ".sqlite") reads what is in it now, never its raw pages:
+SQL lessons on a database file: SQLite (sqlite3, DB Browser, Python's sqlite3) or DuckDB (the duckdb CLI, a
+".duckdb" file). Grade the database and the query files. A file_contains check on the database ("shop.db",
+"dw_marts.duckdb") reads what is in it now, never its raw pages:
   database shop.db: 3 tables, 0 views
   table albums: 12 rows
   albums columns: id INTEGER primary key, artist_id INTEGER, title TEXT not null, price REAL
@@ -161,7 +162,7 @@ _GUIDES = (
     (re.compile(r"\bnotion\b", re.I), NOTION_GUIDE),
     (re.compile(r"\bonshape\b", re.I), ONSHAPE_GUIDE),
     (re.compile(r"\b(postgres(?:ql)?|pgadmin|psql|dbeaver)\b", re.I), POSTGRES_GUIDE),
-    (re.compile(r"\b(sql|sqlite3?)\b|\.(db|sqlite3?)\b", re.I), SQLITE_GUIDE),
+    (re.compile(r"\b(sql|sqlite3?|duckdb)\b|\.(db|sqlite3?|duckdb)\b", re.I), SQLITE_GUIDE),
 )
 
 

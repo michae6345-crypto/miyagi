@@ -271,7 +271,14 @@ def sql_view(path: str | os.PathLike) -> str:
     except OSError:
         return ""
     db = database_for(p, text)
-    if not db:  # no SQLite database next to it: the learner's Postgres, when the engine reads it (off in tests)
+    if not db:  # no SQLite database next to it: a DuckDB one, else the learner's Postgres (off in tests)
+        try:
+            from server.checks import duckdb_db
+
+            if duck := duckdb_db.database_for(p, text):
+                return duckdb_db.sql_view(p, duck)
+        except Exception:  # noqa: BLE001
+            pass
         return _postgres_view(p)
     stmts = split_statements(text)
     if not stmts:
