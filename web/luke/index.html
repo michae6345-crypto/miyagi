@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Luke Barousse's courses, hands-on in miyagi</title>
+<meta name="description" content="Do Luke Barousse's free SQL, Python and Excel courses hands-on. miyagi turns each video into steps, sets up your tools, and checks your work before you move on.">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Luke Barousse's courses, hands-on in miyagi">
+<meta property="og:description" content="Don't just watch the course. Do it, with your work checked at every step.">
+<meta property="og:url" content="https://miyagi.study/luke/">
+<meta property="og:image" content="https://miyagi.study/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<script>
+/* ==========================================================================================================
+   CONFIG: the only block to edit (see README.md next to this file).
+   ========================================================================================================== */
+window.MIYAGI_LUKE = {
+  // Same file as miyagi.study/download. Keep the two pages in step when the release moves.
+  macUrl: "https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg",
+  downloadPage: "https://miyagi.study/download/",
+  // status: "ready" = tested end to end; "beta" = builds a lesson, still being tuned; "later" = not on Mac yet.
+  courses: [
+    { id: "sql",    title: "SQL for Data Analytics",              hours: "4 h",  tools: "PostgreSQL, VS Code",
+      video: "7mz73uXD9DA", repo: "SQL_Project_Data_Job_Analysis",  status: "beta",
+      note: "Start here. miyagi walks you through setting up Postgres and VS Code with SQLTools." },
+    { id: "python", title: "Python for Data Analytics",           hours: "11 h", tools: "Python, Jupyter, pandas",
+      video: "wUSDVGivd-8", repo: "Python_Data_Analytics_Course",   status: "beta",
+      note: "Notebooks in VS Code or Colab. Each cell is checked before the next one." },
+    { id: "intsql", title: "Intermediate SQL for Data Analytics", hours: "6 h",  tools: "PostgreSQL, VS Code",
+      video: "QKIGsShyEsQ", repo: "Int_SQL_Data_Analytics_Course",  status: "beta",
+      note: "Picks up where SQL for Data Analytics ends." },
+    { id: "sqlde",  title: "SQL for Data Engineering",            hours: "14 h", tools: "DuckDB, MotherDuck",
+      video: "UjhFbq4uU2Y", repo: "SQL_Data_Engineering_Course",    status: "beta",
+      note: "Local DuckDB works today. MotherDuck (cloud) steps aren't checked yet." },
+    { id: "excel",  title: "Excel for Data Analytics",            hours: "10 h", tools: "Excel",
+      video: "pCJ15nGFgVg", repo: "Excel_Data_Analytics_Course",    status: "beta",
+      note: "miyagi reads your workbook cell by cell. Power Pivot is Windows only, so skip those chapters on a Mac." },
+    { id: "pbi",    title: "Power BI for Data Analytics",         hours: "8 h",  tools: "Power BI Desktop",
+      video: "FwjaHCVNBWA", repo: "PowerBI_Data_Analytics_Course",  status: "later",
+      note: "Power BI Desktop runs only on Windows. Coming with miyagi for Windows." }
+  ]
+};
+</script>
+<style>
+  :root { --bg:#0b0b0c; --sheet:#1c1c1e; --line:#2c2c2e; --text:#f4f4f5; --muted:#8e8e93; --accent:#f4f4f5; --on-accent:#141414;
+          --ok:#30d158; --beta:#ffd60a; --later:#8e8e93; }
+  * { box-sizing:border-box }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:56px 24px 80px }
+  a { color:inherit }
+  .kicker { color:var(--muted); font-size:14px; letter-spacing:.02em }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:8px 0 16px; letter-spacing:-.02em }
+  h2 { font-size:22px; margin:56px 0 16px }
+  .lede { font-size:18px; color:#d1d1d6; max-width:640px }
+  .btn { display:inline-flex; align-items:center; gap:8px; border:0; border-radius:999px; padding:12px 20px;
+    font:600 15px/1 inherit; font-family:inherit; cursor:pointer; text-decoration:none }
+  .btn.primary { background:var(--accent); color:var(--on-accent) }
+  .btn.ghost { background:transparent; color:var(--text); box-shadow:inset 0 0 0 1px var(--line) }
+  .btn:focus-visible { outline:2px solid var(--text); outline-offset:3px }
+  .row { display:flex; flex-wrap:wrap; gap:12px; margin-top:24px; align-items:center }
+  .small { font-size:14px; color:var(--muted) }
+  ol.steps { padding:0; margin:0; list-style:none; counter-reset:s; display:grid; gap:12px }
+  ol.steps li { counter-increment:s; background:var(--sheet); border-radius:14px; padding:16px 16px 16px 56px; position:relative }
+  ol.steps li::before { content:counter(s); position:absolute; left:16px; top:14px; width:26px; height:26px; border-radius:50%;
+    background:var(--accent); color:var(--on-accent); font-weight:700; font-size:14px; display:grid; place-items:center }
+  kbd { background:#2c2c2e; border-radius:6px; padding:1px 6px; font:13px ui-monospace, SFMono-Regular, Menlo, monospace }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)) }
+  .card { background:var(--sheet); border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:10px }
+  .card h3 { margin:0; font-size:17px }
+  .meta { font-size:13px; color:var(--muted) }
+  .pill { align-self:flex-start; font-size:12px; font-weight:600; border-radius:999px; padding:3px 9px; background:#2c2c2e }
+  .pill.ready::before, .pill.beta::before, .pill.later::before { content:""; display:inline-block; width:7px; height:7px;
+    border-radius:50%; margin-right:6px; vertical-align:1px }
+  .pill.ready::before { background:var(--ok) } .pill.beta::before { background:var(--beta) } .pill.later::before { background:var(--later) }
+  .card p { margin:0; font-size:14px; color:#d1d1d6 }
+  .card .row { margin-top:auto; padding-top:6px; gap:8px }
+  .card .btn { padding:9px 14px; font-size:14px }
+  .links { font-size:13px; color:var(--muted) }
+  pre { background:var(--sheet); border-radius:12px; padding:14px; overflow:auto; font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--accent); color:var(--on-accent);
+    border-radius:999px; padding:10px 18px; font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none }
+  .toast.on { opacity:1 }
+  footer { margin-top:64px; font-size:13px; color:var(--muted) }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">miyagi × Luke Barousse</div>
+  <h1>Don't just watch Luke's courses. Do them.</h1>
+  <p class="lede">miyagi turns each of Luke Barousse's free courses into steps you do in your own apps. It sets up Postgres, Python or Excel for you, points at where the next step goes, and checks your work before you move on. It never does the work for you.</p>
+  <div class="row">
+    <a class="btn primary" id="dl" href="#">Download miyagi for Mac</a>
+    <span class="small">Apple silicon Mac, macOS 13 or later. Free while in beta.</span>
+  </div>
+
+  <h2>Start a course in three steps</h2>
+  <ol class="steps">
+    <li>Download miyagi, open it from Applications, and turn on the permissions it asks for. Each one turns green when it's done.</li>
+    <li>Pick a course below and press <b>Copy video link</b>.</li>
+    <li>In miyagi, press <kbd>Option</kbd>+<kbd>Space</kbd> and paste the link into <b>ask miyagi</b>. Your lesson is ready in about a minute, with steps lined up to Luke's chapters.</li>
+  </ol>
+
+  <h2>Luke's courses</h2>
+  <div class="grid" id="courses"></div>
+  <p class="small" style="margin-top:14px"><span class="pill beta">Beta</span> means miyagi builds the lesson today and we're still tuning its checks. Long courses work best chapter by chapter.</p>
+
+  <h2>Download stuck?</h2>
+  <p class="small">GitHub's servers sometimes stall a browser download. Paste this into Terminal instead; it saves miyagi to your Downloads folder:</p>
+  <pre id="curl"></pre>
+  <div class="row" style="margin-top:8px"><button class="btn ghost" data-copy="curl">Copy command</button></div>
+
+  <footer>
+    The courses, videos and datasets are Luke Barousse's. Get the full courses with practice problems at
+    <a href="https://www.lukebarousse.com/courses">lukebarousse.com</a>.
+    miyagi is made by Adrian Erlikhman and Michael Tarekegn. <a href="https://miyagi.study/">miyagi.study</a>
+  </footer>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  var C = window.MIYAGI_LUKE;
+  var $ = function (id) { return document.getElementById(id) };
+  var LABEL = { ready: "Ready", beta: "Beta", later: "Coming to Windows" };
+
+  $("dl").href = C.macUrl;
+  $("curl").textContent = 'curl -L --retry 3 -o ~/Downloads/Miyagi-Mac.dmg "' + C.macUrl + '" && open ~/Downloads/Miyagi-Mac.dmg';
+
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  var grid = $("courses");
+  C.courses.forEach(function (c) {
+    var url = "https://www.youtube.com/watch?v=" + c.video;
+    var card = el("article", { "class": "card", id: c.id });
+    card.appendChild(el("span", { "class": "pill " + c.status }, LABEL[c.status]));
+    card.appendChild(el("h3", {}, c.title));
+    card.appendChild(el("div", { "class": "meta" }, c.hours + " · " + c.tools));
+    card.appendChild(el("p", {}, c.note));
+    var links = el("div", { "class": "links" });
+    links.appendChild(el("a", { href: url, target: "_blank", rel: "noopener" }, "Watch on YouTube"));
+    links.appendChild(document.createTextNode(" · "));
+    links.appendChild(el("a", { href: "https://github.com/lukebarousse/" + c.repo, target: "_blank", rel: "noopener" }, "Course files"));
+    card.appendChild(links);
+    var row = el("div", { "class": "row" });
+    if (c.status !== "later") {
+      var b = el("button", { "class": "btn primary", "data-url": url }, "Copy video link");
+      row.appendChild(b);
+    }
+    card.appendChild(row);
+    grid.appendChild(card);
+  });
+
+  var toast = $("toast"), timer;
+  function say(msg) { toast.textContent = msg; toast.classList.add("on"); clearTimeout(timer); timer = setTimeout(function () { toast.classList.remove("on") }, 2200) }
+  function copy(text, msg) {
+    var done = function () { say(msg) };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+    function fallback() {
+      var t = el("textarea", { readonly: "" }); t.value = text; t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done() } catch (e) { say("Couldn't copy. Select it and press Command+C.") }
+      t.remove();
+    }
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.url) copy(b.dataset.url, "Copied. Now press Option+Space in miyagi and paste.");
+    else if (b.dataset.copy) copy($(b.dataset.copy).textContent, "Command copied. Paste it into Terminal.");
+  });
+
+  // ?course=sql scrolls to and highlights one course, for links from a single video description.
+  var want = new URLSearchParams(location.search).get("course");
+  if (want && $(want)) { $(want).style.boxShadow = "0 0 0 2px var(--accent)"; $(want).scrollIntoView({ block: "center" }) }
+})();
+</script>
+</body>
+</html>
