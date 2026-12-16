@@ -1,0 +1,149 @@
+name: ipad
+# miyagi for iPad (ipad/README.md). Two jobs:
+#   web         every PR / push that touches the iPad app: builds ipad/www (the shared renderer + Python + server/checks)
+#               and plays a lesson step in Chromium at iPad size. Linux, cheap, no Apple account.
+#   testflight  manual only (Actions > ipad > Run workflow): builds the iPad app on a Mac runner, signs it with the
+#               App Store Connect API key and uploads it to TestFlight. Needs the four secrets in ipad/README.md.
+on:
+  pull_request:
+    paths: ["ipad/**", "app/src/renderer/**", "server/checks/**", "server/safety/**", "shared/contracts/**", ".github/workflows/ipad.yml"]
+  push:
+    branches: [main]
+    paths: ["ipad/**", "app/src/renderer/**", "server/checks/**", "server/safety/**", "shared/contracts/**", ".github/workflows/ipad.yml"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Build on a Mac and upload to TestFlight"
+        type: boolean
+        default: true
+# Least privilege, like ci.yml: nothing here writes to the repo. Actions are pinned to the commits ci.yml uses.
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('solo-{0}', github.run_id) || github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            ipad/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: app
+      - run: npm ci --no-audit --no-fund
+        working-directory: ipad
+      - run: npm run typecheck
+        working-directory: ipad
+      - run: npm run build
+        working-directory: ipad
+      - name: Playwright's Chromium
+        run: npm i --no-save --no-audit --no-fund playwright@1.65.1 && npx playwright install --with-deps chromium --only-shell # app/e2e pins 1.65.1
+        working-directory: ipad
+      - name: Smoke test (a lesson step at iPad size)
+        run: npm run smoke
+        working-directory: ipad
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ipad-smoke-shots
+          path: ipad/shots/
+          retention-days: 7
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    needs: web
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            ipad/package-lock.json
+      - name: Check the secrets are set
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          for v in KEY_ID ISSUER KEY_P8 TEAM; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then echo "::error::Missing secrets:$missing. See ipad/README.md, 'Ship a TestFlight build'."; exit 1; fi
+      - name: Newest Xcode 26 (Capacitor 8 needs it)
+        run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$x" ] || { echo "::error::No Xcode 26 on this runner"; ls /Applications; exit 1; }
+          sudo xcode-select -s "$x"
+          xcodebuild -version
+      - run: npm ci --no-audit --no-fund
+        working-directory: app
+      - run: npm ci --no-audit --no-fund
+        working-directory: ipad
+      - name: Web bundle into the Xcode project
+        run: npm run build && npx cap sync ios
+        working-directory: ipad
+      - name: API key
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
+      - name: Archive (cloud-managed signing via the API key)
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        working-directory: ipad/ios/App
+        run: |
+          xcodebuild archive \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/miyagi.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+      - name: Upload to TestFlight
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/miyagi.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          echo "Uploaded build ${{ github.run_number }}. It shows in TestFlight after Apple's processing (usually 5-30 min)."
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

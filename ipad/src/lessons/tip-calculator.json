@@ -1,0 +1,97 @@
+{
+  "id": "ipad-tip-calculator",
+  "title": "Build a tip calculator in Python",
+  "file": "main.py",
+  "starter": "# Your program lives here.\n# Press Run to try it, then Check my work in the panel.\n\n",
+  "build": {
+    "summary": "A small program that works out the tip and splits a restaurant bill.",
+    "outcome": "It prints the tip, the total and what each friend pays.",
+    "estMinutes": 12
+  },
+  "steps": [
+    {
+      "id": "tip-1",
+      "title": "Say hello",
+      "kind": "code",
+      "what": "Print your first line of output.",
+      "instructions": "Print a greeting with print().",
+      "where": "Type this in main.py",
+      "code": "print(\"Hello, tip calculator\")",
+      "then": "Then press Run.",
+      "estMinutes": 2,
+      "summary": "Your program printed its first line.",
+      "explain": { "title": "What print does", "body": "print() shows text in the output.\nText goes inside quotes." },
+      "hints": [
+        "Type print, then the text inside brackets and quotes.",
+        "Exactly: print(\"Hello, tip calculator\")"
+      ],
+      "checks": [
+        { "id": "tip-1-out", "type": "output_contains", "pattern": "(?i)hello", "label": "It prints a hello" },
+        { "id": "tip-1-ran", "type": "command_exit_ok", "command": "python main.py", "label": "It runs without errors" }
+      ]
+    },
+    {
+      "id": "tip-2",
+      "title": "Store the bill",
+      "kind": "code",
+      "what": "Keep the bill amount in a variable.",
+      "instructions": "Make a variable called bill and set it to 40.",
+      "where": "Add this under your print line",
+      "code": "bill = 40",
+      "then": "Then press Run. Nothing new prints yet, and that is fine.",
+      "estMinutes": 2,
+      "summary": "bill now holds 40.",
+      "explain": { "title": "Variables", "body": "A variable is a name for a value.\nbill = 40 stores 40 under the name bill." },
+      "hints": [
+        "Write the name, an equals sign, then the number.",
+        "Exactly: bill = 40"
+      ],
+      "checks": [
+        { "id": "tip-2-var", "type": "file_contains", "file": "main.py", "pattern": "^\\s*bill\\s*=\\s*\\d", "label": "bill is set to a number" },
+        { "id": "tip-2-ran", "type": "command_exit_ok", "command": "python main.py", "label": "It runs without errors" }
+      ]
+    },
+    {
+      "id": "tip-3",
+      "title": "Work out the tip",
+      "kind": "code",
+      "what": "Compute a 15% tip and print it.",
+      "instructions": "Multiply bill by 0.15 into tip, then print it.",
+      "where": "Add these two lines",
+      "code": "tip = bill * 0.15\nprint(\"Tip:\", tip)",
+      "then": "Then press Run. You should see Tip: 6.0",
+      "estMinutes": 3,
+      "summary": "15% of 40 is 6.0.",
+      "explain": { "title": "Percent as a decimal", "body": "15% is 0.15.\nbill * 0.15 is fifteen hundredths of the bill." },
+      "hints": [
+        "A tip of 15% means bill times 0.15.",
+        "Exactly: tip = bill * 0.15, then print(\"Tip:\", tip)"
+      ],
+      "checks": [
+        { "id": "tip-3-calc", "type": "file_contains", "file": "main.py", "pattern": "tip\\s*=\\s*bill\\s*\\*\\s*0?\\.15", "label": "tip is bill times 0.15" },
+        { "id": "tip-3-out", "type": "output_contains", "pattern": "Tip:?\\s*6(\\.0+)?\\b", "label": "It prints Tip: 6.0" }
+      ]
+    },
+    {
+      "id": "tip-4",
+      "title": "Split the bill",
+      "kind": "code",
+      "what": "Write a function that splits the total between friends.",
+      "instructions": "Define split(total, people) and print each share for 4 friends.",
+      "where": "Add this at the end",
+      "code": "def split(total, people):\n    return total / people\n\nprint(\"Each pays:\", split(bill + tip, 4))",
+      "then": "Then press Run. Each friend pays 11.5",
+      "estMinutes": 5,
+      "summary": "Four friends pay 11.5 each.",
+      "explain": { "title": "Functions", "body": "def gives a piece of code a name.\nreturn hands the answer back to whoever called it." },
+      "hints": [
+        "Start with def split(total, people): and indent the next line.",
+        "The total is bill + tip. Divide it by people and return it."
+      ],
+      "checks": [
+        { "id": "tip-4-def", "type": "file_contains", "file": "main.py", "pattern": "^def\\s+split\\s*\\(", "label": "There is a split function" },
+        { "id": "tip-4-out", "type": "output_contains", "pattern": "11\\.5\\b", "label": "It prints 11.5 for each friend" }
+      ]
+    }
+  ]
+}
