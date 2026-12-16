@@ -18,7 +18,6 @@ import {
   freshLabel,
   fromGraph,
   goalLine,
-  guide,
   hm,
   lastPassed,
   plain,
@@ -216,11 +215,8 @@ describe('progress (parts UI-V4 does not carry yet)', () => {
 })
 
 describe('labels', () => {
-  it('hm, guide lines and when labels', () => {
+  it('hm and when labels', () => {
     assert.deepEqual(hm(108), { h: 1, m: 48 })
-    assert.equal(guide(41, true, false)?.label, '30 min')
-    assert.equal(guide(130, true, true)?.label, '2 hr')
-    assert.equal(guide(0, false, true), undefined)
     assert.match(whenLabel(new Date(2026, 10, 22, 16, 12).getTime(), NOW), /^Today, 4:12/)
     assert.equal(whenLabel(new Date(2026, 10, 21, 9).getTime(), NOW), 'Yesterday')
     assert.equal(whenLabel(new Date(2026, 10, 18, 9).getTime(), NOW), 'Wednesday')

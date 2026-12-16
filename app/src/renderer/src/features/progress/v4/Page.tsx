@@ -1,17 +1,19 @@
 /**
  * Feature: progress. The v4 Progress page (Adrian's ui-next mock: `progress`, `progress-empty`; mockups -21 and -28),
- * after his Nov 24 trim pass. Two columns: the work on the left (this week, the last 12 weeks, tracks, recently
- * passed), the numbers in a rail on the right (bon and how it grows, the goal, closest to mastered, plans, keep fresh)
- * with one hairline between them. Under 860 px the rail drops under the main column.
+ * cut down for MIC-105 (Eyuel's test, Nov 28: "It's just too much"; Adrian picked option c, "bon leads", Nov 28).
  *
- * Rows and hairlines, no tiles. Green only for passed (the check on a recent pass, a track's mastered bar); everything
- * else ink and gray. One primary per surface (Continue, or Start a lesson on the first run).
+ * Once something has passed: one band across the top with bon and its next level, this week's one number and the
+ * week's bars. Under it the tracks (the next skill and how far along it is) and, from week two, the weeks since the
+ * learner started; the goal and keep fresh in a rail beside them. Each number is said once: no lede, no all-time
+ * numbers, no recent passes (bon's count and Skills' proof carry them), no plans (the sidebar lists them).
  *
- * First run (nothing passed yet): ten-minute lessons and three plans to start, and goals to pick; no week chart until a
- * bar has something in it. Never rows of zeros. The primary is the lesson open now, else the one to continue, else
- * Start a lesson, whether or not anything has passed yet.
+ * Rows and hairlines, no tiles. Green only for passed (a track's mastered bar); everything else ink and gray. One
+ * primary per surface (Continue, or Start a lesson on the first run).
+ *
+ * First run (nothing passed yet): ten-minute lessons and three plans to start, and goals to pick; no chart. Never rows
+ * of zeros. The primary is the lesson open now, else the one to continue, else Start a lesson.
  */
-import { Check, ChevronRight, Compass, Flag, Play, RefreshCw, SquarePen } from 'lucide-react'
+import { ChevronRight, Compass, Flag, Play, RefreshCw, SquarePen } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLesson } from '../../../core/lesson'
@@ -37,33 +39,30 @@ import { PageColumn } from '../../shell/ui'
 import { Scroller } from '../../shell/pages/Column'
 import {
   aboutHr,
-  allNums,
   bonSteps,
   closest,
-  dayLabel,
   freshLabel,
   fromGraph,
   type FreshRow,
   GOAL_PICKS,
   goalLine,
-  guide,
-  guideLabel,
   hm,
-  lastPassed,
   plain,
   railGoal,
-  textBox,
   STARTER_PLANS,
   STARTERS,
   weekBars,
-  weekNums,
   weeks12,
   weeksTitle,
-  whenLabel,
-  type Bar,
+  weeksWorthShowing,
+  nextSteps,
+  type Goal,
+  type SkillSteps,
   type Starter,
-  type V4
+  type V4,
+  weekHeadline
 } from './model'
+import { Bars } from './Bars'
 import { requestV4, useV4 } from './store'
 
 const RAIL_W = 300
@@ -141,23 +140,6 @@ function Meter({ done, total, green, width = 64 }: { done: number; total: number
           background: green ? color.green : color.text
         }}
       />
-    </span>
-  )
-}
-
-function PassCheck(): ReactNode {
-  return (
-    <span
-      aria-label="Passed"
-      className="inline-grid shrink-0 place-items-center"
-      style={{
-        width: 16,
-        height: 16,
-        borderRadius: '50%',
-        background: color.green
-      }}
-    >
-      <Check size={10} strokeWidth={3} style={{ color: color.onGreen }} />
     </span>
   )
 }
@@ -246,148 +228,6 @@ function Table({ cols, head, rows, rowH = 40, label }: { cols: string; head: Col
   )
 }
 
-/** Numbers on one line with hairlines between them. */
-function Stats({ items }: { items: Array<{ big: ReactNode; label: string }> }): ReactNode {
-  return (
-    <div className="flex" style={{ marginTop: 14 }}>
-      {items.map((s, i) => (
-        <div
-          key={s.label}
-          className="min-w-0 flex-1"
-          style={{
-            padding: i ? '0 20px' : '0 20px 0 0',
-            borderLeft: i ? `1px solid ${fill.track}` : undefined
-          }}
-        >
-          <div
-            style={{
-              fontSize: 22,
-              fontWeight: 650,
-              letterSpacing: '-.015em',
-              lineHeight: 1.2,
-              color: color.text,
-              ...num
-            }}
-          >
-            {s.big}
-          </div>
-          <div className="truncate" title={s.label} style={{ fontSize: 12.5, color: color.label }}>
-            {s.label}
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Minutes({ min }: { min: number }): ReactNode {
-  const { h, m } = hm(min)
-  const small: CSSProperties = {
-    fontSize: 14,
-    fontWeight: 550,
-    color: color.label,
-    marginLeft: 2,
-    letterSpacing: 0
-  }
-  return (
-    <>
-      {h > 0 && (
-        <>
-          {h}
-          <small style={{ ...small, marginRight: 6 }}>h</small>
-        </>
-      )}
-      {m}
-      <small style={small}>min</small>
-    </>
-  )
-}
-
-// ---- charts -----------------------------------------------------------------------------------------------------
-
-/** Plain bars: today (or this week) in ink, the rest gray, a dashed round line, values over the bars. */
-function Bars({ bars, minutes, weekly, height, empty }: { bars: Bar[]; minutes: boolean; weekly: boolean; height: number; empty?: boolean }): ReactNode {
-  const W = 684
-  const base = height - 30
-  const top = 18
-  const max = Math.max(...bars.map((b) => b.value), 0)
-  const g = guide(max, minutes, weekly)
-  const scale = Math.max(max, g?.at ?? 0, 1) * 1.08
-  const bw = weekly ? 40 : 60
-  const gap = (W - bars.length * bw) / (bars.length - 1)
-  const peak = bars.reduce((p, b, i) => (b.value > bars[p].value ? i : p), 0)
-  const unit = minutes ? 'minutes' : 'steps'
-  const xOf = (i: number): number => i * (bw + gap)
-  const hOf = (b: Bar): number => (b.value / scale) * (base - top)
-  const shows = (b: Bar, i: number): boolean => !empty && !b.future && b.value > 0 && (!weekly || b.now || i === peak)
-  // The guide's label keeps clear of the values over the bars (model.ts guideLabel): the other end, or under the line.
-  const lineY = g ? base - (g.at / scale) * (base - top) : 0
-  const values = bars.flatMap((b, i) => (shows(b, i) ? [textBox(xOf(i) + bw / 2, base - hOf(b) - 7, String(b.value), 'middle')] : []))
-  const place = g ? guideLabel(lineY, g.label, { width: W, top, base, prefer: weekly ? 'start' : 'end', avoid: values }) : undefined
-  return (
-    <svg
-      role="img"
-      aria-label={weekly ? weeksTitle(bars, unit).label : `This week, ${unit} a day`}
-      viewBox={`0 0 ${W} ${height}`}
-      className="block h-auto w-full"
-      style={{ overflow: 'visible' }}
-    >
-      <path d={`M0 ${base}H${W}`} stroke={fill.track} />
-      {g && place?.line && <path d={`M0 ${lineY}H${W}`} stroke={color.hairline} strokeDasharray="2 4" />}
-      {g && place?.at && (
-        <text x={place.at.x} y={place.at.y} textAnchor={place.at.anchor} style={{ fontSize: 11.5, fill: color.label }}>
-          {g.label}
-        </text>
-      )}
-      {bars.map((b, i) => {
-        const x = xOf(i)
-        const h = hOf(b)
-        const showValue = shows(b, i)
-        // A week still to come (the chart starts at the learner's first week): an empty slot, nothing drawn.
-        if (b.future) return <g key={b.key} data-future />
-        return (
-          <g key={b.key}>
-            <title>{`${b.label || b.key}: ${b.value} ${unit}`}</title>
-            {b.value > 0 ? (
-              <path d={`M${x} ${base}V${base - h + 4}a4 4 0 0 1 4-4h${bw - 8}a4 4 0 0 1 4 4V${base}z`} style={{ fill: b.now ? color.text : fill.ring }} />
-            ) : (
-              <rect x={x} y={base - 2} width={bw} height={2} style={{ fill: fill.track }} />
-            )}
-            {showValue && (
-              <text
-                x={x + bw / 2}
-                y={base - h - 7}
-                textAnchor="middle"
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: b.now ? 600 : 550,
-                  fill: b.now ? color.text : color.label
-                }}
-              >
-                {b.value}
-              </text>
-            )}
-            {b.label && (
-              <text
-                x={x + bw / 2}
-                y={base + 18}
-                textAnchor="middle"
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: b.now ? 600 : 400,
-                  fill: b.now ? color.text : color.label
-                }}
-              >
-                {b.label}
-              </text>
-            )}
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
 // ---- tracks -----------------------------------------------------------------------------------------------------
 
 function trackNext(t: DashTrack): string {
@@ -401,46 +241,73 @@ function trackNext(t: DashTrack): string {
   const needs = prereqs(t, locked.id).map(label)
   return needs.length ? `Needs ${needs.length > 1 ? `${needs.slice(0, -1).join(', ')} and ${needs[needs.length - 1]}` : needs[0]}` : ''
 }
-/** A track's last practice: its skills' lastPracticedAt, or the newest `activity.recent` pass of one of its skills. */
-const trackLast = (t: DashTrack, passed: Map<string, number>): number | undefined => {
-  const ts = t.skills.map((s) => Math.max(s.lastPracticedAt ?? 0, passed.get(s.label.toLowerCase()) ?? 0)).filter(Boolean)
-  return ts.length ? Math.max(...ts) : undefined
+
+/** The skill a track's Next names (practicing first, then available), when it has one. */
+function trackOpen(t: DashTrack): DashTrack['skills'][number] | undefined {
+  if (t.total > 0 && t.mastered >= t.total) return undefined
+  const states = nodeStates(t)
+  return t.skills.find((s) => states[s.id] === 'practicing') ?? t.skills.find((s) => states[s.id] === 'available')
 }
 
-// ---- the rail ---------------------------------------------------------------------------------------------------
-
-/** "24 steps grew bon. 1 more to Budding." */
-function bonLine(passed: number, name: string): string {
-  const p = progressOf(passed)
-  const grew = `${p.steps} ${p.steps === 1 ? 'step' : 'steps'} grew ${name}.`
-  return p.next ? `${grew} ${p.next.left} more to ${p.next.name}.` : `${grew} Fully grown.`
-}
-
-function Bon({ passed }: { passed: number }): ReactNode {
-  const p = progressOf(passed)
+/**
+ * Tracks. The Next column also says how far along that skill is ("2 of 4 steps"), which used to be the rail's
+ * list of the skills nearest to mastered. The skill name opens it on Skills, underlined so it reads as clickable at rest.
+ */
+function Tracks({ tracks, near }: { tracks: DashTrack[]; near: SkillSteps[] }): ReactNode {
   return (
-    <div data-progress-bon className="flex flex-col items-center text-center" style={{ paddingTop: 2 }}>
-      <PokeBon size={128} level={p.level} />
-      <div
-        style={{
-          fontSize: 12.5,
-          color: color.text,
-          fontWeight: 550,
-          marginTop: 6
-        }}
-      >
-        {NAME ?? 'bon'} · Level {p.level}, {p.name}
-      </div>
-      {/* bon's own count (since it started growing) is not the stats' "steps passed" in all: it gets its own words (QA R4-04). */}
-      <div style={{ fontSize: 12.5, color: color.label, marginTop: 2 }}>{bonLine(passed, NAME ?? 'bon')}</div>
-      {p.next && (
-        <div className="flex w-full items-center justify-center gap-[8px]" style={{ marginTop: 8 }}>
-          <Meter done={p.fraction * 100} total={100} width={140} />
-        </div>
-      )}
-    </div>
+    <>
+      <Sec first link="Skills" onLink={() => setPage('skills')}>
+        Tracks
+      </Sec>
+      <Table
+        label="Tracks"
+        cols="minmax(100px,1fr) 140px minmax(0,1.6fr)"
+        head={[{ t: 'Track' }, { t: 'Mastered' }, { t: 'Next', wrap: true }]}
+        rows={tracks.map((t) => {
+          const next = trackNext(t)
+          const open = trackOpen(t)
+          const n = open ? nextSteps(open.label, near) : undefined
+          const done = t.total > 0 && t.mastered >= t.total
+          return [
+            <b key="t" style={{ fontWeight: 550, color: color.text }}>
+              {t.track}
+            </b>,
+            <span key="m" className="flex items-center gap-[10px]">
+              <Meter done={t.mastered} total={t.total} green />
+              <span style={{ fontSize: 13, color: color.label, ...num }}>
+                {t.mastered} of {t.total}
+              </span>
+            </span>,
+            open ? (
+              <button
+                key="n"
+                type="button"
+                data-progress-next
+                onClick={() => showSkill({ id: n?.id ?? open.id, label: plain(open.label) })}
+                className="mg-press flex min-w-0 cursor-pointer items-center gap-[10px] text-left"
+              >
+                <span className="truncate" style={{ color: color.text, textDecoration: 'underline', textDecorationColor: color.hairline, textUnderlineOffset: 3 }}>
+                  {next}
+                </span>
+                {n && (
+                  <span style={{ fontSize: 13, color: color.label, whiteSpace: 'nowrap', ...num }}>
+                    {n.done} of {n.need} steps
+                  </span>
+                )}
+              </button>
+            ) : (
+              <span key="n" style={{ color: done || !t.mastered ? color.label : color.text }}>
+                {next}
+              </span>
+            )
+          ]
+        })}
+      />
+    </>
   )
 }
+
+// ---- the band: bon and this week --------------------------------------------------------------------------------
 
 function RRow({ children, onClick, tall }: { children: ReactNode; onClick?: () => void; tall?: boolean }): ReactNode {
   const style: CSSProperties = { minHeight: tall ? 48 : 33, fontSize: 13.5 }
@@ -471,90 +338,130 @@ const rr: CSSProperties = {
   ...num
 }
 
-function Rail({ data, v4, now, stacked }: { data?: DashData; v4: V4; now: number; stacked: boolean }): ReactNode {
+/** "1 h 26 min" big, the unit letters small (or "18 steps" when minutes aren't tracked). */
+function WeekNumber({ minutes, steps }: { minutes?: number; steps: number }): ReactNode {
+  const big: CSSProperties = { fontSize: 44, fontWeight: 650, letterSpacing: '-.02em', lineHeight: 1.05, color: color.text, ...num }
+  const small: CSSProperties = { fontSize: 18, fontWeight: 550, color: color.label, marginLeft: 3, letterSpacing: 0 }
+  if (minutes === undefined)
+    return (
+      <span style={big}>
+        {steps}
+        <small style={small}>{steps === 1 ? 'step' : 'steps'}</small>
+      </span>
+    )
+  const { h, m } = hm(minutes)
+  return (
+    <span style={big}>
+      {h > 0 && (
+        <>
+          {h}
+          <small style={{ ...small, marginRight: 8 }}>h</small>
+        </>
+      )}
+      {m}
+      <small style={small}>min</small>
+    </span>
+  )
+}
+
+/**
+ * The band across the top (Adrian's pick c, MIC-105): bon and its next level, this week's one number, and the
+ * week's bars. The step count is said once, as what grew bon. Narrow windows put the bars under the other two.
+ */
+function Band({ v4, now, passed, two }: { v4: V4; now: number; passed: number; two: boolean }): ReactNode {
+  const p = progressOf(passed)
+  const head = weekHeadline(v4, now)
+  const bars = weekBars(v4, now)
+  const [chartRef, chartW] = useWidth<HTMLDivElement>()
+  const name = NAME ?? 'bon'
+  return (
+    <section
+      data-progress-band
+      aria-label="This week"
+      className="grid items-end"
+      style={{ gridTemplateColumns: two ? '180px minmax(0, 1fr) minmax(0, 1.25fr)' : '140px minmax(0, 1fr)', columnGap: 36, paddingBottom: 28, borderBottom: hair }}
+    >
+      <div data-progress-bon className="flex flex-col items-center text-center">
+        <PokeBon size={136} level={p.level} />
+        <div style={{ fontSize: 12.5, color: color.text, fontWeight: 550, marginTop: 6 }}>
+          {name} · {p.name}
+        </div>
+        <div style={{ fontSize: 12.5, color: color.label, marginTop: 2 }}>{p.next ? `${p.next.left} more to ${p.next.name}` : 'Fully grown'}</div>
+      </div>
+      <div data-progress-week className="min-w-0" style={{ paddingBottom: 6 }}>
+        <div style={{ fontSize: type2.xs, fontWeight: 550, color: color.label, marginBottom: 8 }}>This week</div>
+        {head.state === 'some' && (
+          <>
+            <WeekNumber minutes={head.minutes} steps={head.steps} />
+            <div style={{ fontSize: 14, color: color.label, marginTop: 8, ...num }}>
+              {head.minutes === undefined ? `grew ${name}` : `${head.steps} ${head.steps === 1 ? 'step' : 'steps'} grew ${name}`}
+            </div>
+          </>
+        )}
+        {head.state === 'none' && <div style={{ fontSize: type2.md, color: color.label }}>Nothing passed yet this week.</div>}
+      </div>
+      {head.state === 'some' && (
+        <div ref={chartRef} className="min-w-0" style={two ? undefined : { gridColumn: '1 / -1', marginTop: 24 }}>
+          <Bars bars={bars} minutes={v4.minutesKnown} weekly={false} height={150} width={Math.max(280, Math.round(chartW))} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+// ---- the rail ---------------------------------------------------------------------------------------------------
+
+/** What the rail and the tracks read: bon's count, the one goal, how far along practicing skills are, keep fresh. */
+function useNumbers(data: DashData, v4: V4, now: number) {
   const steps = useGrowth((g) => g.steps)
   // The engine's bon (`bon`), else the local count; never Seed at 0 while activity counts passed steps.
   const passed = bonSteps(v4, steps)
   // The engine's own goal / need / review first; else the skill graph the Skills and Home pages draw (QA R3-04).
   const sg = useSkillGraph(now)
-  const graph = fromGraph(sg)
+  const graph = fromGraph(sg, 50)
   // One goal across Home, Skills and here (QA R2-02): an inferred graph goal gives way to the plan's project, as on Skills.
   useAskPlanGoal()
   const goal = railGoal(v4.goal, usePlanGoal(sg), graph.goal)
-  const own = closest(v4)
+  const own = closest(v4, 50)
   const near = own.length ? own : graph.near
-  const review = (data?.review?.items ?? []).slice(0, 3)
-  const fresh: FreshRow[] = review.length ? review.map((r) => ({ ...r, key: r.skillId ?? r.label })) : graph.fresh
+  const review = (data.review?.items ?? []).slice(0, 3)
+  const fresh: FreshRow[] = review.length ? review.map((r) => ({ ...r, key: r.skillId ?? r.label })) : graph.fresh.slice(0, 3)
+  return { passed, goal, near, review, fresh }
+}
+
+type ReviewItems = NonNullable<DashData['review']>['items']
+
+function Rail({ v4, now, goal, review, fresh, stacked }: { v4: V4; now: number; goal?: Goal; review: ReviewItems; fresh: FreshRow[]; stacked: boolean }): ReactNode {
   return (
-    <aside data-progress-rail aria-label="Your numbers" style={stacked ? { marginTop: 40, paddingTop: 30, borderTop: hair } : { borderLeft: hair, padding: '0 0 48px 32px' }}>
-      <Bon passed={passed} />
+    <aside data-progress-rail aria-label="Your goal" style={stacked ? { marginTop: 40, paddingTop: 30, borderTop: hair } : { borderLeft: hair, padding: '0 0 48px 32px' }}>
       {goal && (
-        <>
-          <Sec link="Change" onLink={() => setPage('skills')}>
+        <div data-progress-goal>
+          <Sec first link="Change" onLink={() => setPage('skills')}>
             Goal
           </Sec>
-          <div data-progress-goal>
-            <div className="flex items-center gap-[8px]" style={{ fontSize: type2.md }}>
-              <Flag size={15} strokeWidth={1.8} style={muted} />
-              <b className="line-clamp-2" title={goal.title} style={{ fontWeight: 560, color: color.text, lineHeight: 1.3 }}>
-                {goal.title}
-              </b>
-            </div>
-            <div style={{ margin: '11px 0 8px' }}>
-              <Meter done={goal.mastered} total={goal.total} width={RAIL_W - 32} />
-            </div>
-            <div className="flex justify-between gap-[12px]" style={{ fontSize: 13, color: color.label, ...num }}>
-              <span className="whitespace-nowrap">
-                {goal.mastered} of {goal.total} {goal.unit ?? 'skills'}
-              </span>
-              <span className="truncate" title={goalLine(goal)}>
-                {goalLine(goal)}
-              </span>
-            </div>
+          <div className="flex items-center gap-[8px]" style={{ fontSize: type2.md }}>
+            <Flag size={15} strokeWidth={1.8} style={muted} />
+            <b className="line-clamp-2" title={goal.title} style={{ fontWeight: 560, color: color.text, lineHeight: 1.3 }}>
+              {goal.title}
+            </b>
           </div>
-        </>
-      )}
-      {near.length > 0 && (
-        <>
-          <Sec>Closest to mastered</Sec>
-          <div className="mg-v4-rows">
-            {near.map((s) => (
-              <RRow key={s.label} onClick={() => showSkill({ id: s.id, label: s.label })}>
-                {/* Margin, not padding: a line clamp clips at the padding box, so padding let half of a third line show (Progress clip). */}
-                <span title={s.label} style={{ ...rl, ...clamp2, lineHeight: '18px', margin: '6px 0' }}>
-                  {s.label}
-                </span>
-                <Meter done={s.done} total={s.need} width={36} />
-                <span style={{ ...rr, flex: 'none', textAlign: 'right' }}>
-                  {s.done} of {s.need} steps
-                </span>
-              </RRow>
-            ))}
+          <div style={{ margin: '11px 0 8px' }}>
+            <Meter done={goal.mastered} total={goal.total} width={RAIL_W - 32} />
           </div>
-        </>
-      )}
-      {v4.plans.length > 0 && (
-        <>
-          <Sec link="Browse plans" onLink={openBrowsePlans}>
-            Plans
-          </Sec>
-          <div className="mg-v4-rows">
-            {v4.plans.map((p) => (
-              <RRow key={p.id ?? p.title} onClick={p.id ? () => openPlan(p.id!) : undefined}>
-                <span title={p.title} style={rl}>
-                  {p.title}
-                </span>
-                <span style={rr}>
-                  {p.done} of {p.total}
-                </span>
-              </RRow>
-            ))}
+          <div className="flex justify-between gap-[12px]" style={{ fontSize: 13, color: color.label, ...num }}>
+            <span className="whitespace-nowrap">
+              {goal.mastered} of {goal.total} {goal.unit ?? 'skills'}
+            </span>
+            <span className="truncate" title={goalLine(goal)}>
+              {goalLine(goal)}
+            </span>
           </div>
-        </>
+        </div>
       )}
       {fresh.length > 0 && (
         <>
           <Sec
+            first={!goal}
             link={v4.reviewMinutes ? `${v4.reviewMinutes} min` : undefined}
             onLink={v4.reviewMinutes && review.length > 0 && canReview() ? () => startReview(review[0], ROUTE) : undefined}
           >
@@ -574,6 +481,42 @@ function Rail({ data, v4, now, stacked }: { data?: DashData; v4: V4; now: number
         </>
       )}
     </aside>
+  )
+}
+
+/**
+ * The page once something has passed (Adrian's pick c, MIC-105): the band, then the tracks and, from week two, the
+ * weeks since the learner started, with the goal and keep fresh beside them. Each number is said once.
+ */
+function Full({ data, v4, now, two }: { data: DashData; v4: V4; now: number; two: boolean }): ReactNode {
+  const { passed, goal, near, review, fresh } = useNumbers(data, v4, now)
+  const minutes = v4.minutesKnown
+  const w12 = weeks12(v4, now)
+  // Two weeks or more: in the first week its one bar and its numbers would repeat the band's.
+  const many = v4.activitySeen && weeksWorthShowing(w12)
+  const rail = !!goal || fresh.length > 0
+  const tracks = data.tracks.length > 0
+  const grid = two && rail
+  return (
+    <>
+      <Band v4={v4} now={now} passed={passed} two={two} />
+      {(tracks || many || rail) && (
+        <div className={grid ? 'grid items-start' : 'flex flex-col'} style={{ marginTop: 30, ...(grid ? { gridTemplateColumns: `minmax(0, 1fr) ${RAIL_W}px`, columnGap: 40 } : null) }}>
+          <div data-progress-main className="min-w-0">
+            {tracks && <Tracks tracks={data.tracks} near={near} />}
+            {many && (
+              <>
+                <Sec first={!tracks} link={minutes ? 'minutes a week' : 'steps a week'}>
+                  {weeksTitle(w12, minutes ? 'minutes' : 'steps').heading}
+                </Sec>
+                <Bars bars={w12} minutes={minutes} weekly height={122} />
+              </>
+            )}
+          </div>
+          {rail && <Rail v4={v4} now={now} goal={goal} review={review} fresh={fresh} stacked={!two} />}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -785,147 +728,6 @@ function TitleRight({ children }: { children: ReactNode }): ReactNode {
   )
 }
 
-function Main({ data, v4, now, wide }: { data: DashData; v4: V4; now: number; wide: boolean }): ReactNode {
-  const minutes = v4.minutesKnown
-  const wk = weekNums(v4, now)
-  const all = allNums(v4, data.completed.length)
-  const masteredWeek = wk.mastered ?? data.tracks.reduce((n, t) => n + t.skills.filter((s) => s.masteredAt && s.masteredAt >= now - 7 * 86_400_000).length, 0)
-  const tracks = data.tracks
-  const passed = lastPassed(v4)
-  const wkBars = weekBars(v4, now)
-  const w12 = weeks12(v4, now)
-  // Never rows of zeros: the week waits for `activity` (no empty chart that then fills), and the 12 weeks and their
-  // numbers show once there is something in them.
-  const seen = v4.activitySeen
-  // A week with nothing in it is left out, like any part with nothing to show (MIC-69): no chart of flat bars.
-  const week = seen && wkBars.some((b) => b.value > 0)
-  const any12 = seen && w12.some((b) => b.value > 0)
-  return (
-    <>
-      {week && (
-        <>
-          <Sec first link={minutes ? 'minutes a day' : 'steps a day'}>
-            This week
-          </Sec>
-          <Bars bars={wkBars} minutes={minutes} weekly={false} height={150} />
-        </>
-      )}
-      {week && (
-        <Stats
-          items={[
-            ...(wk.minutes !== undefined
-              ? [
-                  {
-                    big: <Minutes min={wk.minutes} />,
-                    label: 'practiced this week'
-                  }
-                ]
-              : []),
-            { big: wk.steps, label: 'steps passed' },
-            { big: masteredWeek, label: 'skills mastered' }
-          ]}
-        />
-      )}
-      {any12 && (
-        <>
-          <Sec first={!week} link={minutes ? 'minutes a week' : 'steps a week'}>
-            {weeksTitle(w12, minutes ? 'minutes' : 'steps').heading}
-          </Sec>
-          <Bars bars={w12} minutes={minutes} weekly height={122} />
-          <Stats
-            items={[
-              ...(all.minutes !== undefined
-                ? [
-                    {
-                      big: <Minutes min={all.minutes} />,
-                      label: 'practiced in all'
-                    }
-                  ]
-                : []),
-              { big: all.steps, label: 'steps passed' },
-              { big: all.lessons, label: 'lessons finished' }
-            ]}
-          />
-        </>
-      )}
-      {tracks.length > 0 && (
-        <>
-          <Sec first={!week && !any12} link="Skills" onLink={() => setPage('skills')}>
-            Tracks
-          </Sec>
-          <Table
-            label="Tracks"
-            cols={wide ? 'minmax(120px,1.1fr) 150px minmax(0,1.6fr) 100px' : 'minmax(100px,1fr) 130px minmax(0,1.2fr)'}
-            head={[{ t: 'Track' }, { t: 'Mastered' }, { t: 'Next', wrap: true }, ...(wide ? [{ t: 'Last practiced', right: true }] : [])]}
-            rowH={40}
-            rows={tracks.map((t) => {
-              const next = trackNext(t)
-              const last = trackLast(t, passed)
-              const done = t.total > 0 && t.mastered >= t.total
-              return [
-                <b key="t" style={{ fontWeight: 550, color: color.text }}>
-                  {t.track}
-                </b>,
-                <span key="m" className="flex items-center gap-[10px]">
-                  <Meter done={t.mastered} total={t.total} green />
-                  <span style={{ fontSize: 13, color: color.label, ...num }}>
-                    {t.mastered} of {t.total}
-                  </span>
-                </span>,
-                <span
-                  key="n"
-                  style={{
-                    color: done || !t.mastered ? color.label : color.text
-                  }}
-                >
-                  {next}
-                </span>,
-                ...(wide
-                  ? [
-                      <span key="l" style={{ color: color.label }}>
-                        {last ? dayLabel(last, now) : ''}
-                      </span>
-                    ]
-                  : [])
-              ]
-            })}
-          />
-        </>
-      )}
-      {v4.passes.length > 0 && (
-        <>
-          <Sec link={`All ${all.steps || v4.passes.length}`}>Recently passed</Sec>
-          <Table
-            label="Recently passed"
-            cols={wide ? 'max-content minmax(0,1.25fr) max-content minmax(0,1fr)' : 'max-content minmax(0,1fr) max-content'}
-            head={[{ t: 'When' }, { t: 'Step' }, { t: 'Skill' }, ...(wide ? [{ t: 'Lesson', wrap: true }] : [])]}
-            rowH={40}
-            rows={v4.passes.slice(0, 8).map((p) => [
-              <span key="w" style={muted}>
-                {whenLabel(p.at, now)}
-              </span>,
-              <span key="s" className="flex min-w-0 items-center gap-[10px]">
-                <PassCheck />
-                <b className="min-w-0" style={{ ...clamp2, fontWeight: 550, color: color.text }}>
-                  {p.step}
-                </b>
-              </span>,
-              p.skill ? <Tag key="k">{p.skill}</Tag> : <span key="k" />,
-              ...(wide
-                ? [
-                    <span key="l" style={muted}>
-                      {p.lesson ?? ''}
-                    </span>
-                  ]
-                : [])
-            ])}
-          />
-        </>
-      )}
-    </>
-  )
-}
-
 export function ProgressV4(): ReactNode {
   const data = useDash((s) => s.data)
   const v4 = useV4((s) => s.v4)
@@ -965,14 +767,15 @@ export function ProgressV4(): ReactNode {
     ) : !live && cont ? (
       <LessonMenu target={{ libraryId: cont.libraryId, title: cont.title, where: 'progress' }} />
     ) : null
-  const lede = first ? (live || cont ? 'Pick up where you left off.' : 'Nothing passed yet. Your first step grows bon.') : total ? `${mastered} of ${total} skills mastered.` : ''
+  // The lede only on the first run: once something has passed, the band says it (MIC-105).
+  const lede = first ? (live || cont ? 'Pick up where you left off.' : 'Nothing passed yet. Your first step grows bon.') : ''
 
   return (
     <Scroller>
       <PageColumn wide top={0} data={{ 'data-progress-v4': first ? 'first' : 'full' }}>
         <div ref={ref} className="w-full">
           {/* The lede right under the shell's title; the one primary on the title's row, as in the mock (TitleRight). */}
-          <div className="flex items-center gap-[16px]" style={{ marginBottom: 26, minHeight: 20 }}>
+          <div className="flex items-center gap-[16px]" style={lede ? { marginBottom: 26, minHeight: 20 } : { marginBottom: 10 }}>
             <p className="m-0 min-w-0 flex-1 truncate" title={lede} style={{ fontSize: 14.5, lineHeight: '20px', color: color.label }}>
               {lede}
             </p>
@@ -983,22 +786,26 @@ export function ProgressV4(): ReactNode {
               </span>
             </TitleRight>
           </div>
-          <div
-            className={two ? 'grid items-start' : 'flex flex-col'}
-            style={
-              two
-                ? {
-                    gridTemplateColumns: `minmax(0, 1fr) ${RAIL_W}px`,
-                    columnGap: 40
-                  }
-                : undefined
-            }
-          >
-            <div data-progress-main className="min-w-0">
-              {first || !data ? <FirstMain wide={mainWide} /> : <Main data={data} v4={v4} now={now} wide={mainWide} />}
+          {first || !data ? (
+            <div
+              className={two ? 'grid items-start' : 'flex flex-col'}
+              style={
+                two
+                  ? {
+                      gridTemplateColumns: `minmax(0, 1fr) ${RAIL_W}px`,
+                      columnGap: 40
+                    }
+                  : undefined
+              }
+            >
+              <div data-progress-main className="min-w-0">
+                <FirstMain wide={mainWide} />
+              </div>
+              <FirstRail stacked={!two} />
             </div>
-            {first ? <FirstRail stacked={!two} /> : <Rail data={data} v4={v4} now={now} stacked={!two} />}
-          </div>
+          ) : (
+            <Full data={data} v4={v4} now={now} two={two} />
+          )}
         </div>
       </PageColumn>
       <style>{'.mg-v4-rows > * + * { box-shadow: 0 -1px 0 ' + color.hairline + '; }'}</style>

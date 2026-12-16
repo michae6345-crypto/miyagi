@@ -1,10 +1,21 @@
 /**
- * The v4 Progress charts (features/progress/v4/model.ts), Eyuel's test Nov 28: a new learner's 12 weeks began on Sep 7,
- * and the guide's "15 min" sat on today's "13".
+ * The v4 Progress charts (features/progress/v4/model.ts, Bars.tsx), Eyuel's test Nov 28 (MIC-105): a new learner's 12
+ * weeks began on Sep 7, the guide's "15 min" sat on today's "13", and in the first week the weekly chart was one bar.
  */
 import assert from 'node:assert/strict'
-import { describe, test } from 'node:test'
-import { addDays, dayKey, EMPTY_V4, firstActive, guideLabel, mondayOf, textBox, weeks12, weeksTitle, type V4 } from '../src/renderer/src/features/progress/v4/model'
+import { before, describe, test } from 'node:test'
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { addDays, dayKey, EMPTY_V4, firstActive, mondayOf, nextSteps, weekBars, weekHeadline, weeks12, weeksTitle, weeksWorthShowing, type V4 } from '../src/renderer/src/features/progress/v4/model'
+
+// The test loader compiles JSX the classic way (React.createElement), as test/appsSidebar.test.ts does.
+;(globalThis as { React?: unknown }).React = React
+let Bars: typeof import('../src/renderer/src/features/progress/v4/Bars').Bars
+let barLayout: typeof import('../src/renderer/src/features/progress/v4/Bars').barLayout
+before(async () => {
+  ;({ Bars, barLayout } = await import('../src/renderer/src/features/progress/v4/Bars'))
+})
 
 // Sunday Nov 29 2026, noon.
 const NOW = new Date(2026, 10, 29, 12).getTime()
@@ -73,44 +84,112 @@ describe('12-week range', () => {
   })
 })
 
-describe('guide label layout', () => {
-  const o = { width: 684, top: 18, base: 120 }
+describe('the weekly chart shows from the second week', () => {
+  test('nothing yet, or only this week: left out (its one bar would repeat the week)', () => {
+    assert.equal(weeksWorthShowing(weeks12({ ...EMPTY_V4 }, NOW)), false)
+    assert.equal(weeksWorthShowing(weeks12(days([[0, 13]]), NOW)), false)
+    // Started on Monday of this week: still one week.
+    assert.equal(weeksWorthShowing(weeks12(days([[6, 20], [0, 13]]), NOW)), false)
+  })
+  test('a second week: shown', () => {
+    assert.equal(weeksWorthShowing(weeks12(days([[7, 20], [0, 13]]), NOW)), true)
+    assert.equal(weeksWorthShowing(weeks12(days([[200, 30], [0, 15]]), NOW)), true)
+  })
+  test('two weeks with nothing in them: left out', () => {
+    assert.equal(weeksWorthShowing(weeks12(days([[8, 0]]), NOW)), false)
+  })
+})
 
-  test('nothing in the way: above the line at the preferred end', () => {
-    assert.deepEqual(guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: true, at: { x: 684, y: 55, anchor: 'end' } })
+describe('bar charts: no guide line, no label on a bar', () => {
+  // Eyuel's week (Nov 22..28 seen on a Sunday): a 15 under the old 15 min line, today's 13 under it.
+  const eyuel = days([[6, 15], [4, 31], [3, 9], [1, 18], [0, 13]])
+  const html = (weekly: boolean, v: V4): string =>
+    renderToStaticMarkup(React.createElement(Bars, { bars: weekly ? weeks12(v, NOW) : weekBars(v, NOW), minutes: true, weekly, height: weekly ? 122 : 150 }))
+
+  test('no dashed line and no "min" / "hr" guide text in either chart', () => {
+    for (const weekly of [false, true]) {
+      const h = html(weekly, eyuel)
+      assert.doesNotMatch(h, /stroke-dasharray/)
+      assert.doesNotMatch(h, />\d+ (min|hr)</)
+    }
   })
 
-  test("today's value right where the label would go: it moves to the other end", () => {
-    // Today's bar is the last one (x 624..684): its "13" sits just over the 15 min line.
-    const thirteen = textBox(654, 62 - 7, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [thirteen] })
-    assert.equal(p.line, true)
-    assert.equal(p.at?.anchor, 'start')
-    assert.equal(p.at?.x, 0)
+  test('every value sits above its own bar, inside the chart, and values never touch each other', () => {
+    for (const weekly of [false, true]) {
+      const marks = barLayout(weekly ? weeks12(eyuel, NOW) : weekBars(eyuel, NOW), weekly, weekly ? 122 : 150)
+      const shown = marks.filter((m) => m.value)
+      assert.ok(shown.length > 0)
+      for (const m of shown) {
+        const y = m.base - m.h - 7
+        assert.ok(y > 0, `value ${m.bar.value} above the top`)
+        // The value's text box (11.5 px) ends above the bar's top.
+        assert.ok(y + 2 <= m.base - m.h, `value ${m.bar.value} on its bar`)
+      }
+      for (let i = 1; i < shown.length; i++) {
+        const a = shown[i - 1]
+        const b = shown[i]
+        const wA = String(a.bar.value).length * 11.5 * 0.6
+        const wB = String(b.bar.value).length * 11.5 * 0.6
+        assert.ok(a.x + a.w / 2 + wA / 2 < b.x + b.w / 2 - wB / 2, 'values overlap')
+      }
+    }
   })
 
-  test('both ends taken above: under the line instead', () => {
-    const left = textBox(30, 55, '14', 'middle')
-    const right = textBox(654, 55, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [left, right] })
-    assert.equal(p.at?.y, 73)
+  test("the daily chart labels every day with something in it, today's 13 included", () => {
+    const h = html(false, eyuel)
+    for (const n of [15, 31, 9, 18, 13]) assert.match(h, new RegExp(`>${n}<`))
   })
+})
 
-  test('no room anywhere: the line stays, the label goes', () => {
-    const block = { x: -50, y: 0, w: 800, h: 200 }
-    assert.deepEqual(guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [block] }), { line: true })
+describe('the band: one number for the week (Adrian picked c, Nov 28)', () => {
+  test('before `activity` arrives: no number at all (never a 0 that then jumps)', () => {
+    assert.deepEqual(weekHeadline({ ...EMPTY_V4 }, NOW), { state: 'waiting' })
   })
-
-  test('a line off the chart is not drawn', () => {
-    assert.deepEqual(guideLabel(5, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: false })
-    assert.deepEqual(guideLabel(130, '15 min', { ...o, prefer: 'end', avoid: [] }), { line: false })
+  test("Eyuel's first day: 13 min and the steps that grew bon", () => {
+    const v = { ...days([[0, 13]]), week: { minutes: 13, steps: 4, mastered: 0 } }
+    assert.deepEqual(weekHeadline(v, NOW), { state: 'some', minutes: 13, steps: 4 })
   })
+  test('without the engine week: summed from the last 7 days', () => {
+    assert.deepEqual(weekHeadline(days([[6, 15], [0, 13]]), NOW), { state: 'some', minutes: 28, steps: 2 })
+  })
+  test('steps only when minutes are not tracked', () => {
+    const v = { ...days([[0, 13]]), minutesKnown: false }
+    const h = weekHeadline(v, NOW)
+    assert.equal(h.state, 'some')
+    assert.equal(h.state === 'some' ? h.minutes : -1, undefined)
+  })
+  test('a learner back after a quiet week: "nothing yet", never "0 min"', () => {
+    assert.deepEqual(weekHeadline(days([[20, 30]]), NOW), { state: 'none' })
+  })
+})
 
-  test('the label never collides with a value it was moved for', () => {
-    const thirteen = textBox(654, 55, '13', 'middle')
-    const p = guideLabel(60, '15 min', { ...o, prefer: 'end', avoid: [thirteen] })
-    assert.ok(p.at)
-    const b = textBox(p.at.x, p.at.y, '15 min', p.at.anchor)
-    assert.ok(b.x + b.w < thirteen.x || b.x > thirteen.x + thirteen.w)
+describe("the tracks' Next says how far along it is", () => {
+  const near = [
+    { label: 'Broadcasting', done: 2, need: 4, mastered: false },
+    { id: 'nn.layer', label: 'Layers as `matrices`', done: 3, need: 5, mastered: false }
+  ]
+  test('by label, ignoring case and backticks', () => {
+    assert.equal(nextSteps('broadcasting', near)?.done, 2)
+    assert.equal(nextSteps('Layers as matrices', near)?.id, 'nn.layer')
+  })
+  test('a skill with no steps yet: nothing (the name alone)', () => {
+    assert.equal(nextSteps('Loss', near), undefined)
+  })
+})
+
+describe('Progress says each number once (MIC-105)', () => {
+  const page = readFileSync(new URL('../src/renderer/src/features/progress/v4/Page.tsx', import.meta.url), 'utf8')
+  test('no second row of numbers, no recent passes, no rail plans, no closest-to-mastered list', () => {
+    for (const gone of ['practiced in all', 'practiced this week', 'Recently passed', 'Closest to mastered', 'Browse plans', 'skills mastered.']) {
+      assert.ok(!page.includes(gone), `"${gone}" is back on the page`)
+    }
+  })
+  test('one band with bon, the week and its bars; the weeks chart behind weeksWorthShowing', () => {
+    assert.match(page, /data-progress-band/)
+    assert.match(page, /weekHeadline\(v4, now\)/)
+    assert.match(page, /const many = v4\.activitySeen && weeksWorthShowing\(w12\)/)
+  })
+  test('the lede is first run only', () => {
+    assert.match(page, /const lede = first \?[^\n]*: ''/)
   })
 })

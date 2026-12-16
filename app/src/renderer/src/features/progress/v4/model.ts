@@ -347,51 +347,14 @@ export function weeksTitle(bars: Bar[], unit: string): { heading: string; label:
     : { heading: 'Last 12 weeks', label: `Last 12 weeks, ${unit} a week` }
 }
 
-/** A round guide line under the chart's top: 30 min a day, 2 hr a week, or 5 / 10 / 20 steps. */
-export function guide(max: number, minutes: boolean, weekly: boolean): { at: number; label: string } | undefined {
-  if (max <= 0) return minutes && !weekly ? { at: 30, label: '30 min' } : undefined
-  const steps = minutes ? (weekly ? [30, 60, 120, 240, 480, 900] : [10, 15, 30, 60, 90, 120]) : [2, 5, 10, 20, 50, 100, 200]
-  let at = steps[0]
-  for (const s of steps) if (s <= max * 0.95) at = s
-  return {
-    at,
-    label: minutes ? (at >= 60 && at % 60 === 0 ? `${at / 60} hr` : `${at} min`) : `${at} ${at === 1 ? 'step' : 'steps'}`
-  }
-}
-
-/** A text's box in chart units (y = the baseline), from its length: an estimate, no DOM. */
-export type Box = { x: number; y: number; w: number; h: number }
-export function textBox(x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end', size = 11.5): Box {
-  const w = text.length * size * 0.6
-  const left = anchor === 'start' ? x : anchor === 'middle' ? x - w / 2 : x - w
-  return { x: left, y: y - size * 0.9, w, h: size * 1.15 }
-}
-const hits = (a: Box, b: Box, pad = 3): boolean => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad
-
-export type GuidePlace = { x: number; y: number; anchor: 'start' | 'end' }
-
 /**
- * Where the guide line's label goes (Eyuel's test, Nov 28: "15 min" sat on today's "13"). Tried in order: above the
- * line at the preferred end, above at the other end, below at the preferred end, below at the other end. The first
- * that clears every value label (and stays inside the plot, top..base) wins; none clear: no label, the line stays.
- * A line outside the plot is not drawn at all (undefined line).
+ * The weekly chart earns its place once it has two weeks in it (MIC-105). In the learner's first week its one bar is
+ * this week's total again, and its numbers (practiced in all, steps passed) are the week's again: a one-bar chart that
+ * repeats the chart above it. Until then the page leaves it out.
  */
-export function guideLabel(
-  lineY: number,
-  label: string,
-  o: { width: number; top: number; base: number; prefer: 'start' | 'end'; avoid: Box[] }
-): { line: boolean; at?: GuidePlace } {
-  if (!(lineY >= o.top && lineY <= o.base)) return { line: false }
-  const other: 'start' | 'end' = o.prefer === 'start' ? 'end' : 'start'
-  const tries: GuidePlace[] = []
-  for (const dy of [-5, 13]) for (const anchor of [o.prefer, other]) tries.push({ x: anchor === 'start' ? 0 : o.width, y: lineY + dy, anchor })
-  for (const t of tries) {
-    const b = textBox(t.x, t.y, label, t.anchor)
-    if (b.y < o.top - 14 || b.y + b.h > o.base - 1) continue
-    if (o.avoid.some((a) => hits(a, b))) continue
-    return { line: true, at: t }
-  }
-  return { line: true }
+export function weeksWorthShowing(bars: Bar[]): boolean {
+  const past = bars.filter((b) => !b.future)
+  return past.length >= 2 && past.some((b) => b.value > 0)
 }
 
 // ---- numbers ----------------------------------------------------------------------------------------------------
@@ -411,6 +374,25 @@ export function weekNums(v: V4, now: number): WeekNums {
   const minutes = v.minutesKnown ? bars.reduce((n, b) => n + (v.days.get(b.key)?.minutes ?? 0), 0) : undefined
   return { minutes, steps }
 }
+/**
+ * The band's headline (MIC-105, Adrian's pick c): this week's one number. `waiting` until `activity` arrives (no zeros
+ * that then jump), `none` when nothing passed in the last 7 days (no "0 min"), else minutes (when tracked) and steps.
+ */
+export type WeekHeadline = { state: 'waiting' } | { state: 'none' } | { state: 'some'; minutes?: number; steps: number }
+export function weekHeadline(v: V4, now: number): WeekHeadline {
+  if (!v.activitySeen) return { state: 'waiting' }
+  const wk = weekNums(v, now)
+  const any = wk.steps > 0 || (wk.minutes ?? 0) > 0 || weekBars(v, now).some((b) => b.value > 0)
+  if (!any) return { state: 'none' }
+  return { state: 'some', minutes: wk.minutes, steps: wk.steps }
+}
+
+/** How far along a track's next skill is, from "closest to mastered" (by label, as the Tracks table names it). */
+export function nextSteps(label: string, near: SkillSteps[]): SkillSteps | undefined {
+  const k = plain(label).toLowerCase()
+  return near.find((s) => plain(s.label).toLowerCase() === k)
+}
+
 /** All-time numbers: the engine's `activity.totals` when sent, otherwise summed from the days (never guessed). */
 export function allNums(v: V4, lessonsFinished: number): { minutes?: number; steps: number; lessons: number } {
   let steps = 0
