@@ -219,7 +219,7 @@ def test_sql_file_results_read_only(connected):
     out = subprocess.run(["psql", "-X", "-tA", "-d", DB, "-c", "SELECT count(*), min(salary_year_avg) FROM "
                           "job_postings_fact JOIN company_dim USING (company_id)"],
                          env={**os.environ, "PGHOST": connections.get("postgres")["host"],
-                              "PGPORT": connections.get("postgres")["port"], "PGUSER": "postgres",
+                              "PGPORT": connections.get("postgres")["port"], "PGUSER": connections.get("postgres")["user"],
                               "PGPASSWORD": connections.get("postgres")["password"]},
                          capture_output=True, text=True).stdout.strip()
     assert out == "60|51000"  # nothing changed: every row still there, no salary set to 0
