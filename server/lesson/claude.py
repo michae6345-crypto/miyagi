@@ -544,6 +544,8 @@ SEGMENT_PROMPT = """Learner's goal: {goal}
 Break this tutorial into 4-10 sequential steps a learner can code along with. Return ONLY the step list.
 - One step = one concrete thing the learner builds or runs. Skip intros, outros, sponsor segments and pure
   theory unless they end in code or a command. Chapters, when given, are strong hints for boundaries.
+- Never skip a section that later steps build on (installing or setting up a tool, loading the data, creating a
+  table, the data types used later): give it a short step of its own, even when it has little code.
 - start/end are MM:SS taken from the transcript: start = where the presenter begins the step, end = where
   its code is complete or its run finished. In order, no overlaps.
 - title: imperative, at most 6 words. instructions: at most 2 sentences, concrete.
