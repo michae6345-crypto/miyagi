@@ -394,8 +394,9 @@ async def _build_lesson_impl(
                 meta = {**await asyncio.wait_for(transcript.fetch_metadata(vid), 10), **{k: v for k, v in meta.items() if v}}
             except Exception:  # noqa: BLE001  without metadata we can't plan parts; build in one go
                 pass
-        if (not transcript_only and (meta.get("length_s") or 0) > progressive.LONG_VIDEO_S and engines()[0] == "gemini"
-                and not gemini.is_down() and budget.remaining() > 0):
+        if (not transcript_only and (meta.get("length_s") or 0) > progressive.LONG_VIDEO_S
+                and ((engines()[0] == "gemini" and not gemini.is_down() and budget.remaining() > 0)
+                     or (engines() == ["claude"] and progressive.claude_parts()))):
             try:
                 graph = await progressive.build(source_url, vid, goal, workdir, info, meta, key, on_update=on_update, cache=cache, t0=t0)
             except RuntimeError as e:
