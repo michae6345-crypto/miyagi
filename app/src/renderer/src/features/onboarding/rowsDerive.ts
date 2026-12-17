@@ -37,6 +37,8 @@ export type Row = {
   /** The checklist's second line (Onb-Checklist-Mixed): the state in a sentence. */
   detail: string
   action?: { id: RowAction; label: string; item?: HealthItem }
+  /** The guided walk may offer "Skip for now" (the companion after a failed install, or one VS Code never picked up). */
+  skippable?: boolean
   /** A second, quieter button beside the action (the engine's "Copy details"). */
   alt?: { id: RowAction; label: string }
   /** Switched on in System Settings; miyagi sees it only after a restart (main/permissions.ts `relaunch`). */
@@ -55,6 +57,8 @@ export type RowInput = {
   installing: boolean
   /** The companion was installed but VS Code still hasn't connected (store.ts COMPANION_STALE_MS). */
   companionStale?: boolean
+  /** The last companion install failed (store.ts companionFailed, MIC-172). */
+  companionFailed?: boolean
   connected: boolean
   localEngine?: { state: string }
   cloud?: CloudView
@@ -132,9 +136,12 @@ function companionRow(i: RowInput): Row | undefined {
   if (vscode && (vscode.state === 'missing' || vscode.state === 'off'))
     return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
+  // The install failed (MIC-172, Luke Dec 16): say so, offer it again, and let setup go on without it.
+  if (i.companionFailed)
+    return { ...base, state: 'notyet', word: 'Not yet', detail: "Couldn't install. Open VS Code, then try again.", action: { ...action, label: 'Try again' }, skippable: true }
   if (comp.state === 'ok' && !i.asked.companion) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code to connect.', action }
   // Installed, VS Code still not connected: a window that was open may need a reload, a closed VS Code needs opening.
-  if (i.asked.companion && i.companionStale) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code, or reload its window, to connect.', action }
+  if (i.asked.companion && i.companionStale) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code, or reload its window, to connect.', action, skippable: true }
   if (i.asked.companion) return { ...base, state: 'watching', word: 'Watching', detail: 'Watching for VS Code to connect.', action }
   return { ...base, state: 'notyet', word: 'Not yet', detail: 'Not yet. One click adds it to VS Code.', action }
 }

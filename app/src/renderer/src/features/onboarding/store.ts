@@ -75,6 +75,8 @@ type State = {
   installing: boolean
   /** The install finished but VS Code hasn't connected after COMPANION_STALE_MS: the row says what to do, never Watching forever. */
   companionStale: boolean
+  /** The last companion install failed (MIC-172): the row says so, offers Try again, and the walk can skip it. */
+  companionFailed: boolean
   /** onboarding.json done flag (main/features/onboarding.ts). */
   done: boolean
   /** onboarding.json introSeen: the branded intro plays once per Mac, not again after a relaunch mid-setup. */
@@ -99,7 +101,7 @@ type State = {
   consent: boolean
 }
 
-export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
+export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, companionFailed: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
 const set = useOnboarding.setState
 const get = useOnboarding.getState
 
@@ -203,10 +205,10 @@ function watchCompanion(on: boolean): void {
 bridge.onFeature('onboarding:companion', (p) => {
   const st = (p as { state?: string } | undefined)?.state
   if (st === 'installing') {
-    set({ installing: true })
+    set({ installing: true, companionFailed: false })
     watchCompanion(false)
   } else if (st === 'done' || st === 'failed') {
-    set({ installing: false })
+    set({ installing: false, companionFailed: st === 'failed' })
     watchCompanion(st === 'done')
     requestHealth()
   }
@@ -216,6 +218,7 @@ onMessage('health', (p) => {
   const companion = p.items?.find((i) => i.id === 'companion')
   if (companion && companion.state !== 'checking') set({ installing: false })
   if (companion?.state === 'ok' && get().companionStale) watchCompanion(false)
+  if (companion?.state === 'ok' && companion.running !== false && get().companionFailed) set({ companionFailed: false })
 })
 // A new engine: ask again (its health answer is what the rows show). The stage's window asks from its own effect.
 onMessage('engine.hello', () => {
@@ -290,7 +293,7 @@ async function openPane(kind: PermissionKind): Promise<void> {
 /** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
 async function installCompanion(item?: HealthItem): Promise<void> {
   noteAsked('companion')
-  set({ installing: true })
+  set({ installing: true, companionFailed: false })
   watchCompanion(false)
   const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:install-companion').catch(() => ({ ok: false, reason: 'unavailable' }))
   if (r?.ok) {
@@ -304,7 +307,8 @@ async function installCompanion(item?: HealthItem): Promise<void> {
     sendAction('install', item.id)
     return
   }
-  set({ installing: false })
+  // Never Watching after a failure (MIC-172, Luke): the row says it didn't work, offers Try again and Skip for now.
+  set({ installing: false, companionFailed: r?.reason === 'failed' || r?.reason === 'unavailable' })
   notify("Couldn't add the companion to VS Code. Try again.", 'info', { id: 'onb-companion' })
 }
 
@@ -394,7 +398,7 @@ export function noteSetupShown(): void {
   setupShown = true
 }
 
-/** "Skip for now" (the companion without VS Code): the walk moves on; the checklist still shows it as Not yet. */
+/** "Skip for now" (the companion without VS Code, or after its install failed): the walk moves on; the checklist still shows it as Not yet. */
 export function skipStep(step: GuidedStepId): void {
   set((s) => ({ skippedSteps: [...s.skippedSteps.filter((k) => k !== step), step] }))
 }

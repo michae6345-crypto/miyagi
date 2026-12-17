@@ -14,7 +14,7 @@ import type { Row } from './rows'
 
 export type RailCopy = { title: string; lines: ReadonlyArray<readonly [name: string, line: string]> }
 
-export function stepRail(row: Pick<Row, 'id' | 'action'>): RailCopy | undefined {
+export function stepRail(row: Pick<Row, 'id' | 'action' | 'skippable'>): RailCopy | undefined {
   if (row.id === 'screen')
     return {
       title: 'To turn on Screen Recording',
@@ -37,7 +37,12 @@ export function stepRail(row: Pick<Row, 'id' | 'action'>): RailCopy | undefined 
     return {
       title: 'To connect VS Code',
       lines:
-        row.action?.id === 'get-vscode'
+        row.skippable
+          ? [
+              ['Open VS Code', 'Then press Try again.'],
+              ['Or skip for now', 'Connect it later in Settings.']
+            ]
+          : row.action?.id === 'get-vscode'
           ? [
               ['Get VS Code', 'Install it, then open it once.'],
               ['Come back here', 'miyagi looks for it by itself.']
