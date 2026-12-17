@@ -130,6 +130,17 @@ function run(cli: CodeCli, args: string[], timeoutMs: number): Promise<boolean> 
   })
 }
 
+/**
+ * Opens VS Code (macOS, by bundle id) for the companion's second try (MIC-172). true = it opened. Windows: no retry
+ * yet (Code.exe would need its own launch path), so false.
+ */
+function openVsCode(): Promise<boolean> {
+  if (process.platform !== 'darwin') return Promise.resolve(false)
+  return new Promise((resolve) => {
+    execFile('/usr/bin/open', ['-g', '-b', 'com.microsoft.VSCode'], { timeout: 15_000 }, (err) => resolve(!err))
+  })
+}
+
 export default defineMainFeature({
   id: 'onboarding',
   setup(ctx) {
@@ -440,7 +451,7 @@ export default defineMainFeature({
     // One install path, shared with localEngine's quiet update (companionInstall.ts).
     ctx.handle(
       'onboarding:install-companion',
-      createCompanionInstaller({ findCli: codeCli, findVsix: bundledVsix, run, broadcast: (state) => ctx.broadcast('onboarding:companion', { state }) })
+      createCompanionInstaller({ findCli: codeCli, findVsix: bundledVsix, run, openEditor: openVsCode, broadcast: (state) => ctx.broadcast('onboarding:companion', { state }) })
     )
   }
 })
