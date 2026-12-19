@@ -78,6 +78,7 @@ from . import curated as curated_mod
 from . import lesson_menu
 from .hub import Hub, log_received
 from .modules import Modules
+from ..textclip import clip_topic
 from .screen_bridge import ScreenBridge
 from .session import LessonSession, _model_line
 from .watcher import Watcher
@@ -97,6 +98,12 @@ try:
 except Exception as _e:  # noqa: BLE001
     log.warning("system status unavailable: %s", _e)
     status_mod = None  # type: ignore[assignment]
+from . import prebuild as prebuild_mod
+try:
+    from server.lesson import textlesson as textlesson_mod
+except Exception as _e:  # noqa: BLE001
+    log.warning("text lessons unavailable: %s", _e)
+    textlesson_mod = None  # type: ignore[assignment]
 try:
     from server.lesson import library as library_mod
 except Exception as _e:  # noqa: BLE001
@@ -745,6 +752,7 @@ class Engine:
         self._avoider: asyncio.Task | None = None  # t9: screen.avoid (quick_pick.py)
         self._shell: asyncio.Task | None = None  # Dec 6: Terminal commands from the zsh hook (shell_hook.py)
         self._replays: set[asyncio.Task] = set()
+        self.prebuild = self._make_prebuilder()  # MIC-197: learn {prepare: true}, the first lesson built during setup
         self.last_client_gone: float | None = None
         self.seen_lesson: str | None = None  # lesson id an app has already been shown
         # E1's poller (network / AI busy / health, sent on change only). Started by the first v2 command, so an older
@@ -1022,6 +1030,8 @@ class Engine:
         caps.append("next_part")  # MIC-162: action next_part (the completion card's "Continue with part 2"); card.nextPart names it
         caps.append("fit_window")  # Dec 14: action fit_window = layout.fit (and the "Put VS Code beside the panel?" card)
         caps.append("goto_step")  # MIC-158: action goto_step (the panel's Next after Back); the app sends it only when listed here
+        if library_mod is not None and textlesson_mod is not None:
+            caps.append(prebuild_mod.CAPABILITY)  # MIC-197: learn {prepare: true} (prebuild.py)
         caps.append("ask.warm")  # push-to-talk hold: open the keep-alive links, warm the ask's cache (coach/fast_ask.py)
         caps += list(plans_service.COMMANDS)  # ui-v4 plans (server/plans); learn / learn_url / library.start take plan
         if getattr(self, "ambient", None) is not None:
@@ -1235,6 +1245,74 @@ class Engine:
                 await asyncio.to_thread(_forget_skill_record)
             if getattr(self, "activity", None) is not None and _erases_activity(getattr(p, "what", None)):
                 await self.activity.erase()  # minutes, recent passes and bon's counter are the learner's data too
+
+    # ------------------------------------------------------------------ MIC-197: the first lesson built during setup
+    def _make_prebuilder(self) -> prebuild_mod.Prebuilder:
+        from . import workspace as wsmod
+
+        def folder(goal: str) -> str:  # the folder a "Just teach me" start builds in (session._build_text)
+            return wsmod.prepare(prebuild_mod.text_seed(goal), goal) or wsmod.build_workdir("", goal)
+
+        def saved(goal: str, at: str | None) -> str | None:
+            if textlesson_mod is None:
+                return None
+            at = at or wsmod.lesson_folder(prebuild_mod.text_seed(goal)) or wsmod.build_workdir("", goal)
+            return textlesson_mod.saved_lesson(goal, at)
+
+        async def build(goal: str, at: str) -> Any:
+            return await self.session.m.build_text_lesson(goal, at)  # no callbacks: nothing on screen
+
+        async def emit(state: dict) -> None:  # the library (the new lesson is a row of it) and the prepare's state
+            listing = await self._read_library() if library_mod is not None else {"items": []}
+            await self.hub.emit("library", {**listing, "prepared": state})
+
+        return prebuild_mod.Prebuilder(emit, build, folder, saved,
+                                       lambda goal: curated_mod.lesson_for(goal) is not None)
+
+    @staticmethod
+    def _learn_builds(query: str, mode: str | None) -> bool:
+        """A learn that makes a model build: not the Demo, not a curated "Just teach me" (both load with no build)."""
+        if stage.wanted(mode):
+            return False
+        return not (mode == "lesson" and curated_mod.lesson_for(query) is not None)
+
+    async def _start_prepared(self, query: str, mode: str | None) -> bool:
+        """Start lesson for a goal still being prepared: wait for that build (Home-Building's progress meanwhile)
+        instead of building it a second time. False: no prepare of this goal is running (start as always)."""
+        task = self.prebuild.running(query) if mode == "lesson" else None
+        if task is None:
+            return False
+        s = self.session
+        if s.graph is not None or s.phase in ("building", "searching"):
+            await s.end_lesson("new lesson")
+        goal = clip_topic(query)
+        s.query = goal
+        s.results, s.pending_pick = {}, None
+        log.info("learn: %r is being prepared: waiting for it", goal[:80])
+        await s._run_build("", goal, factory=lambda: self._await_prepared(task, goal))
+        return True
+
+    async def _await_prepared(self, task: asyncio.Future, goal: str) -> None:
+        """The prepare's wait, then the usual "Just teach me" build: a cache hit (no model call) once the prepare saved
+        the lesson, today's build when it failed. A Stop / new lesson ends the wait, never the prepare."""
+        s = self.session
+        s.phase = "building"
+        s._build_start(text=True, title=goal)
+        await s._status("thinking", detail="Writing your lesson")
+        t0, p = s.clock(), 0.1
+        try:
+            while not task.done():
+                p = min(0.9, p + 0.02)
+                s.build_progress = {"message": "Writing your lesson", "progress": round(p, 2),
+                                    "elapsedS": int(s.clock() - t0)}
+                await s.emit("lesson.building", s.build_progress)
+                await asyncio.wait({task}, timeout=s.build_tick_s)  # never cancels or raises from the prepare
+        except asyncio.CancelledError:
+            if not s._quiet_cancel:
+                await asyncio.shield(s._build_failed(s._interrupted_message()))
+            s.phase = "idle" if s.graph is None else s.phase
+            raise
+        await s._build_text(goal)
 
     async def library_start(self, lid: str, cont: bool = False) -> None:
         """library.start: a cached lesson, with no build and no lesson-writing model call. The cached graph's workdir is
@@ -1602,6 +1680,8 @@ class Engine:
                 log.exception("saving lesson progress failed")
 
     async def stop(self) -> None:
+        if (pre := getattr(self, "prebuild", None)) is not None:
+            await pre.cancel()
         if self._cloud_off is not None:
             self._cloud_off()
             self._cloud_off = None
@@ -1705,6 +1785,9 @@ class Engine:
         p = msg.payload
         s = self.session
         log_received(msg.type, p)
+        if msg.type == "learn" and getattr(p, "prepare", None) is True:  # MIC-197: build it, start nothing
+            await self.prebuild.request(p.query)
+            return
         if msg.type in LEARNER_ASKS or msg.type == "action" and getattr(p, "kind", None) in LEARNER_ASK_ACTIONS:
             s.learner_asked = True  # Nov 21: the learner asked for this lesson: VS Code may open under the sheet
         if (msg.type == "action" and getattr(p, "kind", None) in ("resume", "end_lesson")
@@ -1746,12 +1829,19 @@ class Engine:
             await self.review_start(p.skillId, p.label)
         elif msg.type == "learn":
             await self.plan_lesson(getattr(p, "plan", None))
-            await s.learn(p.query, getattr(p, "mode", None))
+            mode = getattr(p, "mode", None)
+            if await self._start_prepared(p.query, mode):
+                return
+            if self._learn_builds(p.query, mode):  # one build at a time: the learner's start wins over a prepare
+                await self.prebuild.yield_to(p.query if mode == "lesson" else None)
+            await s.learn(p.query, mode)
         elif msg.type == "learn_url":
             await self.plan_lesson(getattr(p, "plan", None))
+            await self.prebuild.yield_to(None)
             await s.learn_url(p.url, transcript_only=getattr(p, "transcriptOnly", None) is True)
         elif msg.type == "build_lesson":
             self._plan_ref = None
+            await self.prebuild.yield_to(None)
             await s.build_lesson(p.resultIds)
         elif msg.type == "action":
             circle = {}  # circle to ask (Nov 22): only when the app sent them, so older callers are unchanged
@@ -2099,6 +2189,11 @@ async def ws_endpoint(ws: WebSocket) -> None:
         while True:
             raw = await ws.receive_json()
             if not isinstance(raw, dict):
+                continue
+            if prebuild_mod.is_prepare(raw):  # MIC-197: no lesson start: never queued, never cancels a build
+                t = asyncio.create_task(answer(raw))
+                side.add(t)
+                t.add_done_callback(side.discard)
                 continue
             if raw.get("type") in LESSON_STARTS:  # build metrics count from the command's arrival (queue wait too)
                 with contextlib.suppress(Exception):

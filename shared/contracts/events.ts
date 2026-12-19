@@ -231,7 +231,7 @@ export interface EngineEvents {
    *  (no Accessibility, no window): the app hides the button. */
   "layout.editor": { rect?: { x: number; y: number; w: number; h: number }; fullscreen?: boolean };
   /** Answer to library.list: lessons built once and cached on this Mac (ready to start with zero model calls). */
-  "library": { items: LibraryItem[] };
+  "library": { items: LibraryItem[]; prepared?: LessonPrepared };   // prepared (MIC-197): the state of a learn {prepare: true}, sent when it changes
   /** Answer to library.get: one lesson's preview (Home-LessonDetail). */
   "library.item": { item: LibraryItem; steps?: OutlineStep[]; overview?: string };
   /** Answer to progress.get (Prog-Progress-Window). Every number comes from passed checks; null fields = not tracked yet. */
@@ -341,6 +341,8 @@ export type PauseReason = "editor_closed" | "kernel" | "network" | "permission" 
 export type BlockerKind = "kernel" | "editor_closed" | "network";
 export type LessonTool = "vscode" | "jupyter" | "terminal" | "excel";
 /** A cached lesson. id matches ^[A-Za-z0-9_-]{1,64}$; never a path. progress: where the learner left it on this Mac. */
+/** MIC-197: a learn {prepare: true}. query: as sent. building / ready (id: its library id; a curated goal has none, its start is instant) / failed (or a real start replaced it: Start lesson builds as before). */
+export interface LessonPrepared { query: string; state: "building" | "ready" | "failed"; id?: string }
 export interface LibraryItem { id: string; title: string; by?: string; steps: number; estMinutes?: number; tools: LessonTool[]; ready: boolean;
                                progress?: { stepIndex: number; stepTitle: string; total: number }; source?: BuildSource; updatedAt?: string;
                                teaches?: string[]; uses?: string[]; unlocks?: string[] }   // Nov 22 (Skills page), SkillInfo ids: teaches = skills this lesson builds; uses = skills it needs; unlocks = skills that become ready once it is done
@@ -719,7 +721,7 @@ export interface SetupReport { reqId?: string; root?: string; name?: string; fil
 
 // ---------- App -> Engine commands ----------
 export interface AppCommands {
-  "learn": { query: string; mode?: "video" | "lesson" | "demo"; plan?: PlanLessonRef };   // plan (ui-v4): this lesson is lesson `index` of plan `id` (start it with query = that lesson's goal, mode "lesson"); the engine marks the plan lesson in_progress, then done when its last step passes   // launcher text; mode "lesson" = "Just teach me": no video search, a text lesson built for the goal (default "video"); mode "demo": the launcher's Demo option, the staged neural-net lesson for any goal (server/orchestrator/stage.py: typing steps pass on a save or Check my work, runs are recorded, one planned off-track on Train it)
+  "learn": { query: string; mode?: "video" | "lesson" | "demo"; plan?: PlanLessonRef; prepare?: boolean };   // prepare (MIC-197, additive): true = build this "Just teach me" lesson into the library while setup runs and start nothing (no lesson.building, no status, never cancels or queues behind a lesson); answered by `library` with `prepared`. Sent only when engine.hello.capabilities lists "learn.prepare". A later learn of the same goal waits for that build instead of building twice   // plan (ui-v4): this lesson is lesson `index` of plan `id` (start it with query = that lesson's goal, mode "lesson"); the engine marks the plan lesson in_progress, then done when its last step passes   // launcher text; mode "lesson" = "Just teach me": no video search, a text lesson built for the goal (default "video"); mode "demo": the launcher's Demo option, the staged neural-net lesson for any goal (server/orchestrator/stage.py: typing steps pass on a save or Check my work, runs are recorded, one planned off-track on Train it)
   "learn_url": { url: string; transcriptOnly?: boolean; plan?: PlanLessonRef };   // pasted YouTube link; with "link.any" in engine.hello.capabilities, any http(s) link: an article / docs page (BuildSource kind "web") or a github.com repo ("github"), built into a text lesson (mode "lesson", no video; ANY-LINK.md); transcriptOnly is ignored for those   // transcriptOnly (v2, Err-LessonBuildFailed "Try transcript only"): skip the video model, build from the transcript + title/chapters (offered by lesson.building.alternatives kind "transcript"; optional, older engines ignore it)   // plan (ui-v4): this video is lesson `index` of plan `id` (a playlist plan): the engine marks that plan lesson when it starts and passes
   "build_lesson": { resultIds: string[] };
   /** explain: no text = explain the current step (Explain button / shortcut, unchanged). text = the learner's selection (the drawer's "Explain more" pop-up on selected lesson text):
