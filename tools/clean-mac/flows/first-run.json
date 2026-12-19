@@ -1,0 +1,40 @@
+{
+  "about": "miyagi's first run as a new learner sees it, from the first window to the permission step. Labels are the app's own copy (app/src/renderer/src/features/{agegate,onboarding,auth}). A step with optional:true may not show on every build; a missing optional step is logged, not failed. Written from the code on Dec 19 2026 before any real run: check the labels against the first recorded run's texts.json and fix them here.",
+  "process": "miyagi",
+  "steps": [
+    { "id": "home-window", "do": "window", "timeout": 90, "note": "first window after Gatekeeper's Open" },
+    { "id": "first-screen", "do": "shot" },
+    { "id": "first-texts", "do": "texts" },
+
+    { "id": "age", "do": "click", "name": "Continue", "optional": true, "timeout": 10, "note": "age gate (agegate/AgeFirst.tsx); a real run may need an age typed first" },
+    { "id": "consent-check", "do": "click", "name": "I agree", "optional": true, "timeout": 10, "note": "consent checkbox (onboarding/Consent.tsx); name unverified" },
+    { "id": "consent", "do": "click", "name": "Continue", "optional": true, "timeout": 10 },
+    { "id": "after-consent", "do": "shot" },
+
+    { "id": "login", "do": "wait", "text": "Continue with Google", "timeout": 30, "note": "the login screen (auth/Login.tsx)" },
+    { "id": "login-shot", "do": "shot" },
+    { "id": "google", "do": "click", "name": "Continue with Google", "stage": "app-signin" },
+    { "id": "google-browser", "do": "front-url", "expect": "auth/v1/authorize|accounts.google.com", "stage": "app-signin", "note": "the default browser opened the Supabase/Google page" },
+    { "id": "google-shot", "do": "shot", "stage": "app-signin" },
+    { "id": "back-to-app", "do": "activate" },
+    { "id": "cancel-google", "do": "click", "name": "Cancel", "optional": true, "timeout": 10, "stage": "app-signin" },
+    { "id": "guest", "do": "click", "name": "Continue without an account", "timeout": 20 },
+
+    { "id": "quiz", "do": "texts", "note": "the quick questions (onboarding-quiz); answers below are any valid path" },
+    { "id": "quiz-1", "do": "click", "name": "Brand new", "optional": true, "timeout": 10 },
+    { "id": "quiz-2", "do": "click", "name": "Coding", "optional": true, "timeout": 10 },
+    { "id": "quiz-3", "do": "click", "name": "For fun", "optional": true, "timeout": 10 },
+    { "id": "quiz-next", "do": "click", "name": "Continue", "optional": true, "timeout": 10 },
+    { "id": "quiz-shot", "do": "shot" },
+
+    { "id": "screen-step", "do": "wait", "text": "Let miyagi see your screen", "timeout": 60, "stage": "permissions", "note": "setup step 1 (onboarding/steps.ts)" },
+    { "id": "screen-shot", "do": "shot", "stage": "permissions" },
+    { "id": "screen-allow", "do": "click", "name": "Allow", "stage": "permissions" },
+    { "id": "screen-prompt", "do": "dialogs", "wait": 4, "stage": "permissions", "note": "which system prompt appears, word for word" },
+    { "id": "screen-prompt-shot", "do": "shot", "stage": "permissions" },
+    { "id": "screen-settings", "do": "agent-click", "name": "Open System Settings", "optional": true, "timeout": 10, "stage": "permissions" },
+    { "id": "screen-pane", "do": "pane", "wait": 3, "stage": "permissions", "note": "which System Settings pane opened" },
+    { "id": "screen-pane-shot", "do": "shot", "stage": "permissions" },
+    { "id": "screen-grant", "do": "manual", "stage": "permissions", "note": "Turn miyagi on in this pane. macOS asks for the password (SecurityAgent takes no synthetic keys), so a person does this, or the run stops here." }
+  ]
+}
