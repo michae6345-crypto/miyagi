@@ -441,6 +441,22 @@ export default defineMainFeature({
     // of it (Luke, Dec 16: "the number of approvals is a lot"). Read-only, never prompts.
     ctx.handle('onboarding:asked', (kind: unknown) => (kind === 'screen' || kind === 'accessibility' ? prompts.asked(kind) : true))
 
+    // MIC-199: once Screen Recording is on, the setup step shows a small picture of what miyagi now sees, so the grant
+    // reads as real. Only after consent, only on a Mac, and only when THIS process already reads the grant: a capture
+    // with a stale "no" here makes macOS ask again (see the prompt gate above). The picture stays in the setup window:
+    // it is never saved or sent. Anything else answers undefined and the step shows no picture.
+    ctx.handle('onboarding:preview', async () => {
+      if (!consented() || process.platform !== 'darwin') return undefined
+      if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return undefined
+      try {
+        const [src] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 480, height: 300 } })
+        if (!src || src.thumbnail.isEmpty()) return undefined
+        return src.thumbnail.toDataURL()
+      } catch {
+        return undefined
+      }
+    })
+
     ctx.handle('onboarding:relaunch', () => {
       // A dev copy (npm run dev) can't app.relaunch(): electron-vite owns the process. It never starts another miyagi
       // either (it used to `open -n ~/Applications/miyagi.app`, a second copy that fought this one): restart by hand.

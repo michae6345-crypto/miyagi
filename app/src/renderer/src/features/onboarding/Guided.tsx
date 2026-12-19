@@ -32,6 +32,7 @@ import { MiyagiMark, MiyagiWordmark } from '../../core/ui/Mark'
 import { useNeedsVsCode } from '../onboarding-quiz/store'
 import { osNow } from './device'
 import { Dots } from './Dots'
+import { ScreenPreview } from './ScreenPreview'
 import { MARK_ID } from './Intro'
 import type { Row } from './rows'
 import { stepGroup, stepRail, waitLabel } from './setupRail'
@@ -164,6 +165,7 @@ function StepPage({
           })}
         </SetupGroup>
       </Rise>
+      {row.id === 'screen' && row.state === 'passed' && <ScreenPreview />}
       {stuck && (
         <Rise style={{ marginTop: 12 }} data={{ 'data-onb-regrant': row.id }}>
           <div role="note" className="flex flex-col gap-[2px]" style={{ fontSize: 13, lineHeight: '19px', color: color.label }}>
