@@ -100,25 +100,40 @@ def _step(result, sid):
 
 
 def test_status_is_the_first_passing_gate():
-    """The session moves on at the first green gate. git s9's precision row (command_exit_ok, which keeps only `git`)
-    goes green on `git checkout main`, before the pull and git show that its screen checks wait for."""
+    """The session moves on at the first green gate. git s5's precision row (def my_function in learning.py) goes green
+    once the function is written, before the `git add .` and the commit its screen checks wait for: the `git commit`
+    target is already on screen from s4's commit, so the step's command looks run."""
     result = harness.run_case(next(c for c in CASES if c["id"] == "git-basics"))
-    s9 = _step(result, "s9")
-    assert s9["first_status"] == "pass-precision" and s9["status"] == "pass-precision"
-    assert s9["first_pass_after_action"] == 1 and s9["correct_actions"] == 3
-    assert s9["early_precision"] and s9["best_status"] == "pass"
+    s5 = _step(result, "s5")
+    assert s5["first_status"] == "pass-precision" and s5["status"] == "pass-precision"
+    assert s5["first_pass_after_action"] == 2 and s5["correct_actions"] == 4
+    assert s5["early_precision"] and s5["best_status"] == "pass"
     s7 = _step(result, "s7")  # a step whose screen checks open the gate
     assert s7["first_status"] == "pass" and not s7["early_precision"]
+
+
+def test_precision_waits_for_the_steps_command():
+    """A precision pass waits while the terminal shows commands and none is the step's own: git s9 (`git checkout main`
+    is not the pull), react s1 (`npm create vite` is not `npm run dev`), tf s1 (`jupyter notebook` that printed
+    `command not found` is not a run). And git s8's push of main is not the step's push of update-name."""
+    by_id = {c["id"]: harness.run_case(c) for c in CASES if c["id"] in ("git-basics", "react-components",
+                                                                      "tf-mnist-notebook")}
+    for case, step in (("git-basics", "s8"), ("git-basics", "s9"), ("git-basics", "s10"),
+                       ("react-components", "s1"), ("tf-mnist-notebook", "s1")):
+        st = _step(by_id[case], step)
+        assert st["first_status"] == "pass" and not st["early_precision"], (case, step, st["first_status"])
+    assert all(m["caught"] for m in _step(by_id["git-basics"], "s8")["mistakes"])
+    assert all(m["caught"] for m in _step(by_id["tf-mnist-notebook"], "s1")["mistakes"])
 
 
 def test_early_precision_needs_a_finding():
     """A correct learner moved on by precision before the step's work is done is a problem until the case records it."""
     case = copy.deepcopy(next(c for c in CASES if c["id"] == "git-basics"))
-    s9 = next(st for st in case["outline"] if st["step"] == "s9")
-    del s9["finding"]
-    assert any("git-basics/s9" in p and "via precision after action 1 of 3" in p for p in harness.problems(harness.run_case(case)))
-    s9["expect"] = "pass"
-    assert any("git-basics/s9: pass-precision (expected pass)" in p for p in harness.problems(harness.run_case(case)))
+    s5 = next(st for st in case["outline"] if st["step"] == "s5")
+    del s5["finding"]
+    assert any("git-basics/s5" in p and "via precision after action 2 of 4" in p for p in harness.problems(harness.run_case(case)))
+    s5["expect"] = "pass"
+    assert any("git-basics/s5: pass-precision (expected pass)" in p for p in harness.problems(harness.run_case(case)))
 
 
 def test_caught_by_names_the_row_that_fires():

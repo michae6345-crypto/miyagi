@@ -11,8 +11,7 @@
  "outline": [
   {
    "step": "s1", "about": "scaffold a Vite React app and start the dev server", "match": "vite",
-   "expect": "pass-precision",
-   "finding": "s1's only precision check is my-react-app/package.json, so a correct learner goes green right after `npm create vite@latest` (action 1 of 3), before the dev server runs",
+   "expect": "pass",
    "expect_checks": [
     {"type": "file_exists", "file": "my-react-app/package.json"},
     {"type": "screen_contains", "app": "Terminal", "pattern": "Local:\\s+http://localhost:5173/"}

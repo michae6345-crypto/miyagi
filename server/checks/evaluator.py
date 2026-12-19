@@ -3952,11 +3952,69 @@ def evaluate_gate(step: dict, ctx: RunContext | None = None, screen: Any = None,
         return {"passed": False, "via": None, "checks": checks, "precision": prec}
     if step_passed(checks):
         via: Literal["checks", "precision"] | None = "checks"
+    elif precision_mode and step_passed(prec) and (waiting := _step_command_not_run(step, ctx)):
+        # the files are there, but the terminal on screen shows commands and none is the step's own: the learner is
+        # mid-step (`npm create vite` done, `npm run dev` not yet). Precision is a route past OCR misses, not a
+        # shortcut past the step's command.
+        checks = [*checks, {"checkId": f"{step.get('id', '')}-command", "label": "The step's command ran",
+                            "status": "pending", "detail": waiting}]
+        via = None
     elif precision_mode and step_passed(prec):
         via = "precision"
     else:
         via = None
     return {"passed": via is not None, "via": via, "checks": checks, "precision": prec}
+
+
+def _step_terminal_commands(step: dict) -> list[str]:
+    """The step's own terminal commands, in order: its Terminal targets that read as commands, then a shell
+    ``run_command`` (never "Run the cell")."""
+    own = blocks.programs_of(str(step.get("run_command") or ""))
+    cmds = [str(t.get("match")).strip() for t in step.get("targets") or [] if t.get("app") in _TERMINAL_APPS
+            and blocks.is_command(str(t.get("match") or ""), own)]
+    rc = str(step.get("run_command") or "").strip()
+    if rc and not _CELL_ACTION.search(rc) and blocks.is_command(rc, own) and rc not in cmds:
+        cmds.append(rc)
+    return cmds
+
+
+def _runs_step_command(segment: str, target: str) -> bool:
+    """blocks.runs, and for a git push / pull / fetch the same remote and branch when both name them (`git push
+    origin main` is not the step's `git push origin update-name`)."""
+    if not blocks.runs(segment, target):
+        return False
+    prog, sub = blocks.program_and_sub(target)
+    return prog != "git" or sub not in blocks._REMOTE_DIRECTED or blocks._same_git_run(target, segment)
+
+
+def _step_command_not_run(step: dict, ctx: RunContext | None) -> str | None:
+    """Why a precision pass must wait: the step names terminal commands, a terminal on screen shows command rows, and
+    none of them (nor the last ``tut run``) is a run of the step's LAST command that didn't fail. None when the step has no command, no
+    terminal is visible, or it shows no command rows (cleared, scrolled away): then nothing contradicts the files."""
+    if ctx is None or ctx.screen is None:
+        return None
+    cmds = _step_terminal_commands(step)
+    if not cmds:
+        return None
+    last = (blocks.segments(cmds[-1]) or [cmds[-1]])[-1]  # `venv && activate && pip install && jupyter notebook`
+
+    def ran(command: str) -> bool:
+        return any(_runs_step_command(s, last) for s in blocks.segments(command))
+
+    if ctx.command and ctx.exit_code in (None, 0) and ran(ctx.command):
+        return None
+    seen = False
+    for app in _TERMINAL_APPS:
+        text = screen_text(ctx.screen, app)
+        if not text:
+            continue
+        bl = blocks.parse(text.split("\n"))
+        if not blocks.has_commands(bl):
+            continue
+        seen = True
+        if any(ran(b.command) and b.failure() is None for b in bl if b.command):  # `command not found` isn't a run
+            return None
+    return f"run `{last}` in the terminal" if seen else None
 
 
 def step_passed(results: list[CheckResult]) -> bool:
