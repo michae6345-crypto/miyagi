@@ -1,0 +1,9 @@
+{
+  "name": "starter",
+  "on": {
+    "connect": "starter_idle"
+  },
+  "segments": {
+    "starter_idle": [{ "wait": 300, "type": "status", "payload": { "state": "idle" } }]
+  }
+}
