@@ -33,6 +33,11 @@ lesson folder when there is none (server/checks/godot.new_project, never overwri
 (`open -n -a Godot --args --path <folder> -e`), so the scenes and scripts the learner saves are the files the checks
 read (server/checks/godot.py).
 
+Every other app's press (Dec 19) ends the same way as Blender's: a launcher that hands off (`open -a`, xdg-open) is
+read for its exit code (_open_or_retry); an app started directly (Unity's editor, Chrome, a bare godot binary) is
+watched for an early exit (_watch_app); Chrome's DevTools port answering is its "connected". Each failure is a card
+with Try again (retry_card), never a passing note.
+
 Nothing here calls subprocess: Blender for the learner starts only through s.workspace.run, and the headless create
 through blender.run_blender (its clean env). Every card it sends is <= 12 words.
 """
@@ -85,6 +90,7 @@ NO_BRIDGE_BODY = f"Quit {LABEL} if it's open, then try again."
 CLOSED = f"{LABEL} closed right away"
 CLOSED_BODY = "Open it once from Applications, then try again."
 CONNECTED = f"{LABEL} is connected"
+UNITY_CLOSED_BODY = "Open Unity Hub once and sign in, then try again."
 SAVE_HINT = "Save with ⌘S so I can check your work."
 TOO_OLD = f"Update {LABEL} to {blender.MIN_VERSION[0]}.{blender.MIN_VERSION[1]} or newer, then try again."
 
@@ -174,16 +180,17 @@ async def _act_godot(s: Any) -> None:
             return
         title = str(((getattr(s, "graph", None) or {}).get("lesson") or {}).get("title") or "miyagi lesson")
         if await asyncio.to_thread(godot.new_project, folder, title) is None:
-            await _say(s, "Couldn't make the Godot project. Try again.")
+            await _retry(s, "Couldn't make the Godot project")
             return
         argv = godot_open_argv(folder)
-        ws = getattr(s, "workspace", None)
-        if argv is None or ws is None or not ws.run(argv):
-            await _say(s, "Couldn't start Godot. Try again.")
+        ok, proc = await _open_or_retry(s, argv, "Godot")
+        if not ok:
             return
         st["launched"][str(folder)] = _now(s)
         log.info("open_in_app: opened %s in Godot", folder)
         await _say(s, "Opening the lesson's project in Godot")
+        if not _hands_off(argv):  # the godot binary itself (not a Mac): no bridge, but an early exit is a failure
+            _watch_started(s, folder, proc, "Godot")
 
 
 # ------------------------------------------------------------------ RStudio, Arduino IDE, Unity (Dec 6, integrations)
@@ -306,17 +313,18 @@ async def _act_file_app(s: Any) -> None:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(starter, encoding="utf-8")
             except OSError:
-                await _say(s, f"Couldn't make {path.name}. Try again.")
+                await _retry(s, _short(f"Couldn't make {path.name}", "Couldn't make the lesson's file"))
                 return
         argv = file_app_argv(app, path, folder)
-        ws = getattr(s, "workspace", None)
-        if argv is None or ws is None or not ws.run(argv):
-            await _say(s, f"Couldn't start {word}. Try again.")
+        ok, proc = await _open_or_retry(s, argv, word)
+        if not ok:
             return
         st["launched"][str(path)] = _now(s)
         log.info("open_in_app: opened %s in %s", path, word)
         await _say(s, _short(f"Opening {path.name} in {word}" if app != "unity" else f"Opening the project in {word}",
                              f"Opening {word}"))
+        if not _hands_off(argv):  # Unity's editor itself: no bridge, but an early exit is a failure
+            _watch_started(s, path, proc, word, UNITY_CLOSED_BODY if app == "unity" else CLOSED_BODY)
 
 
 # ------------------------------------------------------------------ Open in Chrome (Dec 6, integrations)
@@ -373,11 +381,12 @@ async def _act_web(s: Any) -> None:
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text("<!doctype html>\n", encoding="utf-8")
     argv = browser_state.launch_argv(url)
-    ws = getattr(s, "workspace", None)
-    if argv is None or ws is None or not ws.run(argv):
-        await _say(s, "Couldn't start Chrome. Try again.")
+    ok, proc = await _open_or_retry(s, argv, "Chrome")
+    if not ok:
         return
     await _say(s, "Opening your page in miyagi's Chrome")
+    # Chrome's DevTools port is how miyagi reads the page (browser-state.txt): it answering is "connected"
+    _watch_started(s, Path(url), proc, "Chrome", ready=browser_state.debug_port)
 
 
 def safe_name(raw: Any, suffix: str) -> str | None:
@@ -593,7 +602,7 @@ def offer_card(s: Any, items: list[dict]) -> dict | None:
 def _state(s: Any) -> dict:
     st = getattr(s, "_open_in_app", None)
     if not isinstance(st, dict):
-        st = {"lock": asyncio.Lock(), "launched": {}, "watch": None}
+        st = {"lock": asyncio.Lock(), "launched": {}, "watch": None, "watches": {}}
         s._open_in_app = st
     return st
 
@@ -688,14 +697,108 @@ def _exited(proc: Any) -> bool:
         return False
 
 
+_HANDS_OFF = ("open", "xdg-open", "cmd")  # launchers that exit at once, their code saying whether the app took it
+
+
+def _hands_off(argv: list[str]) -> bool:
+    return bool(argv) and Path(argv[0]).name in _HANDS_OFF
+
+
+def _cant_open_body(word: str) -> str:
+    return _short(f"Check {word} is in Applications, then try again.", "Check the app is installed, then try again.")
+
+
+async def _open_or_retry(s: Any, argv: list[str] | None, word: str) -> tuple[bool, Any]:
+    """Launch argv. A launcher that hands off (`open -a`, xdg-open) is waited on, up to OPEN_WAIT_S, for its exit
+    code: not 0 means the app never got the file. Every failure is a card with Try again. -> (opened?, the process)."""
+    ok, proc = _launch(getattr(s, "workspace", None), argv) if argv else (False, None)
+    if not ok:
+        await _retry(s, f"Couldn't start {word}")
+        return False, None
+    if _hands_off(argv):
+        code = await asyncio.to_thread(_exit_code, proc, OPEN_WAIT_S)
+        if code not in (None, 0):  # `open -a`: no such app, or it wouldn't start
+            log.info("open_in_app: %s exited %s", argv[:3], code)
+            await _retry(s, f"Couldn't open {word}", _cant_open_body(word))
+            return False, None
+    return True, proc
+
+
+def _watch_started(s: Any, key: Path, proc: Any, word: str, closed_body: str = CLOSED_BODY, ready=None) -> None:
+    """After an app started directly (not through `open`): _watch_app, once per key (a new press replaces it)."""
+    if proc is None and ready is None:  # nothing to watch
+        return
+    st = _state(s)
+    old = st["watches"].get(str(key))
+    if old is not None and not old.done():
+        old.cancel()
+    st["watches"][str(key)] = st["watch"] = s._spawn(_watch_app(s, key, proc, word, closed_body, ready), timer=True)
+
+
+async def _watch_app(s: Any, key: Path, proc: Any, word: str, closed_body: str, ready=None) -> bool:
+    """Blender's _watch for the other apps. An exit that isn't 0 before the app is up: "<App> closed right away",
+    Try again (an exit 0 is a hand-off, like Chrome's second launch opening a tab in the running one). ready (Chrome:
+    its DevTools port answers) is the app's own connection signal: nothing by WATCH_S says "didn't connect", Try
+    again, and a late answer until WATCH_LATE_S says it connected. With no signal, still running at WATCH_S is open.
+    -> True when the app is up."""
+    waited, told, epoch = 0.0, False, getattr(s, "lesson_epoch", None)
+    limit = WATCH_S + WATCH_LATE_S if ready is not None else WATCH_S
+    while waited < limit:
+        await asyncio.sleep(WATCH_POLL_S)
+        waited += WATCH_POLL_S
+        if getattr(s, "lesson_epoch", None) != epoch:
+            return False
+        if ready is not None and await asyncio.to_thread(_answers, ready):
+            if told:
+                await _say(s, f"{word} is connected")
+            return True
+        code = proc.poll() if _exited(proc) else None
+        if code not in (None, 0):
+            log.info("open_in_app: %s exited %s before it was up", word, code)
+            _forget_launch(s, key)
+            await _retry(s, f"{word} closed right away", closed_body)
+            return False
+        if ready is None and code == 0:
+            return True
+        if ready is not None and not told and waited >= WATCH_S:
+            log.info("open_in_app: %s didn't answer within %.0f s", word, WATCH_S)
+            told = True
+            _forget_launch(s, key)
+            await _retry(s, f"{word} didn't connect", f"Quit miyagi's {word} if it's open, then try again.")
+    return ready is None
+
+
+def _answers(ready) -> bool:
+    try:
+        return bool(ready())
+    except Exception:  # noqa: BLE001 - no answer
+        return False
+
+
+def _app_word(s: Any) -> str:
+    """The app the press was for, for the last-resort card."""
+    try:
+        if is_sheet_lesson(s):
+            return app_word(_tool(s))
+        if is_godot_lesson(s):
+            return "Godot"
+        if (fa := file_app(s)) is not None and not is_blender_lesson(s):
+            return FILE_APPS[fa[0]]["label"]
+        if not is_blender_lesson(s) and web_lesson(s) is not None:
+            return "Chrome"
+    except Exception:  # noqa: BLE001
+        pass
+    return LABEL
+
+
 async def act(s: Any, text: str | None = None) -> None:
-    """The setup card's Open in Blender. Every failure is one short card with Try again; nothing raises."""
+    """The setup card's Open in <App>. Every failure is one short card with Try again; nothing raises."""
     try:
         await _act(s, text)
     except Exception:  # never a crash for a button
         log.exception("open_in_app failed")
         try:
-            await _retry(s, LAUNCH_FAILED)
+            await _retry(s, f"Couldn't start {_app_word(s)}. Try again.")
         except Exception:
             log.exception("open_in_app: the failure card failed too")
 
@@ -834,15 +937,8 @@ async def _act_sheet(s: Any) -> None:
         if not await asyncio.to_thread(sheets.new_workbook, path):
             await _retry(s, "Couldn't make the workbook.")
             return
-        ok, proc = _launch(getattr(s, "workspace", None), sheet_open_argv(tool, path))
+        ok, _proc = await _open_or_retry(s, sheet_open_argv(tool, path), word)
         if not ok:
-            await _retry(s, f"Couldn't start {word}")
-            return
-        code = await asyncio.to_thread(_exit_code, proc, OPEN_WAIT_S)
-        if code not in (None, 0):  # `open -a`: no such app, or it wouldn't start
-            log.info("open_in_app: opening %s in %s exited %s", path, word, code)
-            await _retry(s, f"Couldn't open {word}", _short(f"Check {word} is in Applications, then try again.",
-                                                           "Check the app is installed, then try again."))
             return
         st["launched"][str(path)] = _now(s)
         log.info("open_in_app: opened %s in %s", path, word)

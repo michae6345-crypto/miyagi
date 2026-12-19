@@ -923,3 +923,198 @@ def test_excel_that_cannot_open_says_so_with_try_again(rig, monkeypatch):
     run(_press(rig, "excel"))
     note = rig.of("card")[-1]
     assert note["title"] == "Opening budget.xlsx in Excel" and "⌘S" in note["body"]
+
+
+# ------------------------------------------------------------------ every other app ends in a clear state too (Dec 19)
+# Godot, RStudio, Arduino, Unity and Chrome: a launcher that hands off (`open`, xdg-open) is read for its exit code;
+# an app started directly (Unity, Chrome) is watched for an early exit; Chrome's DevTools port is its connection signal.
+
+def _mac(monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+
+
+@pytest.mark.parametrize("tool,file,title,word", [
+    ("rstudio", "hello.R", "Run your first R script", "RStudio"),
+    ("arduino-ide", "Blink.ino", "Blink an LED", "Arduino IDE"),
+])
+def test_file_app_that_cannot_open_says_so_with_try_again(rig, monkeypatch, tool, file, title, word):
+    _mac(monkeypatch)
+    rig.rows["items"] = [app_row(tool)]
+    run(_load(rig, file_graph(file, title)))
+    _starter(rig, FakeProc(code=1))  # `open -a RStudio`: Unable to find application
+    run(_press(rig, tool))
+    card = rig.of("card")[-1]
+    assert card["title"] == f"Couldn't open {word}" and _is_retry(card), card
+    assert all(_words(card[k]) <= O.MAX_WORDS for k in ("title", "body"))
+    assert O._state(rig.s)["launched"] == {}  # Try again opens again, no "give it a moment"
+    _starter(rig, FakeProc(code=0))
+    run(_press(rig, tool))
+    assert rig.of("card")[-1]["title"].startswith("Opening ")
+
+
+def test_godot_that_cannot_open_says_so_with_try_again(rig, monkeypatch):
+    _mac(monkeypatch)
+    rig.rows["items"] = [godot_row()]
+    run(_load(rig, godot_graph()))
+    _starter(rig, FakeProc(code=1))
+    run(_press(rig, "godot"))
+    card = rig.of("card")[-1]
+    assert card["title"] == "Couldn't open Godot" and _is_retry(card), card
+    assert O._state(rig.s)["launched"] == {}
+    _starter(rig, FakeProc(code=0))
+    run(_press(rig, "godot"))
+    assert rig.of("card")[-1]["title"] == "Opening the lesson's project in Godot"
+
+
+def test_godot_and_file_app_make_and_launch_failures_offer_try_again(rig, monkeypatch):
+    from server.checks import godot
+
+    _mac(monkeypatch)
+    rig.rows["items"] = [godot_row()]
+    run(_load(rig, godot_graph()))
+    monkeypatch.setattr(godot, "new_project", lambda folder, title: None)
+    run(_press(rig, "godot"))
+    assert rig.of("card")[-1]["title"] == "Couldn't make the Godot project" and _is_retry(rig.of("card")[-1])
+    monkeypatch.undo()
+    _mac(monkeypatch)
+    rig.fakes.launch_ok = False
+    run(_press(rig, "godot"))
+    assert rig.of("card")[-1]["title"] == "Couldn't start Godot" and _is_retry(rig.of("card")[-1])
+
+
+def test_file_app_that_cannot_make_its_file_offers_try_again(rig, monkeypatch):
+    _mac(monkeypatch)
+    rig.rows["items"] = [app_row("rstudio")]
+    run(_load(rig, file_graph("hello.R", "Run your first R script")))
+    monkeypatch.setattr(Path, "write_text", lambda *a, **k: (_ for _ in ()).throw(OSError("read-only")))
+    run(_press(rig, "rstudio"))
+    card = rig.of("card")[-1]
+    assert card["title"] == "Couldn't make hello.R" and _is_retry(card), card
+    assert rig.fakes.launched == []
+
+
+def _unity(rig, monkeypatch):
+    _mac(monkeypatch)
+    monkeypatch.setattr(O, "unity_editor", lambda *a, **k: "/U/Unity")
+    rig.rows["items"] = [app_row("unity")]
+    run(_load(rig, file_graph("Main.unity", "Your first Unity scene")))
+
+
+def test_unity_that_closes_right_away_says_so(rig, monkeypatch):
+    _unity(rig, monkeypatch)
+    monkeypatch.setattr(O, "WATCH_S", 5.0)
+    proc = FakeProc(code=None)
+    _starter(rig, proc)
+
+    async def go():
+        await rig.s.action("open_in_app", "unity")
+        await rig.settle()
+        # the editor keeps running: the note comes at once, never after a wait on its exit
+        assert rig.of("card")[-1]["title"] == "Opening the project in Unity"
+        proc.code = 3  # no licence, a bad editor install
+        assert await O._state(rig.s)["watch"] is False
+
+    run(go())
+    card = rig.of("card")[-1]
+    assert card["title"] == "Unity closed right away" and _is_retry(card), card
+    assert "Unity Hub" in card["body"] and _words(card["body"]) <= O.MAX_WORDS
+    assert O._state(rig.s)["launched"] == {}
+
+
+def test_unity_that_keeps_running_needs_no_card(rig, monkeypatch):
+    _unity(rig, monkeypatch)
+    monkeypatch.setattr(O, "WATCH_S", 0.05)
+    _starter(rig, FakeProc(code=None))
+
+    async def go():
+        await rig.s.action("open_in_app", "unity")
+        await rig.settle()
+        assert await O._state(rig.s)["watch"] is True  # no connection signal: running is as good as it gets
+
+    run(go())
+    assert rig.of("card")[-1]["title"] == "Opening the project in Unity"
+
+
+def _web(rig, monkeypatch, tmp_path, port):
+    from server.workspace import browser_state
+
+    monkeypatch.setenv("MIYAGI_DOT_DIR", str(tmp_path / "home"))
+    monkeypatch.setattr(browser_state, "chrome_paths", lambda: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"])
+    monkeypatch.setattr(browser_state, "debug_port", lambda: port["value"])
+    rig.rows["items"] = []
+    g = file_graph("index.html", "Build your first web page")
+    g["lesson"]["mode"] = "lesson"
+    run(_load(rig, g))
+
+
+def test_chrome_that_never_answers_says_so_then_connects_late(rig, monkeypatch, tmp_path):
+    port = {"value": None}
+    _web(rig, monkeypatch, tmp_path, port)
+    monkeypatch.setattr(O, "WATCH_S", 0.03)
+    monkeypatch.setattr(O, "WATCH_LATE_S", 5.0)
+    _starter(rig, FakeProc(code=None))
+
+    async def go():
+        await rig.s.action("open_in_app", "chrome")
+        await rig.settle()
+        await asyncio.sleep(0.1)
+        card = rig.of("card")[-1]
+        assert card["title"] == "Chrome didn't connect" and _is_retry(card), card
+        assert _words(card["body"]) <= O.MAX_WORDS
+        port["value"] = 9333
+        assert await O._state(rig.s)["watch"] is True
+
+    run(go())
+    assert rig.of("card")[-1]["title"] == "Chrome is connected"
+
+
+def test_chrome_that_hands_off_to_a_running_one_is_fine(rig, monkeypatch, tmp_path):
+    port = {"value": None}
+    _web(rig, monkeypatch, tmp_path, port)
+    monkeypatch.setattr(O, "WATCH_S", 5.0)
+    proc = FakeProc(code=None)
+    _starter(rig, proc)
+
+    async def go():
+        await rig.s.action("open_in_app", "chrome")
+        await rig.settle()
+        proc.code, port["value"] = 0, 9333  # a second launch on the profile opens a tab in the running one, exits 0
+        assert await O._state(rig.s)["watch"] is True
+
+    run(go())
+    assert rig.of("card")[-1]["title"] == "Opening your page in miyagi's Chrome"
+
+
+def test_chrome_that_closes_right_away_says_so(rig, monkeypatch, tmp_path):
+    _web(rig, monkeypatch, tmp_path, {"value": None})
+    monkeypatch.setattr(O, "WATCH_S", 5.0)
+    _starter(rig, FakeProc(code=21))
+
+    async def go():
+        await rig.s.action("open_in_app", "chrome")
+        await rig.settle()
+        assert await O._state(rig.s)["watch"] is False
+
+    run(go())
+    card = rig.of("card")[-1]
+    assert card["title"] == "Chrome closed right away" and _is_retry(card), card
+
+
+def test_chrome_launch_failure_offers_try_again(rig, monkeypatch, tmp_path):
+    _web(rig, monkeypatch, tmp_path, {"value": None})
+    rig.fakes.launch_ok = False
+    run(_press(rig, "chrome"))
+    card = rig.of("card")[-1]
+    assert card["title"] == "Couldn't start Chrome" and _is_retry(card), card
+
+
+def test_a_crash_in_another_apps_button_names_that_app(rig, monkeypatch):
+    _mac(monkeypatch)
+    rig.rows["items"] = [godot_row()]
+    run(_load(rig, godot_graph()))
+    monkeypatch.setattr(O, "godot_open_argv", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    run(_press(rig, "godot"))
+    card = rig.of("card")[-1]
+    assert card["title"] == "Couldn't start Godot. Try again." and _is_retry(card), card
