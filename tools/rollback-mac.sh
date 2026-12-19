@@ -17,7 +17,7 @@
 #   the app inside         mounted read-only and hidden (-nobrowse): its version is <version> and Gatekeeper accepts it
 #
 # What --yes does:
-#   1. gh release upload mac <the DMG, as Miyagi-Mac.dmg> --clobber
+#   1. gh release upload mac <the DMG, as Miyagi-Mac.dmg> --clobber (and the download mirror, when MIYAGI_MIRROR_BUCKET is set)
 #   2. gh release edit mac --title "miyagi <version>". The update card reads the version from the title, and the
 #      auto-installer refuses a DMG whose app isn't that version, so the title has to match the DMG.
 #   3. reads the release back and checks the asset's sha256.
@@ -172,6 +172,10 @@ mkdir -p "$(dirname "$LOG")"
 echo "$(date '+%Y-%m-%d %H:%M:%S %Z') $REPO $TAG -> $VERSION ($(basename "$DMG"), sha256 $SHA256), was \"$LIVE_TITLE\" ${LIVE_DIGEST:-}" >>"$LOG"
 if [ "$NOW" = "miyagi $VERSION sha256:$SHA256" ]; then
   say "done: \"miyagi $VERSION\" is live, sha256 matches. Logged in $LOG."
+  # The download mirror (app/scripts/mirror-mac.sh) serves the page's link too: point it back as well. Skipped unless
+  # MIYAGI_MIRROR_BUCKET is set; the updater falls back to GitHub, so a failure here is only reported.
+  bash "$(dirname "$0")/../app/scripts/mirror-mac.sh" "$TMP/$ASSET" "$VERSION" stable \
+    || say "warning: the mirror still serves the newer build. Run app/scripts/mirror-mac.sh by hand."
 else
   die "uploaded, but the release reads back as \"$NOW\" (expected \"miyagi $VERSION sha256:$SHA256\"): check it by hand"
 fi
