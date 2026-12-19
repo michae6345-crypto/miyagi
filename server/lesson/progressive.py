@@ -1,6 +1,7 @@
 """Progressive build for long videos (> LONG_VIDEO_S).
 
-One Gemini call can't watch a 2-hour video inside any reasonable cap, so the video is split into
+One Gemini call can't watch a 2-hour video inside any reasonable cap (and one Claude segment call gives a 4-hour
+course only 4-10 steps, MIC-174), so the video is split into
 windows (chapters grouped to ~6-15 min, or fixed windows when there are no chapters). Window 1 is
 built first and handed to the app via on_update(graph, complete=False); the rest are built in
 parallel and appended strictly in time order, so step ids never change once the learner has seen
@@ -193,6 +194,14 @@ async def _build_part(ctx: dict, i: int) -> tuple[list[dict], dict]:
     g, warns, ok, adapt_model = await builder._adapt(d, ctx["goal"], ctx["info"], bad)
     warns += links.strip_bad_urls(g["steps"], await builder._bad_urls(g["steps"], ctx["known_text"], ctx["checked"]))
     return g["steps"], {"draft": d, "graph": g, "warnings": warns, "adapted": ok, "adapt_model": adapt_model}
+
+
+def claude_parts() -> bool:
+    """LESSON_CLAUDE_PARTS=1 (default): a long video on the Claude transcript path (the default engine) is built in
+    parts too, each part from its own transcript slice. MIC-174 (Luke Barousse, Dec 16): his 4-hour SQL course went
+    through one segment call (4-10 steps for the whole video), so whole chapters (data types, installing Postgres)
+    never got a step. 0 restores the one-pass build."""
+    return os.environ.get("LESSON_CLAUDE_PARTS", "1") != "0"
 
 
 def lazy_parts() -> bool:
