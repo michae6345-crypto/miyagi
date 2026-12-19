@@ -11,16 +11,14 @@
  "outline": [
   {
    "step": "s1", "about": "venv, pip install, start Jupyter", "match": "venv|jupyter",
-   "expect": "pass-precision",
-   "finding": "s1's only precision check is venv/bin/activate, so a correct learner goes green right after `python3 -m venv venv` (action 1 of 4), before activate, pip install or Jupyter",
+   "expect": "pass",
    "expect_checks": [
     {"type": "file_exists", "file": "venv/bin/activate"},
     {"type": "screen_contains", "app": "Terminal", "pattern": "Successfully installed .*tensorflow-2\\.15\\.0"}
    ],
    "actions": [
     {"do": "run", "cmd": "python3 -m venv venv", "output": [], "creates": {"venv/bin/activate": "# This file must be used with \"source bin/activate\"\n"}},
-    {"do": "mistake", "note": "starts Jupyter before activating the venv: command not found", "caught": false,
-     "finding": "`zsh: command not found: jupyter` does not fail s1: its one precision row (venv/bin/activate) already passes",
+    {"do": "mistake", "note": "starts Jupyter before activating the venv: command not found",
      "actions": [
      {"do": "run", "cmd": "jupyter notebook", "exit": 127, "output": ["zsh: command not found: jupyter"]}
     ]},
@@ -67,8 +65,7 @@
     {"type": "file_contains", "file": "Untitled.ipynb", "pattern": "layers\\.Dense\\(10, activation='softmax'\\)"}
    ],
    "actions": [
-    {"do": "mistake", "note": "the output layer has no softmax", "caught_by_spec_rows": ["x0"], "caught": false,
-     "finding": "s4's precision check is only models.Sequential, so a model with no softmax passes in precision mode",
+    {"do": "mistake", "note": "the output layer has no softmax", "caught_by_spec_rows": ["x0"],
      "actions": [
      {"do": "cell", "file": "Untitled.ipynb", "source": "model = models.Sequential([\n    layers.Flatten(input_shape=(28, 28, 1)),\n    layers.Dense(128, activation='relu'),\n    layers.Dense(64, activation='relu'),\n    layers.Dense(10)\n])\n", "outputs": []}
     ]},

@@ -406,7 +406,8 @@ class Modules:
                       "command": ctx.command, "runs": ctx.runs, "running": ctx.running,
                       "screen": ctx.screen, "editor": getattr(ctx, "editor", None),
                       "step_started_at": getattr(ctx, "step_started_at", None),
-                      "lesson_started_at": getattr(ctx, "lesson_started_at", None)}
+                      "lesson_started_at": getattr(ctx, "lesson_started_at", None),
+                      "terminal_at_start": getattr(ctx, "terminal_at_start", None)}
         return cls(**{k: v for k, v in candidates.items() if k in params})
 
     def evaluate_gate(self, step: dict, ctx: RunContext, screen: Any = None, precision_mode: bool = False) -> dict:

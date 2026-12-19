@@ -91,6 +91,9 @@ class RunContext:
     # was there before the step, so it is never the file the step saved under a name of its own (_claim_any_names).
     step_started_at: float | None = None
     lesson_started_at: float | None = None
+    # The terminal as it was when the step began ({app: [lines]}, the screen's terminal apps only), when the
+    # orchestrator knows: commands on screen then are earlier steps' (s4's `git commit` is not s5's). None = unknown.
+    terminal_at_start: dict[str, list[str]] | None = None
 
     @property
     def after_segment(self) -> bool:
@@ -3952,11 +3955,159 @@ def evaluate_gate(step: dict, ctx: RunContext | None = None, screen: Any = None,
         return {"passed": False, "via": None, "checks": checks, "precision": prec}
     if step_passed(checks):
         via: Literal["checks", "precision"] | None = "checks"
+    elif precision_mode and step_passed(prec) and (missing := _precision_misses_code(step, ctx, checks)):
+        # the files-only route is for a line OCR misread; a code line the step's checks want that the file doesn't
+        # have either (`return a + b`, `export default Footer`, softmax) is unfinished work, not an OCR miss
+        checks = [*checks, {"checkId": f"{step.get('id', '')}-file-code", "label": "The step's code is in the file",
+                            "status": "fail", "detail": missing}]
+        via = None
+    elif precision_mode and step_passed(prec) and (waiting := _step_command_not_run(step, ctx)):
+        # the files are there, but the terminal on screen shows commands and none is the step's own: the learner is
+        # mid-step (`npm create vite` done, `npm run dev` not yet). Precision is a route past OCR misses, not a
+        # shortcut past the step's command.
+        checks = [*checks, {"checkId": f"{step.get('id', '')}-command", "label": "The step's command ran",
+                            "status": "pending", "detail": waiting}]
+        via = None
     elif precision_mode and step_passed(prec):
         via = "precision"
     else:
         via = None
     return {"passed": via is not None, "via": via, "checks": checks, "precision": prec}
+
+
+_SKIP_DIRS = frozenset({"node_modules", ".git", "venv", ".venv", "__pycache__", "dist", "build", ".next"})
+
+
+def _check_code_files(step: dict, check: dict, root: str) -> list[str]:
+    """The files on disk a VS Code check's code may be in: the check's own ``file``, the step's precision files and
+    its VS Code targets' files, found under the lesson folder (as given, else by name, a few levels down)."""
+    names = [check.get("file")] + [c.get("file") for c in step.get("precision_checks") or []
+                                   if c.get("type") in ("file_contains", "file_exists")]
+    names += [t.get("file") for t in step.get("targets") or [] if t.get("app") == "Code"]
+    out: list[str] = []
+    for n in names:
+        n = str(n or "").strip()
+        if not n or n.startswith("(") or not os.path.splitext(n)[1]:
+            continue
+        p = os.path.join(root, n)
+        if os.path.isfile(p):
+            out.append(p)
+            continue
+        base = os.path.basename(n)
+        for dirpath, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS] if dirpath.count(os.sep) - root.count(os.sep) < 4 else []
+            if base in files:
+                out.append(os.path.join(dirpath, base))
+    return list(dict.fromkeys(out))
+
+
+def _code_in_file(check: dict, path: str) -> bool:
+    """Is a VS Code check's pattern in the file (a notebook: in its cells' source)?"""
+    if path.lower().endswith(".ipynb"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                nb = json.load(f)
+            src = "\n".join("".join(c.get("source") or []) if isinstance(c.get("source"), list) else str(c.get("source") or "")
+                            for c in nb.get("cells") or [] if c.get("cell_type") == "code")
+            return bool(search_screen(str(check.get("pattern") or ""), scan_text(src, FILE_SCAN_CHARS)))
+        except (OSError, ValueError, AttributeError, re.error):
+            return True  # unreadable: nothing to say against the files route
+    return screen_check_on_file(check, path)["status"] == "pass"
+
+
+def _precision_misses_code(step: dict, ctx: RunContext | None, results: list[CheckResult]) -> str | None:
+    """Why the files-only route must not pass: a VS Code code check that failed on screen (not an output check) is
+    not in the step's file on disk either. None when every such row is in a file, or no file for it is on disk."""
+    if ctx is None or not os.path.isabs(str(ctx.workdir or "")):
+        return None
+    failed = {r["checkId"] for r in results if r["status"] != "pass"}
+    for c in step.get("checks") or []:
+        if c.get("type") != "screen_contains" or c.get("app") != "Code" or str(c.get("id")) not in failed \
+                or is_output_check(c) or not c.get("pattern"):
+            continue
+        files = _check_code_files(step, c, str(ctx.workdir))
+        if files and not any(_code_in_file(c, f) for f in files):
+            return f"{c.get('label') or 'the step\'s code'}: not in {os.path.basename(files[0])} yet"
+    return None
+
+
+def _step_terminal_commands(step: dict) -> list[str]:
+    """The step's own terminal commands, in order: its Terminal targets that read as commands, then a shell
+    ``run_command`` (never "Run the cell")."""
+    own = blocks.programs_of(str(step.get("run_command") or ""))
+    cmds = [str(t.get("match")).strip() for t in step.get("targets") or [] if t.get("app") in _TERMINAL_APPS
+            and blocks.is_command(str(t.get("match") or ""), own)]
+    rc = str(step.get("run_command") or "").strip()
+    if rc and not _CELL_ACTION.search(rc) and blocks.is_command(rc, own) and rc not in cmds:
+        cmds.append(rc)
+    return cmds
+
+
+def _start_commands(ctx: RunContext, app: str) -> list[str]:
+    """The commands the terminal showed when the step began, oldest first (none when not known)."""
+    lines = (ctx.terminal_at_start or {}).get(app)
+    if not lines:
+        return []
+    return [blocks.norm(b.command) for b in blocks.parse(list(lines)) if b.command and b.command.strip()]
+
+
+def _since_step_start(bl: list[blocks.Block], ctx: RunContext, app: str) -> int:
+    """Index of the first block in ``bl`` that the terminal did not show when the step began. The newest command on
+    screen then is found again in ``bl`` (the earliest place where every earlier command that both views show agrees:
+    the same command run again in this step, `python3 calculator.py` each step, comes after it), and everything after
+    it is new. 0 (all new) when the start isn't known or isn't on screen any more (cleared, or scrolled away under
+    new output)."""
+    before = _start_commands(ctx, app)
+    if not before:
+        return 0
+    cmds = [(i, blocks.norm(b.command)) for i, b in enumerate(bl) if b.command and b.command.strip()]
+    for j in range(len(cmds)):
+        if cmds[j][1] != before[-1]:
+            continue
+        k = min(j, len(before) - 1)  # how many earlier commands both views show
+        if all(cmds[j - d][1] == before[-1 - d] for d in range(1, k + 1)):
+            return cmds[j][0] + 1
+    return 0
+
+
+def _runs_step_command(segment: str, target: str) -> bool:
+    """blocks.runs, and for a git push / pull / fetch the same remote and branch when both name them (`git push
+    origin main` is not the step's `git push origin update-name`)."""
+    if not blocks.runs(segment, target):
+        return False
+    prog, sub = blocks.program_and_sub(target)
+    return prog != "git" or sub not in blocks._REMOTE_DIRECTED or blocks._same_git_run(target, segment)
+
+
+def _step_command_not_run(step: dict, ctx: RunContext | None) -> str | None:
+    """Why a precision pass must wait: the step names terminal commands, a terminal on screen shows command rows, and
+    none of them (nor the last ``tut run``) is a run of the step's LAST command that didn't fail. None when the step has no command, no
+    terminal is visible, or it shows no command rows (cleared, scrolled away): then nothing contradicts the files."""
+    if ctx is None or ctx.screen is None:
+        return None
+    cmds = _step_terminal_commands(step)
+    if not cmds:
+        return None
+    last = (blocks.segments(cmds[-1]) or [cmds[-1]])[-1]  # `venv && activate && pip install && jupyter notebook`
+
+    def ran(command: str) -> bool:
+        return any(_runs_step_command(s, last) for s in blocks.segments(command))
+
+    if ctx.command and ctx.exit_code in (None, 0) and ran(ctx.command):
+        return None
+    seen = False
+    for app in _TERMINAL_APPS:
+        text = screen_text(ctx.screen, app)
+        if not text:
+            continue
+        bl = blocks.parse(text.split("\n"))
+        if not blocks.has_commands(bl):
+            continue
+        seen = True
+        new = bl[_since_step_start(bl, ctx, app):]  # earlier steps' commands still on screen don't count
+        if any(ran(b.command) and b.failure() is None for b in new if b.command):  # `command not found` isn't a run
+            return None
+    return f"run `{last}` in the terminal" if seen else None
 
 
 def step_passed(results: list[CheckResult]) -> bool:

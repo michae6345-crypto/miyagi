@@ -187,6 +187,7 @@ class World:
     ctx: RunContext = field(default_factory=RunContext)
     run_sources: list[str] = field(default_factory=list)
     latched: dict[str, str | None] = field(default_factory=dict)  # checkId -> the file on screen when it passed
+    terminal_at_start: dict[str, list[str]] | None = None  # the terminal when the step began (RunContext)
 
     # -- files
     def path(self, rel: str) -> Path:
@@ -237,12 +238,15 @@ class World:
     def context(self) -> RunContext:
         return RunContext(workdir=str(self.root), command=self.ctx.command, exit_code=self.ctx.exit_code,
                           output_tail=list(self.ctx.output_tail), metrics=copy.deepcopy(self.ctx.metrics),
-                          running=self.ctx.running, screen=self.observation(), segment_done=True)
+                          running=self.ctx.running, screen=self.observation(), segment_done=True,
+                          terminal_at_start=self.terminal_at_start)
 
     def new_step(self) -> None:
         """The orchestrator grades each step on its own runs: the last run and its metrics start empty."""
         self.ctx = RunContext()
         self.latched = {}
+        term = self.terminal_lines()  # what the earlier steps left in the terminal, as the session snapshots it
+        self.terminal_at_start = {"Terminal": term} if term else None
 
 
 def _render_notebook(text: str) -> list[str]:

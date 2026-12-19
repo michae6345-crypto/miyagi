@@ -17,8 +17,7 @@
     {"type": "screen_contains", "app": "Code", "pattern": "print\\(add\\(2, 3\\)\\)"}
    ],
    "actions": [
-    {"do": "mistake", "note": "add() returns a - b (copied the wrong operator)", "caught_by_spec_rows": ["x0"], "caught": false,
-     "finding": "s1's precision_checks (def add, print(add(2, 3))) pass with return a - b, so precision mode passes the step; only s1c2 (a screen check) looks at the operator",
+    {"do": "mistake", "note": "add() returns a - b (copied the wrong operator)", "caught_by_spec_rows": ["x0"],
      "actions": [
      {"do": "insert", "file": "calculator.py", "after": "# Step 1", "text": "def add(a, b):\n    return a - b\n\nprint(add(2, 3))"}
     ]},

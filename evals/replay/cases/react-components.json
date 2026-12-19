@@ -11,8 +11,7 @@
  "outline": [
   {
    "step": "s1", "about": "scaffold a Vite React app and start the dev server", "match": "vite",
-   "expect": "pass-precision",
-   "finding": "s1's only precision check is my-react-app/package.json, so a correct learner goes green right after `npm create vite@latest` (action 1 of 3), before the dev server runs",
+   "expect": "pass",
    "expect_checks": [
     {"type": "file_exists", "file": "my-react-app/package.json"},
     {"type": "screen_contains", "app": "Terminal", "pattern": "Local:\\s+http://localhost:5173/"}
@@ -96,8 +95,7 @@
     {"type": "file_contains", "file": "my-react-app/src/Footer.jsx", "pattern": "^export default Footer"}
    ],
    "actions": [
-    {"do": "mistake", "note": "forgets export default Footer", "caught_by_spec_rows": ["x1"], "caught": false,
-     "finding": "s5's only precision check is that Footer.jsx exists, so precision mode passes it without the export (App's import then fails)",
+    {"do": "mistake", "note": "forgets export default Footer", "caught_by_spec_rows": ["x1"],
      "actions": [
      {"do": "write", "file": "my-react-app/src/Footer.jsx", "text": "function Footer() {\n  return (\n    <footer>\n      <p>&copy; Your website name</p>\n    </footer>\n  );\n}\n"}
     ]},

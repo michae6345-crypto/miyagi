@@ -2123,7 +2123,19 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         return RunContext(workdir=self.workdir, last_run=last, runs=list(self.step_runs),
                           screen=self._screen_lines(),
                           editor="Code" if self.lesson_mode and not self.notebook_lesson else None,
-                          step_started_at=step_t0, lesson_started_at=lesson_t0)
+                          step_started_at=step_t0, lesson_started_at=lesson_t0,
+                          terminal_at_start=getattr(self, "_term_lines_at_start", None))
+
+    TERMINAL_APPS = ("Terminal", "iTerm2")
+
+    def _terminal_snapshot(self) -> dict | None:
+        """The terminal apps' lines on screen now ({app: [lines]}), None when no terminal is on screen."""
+        try:
+            lines = self._screen_lines() or {}
+        except Exception:  # noqa: BLE001
+            return None
+        snap = {a: list(lines[a]) for a in self.TERMINAL_APPS if lines.get(a)}
+        return snap or None
 
     def _screen_lines(self) -> dict | None:
         if self.screen is None:
@@ -4145,6 +4157,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self.idx = idx
         self.phase = "active"
         self._reset_step_state()
+        self._term_lines_at_start = self._terminal_snapshot()  # what earlier steps left on screen (server.checks)
         entered = getattr(self, "_entered_steps", set())
         self._step_first_visit, self._entered_steps = idx not in entered, entered | {idx}
         if idx > 0 and self.awaiting_start:  # the app closes the sheet when the first step isn't step 1 (store.ts):
@@ -4977,6 +4990,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
 
         snap = RunContext(workdir=ctx.workdir, runs=[_run_copy(r) for r in ctx.runs], editor=ctx.editor,
                           step_started_at=ctx.step_started_at, lesson_started_at=ctx.lesson_started_at,
+                          terminal_at_start=getattr(ctx, "terminal_at_start", None),
                           screen={k: list(v) if isinstance(v, list) else v for k, v in ctx.screen.items()}
                           if isinstance(ctx.screen, dict) else ctx.screen)
         if ctx.last_run is not None:  # the same run as in runs (a `tut run` may be the last one there or not)
