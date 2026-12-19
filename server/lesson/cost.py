@@ -34,6 +34,8 @@ from typing import Any, Callable
 log = logging.getLogger("server.lesson.cost")
 
 _counter: contextvars.ContextVar = contextvars.ContextVar("lesson_cost", default=None)
+# attributed(): every call in this context goes under one source, whatever its builder or caller names
+_attributed: contextvars.ContextVar = contextvars.ContextVar("cost_source", default=None)
 
 # ---------------------------------------------------------------------------------------------- prices
 
@@ -149,9 +151,20 @@ def emit_event(name: str, props: dict | None = None) -> None:
 def start(source: str = "lesson") -> dict:
     """A fresh build counter in this context. `source` tags its calls in the session tally's `by_source`
     ("lesson" for the learner's own build, "prebuild" for a speculative one)."""
-    c = {"gemini_calls": 0, "claude_calls": 0, "cost_usd": 0.0, "source": source}
+    c = {"gemini_calls": 0, "claude_calls": 0, "cost_usd": 0.0, "source": _attributed.get() or source}
     _counter.set(c)
     return c
+
+
+@contextlib.contextmanager
+def attributed(source: str):
+    """Every call in this context (the asyncio tasks and to_thread calls it starts too) lands under by_source `source`,
+    also a build that start()s its own "lesson" counter. MIC-197: the setup prepare's build is not the live lesson's."""
+    tok = _attributed.set(source)
+    try:
+        yield
+    finally:
+        _attributed.reset(tok)
 
 
 def current() -> dict | None:
@@ -188,7 +201,7 @@ def add_tokens(model: str, input_tokens: int | None, output_tokens: int | None, 
     c = _counter.get()
     if c is not None:
         _add(c, model, inp, out, cr, cw, dollars)
-    source = source or (c or {}).get("source") or "lesson"
+    source = _attributed.get() or source or (c or {}).get("source") or "lesson"
     with _lock:
         _add(_session, model, inp, out, cr, cw, dollars)
         _session.setdefault("by_source", {}).setdefault(source, 0.0)

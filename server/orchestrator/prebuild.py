@@ -15,13 +15,16 @@ Rules:
   - one prepare at a time; a new goal (the learner changed an answer) cancels the old one
   - one build per goal: a goal already saved (also after a relaunch) or already failed in this run is never rebuilt
   - a real start wins: `learn` of the same goal waits for the prepare (main.Engine._start_prepared) instead of
-    building it twice; a start that builds something else cancels it; a library / review / curated start (no model
-    build) leaves it running
+    building it twice; a start that builds something else cancels it; a library / review / curated start or a video
+    search (no model build) leaves it running
+  - a prepare of the goal the session is already building starts nothing: it follows that build (follow())
+  - its model calls go under the session tally's by_source "prebuild", never the live lesson's "lesson"
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 from collections.abc import Awaitable, Callable
@@ -51,6 +54,14 @@ def is_prepare(raw: Any) -> bool:
             and raw["payload"].get("prepare") is True)
 
 
+def _cost_as_prebuild() -> contextlib.AbstractContextManager:
+    try:
+        from server.lesson import cost
+    except Exception:  # noqa: BLE001 - no lesson package: nothing is tallied anyway
+        return contextlib.nullcontext()
+    return cost.attributed("prebuild")
+
+
 class Prebuilder:
     """emit(state: dict) sends `prepared`; build(goal, folder) is build_text_lesson; folder(goal) makes the lesson
     folder (blocking, may call Claude for starter files); saved(goal, folder | None) is the saved lesson's id or None
@@ -65,6 +76,8 @@ class Prebuilder:
         self._query = ""  # its goal as the app sent it (prepared.query echoes it)
         self._ready: dict[str, str] = {}  # norm(goal) -> library id, this engine run
         self._failed: set[str] = set()
+        self._follow: asyncio.Task | None = None  # follow(): the session's own build of a prepared goal
+        self._follow_goal: str | None = None
 
     async def _say(self, query: str, state: str, lid: str | None = None) -> None:
         try:
@@ -108,8 +121,9 @@ class Prebuilder:
     async def _run(self, query: str, n: str) -> None:
         lid: str | None = None
         try:
-            folder = await asyncio.to_thread(self._folder, query)
-            await self._build(query, folder)
+            with _cost_as_prebuild():  # the session tally is the live lesson's: this spend is by_source "prebuild"
+                folder = await asyncio.to_thread(self._folder, query)
+                await self._build(query, folder)
             lid = await asyncio.to_thread(self._saved, query, folder)
         except asyncio.CancelledError:
             raise
@@ -122,6 +136,31 @@ class Prebuilder:
         else:
             self._failed.add(n)
             await self._say(query, "failed")
+
+    async def follow(self, query: str, build: asyncio.Future | None) -> None:
+        """The session is building `query` itself (its Start came first): no second build. Says building, then ready
+        once that build saved it (else failed, not remembered: a later prepare may still build it)."""
+        query = clip_topic(query or "").strip()
+        n = norm(query)
+        if not n or build is None:
+            return
+        if n in self._ready:
+            await self._say(query, "ready", self._ready[n])
+            return
+        await self._say(query, "building")
+        if self.running(query) is not None:
+            return  # the session's build is the wait for this prepare (main._start_prepared): it says ready itself
+        if self._follow is not None and not self._follow.done() and self._follow_goal == n:
+            return  # already following it
+
+        async def wait() -> None:
+            await asyncio.wait({build})  # never cancels or raises from the session's build
+            lid = await asyncio.to_thread(self._saved, query, None)
+            if lid:
+                self._ready[n] = lid
+            await self._say(query, "ready" if lid else "failed", lid)
+
+        self._follow, self._follow_goal = asyncio.ensure_future(wait()), n
 
     async def yield_to(self, goal: str | None) -> None:
         """A real start that builds `goal` (None: something else, a video or a link): a prepare of another goal stops
@@ -137,6 +176,9 @@ class Prebuilder:
             await self._say(q, "failed")
 
     async def cancel(self) -> None:
+        if (f := self._follow) is not None and not f.done():
+            f.cancel()  # only the wait: the session's build is the learner's
+        self._follow = self._follow_goal = None
         t, self._task, self._goal = self._task, None, None
         if t is None or t.done():
             return

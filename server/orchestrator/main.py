@@ -1271,10 +1271,11 @@ class Engine:
 
     @staticmethod
     def _learn_builds(query: str, mode: str | None) -> bool:
-        """A learn that makes a model build: not the Demo, not a curated "Just teach me" (both load with no build)."""
-        if stage.wanted(mode):
+        """A learn that makes a model build: a "Just teach me" that is not curated. Not the Demo or a curated one (both
+        load with no build), and not a video search: that builds only on a pick (build_lesson / learn_url)."""
+        if stage.wanted(mode) or mode != "lesson":
             return False
-        return not (mode == "lesson" and curated_mod.lesson_for(query) is not None)
+        return curated_mod.lesson_for(query) is None
 
     async def _start_prepared(self, query: str, mode: str | None) -> bool:
         """Start lesson for a goal still being prepared: wait for that build (Home-Building's progress meanwhile)
@@ -1786,6 +1787,11 @@ class Engine:
         s = self.session
         log_received(msg.type, p)
         if msg.type == "learn" and getattr(p, "prepare", None) is True:  # MIC-197: build it, start nothing
+            if s.building() and prebuild_mod.norm(s.query) == prebuild_mod.norm(p.query):
+                # the learner already started this goal (Start inside the settle window, or a re-sent prepare): the
+                # same folder, so a second build would double the cost and race its scaffold. Follow that one instead
+                await self.prebuild.follow(p.query, s._build_task)
+                return
             await self.prebuild.request(p.query)
             return
         if msg.type in LEARNER_ASKS or msg.type == "action" and getattr(p, "kind", None) in LEARNER_ASK_ACTIONS:
@@ -1833,7 +1839,7 @@ class Engine:
             if await self._start_prepared(p.query, mode):
                 return
             if self._learn_builds(p.query, mode):  # one build at a time: the learner's start wins over a prepare
-                await self.prebuild.yield_to(p.query if mode == "lesson" else None)
+                await self.prebuild.yield_to(p.query)
             await s.learn(p.query, mode)
         elif msg.type == "learn_url":
             await self.plan_lesson(getattr(p, "plan", None))

@@ -316,3 +316,88 @@ def test_saved_lesson_finds_the_cache_file_a_build_of_that_folder_wrote(tmp_path
     (tmp_path / "cache").mkdir()
     (tmp_path / "cache" / f"{key}.json").write_text("{}")
     assert textlesson.saved_lesson("intro to  Python", str(folder)) == key
+
+
+def test_a_prepare_of_the_goal_the_session_is_building_starts_no_second_build(quiet_env, monkeypatch):  # noqa: F811
+    """Start pressed inside the settle window (or a prepare re-sent after a start): the session's own build of that
+    goal is running in the same folder. The prepare says building, never builds it again, and says ready once the
+    session's build saved it."""
+    async def go():
+        gate = asyncio.Event()
+        _, eng, model, sent = _prep_engine(monkeypatch, gate)
+        start = asyncio.ensure_future(eng.dispatch(START))
+        await _until_true(lambda: model)
+        await eng.dispatch(PREP)
+        running = eng.prebuild._task is not None and not eng.prebuild._task.done()
+        gate.set()
+        await asyncio.wait_for(start, 10)
+        await eng.session.drain()
+        await _until_true(lambda: any(p["prepared"]["state"] != "building"
+                                      for t, p in sent if t == "library" and "prepared" in p))
+        return model, running, [p["prepared"] for t, p in sent if t == "library" and "prepared" in p]
+
+    model, running, prepared = asyncio.run(go())
+    assert model == ["Intro to Python"] and not running
+    assert [p["state"] for p in prepared] == ["building", "ready"] and prepared[-1]["id"]
+
+
+def test_a_video_search_does_not_stop_the_prepare(quiet_env, monkeypatch):  # noqa: F811
+    """A search on Home is not a build until a pick (build_lesson), so "Ready for you" keeps building."""
+    async def go():
+        gate = asyncio.Event()
+        _, eng, model, sent = _prep_engine(monkeypatch, gate)
+
+        async def no_search(*_a, **_k):
+            return None
+
+        monkeypatch.setattr(eng.session, "learn", no_search)
+        await eng.dispatch(PREP)
+        await asyncio.sleep(0.01)
+        await eng.dispatch({"type": "learn", "payload": {"query": "python decorators"}})
+        await eng.dispatch({"type": "learn", "payload": {"query": "python decorators", "mode": "video"}})
+        kept = eng.prebuild.running("Intro to Python") is not None
+        gate.set()
+        await _settle(eng.prebuild)
+        return kept, [p["prepared"]["state"] for t, p in sent if t == "library" and "prepared" in p]
+
+    kept, states = asyncio.run(go())
+    assert kept and states == ["building", "ready"]
+
+
+def test_a_prepares_model_calls_are_tallied_as_prebuild_not_the_live_lesson():
+    """The process-wide session tally is the live lesson's cost: a prepare's build (and its starter files) go under
+    by_source "prebuild", as the speculative video prebuild's do."""
+    from server.lesson import cost
+
+    def folder(goal: str) -> str:
+        cost.add_tokens("claude-haiku-5-5", 1000, 100, source="workspace")  # starter files (scaffold names a source)
+        return "/tmp/x"
+
+    async def build(goal: str, at: str) -> dict:
+        counter = cost.start()  # build_text_lesson's own counter: "lesson" by default
+        cost.add_tokens("claude-sonnet-5-5", 1000, 100)
+        assert counter["source"] == "prebuild"
+        return {}
+
+    async def emit(_st: dict) -> None:
+        return None
+
+    async def go():
+        pb = prebuild.Prebuilder(emit, build, folder, lambda g, at: "text-x" if at else None, lambda g: False)
+        await pb.request("Intro to Python")
+        await _settle(pb)
+        cost.add_tokens("claude-haiku-5-5", 10, 10, source="coach")  # the live lesson's own call, after: untouched
+
+    cost.session_end("test")
+    asyncio.run(go())
+    by = cost.session_end("test")["by_source"]
+    assert set(by) == {"prebuild", "coach"} and by["prebuild"] > 0
+
+
+async def _until_true(pred, timeout: float = 5.0) -> None:
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while not pred():
+        if loop.time() > end:
+            raise AssertionError("timed out")
+        await asyncio.sleep(0.01)
