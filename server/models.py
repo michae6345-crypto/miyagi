@@ -13,7 +13,8 @@ still works:
   diagrams       DIAGRAMS_MODEL
   workspace.*    WORKSPACE_CLAUDE_MODEL (scaffold), WORKSPACE_REQ_MODEL (requirements)
   finder         FINDER_CLAUDE_MODEL
-  screen.*       TUT_SCREEN_COACH_MODEL, TUT_SCREEN_QUICK_MODEL, MIYAGI_VISION_MODEL (target picks)
+  screen.*       TUT_SCREEN_COACH_MODEL, TUT_SCREEN_QUICK_MODEL, MIYAGI_VISION_MODEL (target picks),
+                 MIYAGI_VISION_POINT_MODEL (vision pointing without Accessibility)
   scene          MIYAGI_SCENE_MODEL
   preflight      PREFLIGHT_MODEL
 
@@ -77,6 +78,7 @@ ROUTES: dict[str, Route] = {
     "screen.coach": Route(SONNET, ("TUT_SCREEN_COACH_MODEL",)),   # "what is on my screen?" answers
     "screen.quick": Route(HAIKU, ("TUT_SCREEN_QUICK_MODEL",)),    # where-is-it picks
     "screen.target": Route(HAIKU, ("MIYAGI_VISION_MODEL",)),
+    "screen.point": Route(HAIKU, ("MIYAGI_VISION_POINT_MODEL", "MIYAGI_VISION_MODEL")),  # AX off: a box from pixels
     # builders
     "diagrams": Route(SONNET, ("DIAGRAMS_MODEL",)),               # steadier than Haiku for the drawing JSON
     "workspace.scaffold": Route(SONNET, ("WORKSPACE_CLAUDE_MODEL",)),

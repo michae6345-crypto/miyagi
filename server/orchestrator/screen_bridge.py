@@ -275,6 +275,34 @@ class ScreenBridge:
             log.exception("fresh read failed")
             return None
 
+    def frame(self, max_age: float = 1.0) -> tuple[Any, Any]:
+        """(PIL picture with the overlay blacked out, the observation OCR'd from that same frame), at most max_age s
+        old (a new capture otherwise), or (None, None): paused, capture down, no reader. Blocking: call it in a thread.
+        For vision pointing (server.screen.vision_point), whose box must be read on the picture its OCR came from."""
+        if self.reader is None or self.paused or self._capture_down() or not hasattr(self.reader, "latest_frame"):
+            return None, None
+        try:
+            if self.fresh(max_age) is None:
+                return None, None
+            pil, obs = self.reader.latest_frame()
+        except Exception:  # noqa: BLE001
+            log.exception("frame read failed")
+            return None, None
+        if pil is None or obs is None or time.time() - float(getattr(obs, "t", 0) or 0) > max_age:
+            return None, None
+        return pil, obs
+
+    def ax_off(self) -> bool:
+        """Accessibility is not usable for the engine now (revoked, never granted, or no AX binding)."""
+        if self.down_reason(include_ax=True) == "no_accessibility":
+            return True
+        try:
+            from server.screen import app_target
+
+            return not app_target.ax_usable()
+        except Exception:  # noqa: BLE001
+            return True
+
     def locate(self, match: str, app: str | None = None) -> dict | None:
         """-> {rect:{x,y,w,h}, app, matched} or None."""
         if self.reader is None or self.paused or not match or self._capture_down():
@@ -555,6 +583,14 @@ class FakeScreen:
 
     def screenshot(self) -> Any:
         return None
+
+    def frame(self, max_age: float = 1.0) -> tuple[Any, Any]:
+        """tests: `.frame_pair` = (picture, observation) for vision pointing; (None, None) by default."""
+        return getattr(self, "frame_pair", (None, None))
+
+    def ax_off(self) -> bool:
+        """tests: `.ax_down` (Accessibility revoked / never granted)."""
+        return bool(self.ax_down)
 
     def ask_frame(self, display_id: int | None = None, region: dict | None = None) -> tuple[Any, Any]:
         """tests: `.ask` = (observation, picture) for circle to ask; `.ask_error` is raised instead when set;
