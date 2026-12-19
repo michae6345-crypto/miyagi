@@ -83,7 +83,14 @@ export function statusLine(row: Row): string {
   return row.detail.replace(/^(Not yet|Watching)\. /, '')
 }
 
-/** The companion can be skipped only when VS Code itself isn't on this computer (Not sure yet already offers Continue). */
+/**
+ * The companion can be skipped when VS Code itself isn't on this computer, or when its install failed or never
+ * connected (MIC-172: setup must never dead-end on it). Not sure yet already offers Continue.
+ */
 export function canSkip(row: Row): boolean {
-  return row.id === 'companion' && row.state !== 'passed' && row.action?.id === 'get-vscode'
+  // Accessibility (MIC-171): only for pointing at buttons. A lesson runs without it (the recovery card's "Keep going
+  // without pointing"), and macOS 27.3 moved control of other apps to a new setting a first-time learner may not find:
+  // setup never dead-ends on it. Not while only a restart is left (that row's own button finishes it).
+  if (row.id === 'accessibility') return row.state !== 'passed' && row.state !== 'unknown' && !row.restart
+  return row.id === 'companion' && row.state !== 'passed' && (row.action?.id === 'get-vscode' || row.skippable === true)
 }

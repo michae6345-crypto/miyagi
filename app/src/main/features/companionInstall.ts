@@ -75,6 +75,9 @@ export function findBundledVsix(dir: string, fs: Fs): string | undefined {
   }
 }
 
+/** How long VS Code gets to finish starting before the second try (MIC-172). */
+export const OPEN_EDITOR_SETTLE_MS = 5_000
+
 export type InstallReply = { ok: boolean; reason?: 'no-vsix' | 'no-vscode' | 'failed' }
 
 /**
@@ -87,7 +90,16 @@ export function createCompanionInstaller(d: {
   /** Runs one CLI call with this CLI. */
   run: (cli: CodeCli, args: string[], timeoutMs: number) => Promise<boolean>
   broadcast: (state: 'installing' | 'done' | 'failed') => void
+  /**
+   * MIC-172 (Luke, Dec 16): the CLI can fail while VS Code has never been opened or isn't running, and the learner's
+   * own fix was to open VS Code and click again. On a failed companion install, open VS Code (true = it opened),
+   * wait `settleMs`, and try once more. Left out: no retry.
+   */
+  openEditor?: () => Promise<boolean>
+  settleMs?: number
+  wait?: (ms: number) => Promise<void>
 }): () => InstallReply | Promise<InstallReply> {
+  const wait = d.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   let installing: Promise<InstallReply> | undefined
   return () => {
     if (installing) return installing
@@ -98,10 +110,17 @@ export function createCompanionInstaller(d: {
     d.broadcast('installing')
     installing = (async (): Promise<InstallReply> => {
       let ok = false
-      try {
-        ok = (await installCompanionExtensions((args, ms) => d.run(cli, args, ms), { vsix })).ok
-      } catch {
-        ok = false
+      const once = async (): Promise<boolean> => {
+        try {
+          return (await installCompanionExtensions((args, ms) => d.run(cli, args, ms), { vsix })).ok
+        } catch {
+          return false
+        }
+      }
+      ok = await once()
+      if (!ok && d.openEditor && (await d.openEditor().catch(() => false))) {
+        await wait(d.settleMs ?? OPEN_EDITOR_SETTLE_MS)
+        ok = await once()
       }
       d.broadcast(ok ? 'done' : 'failed')
       return ok ? { ok: true } : { ok: false, reason: 'failed' }

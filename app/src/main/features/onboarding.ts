@@ -130,6 +130,17 @@ function run(cli: CodeCli, args: string[], timeoutMs: number): Promise<boolean> 
   })
 }
 
+/**
+ * Opens VS Code (macOS, by bundle id) for the companion's second try (MIC-172). true = it opened. Windows: no retry
+ * yet (Code.exe would need its own launch path), so false.
+ */
+function openVsCode(): Promise<boolean> {
+  if (process.platform !== 'darwin') return Promise.resolve(false)
+  return new Promise((resolve) => {
+    execFile('/usr/bin/open', ['-g', '-b', 'com.microsoft.VSCode'], { timeout: 15_000 }, (err) => resolve(!err))
+  })
+}
+
 export default defineMainFeature({
   id: 'onboarding',
   setup(ctx) {
@@ -425,6 +436,11 @@ export default defineMainFeature({
       return out === 'granted' || (kind === 'screen' && out === 'asked')
     })
 
+    // Was this kind's one macOS prompt of this launch already used? The renderer asks before the click's prompt: on the
+    // first ask macOS shows its own dialog (with its own "Open System Settings"), so miyagi doesn't open the pane on top
+    // of it (Luke, Dec 16: "the number of approvals is a lot"). Read-only, never prompts.
+    ctx.handle('onboarding:asked', (kind: unknown) => (kind === 'screen' || kind === 'accessibility' ? prompts.asked(kind) : true))
+
     ctx.handle('onboarding:relaunch', () => {
       // A dev copy (npm run dev) can't app.relaunch(): electron-vite owns the process. It never starts another miyagi
       // either (it used to `open -n ~/Applications/miyagi.app`, a second copy that fought this one): restart by hand.
@@ -440,7 +456,7 @@ export default defineMainFeature({
     // One install path, shared with localEngine's quiet update (companionInstall.ts).
     ctx.handle(
       'onboarding:install-companion',
-      createCompanionInstaller({ findCli: codeCli, findVsix: bundledVsix, run, broadcast: (state) => ctx.broadcast('onboarding:companion', { state }) })
+      createCompanionInstaller({ findCli: codeCli, findVsix: bundledVsix, run, openEditor: openVsCode, broadcast: (state) => ctx.broadcast('onboarding:companion', { state }) })
     )
   }
 })
