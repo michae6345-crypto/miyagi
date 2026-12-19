@@ -48,12 +48,13 @@ import {
   updatesLine,
   type HostFacts
 } from '../src/renderer/src/features/updates/install'
-import type { UpdateView } from '../src/renderer/src/features/updates/manifest'
+import { MIRROR_ON, mirrorInstaller, type UpdateView } from '../src/renderer/src/features/updates/manifest'
 import { trays } from './fakes/electron'
 import { until } from './harness'
 
 const API = 'https://api.github.com/repos/adrian-erlikhman/miyagi/releases/tags/mac'
 const DMG_URL = 'https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg'
+const MIRROR_URL = (v: string): string => `https://downloads.miyagi.study/mac/${v}/Miyagi-Mac.dmg`
 const tick = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length
 
@@ -251,6 +252,8 @@ type Opts = {
   dmgStatus?: number
   digest?: string
   contentLength?: string
+  /** The mirror: 'ok' serves the same dmg, 'tampered' other bytes, a number that HTTP status, 'down' no route. */
+  mirror?: 'ok' | 'tampered' | 'down' | number
 }
 
 /** A fake miyagi.app: Info.plist (as JSON, what the fake plutil prints) and the engine folder. */
@@ -358,6 +361,11 @@ function makeApp(o: Opts = {}): App {
         { status: 200 }
       )
     }
+    if (url === MIRROR_URL(release)) {
+      if (o.mirror === 'ok') return new Response(dmg, { status: 200 })
+      if (o.mirror === 'tampered') return new Response('not the real disk image', { status: 200 })
+      if (typeof o.mirror === 'number') return new Response('gone', { status: o.mirror })
+    }
     if (url === DMG_URL) return new Response(o.dmgStatus && o.dmgStatus >= 400 ? 'gone' : dmg, { status: o.dmgStatus ?? 200, headers: o.contentLength ? { 'content-length': o.contentLength } : {} })
     throw new TypeError(`offline test: no route to ${url}`)
   }) as unknown as typeof fetch
@@ -381,7 +389,8 @@ function makeApp(o: Opts = {}): App {
     writable: () => o.writable ?? true,
     offlineSafe: () => offline,
     resumeMs: 0,
-    restartMs: 0
+    restartMs: 0,
+    mirror: (v) => (o.mirror === undefined ? undefined : MIRROR_URL(v))
   })
   return {
     root,
@@ -962,5 +971,44 @@ describe('locate (host.ts)', () => {
     assert.ok(!linked.allowed.includes(real))
     const direct = locate(join(real, 'Contents', 'MacOS', 'miyagi'), [real])
     assert.deepEqual(direct, { bundle: real, allowed: [real], writable: true })
+  })
+})
+
+describe('the download mirror (MIC-175)', () => {
+  test('the URL: versioned, this platform\'s asset, nothing odd let through', () => {
+    assert.equal(mirrorInstaller('0.1.3367', 'mac'), 'https://downloads.miyagi.study/mac/0.1.3367/Miyagi-Mac.dmg')
+    assert.equal(mirrorInstaller('0.2.0', 'windows'), 'https://downloads.miyagi.study/windows/0.2.0/Miyagi-Windows-Setup.exe')
+    for (const bad of ['', 'mac', '0.2', '0.2.0/../x', '0.2.0?x', '../0.2.0', 7, undefined]) assert.equal(mirrorInstaller(bad, 'mac'), undefined, String(bad))
+    assert.equal(mirrorInstaller('0.2.0', 'mac', 'http://downloads.miyagi.study'), undefined, 'https only')
+    assert.equal(MIRROR_ON, false, 'off until downloads.miyagi.study is live')
+  })
+
+  test('the mirror serves it: GitHub is never asked for the dmg', async () => {
+    const a = makeApp({ mirror: 'ok' })
+    await toReady(a)
+    assert.deepEqual(a.fetched, [API, MIRROR_URL('0.2.0')])
+  })
+
+  for (const [name, mirror] of [
+    ['the mirror is down', 'down'],
+    ['the mirror has no copy (404)', 404],
+    ['the mirror errors (503)', 503],
+    ['the mirror serves other bytes (the hash fails)', 'tampered']
+  ] as const) {
+    test(`${name}: GitHub instead, still ready`, async () => {
+      const a = makeApp({ mirror })
+      await toReady(a)
+      assert.equal(a.fetched[0], API)
+      assert.equal(a.fetched.at(-1), DMG_URL)
+      assert.ok(a.fetched.includes(MIRROR_URL('0.2.0')))
+      assert.deepEqual(readdirSync(join(a.userData, 'updates', '0.2.0')), ['miyagi.app'], 'nothing from the mirror is left')
+    })
+  }
+
+  test('no sha256 from GitHub: the mirror is not used', async () => {
+    const a = makeApp({ mirror: 'ok', digest: '' })
+    await a.invoke('updates:check')
+    await until(() => a.fetched.length >= 2)
+    assert.equal(a.fetched.includes(MIRROR_URL('0.2.0')), false)
   })
 })

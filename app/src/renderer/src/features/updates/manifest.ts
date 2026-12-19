@@ -105,6 +105,24 @@ export function officialInstaller(raw: unknown, os: UpdateOs): { tag: string; as
 
 export const isOfficialInstaller = (raw: unknown, os: UpdateOs): boolean => !!officialInstaller(raw, os)
 
+/**
+ * The download mirror (MIC-175, MIC-180): the same DMG, copied there by ship-mac.sh, on a host that doesn't stall the
+ * way GitHub's release servers did for a tester on Dec 16. Off until the host is live (flip MIRROR_ON in its own PR).
+ * It only ever adds a first try: the updater uses it when the release's sha256 came from GitHub, so a mirror can't
+ * serve a file the updater would keep, and any failure falls back to the official URL above.
+ */
+export const MIRROR_ON = false
+export const MIRROR_ORIGIN = 'https://downloads.miyagi.study'
+const MIRROR_VERSION_RE = /^\d{1,6}\.\d{1,6}\.\d{1,9}(?:-[0-9A-Za-z.]{1,64})?$/
+
+/** The mirror's immutable, versioned copy of this platform's installer: <origin>/mac/<version>/Miyagi-Mac.dmg. */
+export function mirrorInstaller(version: unknown, os: UpdateOs, origin: string = MIRROR_ORIGIN): string | undefined {
+  if (typeof version !== 'string' || !MIRROR_VERSION_RE.test(version)) return undefined
+  const asset = OFFICIAL_ASSETS[os][0]
+  if (!asset || !/^https:\/\/[a-z0-9.-]+$/.test(origin)) return undefined
+  return `${origin}/${os}/${version}/${asset}`
+}
+
 export const CHECK_EVERY_MS = 6 * 60 * 60_000
 export const SNOOZE_MS = 24 * 60 * 60_000
 export const MAX_NOTES = 6
