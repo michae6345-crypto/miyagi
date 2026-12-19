@@ -75,7 +75,7 @@ import { join } from 'node:path'
 import { LOGIN_ENABLED } from '../../common/flags'
 import { color } from '../../renderer/src/core/theme'
 import { defineMainFeature } from '../context'
-import { setGatePart } from '../gate'
+import { gateView, setGatePart } from '../gate'
 import { offlineSafe } from '../offlineSafe'
 import { ageStepCleared, onAgeChange } from './agegate'
 import { supabaseConfig } from '../publicConfig'
@@ -220,6 +220,12 @@ const NOT_ALLOWED = "This Google account isn't allowed yet. Ask to be added as a
 export const CANCELLED_MESSAGE = 'Sign-in was cancelled in the browser. Try again.'
 const ADMIN_BLOCKED = 'Your school or work account blocks this sign-in. Use a personal Google account, or continue without an account.'
 /** The 5-minute wait ran out with nothing back from the browser (a closed tab, a Google page that never redirected). */
+/** Supabase can't be reached before the browser opens (offline, a captive portal, the project down). */
+export const OFFLINE_MESSAGE = "miyagi can't reach the sign-in server. Check your internet connection, or continue without an account."
+/** The system browser didn't open (no default browser, or macOS refused). */
+export const BROWSER_MESSAGE = "miyagi couldn't open your web browser. Check your default browser and try again, or continue without an account."
+/** How long the reachability check before the browser opens may take. */
+export const HEALTH_MS = 5_000
 export const TIMEOUT_MESSAGE = `No answer from Google after ${WAIT_MS / 60_000} minutes, so miyagi stopped waiting. Try again.`
 /**
  * Google's own "this account is not on the app's test-user list" wording (an unverified app in Testing: "can only be
@@ -435,6 +441,25 @@ export default defineMainFeature({
       }
     }
 
+    /**
+     * Can main reach the project before the browser opens? Any HTTP answer counts (even a 401: the host is there); a
+     * network failure or no answer within HEALTH_MS does not. The token exchange later goes the same way (main's fetch),
+     * so a project main can't reach would fail AFTER the learner finished with Google; this says so up front.
+     */
+    async function reachable(cfg: Config): Promise<boolean> {
+      const ctl = new AbortController()
+      const t = setTimeout(() => ctl.abort(), HEALTH_MS)
+      try {
+        const res = await fetch(`${cfg.url}/auth/v1/health`, { headers: { apikey: cfg.key }, signal: ctl.signal })
+        await res.body?.cancel().catch(() => undefined)
+        return true
+      } catch {
+        return false
+      } finally {
+        clearTimeout(t)
+      }
+    }
+
     /** A new session from a refresh token (the project's own URL kept on it). */
     const viaRefresh = (cfg: Config, token: string): Promise<Answer | undefined> => post(cfg, '/auth/v1/token?grant_type=refresh_token', { refresh_token: token })
     const withProject = (s: Session | undefined, cfg: Config): Session | undefined => (s ? { ...s, project: cfg.url } : undefined)
@@ -457,9 +482,15 @@ export default defineMainFeature({
           }
         }
         if (res && (res.status === 400 || res.status === 401)) {
-          // Supabase refused the refresh token (revoked, already used, user deleted): signed out, calmly.
+          // Supabase refused the refresh token (revoked, already used, user deleted): signed out, calmly. Mid-run (the
+          // login is behind the learner) the rest of this run goes on as a guest, as after "Continue without an
+          // account": never pulled out of a lesson to the login. Still at the login (a stored session refused at
+          // launch): the login stays. Reported either way, so the gate never disagrees with needsLogin().
           console.warn('[auth] session ended (refresh refused):', res.status)
+          const pastLogin = gateView().login
           setSession(undefined)
+          if (pastLogin) decide()
+          else report()
           return false
         }
         // Offline or a server hiccup: keep the session and try again later.
@@ -502,7 +533,12 @@ export default defineMainFeature({
       if (!s || touched) return
       session = s
       signedIn = true
-      schedule(s.expiresAt - Date.now() < REFRESH_EARLY_MS ? 0 : undefined)
+      // (Nearly) expired: refreshed before the gate hears of it, so a refresh token Supabase refuses (signed out
+      // elsewhere, account deleted) leaves the learner at the login, never let through and then signed out under them.
+      // Offline keeps the session (refresh() retries later), as before.
+      if (s.expiresAt - Date.now() < REFRESH_EARLY_MS) await refresh()
+      else schedule()
+      if (!session || touched) return
       announce()
       restoredHook?.() // cloudSession.ts: the launch sync, for a restore that took longer than its first look
     })()
@@ -723,8 +759,15 @@ export default defineMainFeature({
               // The last failed attempt's reason, if there was one (a timeout after "access denied" says that).
               if (flow === f) stopFlow(f.last ? { ok: false, ...f.last } : { ok: false, reason: 'timeout', message: TIMEOUT_MESSAGE })
             }, WAIT_MS)
-            void openAuthorize(authorize).then((ok) => {
-              if (!ok && flow === f) stopFlow({ ok: false, reason: 'failed' })
+            void reachable(cfg).then((up) => {
+              if (f.aborted || flow !== f) return // cancelled or replaced while checking: nothing opens
+              if (!up) {
+                console.warn('[auth] the sign-in server is not reachable; the browser stays closed')
+                return stopFlow({ ok: false, reason: 'offline', message: OFFLINE_MESSAGE })
+              }
+              void openAuthorize(authorize).then((ok) => {
+                if (!ok && flow === f) stopFlow({ ok: false, reason: 'failed', message: BROWSER_MESSAGE })
+              })
             })
           })
           server.listen(PORT, '127.0.0.1')

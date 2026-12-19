@@ -18,14 +18,18 @@ import auth, {
   FLOW_TYPE,
   listenRetry,
   MAX_CALLBACKS,
+  BROWSER_MESSAGE,
   needsLogin,
+  OFFLINE_MESSAGE,
   onSignedIn,
+  refreshedAccessToken,
   REDIRECT,
   redirectTo,
   TIMEOUT_MESSAGE,
   WAIT_MS
 } from '../src/main/features/auth'
-import { opened, safeStorage } from './fakes/electron'
+import { opened, safeStorage, shell } from './fakes/electron'
+import { gateView } from '../src/main/gate'
 import { FakeCloud, FakeSupabase, challengeOf, hitCallback, makeHarness, makeJwt, lockSignInPort, startGoogle, stubFetch, until, writeSession, type Harness } from './harness'
 
 const ALICE = { sub: 'user-alice', email: 'alice@example.com', name: 'Alice Test' }
@@ -87,6 +91,35 @@ function raw(path: string, opts: { method?: string; headers?: Record<string, str
 }
 
 describe('Google sign-in (PKCE, loopback)', () => {
+  test('offline (the project unreachable): says so, and the browser never opens', async () => {
+    auth.setup(h.ctx)
+    await authRestored()
+    supa.down = true
+    const before = opened.length
+    const r = (await h.invoke('auth:google')) as { ok: boolean; reason: string; message: string }
+    assert.deepEqual(r, { ok: false, reason: 'offline', message: OFFLINE_MESSAGE })
+    assert.equal(opened.length, before, 'openExternal was never called')
+    // The port is let go: the next try (back online) signs in.
+    supa.down = false
+    const g = await startGoogle(h)
+    supa.codes.set('code-on', { challenge: g.challenge, user: ALICE })
+    await hitCallback(g.callback, { code: 'code-on' })
+    assert.equal(((await g.result) as { ok: boolean }).ok, true)
+  })
+
+  test('the browser does not open: a line that says so, not "Sign-in did not finish"', async () => {
+    auth.setup(h.ctx)
+    await authRestored()
+    const real = shell.openExternal
+    shell.openExternal = async () => Promise.reject(new Error('no default browser'))
+    try {
+      const r = (await h.invoke('auth:google')) as { ok: boolean; reason: string; message: string }
+      assert.deepEqual(r, { ok: false, reason: 'failed', message: BROWSER_MESSAGE })
+    } finally {
+      shell.openExternal = real
+    }
+  })
+
   test('success: exchanges the code, stores the session, tells the renderer only name/email/initial', async () => {
     auth.setup(h.ctx)
     await authRestored()
@@ -406,6 +439,27 @@ describe('session on launch', () => {
     assert.equal(await accessToken(), undefined)
     assert.equal(existsSync(join(h.dir, 'auth.bin')), false)
     assert.equal(lastAuthBroadcast(), null)
+  })
+
+  test('refused at launch (still at the login): the login stays, and the gate agrees', async () => {
+    writeSession(h.dir, { ...expired(), refresh_token: 'revoked' })
+    auth.setup(h.ctx)
+    await authRestored()
+    assert.equal(await accessToken(), undefined)
+    assert.equal(needsLogin(), true)
+    assert.equal(gateView().login, false)
+  })
+
+  test('refused mid-run (past the login): the rest of the run goes on as a guest, the gate stays open', async () => {
+    writeSession(h.dir, supa.session(ALICE))
+    auth.setup(h.ctx)
+    await authRestored()
+    assert.equal(gateView().login, true)
+    supa.refreshTokens.clear() // revoked elsewhere (signed out everywhere, account deleted)
+    assert.equal(await refreshedAccessToken(), undefined)
+    assert.equal(lastAuthBroadcast(), null, 'the app hears it was signed out')
+    assert.equal(needsLogin(), false, 'not pulled back to the login mid-run')
+    assert.equal(gateView().login, true)
   })
 
   test('offline: the session is kept and retried later', async () => {
