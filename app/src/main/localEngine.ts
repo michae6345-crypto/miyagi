@@ -14,8 +14,12 @@
  *      never adopts it (lane engine-isolation, app/agents/engine-isolation.md): a dev engine or a dev app's engine
  *      would hand the installed app its lesson, its save and its screen. It says "Another miyagi engine is running.",
  *      writes the holder (lsof pid and command) to engine.log, never stops it, and starts its own once the port is free.
- *   3. ~/miyagi/engine/bin/miyagi-engine exists with no BUNDLED marker (the user ran Michael's one-liner) → start it.
- *      The app never replaces an engine the user installed.
+ *   3. ~/miyagi/engine/bin/miyagi-engine exists with no BUNDLED marker (the user ran Michael's old one-liner) → start
+ *      it, but only when the bundled Python (step 4) can't run, or in `npm run dev`. A packaged app with a valid
+ *      bundled Python always uses its own engine (MIC-187, pickEngineRuntime): otherwise an early tester stays on that
+ *      old engine through every app update. The old install isn't deleted (launcher, venv and uv stay); engine.log
+ *      says once that it's ignored. Step 4 then copies the app's source over ~/miyagi/engine/src (cached lessons
+ *      kept, as install.sh's own update does) and writes BUNDLED.
  *   4. A12 (DISTRIBUTION-PLAN.md section 2): this app carries a standalone Python with the engine's packages
  *      (Resources/engine/python + src/, put there by scripts/bundle-engine.mjs) → copy the source to
  *      ~/miyagi/engine/src once per bundled version (cached lessons kept), then start
@@ -327,6 +331,27 @@ export function whyUnmanaged(o: { platform: string; packaged: boolean; autostart
   if (!o.local) return 'ENGINE_URL points at another machine'
   if (!o.packaged && !o.autostart) return 'a development build (npm run dev) without MIYAGI_AUTOSTART=1'
   return ''
+}
+
+/**
+ * Steps 3 and 4: which engine boot() starts once the port is free (MIC-187). Pure, so it can be checked in Node.
+ *   user     the one-liner's launcher (`userInstall`: a launcher and no BUNDLED marker), left exactly as it is
+ *   bundled  the Python inside the app
+ *   launcher anything else: the older bundles' uv install, then the launcher it writes, or `missing`
+ * A packaged app always prefers its own valid bundled Python: an early tester's one-liner install would otherwise pin
+ * them to that old engine through every app update. `ignoredUserInstall` says boot() should note that once (the
+ * BUNDLED marker it then writes means the next launch no longer sees a user install). `npm run dev` (not packaged,
+ * MIYAGI_AUTOSTART=1) keeps the old order, and with no usable bundled Python the user install still runs.
+ * Windows has no launcher (it's a bash script), so never `user` there.
+ */
+export function pickEngineRuntime(o: { win: boolean; packaged: boolean; pythonBundled: boolean; userInstall: boolean }): {
+  use: 'user' | 'bundled' | 'launcher'
+  ignoredUserInstall: boolean
+} {
+  const userInstall = !o.win && o.userInstall
+  if (userInstall && !(o.packaged && o.pythonBundled)) return { use: 'user', ignoredUserInstall: false }
+  if (o.pythonBundled) return { use: 'bundled', ignoredUserInstall: userInstall }
+  return { use: 'launcher', ignoredUserInstall: false }
 }
 
 /** The line every surface shows while an engine this app didn't start holds its port (packaged app, step 2). */
@@ -973,10 +998,14 @@ export function setupLocalEngine(
       return set({ state: 'external' })
     }
     const installedFromBundle = existsSync(marker)
-    // The user's own install (the one-liner: a launcher and no BUNDLED marker) always wins. Windows has no launcher
-    // (it's a bash script): only the bundled Python.
+    // The user's own install (the one-liner: a launcher and no BUNDLED marker). A packaged app with a valid bundled
+    // Python prefers that over it (MIC-187, pickEngineRuntime); nothing of the old install is deleted.
     const userInstall = !win && existsSync(launcher) && !installedFromBundle
-    if (!userInstall && pythonBundled) {
+    const pick = pickEngineRuntime({ win, packaged, pythonBundled, userInstall })
+    if (pick.use === 'bundled') {
+      if (pick.ignoredUserInstall) {
+        note(`not using the engine installed with the one-liner (${launcher}): this app starts the newer engine inside it; the old install stays on disk`)
+      }
       runtime = 'bundled'
       // Once per bundled version (first launch, an app update), or when the source was deleted.
       const fresh = installedFromBundle && readText(marker) === bundleVersion() && existsSync(join(src, 'server', 'pyproject.toml'))

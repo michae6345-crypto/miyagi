@@ -55,7 +55,9 @@ to `files`; checked in app-builder-lib 26.18.0).
 
 **`src/main/localEngine.ts`**, start-up order:
 1. something listens on the port → `external` (unchanged);
-2. the user's own install (launcher, no `BUNDLED` marker) → start the launcher (unchanged: never replaced);
+2. the user's own install (launcher, no `BUNDLED` marker) → start the launcher, but only when step 3 can't run or in
+   `npm run dev`. Since MIC-187 a packaged app with a usable bundled Python goes to step 3 instead (`pickEngineRuntime`;
+   engine.log notes once that the old install is ignored; it is not deleted, only `src/` is replaced by the app's);
 3. **new:** bundled Python present and runnable on this Mac (`PYTHON.json` `precompiled: true` and `arch`: arm64
    needs Apple silicon; x64 runs on Intel, or on Apple silicon only with Rosetta; no readable arch, or not
    precompiled → not used, reason in engine.log) → copy `Resources/engine/src` to `~/miyagi/engine/src` once per bundled version
