@@ -543,9 +543,11 @@ def test_no_coach_for_another_file(rig, monkeypatch):
     _loaded(rig)
     calls = _coach_calls(monkeypatch)
     monkeypatch.setattr(O, "WATCH_S", 0.05)
+    monkeypatch.setattr(O, "WATCH_LATE_S", 0.05)
 
     async def go():
         await rig.s.action("open_in_app")
+        await rig.settle()  # the press is a task beside the command queue
         rig.fakes.instances = [{"app": "blender", "port": 8801, "pid": 1, "file": "/elsewhere/other.blend"}]
         assert await O._state(rig.s)["watch"] is False
 
@@ -597,12 +599,11 @@ def test_open_in_excel_makes_the_workbook_and_opens_it_once(rig, monkeypatch):
     rig.rows["items"] = [excel_row()]
     run(_load(rig, excel_graph()))
     rig.fakes.launched.clear()
-    run(rig.s.action("open_in_app", "excel"))
-    run(rig.s.action("open_in_app", "excel"))  # a second press inside the grace: no second Excel
+    run(_press(rig, "excel", "excel"))  # a second press inside the grace: no second Excel
     path = Path(rig.s.workdir).resolve() / "budget.xlsx"
     assert sheets.read_book(path) is not None
     assert rig.fakes.launched == [["open", "-a", "Microsoft Excel", str(path)]]
-    notes = [c.get("body") or c.get("title") for c in rig.of("card")][-2:]
+    notes = [c.get("title") for c in rig.of("card")][-2:]
     assert notes == ["Opening budget.xlsx in Excel", "Excel is opening. Give it a moment."]
     assert all(_words(n) <= 12 for n in notes)
 
@@ -651,8 +652,7 @@ def test_open_in_godot_makes_the_project_and_opens_it_once(rig, monkeypatch):
     rig.rows["items"] = [godot_row()]
     run(_load(rig, godot_graph()))
     rig.fakes.launched.clear()
-    run(rig.s.action("open_in_app", "godot"))
-    run(rig.s.action("open_in_app", "godot"))
+    run(_press(rig, "godot", "godot"))
     folder = Path(rig.s.workdir).expanduser()
     assert 'config/name="Your first Godot game"' in (folder / "project.godot").read_text()
     assert rig.fakes.launched == [["open", "-n", "-a", "Godot", "--args", "--path", str(folder), "-e"]]
@@ -699,7 +699,7 @@ def test_open_in_rstudio_and_arduino(rig, monkeypatch, tool, file, title, made, 
     label = O.FILE_APPS[tool]["label"]
     assert offers[0]["title"] == f"{label} is ready" and offers[0]["setup"]["actionLabels"] == {"open_in_app": f"Open in {label}"}
     rig.fakes.launched.clear()
-    run(rig.s.action("open_in_app", tool))
+    run(_press(rig, tool))
     path = Path(rig.s.workdir).resolve() / made
     assert path.is_file()
     assert rig.fakes.launched == [[*argv_tail, str(path)]]
@@ -745,7 +745,7 @@ def test_web_lesson_opens_miyagis_chrome(rig, monkeypatch, tmp_path):
     offers = [c for c in cards if "open_in_app" in (c.get("actions") or [])]
     assert len(offers) == 1 and offers[0]["setup"]["actionLabels"] == {"open_in_app": "Open in Chrome"}, cards
     rig.fakes.launched.clear()
-    run(rig.s.action("open_in_app", "chrome"))
+    run(_press(rig, "chrome"))
     page = Path(rig.s.workdir).resolve() / "index.html"
     argv = rig.fakes.launched[-1]
     assert page.is_file() and argv[-1] == page.as_uri()
@@ -757,3 +757,143 @@ def test_dev_server_url_and_no_chrome():
     assert O.web_lesson(s) == "http://localhost:5173/"
     s.graph["steps"][0]["file"] = "app.py"
     assert O.web_lesson(s) is None
+
+
+# ------------------------------------------------------------------ every press ends in a clear state (Dec 19)
+class FakeProc:
+    """What Workspace.start hands back: poll() None while it runs, the exit code once it stopped."""
+
+    def __init__(self, code: int | None = None) -> None:
+        self.code = code
+
+    def poll(self) -> int | None:
+        return self.code
+
+    def wait(self, timeout: float | None = None) -> int:
+        if self.code is None:
+            raise subprocess.TimeoutExpired("open", timeout or 0)
+        return self.code
+
+
+def _starter(rig, proc: FakeProc):
+    """Workspace.start for a test: records the argv like the runner does, hands back proc."""
+    def start(argv):
+        rig.fakes.launched.append(list(argv))
+        return proc
+
+    rig.s.workspace.start = start
+
+
+def _is_retry(card: dict) -> bool:
+    return card.get("actions") == ["open_in_app"] and (card.get("setup") or {}).get("actionLabels") == \
+        {"open_in_app": "Try again"} and not card.get("dismissAfterMs")
+
+
+def test_no_bridge_in_time_says_so_with_try_again(rig, monkeypatch):
+    _loaded(rig)
+    monkeypatch.setattr(O, "WATCH_S", 0.05)
+    monkeypatch.setattr(O, "WATCH_LATE_S", 0.1)
+
+    async def go():
+        await rig.s.action("open_in_app")
+        await rig.settle()
+        assert await O._state(rig.s)["watch"] is False
+
+    run(go())
+    card = rig.of("card")[-1]
+    assert card["title"] == "Blender didn't connect" and _is_retry(card), card
+    assert all(_words(card[k]) <= O.MAX_WORDS for k in ("title", "body"))
+    run(_press(rig, None))  # Try again launches again: the grace ended with the watch
+    assert len(rig.fakes.launched) == 2
+
+
+def test_a_late_bridge_after_the_card_still_connects(rig, monkeypatch):
+    path = _loaded(rig)
+    calls = _coach_calls(monkeypatch)
+    monkeypatch.setattr(O, "WATCH_S", 0.03)
+    monkeypatch.setattr(O, "WATCH_LATE_S", 5.0)
+
+    async def go():
+        await rig.s.action("open_in_app")
+        await rig.settle()
+        await asyncio.sleep(0.1)
+        assert rig.of("card")[-1]["title"] == "Blender didn't connect"
+        rig.fakes.instances = [{"app": "blender", "port": 8801, "pid": 1, "file": str(path)}]
+        assert await O._state(rig.s)["watch"] is True
+        await rig.settle()
+
+    run(go())
+    assert rig.of("card")[-1]["title"] == "Blender is connected" and len(calls) == 1
+
+
+def test_blender_that_closes_right_away_says_so(rig, monkeypatch):
+    _loaded(rig)
+    proc = FakeProc(code=None)
+    _starter(rig, proc)
+
+    async def go():
+        await rig.s.action("open_in_app")
+        await rig.settle()
+        proc.code = 9  # Gatekeeper killed it, or the app is damaged
+        assert await O._state(rig.s)["watch"] is False
+
+    run(go())
+    card = rig.of("card")[-1]
+    assert card["title"] == "Blender closed right away" and _is_retry(card), card
+    assert "Applications" in card["body"] and _words(card["body"]) <= O.MAX_WORDS
+    assert O._state(rig.s)["launched"] == {}  # Try again launches again
+
+
+def test_launch_and_create_failures_offer_try_again(rig):
+    path = _loaded(rig)
+    rig.fakes.launch_ok = False
+    run(_press(rig, None))
+    assert _is_retry(rig.of("card")[-1])
+    path.unlink()
+    rig.fakes.launch_ok, rig.fakes.create_code = True, 1
+    run(_press(rig, None))
+    assert rig.of("card")[-1]["title"] == O.CREATE_FAILED and _is_retry(rig.of("card")[-1])
+
+
+def test_a_slow_scene_create_never_blocks_other_commands(rig, monkeypatch):
+    import threading
+
+    _loaded(rig)
+    go_on = threading.Event()
+
+    def slow_create(argv, timeout):
+        go_on.wait(5)
+        Path(argv[-1]).write_bytes(BLEND_BYTES)
+        return 0
+
+    monkeypatch.setattr(blender, "run_blender", slow_create)
+
+    async def go():
+        await asyncio.wait_for(rig.s.action("open_in_app"), 1.0)  # returns at once: the open is a task
+        await asyncio.wait_for(rig.s.action("open_in_app"), 1.0)  # a double press joins the same lock
+        launched_meanwhile = list(rig.fakes.launched)
+        go_on.set()
+        await rig.settle()
+        return launched_meanwhile
+
+    assert run(go()) == []
+    assert len(rig.fakes.launched) == 1
+    assert rig.of("card")[-1]["title"] == "Blender is opening. Give it a moment."
+
+
+def test_excel_that_cannot_open_says_so_with_try_again(rig, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    rig.rows["items"] = [excel_row()]
+    run(_load(rig, excel_graph()))
+    _starter(rig, FakeProc(code=1))  # `open -a "Microsoft Excel"`: Unable to find application
+    run(_press(rig, "excel"))
+    card = rig.of("card")[-1]
+    assert card["title"] == "Couldn't open Excel" and _is_retry(card), card
+    assert _words(card["body"]) <= O.MAX_WORDS
+    assert O._state(rig.s)["launched"] == {}
+    _starter(rig, FakeProc(code=0))
+    run(_press(rig, "excel"))
+    note = rig.of("card")[-1]
+    assert note["title"] == "Opening budget.xlsx in Excel" and "⌘S" in note["body"]

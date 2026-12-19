@@ -6906,7 +6906,10 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await setup_apps.act(self, kind, text)
             return
         if kind == "open_in_app":  # Nov 24: the setup card's Open in Blender (text? = the app's tool id)
-            await open_in_app.act(self, text)
+            # Never inside the command queue (as the setup gate's Retry, review H1): making the scene runs headless
+            # Blender for up to 60 s, and Stop / end_lesson / the next step must still get through. A double press
+            # waits on open_in_app's lock and sees the first launch.
+            self._spawn(open_in_app.act(self, text))
             return
         if kind == "voice_toggle":
             if not config.voice_enabled():  # voice is off for now (MIYAGI_VOICE): the toggle does nothing
