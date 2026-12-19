@@ -57,6 +57,7 @@ import { helperPath } from './features/ptt'
 import { quitFor } from './features/crashLog'
 import { pressQuitKey } from './features/quitKey'
 import { offerMoveToApplications } from './features/location'
+import { claimSingleCopy } from './singleCopy'
 import { authRestored } from './features/auth'
 import { getPrefs, onPrefsChange } from './prefs'
 import { holdSplash, holdUntilPainted, showSplash, skipSplash } from './splash'
@@ -581,6 +582,9 @@ app.on('web-contents-created', (_e, wc) => hardenContents(wc))
 app.whenReady().then(async () => {
   setupApp(app)
   setupIdentity()
+  // One miyagi at a time, decided before anything starts (main/singleCopy.ts): a second copy exits here, before it can
+  // touch the running copy's engine, windows or helpers. It tells the running copy its version and path first.
+  if (!claimSingleCopy(app, process.platform, process.execPath)) return
   // A built app run from Downloads or the DMG offers to move to Applications first (features/location.ts), before
   // the engine or any window starts: Move quits this copy and opens the moved one.
   if (await offerMoveToApplications()) return
