@@ -15,7 +15,7 @@ from pathlib import Path
 
 import os
 
-from . import app_lesson, batched, budget, claude, first_step, gemini, links, materials, timing, transcript
+from . import app_lesson, batched, budget, claude, coverage, first_step, gemini, links, materials, timing, transcript
 from .transcript import parse_ts  # noqa: F401  (re-exported: claude.py, progressive.py, tests use builder.parse_ts)
 from .schema import (
     CHECK_TYPES,
@@ -1395,6 +1395,7 @@ def assemble(draft: dict, goal: str, adapted: dict) -> dict:
                 **({"code": s["code"]} if (s.get("code") or "").strip() else {}),
             }
         )
+    coverage.cover_video_steps(steps)  # MIC-173: every line a Python step types is checked in that step
     return {
         "lesson": {"id": "", "title": draft.get("title") or goal, "goal": goal, "libraries": libs},
         "sources": [],

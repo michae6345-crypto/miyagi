@@ -6822,8 +6822,11 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 await self._emit_card(self._where_card(step))
                 await self._status("offtrack" if self.last_offtrack else "watching")
                 return
-            from . import card_copy
+            from . import card_copy, earlier_gap
 
+            if await earlier_gap.hint(self, step):  # MIC-173: an earlier step's line: that step, then the line
+                await self._status("offtrack" if self.last_offtrack else "watching")
+                return
             if await card_copy.diagnosed_hint(self, step):  # t5: from the diagnosis / Check's "Not yet": line, then fix
                 await self._status("offtrack" if self.last_offtrack else "watching")
                 return
@@ -7717,6 +7720,13 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self._status("offtrack", check=True)  # the offtrack card on screen already says what's missing
             return
         self._carded_checks |= ids
+        from . import earlier_gap
+
+        # MIC-173 (Luke, Dec 16): the failure is a line an earlier step typed: name that step, then show the line
+        if issue is None and (gap := earlier_gap.find(self, step, rows)) is not None:
+            await self._emit_card(earlier_gap.card(self, step, gap, checkedAt=self._wall_ms()), window_s=2.0)
+            await self._status("offtrack" if self.last_offtrack else "watching", check=True)
+            return
         target = (verdict or {}).get("target") or {}
         if target.get("rect"):
             await self._show_spot({"rect": target["rect"], "caption": body.split("\n")[0]})

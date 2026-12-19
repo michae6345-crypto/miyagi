@@ -146,9 +146,10 @@ def _key_node(fn: ast.AST) -> ast.AST | None:
     return node
 
 
-def definitions(code: str) -> list[dict]:
+def definitions(code: str, calls: bool = False) -> list[dict]:
     """The top-level definitions in a step's Python code, in order: {kind: def|assign, name, start, end (the key
-    expression's offsets in `code`), key (its source), value (the returned / assigned expression's source), node}."""
+    expression's offsets in `code`), key (its source), value (the returned / assigned expression's source), node}.
+    `calls`: top-level call statements too (kind "call": `print(name)`, `df.head()`), for video lessons (MIC-173)."""
     if not code.strip() or code.lstrip("\n")[:1].isspace():  # an indented fragment goes inside existing code
         return []
     try:
@@ -182,6 +183,14 @@ def definitions(code: str) -> list[dict]:
             op = "=" if not isinstance(node, ast.AugAssign) else _AUG.get(type(node.op), "") + "="
             out.append({"kind": "assign", "name": names[0], "start": a, "end": b, "key": code[a:b], "value": code[va:vb],
                         "op": op, "node": node})
+        elif calls and isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            a, b = _segment(lines, offsets, node)
+            try:
+                name = ast.unparse(node.value.func)
+            except Exception:  # noqa: BLE001 - a name for the label only
+                name = "call"
+            out.append({"kind": "call", "name": name, "start": a, "end": b, "key": code[a:b], "value": code[a:b],
+                        "node": node})
     return out
 
 
@@ -204,7 +213,10 @@ def _shown(expr: str, words: int) -> str:
 
 
 def label_for(d: dict) -> str:
-    """<= 6 words, what was made, names in backticks: "`sigmoid_slope()` returns `s*(1-s)`", "`b1` = `np.zeros((1, 3))`"."""
+    """<= 6 words, what was made, names in backticks: "`sigmoid_slope()` returns `s*(1-s)`", "`b1` = `np.zeros((1, 3))`".
+    A call statement shows itself, so a learner who skipped it sees the line that's missing: "`print(name)`"."""
+    if d["kind"] == "call":
+        return f"`{_shown(d['key'], 4)}`"
     if d["kind"] == "def":
         if d.get("returns"):
             return f"`{d['name']}()` returns `{_shown(d['value'], 4)}`"
@@ -252,7 +264,7 @@ def file_pattern(d: dict) -> str:
     key = code_pattern(d["key"])
     if not key:
         return ""
-    if d["kind"] == "assign":
+    if d["kind"] in ("assign", "call"):
         return "^" + key
     name = re.escape(d["name"])
     return (rf"^(?:async\s+)?def\s+{name}\b(?:(?!^\S)[\s\S])*?{key}"
@@ -264,22 +276,27 @@ def _useful(pattern: str, code: str, before: str, taken: set[str]) -> bool:
     return bool(pattern) and pattern not in taken and _matches(pattern, code) and not _matches(pattern, before)
 
 
-def cover_definitions(step: dict, before: str = "") -> list[str]:
+def cover_definitions(step: dict, before: str = "", *, calls: bool = False, screen_app: str | None = "Code",
+                      any_file: bool = False) -> list[str]:
     """Add / tighten checks so each definition in a Python code step is checked on its key expression (see module
-    docstring). `before`: the step's file before this step. Returns the names left unchecked (over MAX_CHECKS)."""
+    docstring). `before`: the step's file before this step. Returns the names left unchecked (over MAX_CHECKS).
+    Video lessons (MIC-173, cover_video_steps): `calls` checks top-level call lines too, `any_file` takes a step with
+    no .py file (a notebook, Colab) on its screen checks only, read in `screen_app` (None: any window)."""
     f = (step.get("file") or "").strip()
     code = step.get("code") or ""
-    if not f.endswith(".py") or not code.strip() or (step.get("run_command") or "").strip() == code.strip():
+    py = f.endswith(".py")
+    if not (py or any_file) or not code.strip() or (step.get("run_command") or "").strip() == code.strip():
         return []
-    defs = definitions(code)
+    defs = definitions(code, calls=calls)
     if not defs:
         return []
     left: list[str] = []
     sid = step.get("id") or ""
-    for key, tag, kind, cap in (("checks", "c", "screen", MAX_CHECKS), ("precision_checks", "p", "file", MAX_PRECISION)):
+    lists = (("checks", "c", "screen", MAX_CHECKS), ("precision_checks", "p", "file", MAX_PRECISION))
+    for key, tag, kind, cap in lists if py else lists[:1]:
         checks = step.setdefault(key, [])
         mine = [c for c in checks if c.get("pattern") and (
-            (kind == "screen" and c.get("type") == "screen_contains" and c.get("app") in ("Code", None))
+            (kind == "screen" and c.get("type") == "screen_contains" and c.get("app") in (screen_app, None))
             or (kind == "file" and c.get("type") == "file_contains" and (c.get("file") or f) == f))]
         taken = {c.get("pattern") for c in checks if c.get("pattern")}
         tightened: set[int] = set()
@@ -289,7 +306,7 @@ def cover_definitions(step: dict, before: str = "") -> list[str]:
             # covered on the key expression already (screen patterns are read on the code; a file pattern on it too)
             scores = [(_coverage(c["pattern"], code, d, defs), c) for c in mine if id(c) not in tightened]
             best, owner = max(scores, key=lambda x: x[0], default=(0.0, None))
-            if best >= COVERED and (kind == "screen" or d["kind"] == "assign"):
+            if best >= COVERED and (kind == "screen" or d["kind"] in ("assign", "call")):
                 continue
             if kind == "file" and any(c["pattern"] == pat for c in mine):
                 continue
@@ -301,11 +318,11 @@ def cover_definitions(step: dict, before: str = "") -> list[str]:
                 taken.add(pat)
                 continue
             c = {"id": "", "type": "screen_contains" if kind == "screen" else "file_contains", "label": label_for(d),
-                 **({"app": "Code"} if kind == "screen" else {"file": f}), "pattern": pat}
+                 **(({"app": screen_app} if screen_app else {}) if kind == "screen" else {"file": f}), "pattern": pat}
             new.append((d, c))
             taken.add(pat)
         room = max(0, cap - len(checks))
-        keep = sorted(new, key=lambda x: (x[0]["kind"] != "def", defs.index(x[0])))[:room]
+        keep = sorted(new, key=lambda x: ({"def": 0, "assign": 1}.get(x[0]["kind"], 2), defs.index(x[0])))[:room]
         keep_ids = {id(c) for _, c in keep}
         checks.extend(c for _, c in new if id(c) in keep_ids)
         if kind == "screen":
@@ -319,3 +336,30 @@ def cover_definitions(step: dict, before: str = "") -> list[str]:
         for j, c in enumerate(checks, 1):
             c["id"] = f"{sid}{tag}{j}"
     return left
+
+
+def _parses(code: str) -> bool:
+    try:
+        ast.parse(code)
+    except (SyntaxError, ValueError):
+        return False
+    return True
+
+
+def cover_video_steps(steps: list[dict]) -> None:
+    """MIC-173 (Luke Barousse, Dec 16): a video lesson's step asked for two lines, its checks looked at one, so the step
+    passed with a line missing and a much later step failed on it. Every Python code step of a video lesson now gets a
+    check for each top-level def, assignment and call line it types, in the window its own checks read (VS Code, a
+    notebook, Colab). `before`: the code of the steps before it, so a line already typed earlier never passes it early.
+    Setup and run steps, and code that isn't Python (SQL, JS), are left as they are."""
+    before = ""
+    for st in steps:
+        code = st.get("code") or ""
+        if not code.strip() or st.get("setup") or not _parses(code):
+            continue
+        apps = [c.get("app") for c in st.get("checks") or [] if c.get("type") == "screen_contains"]
+        # no app named: any window (Colab in a browser, VS Code). Never Terminal: a run-output check's window is not
+        # where the code is typed (a code line checked in Terminal never passed)
+        app = next((a for a in apps if a and a != "Terminal"), None)
+        cover_definitions(st, before, calls=True, screen_app=app, any_file=True)
+        before = (before.rstrip("\n") + "\n" + code).lstrip("\n")
