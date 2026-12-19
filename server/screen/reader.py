@@ -108,6 +108,7 @@ class ScreenReader:
         from . import perf_tier
         self.profile = perf_tier.detect()   # low-end Mac: slower idle heartbeat (perf_tier.py)
         self._unchanged = 0                  # captures in a row that found the screen unchanged (idle backoff)
+        self._active_until = 0.0             # follow-up window after the learner's last input (see next_wait)
         self.ocr_skipped = 0                 # perf counter: captures whose OCR was skipped (frame unchanged)
 
     # ------------------------------------------------------------------ lifecycle
@@ -161,6 +162,8 @@ class ScreenReader:
         force=True also re-OCRs an unchanged screen. Captures are debounced (>= `debounce` s apart)."""
         self._pending_reason = reason
         self._force_next = self._force_next or force
+        if reason not in _PASSIVE_POKES:  # the learner did something: what it causes (output) is watched closely
+            self._active_until = time.time() + self.active_window()
         kick = getattr(self.ax_reader, "kick", None)
         if kick is not None and reason not in _AX_REASONS:  # a click / scroll / app switch: AX reads now too
             kick()
@@ -171,11 +174,27 @@ class ScreenReader:
         """Seconds between captures when nothing triggers one."""
         return self.heartbeat_with_events if (self.events and self.events.available) else self.interval
 
-    def next_wait(self) -> float:
+    # After the learner's last click / typing pause / app switch / AX change, the no-trigger heartbeat stays at
+    # `interval` (the engine sets 1 s) for this long, instead of event mode's 5 s growing to 10 s. What a command
+    # prints after Enter (`ready in 320 ms`, a Traceback, `1 passed`), a dev server's reload and a run's first epochs
+    # arrive with no input event: before this they were seen only at the next 5-10 s heartbeat, so a finished step
+    # stayed grey that long. Unchanged frames cost a capture + thumbnail diff only (OCR is skipped).
+    ACTIVE_S = 20.0
+
+    def active_window(self) -> float:
+        """Seconds of close watching after an input: ACTIVE_S, halved on a low-end Mac or while saving power."""
+        from . import perf_tier
+        w = float(os.environ.get("MIYAGI_SCREEN_ACTIVE_S", self.ACTIVE_S))
+        return w / 2 if (self.profile.low or perf_tier.power_saving()) else w
+
+    def next_wait(self, now: float | None = None) -> float:
         """Seconds until the next no-trigger capture: the heartbeat, stretched while the screen stays unchanged and
         when the Mac saves power (perf_tier.idle_heartbeat). Without event triggers it backs off at most 2x, since
-        only AX changes would poke it then."""
+        only AX changes would poke it then. Within the active window after an input it is `interval` (never more
+        than the heartbeat): output that follows the input is seen in ~1 s, not 5-10 s."""
         from . import perf_tier
+        if self.events and self.events.available and (time.time() if now is None else now) < self._active_until:
+            return min(self.interval, self.heartbeat)
         base = self.heartbeat
         cap = self.profile.idle_heartbeat_max if (self.events and self.events.available) else base * 2
         return perf_tier.idle_heartbeat(base, self._unchanged, perf_tier.power_saving(), cap)
@@ -1220,6 +1239,8 @@ def _ask_display(macos, display_id: int | None, region: dict | None) -> int | No
 
 
 _AX_REASONS = frozenset({"app", "document", "dirty", "terminal", "typing_pause"})  # pokes that came FROM the AX reader
+# pokes that are not the learner acting (a start, a reset after sleep, a new lesson folder): no active window
+_PASSIVE_POKES = frozenset({"tick", "reset", "start", "lesson_folder"})
 _DIFF_LUT = [0] * 13 + [255] * 243   # |a - b| > 12 -> 255
 
 

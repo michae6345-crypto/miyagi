@@ -71,7 +71,9 @@ the two fixture screenshots (VS Code + Terminal, flat loss at β=30 vs. dropping
 - **Cursor**: `obs.cursor`, `obs.under_cursor`, `reader.cursor_context()` →
   `{x, y, app, window, ocr_line, ocr_rect, ax, caret_line, editor_line, editor_line_text, editor_line_rect}`.
 - **Triggers**: click / typing_pause / scroll_stop / app_switch / AX changes → capture (>= 1.5 s apart,
-  hash-gated OCR); `obs.trigger` says which. `reader.events.typing_recently()` for the don't-nag gate.
+  hash-gated OCR); `obs.trigger` says which. For `ACTIVE_S` (20 s; 10 s on a low-end Mac or saving power;
+  `MIYAGI_SCREEN_ACTIVE_S`) after any of them, the no-trigger heartbeat is `interval` (1 s in the engine) instead of
+  5 s growing to 10 s, so output that follows Enter (a Traceback, `ready in`, `1 passed`) is seen in ~1 s. `reader.events.typing_recently()` for the don't-nag gate.
 - **Overlay exclusion**: ScreenCaptureKit leaves out `com.github.Electron` (dev overlay), names matching
   `miyagi|sandhacks`, `TUT_OVERLAY_BUNDLES`, our pid, and password managers/Messages. `obs.overlay_excluded`.
 - **Privacy**: emails, SSNs, phone and card numbers are redacted in OCR and AX text.

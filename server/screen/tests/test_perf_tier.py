@@ -258,3 +258,33 @@ def test_reoccing_an_identical_frame_keeps_the_backoff(monkeypatch):
     r.max_age = 0.0                                                  # stale: re-OCR'd, but the same picture
     assert r.observe_now(force=False, trigger="tick") is not None
     assert r._unchanged == 4
+
+
+def test_output_after_an_input_is_watched_at_the_fast_interval(monkeypatch):
+    """What a command prints after Enter arrives with no input event: within the active window after the learner's
+    last click / typing pause the no-trigger heartbeat is `interval` (1 s in the engine), not event mode's 5-10 s."""
+    from server.screen.reader import ScreenReader
+    monkeypatch.delenv("MIYAGI_SCREEN_ACTIVE_S", raising=False)
+    monkeypatch.setattr(P, "power_saving", lambda *a, **k: False)
+    r = ScreenReader(use_ax=False, use_events=False)
+    r.profile = P.profile_for(16 * GB, 4)
+    r.interval = 1.0
+
+    class Ev:
+        available = True
+    r.events = Ev()
+    r._unchanged = 10
+    assert r.next_wait() == pytest.approx(r.profile.idle_heartbeat_max)      # idle: the backoff stands
+    r.poke("typing_pause", force=False)
+    assert r.next_wait() == 1.0
+    assert r.next_wait(now=time.time() + r.ACTIVE_S + 0.1) == pytest.approx(r.profile.idle_heartbeat_max)
+    r._active_until = 0.0
+    for passive in ("tick", "reset", "start", "lesson_folder"):               # not the learner acting
+        r.poke(passive)
+        assert r.next_wait() == pytest.approx(r.profile.idle_heartbeat_max)
+    r.profile = P.profile_for(8 * GB, 2)                                      # low-end Mac: half the window
+    assert r.active_window() == r.ACTIVE_S / 2
+    r.events = None                                                           # no taps: the plain interval rules
+    r.poke("click")
+    r._unchanged = 0
+    assert r.next_wait() == r.interval
