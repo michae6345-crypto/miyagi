@@ -148,7 +148,9 @@ describe('Google sign-in (PKCE, loopback)', () => {
     assert.equal(page.status, 200)
     assert.match(page.text, /Sign-in did not finish/)
     assert.match(page.text, /That sign-in expired or was already used\. Try again\./)
-    assert.match(page.text, />Try again<\/a>/)
+    // MIC-191: no link back into the loopback (dead once the app stops waiting), just where to start again.
+    assert.match(page.text, /Start again from miyagi\./)
+    assert.doesNotMatch(page.text, /<a |href=/)
     assert.deepEqual(lastAttempt(), { reason: 'failed', message: 'That sign-in expired or was already used. Try again.' })
     assert.equal(await isPending(g.result), true, 'a refused code does not end the flow')
     assert.equal(existsSync(join(h.dir, 'auth.bin')), false)
@@ -277,18 +279,14 @@ describe('Google sign-in (PKCE, loopback)', () => {
     assert.equal(g.authorize.searchParams.get('redirect_to'), `http://127.0.0.1:47217/auth/callback?state=${g.state}`)
     assert.equal(redirectTo(g.state), `${REDIRECT}?state=${g.state}`)
     assert.match(g.state, /^[A-Za-z0-9_-]{32}$/, '24 random bytes (192 bits), base64url')
-    // A forged request with hostile headers: refused (Host), and the next page's Try again link still points at the
-    // constant redirect, never at a header's host.
+    // A forged request with hostile headers: refused (Host), and the next page links nowhere (MIC-191) and never
+    // quotes a header's host.
     const evil = { 'X-Forwarded-Host': 'evil.example', 'X-Forwarded-Proto': 'https', Origin: 'https://evil.example', Referer: 'https://evil.example/' }
     assert.equal((await raw(`/auth/callback?state=${g.state}&error=access_denied`, { headers: { ...evil, Host: 'evil.example:47217' } })).status, 404)
     const page = await raw(`/auth/callback?state=${g.state}&error=access_denied`, { headers: evil })
     assert.equal(page.status, 200)
-    const href = /href="([^"]+)"/.exec(page.text)?.[1]?.replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
-    assert.ok(href)
-    const retry = new URL(href)
-    assert.equal(retry.origin, 'https://fake-project.supabase.test')
-    assert.equal(retry.searchParams.get('redirect_to'), `http://127.0.0.1:47217/auth/callback?state=${g.state}`)
-    assert.equal(retry.searchParams.get('code_challenge'), g.challenge)
+    assert.doesNotMatch(page.text, /href=/, 'no Try again link back into the loopback')
+    assert.match(page.text, /Start again from miyagi\./)
     assert.ok(!page.text.includes('evil.example'))
     await h.invoke('auth:cancel')
   })
@@ -328,7 +326,8 @@ describe('Google sign-in (PKCE, loopback)', () => {
     assert.equal(page.status, 200)
     assert.match(page.text, /<title>Sign-in cancelled<\/title>/)
     assert.ok(page.text.includes('Sign-in was cancelled in the browser.'))
-    assert.match(page.text, />Try again<\/a>/)
+    assert.match(page.text, /Start again from miyagi\./)
+    assert.doesNotMatch(page.text, /<a |href=/)
     assert.deepEqual(lastAttempt(), { reason: 'cancelled', message: CANCELLED_MESSAGE })
     assert.ok(!/tester/i.test(page.text + JSON.stringify(h.broadcasts)), 'no tester talk on a plain Cancel')
     assert.equal(supa.calls.length, 0, 'nothing exchanged')
