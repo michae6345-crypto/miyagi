@@ -760,6 +760,8 @@ export function Launcher({ layout }: { layout: Layout }): ReactNode {
     if (!page || phaseRef.current !== 'open') return
     // Enter on a typed link that hasn't settled yet: ask now instead of waiting out the pause.
     if (pageAct.kind === 'wait' && !pagePreview) return void askLinkNow(page.url)
+    // An answer that never came or a dropped engine (anylink/store): Enter asks again.
+    if (pagePreview?.error === 'unknown' || pagePreview?.error === 'offline') return void askLinkNow(page.url)
     if (pageAct.kind === 'teach') return teach(pageAct.goal)
     if (pageAct.kind !== 'build') return
     lastPick.current = undefined

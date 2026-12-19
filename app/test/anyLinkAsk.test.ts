@@ -46,7 +46,8 @@ g.location = { search: '' }
 const { dispatch } = require('../src/renderer/src/core/bus') as typeof import('../src/renderer/src/core/bus')
 const { parseWebLink } = require('../src/renderer/src/features/anylink/link') as typeof import('../src/renderer/src/features/anylink/link')
 const store = require('../src/renderer/src/features/anylink/store') as typeof import('../src/renderer/src/features/anylink/store')
-const { askLink, askLinkNow, askLinkSoon, dropLink, useAnyLink, LINK_SETTLE_MS, MAX_LINKS } = store
+const { askLink, askLinkNow, askLinkSoon, dropLink, useAnyLink, LINK_SETTLE_MS, MAX_LINKS, LINK_ANSWER_MS, LINK_SLOW } = store
+const { setConnected, useLesson } = require('../src/renderer/src/core/lesson') as typeof import('../src/renderer/src/core/lesson')
 
 const hello = (capabilities: string[]): void => dispatch({ type: 'engine.hello', payload: { version: 'test', capabilities } } as never)
 const gets = (): string[] => sends.filter((m) => m.type === 'link.get').map((m) => String(m.payload.url))
@@ -135,4 +136,73 @@ test('the store keeps at most MAX_LINKS links (oldest go first), and keeps the d
   assert.ok('https://dropped.example.com/page' in s.asked, 'the dropped link stays')
   assert.ok(`https://example.com/p${MAX_LINKS * 3 - 1}` in s.previews, 'the newest stays')
   assert.ok(!('https://example.com/p0' in s.asked), 'the oldest went')
+})
+
+// ---- an answer that never comes ---------------------------------------------------------------------------------------
+
+const answer = (url: string, extra: Record<string, unknown>): void =>
+  dispatch({ type: 'link.preview', payload: { url, reqId: sends.filter((m) => m.type === 'link.get').at(-1)?.payload.reqId, kind: 'web', ...extra } } as never)
+
+test('no answer within LINK_ANSWER_MS: the ask ends as an error, the pill says so, and the next paste asks again', () => {
+  const url = 'https://example.com/slow'
+  useLesson.setState({ notice: undefined, notices: [] })
+  askLinkNow(url)
+  mock.timers.tick(LINK_ANSWER_MS - 1)
+  assert.equal(useAnyLink.getState().previews[url], undefined)
+  mock.timers.tick(1)
+  assert.equal(useAnyLink.getState().previews[url]?.error, 'unknown')
+  assert.equal(useAnyLink.getState().previews[url]?.pending, false)
+  assert.equal(useLesson.getState().notice?.text, LINK_SLOW)
+  assert.ok(LINK_SLOW.split(/\s+/).length <= 12)
+  assert.ok(askLinkNow(url))
+  assert.deepEqual(gets(), [url, url])
+})
+
+test('a fast answer starts a fresh wait for the full one; the full one in time ends the wait', () => {
+  const url = 'https://example.com/fast'
+  askLinkNow(url)
+  mock.timers.tick(LINK_ANSWER_MS - 10)
+  answer(url, { pending: true, title: 'Fast' })
+  mock.timers.tick(LINK_ANSWER_MS - 10)
+  assert.equal(useAnyLink.getState().previews[url]?.error, undefined)
+  answer(url, { pending: false, title: 'Fast', teachable: true })
+  mock.timers.tick(LINK_ANSWER_MS * 2)
+  assert.equal(useAnyLink.getState().previews[url]?.error, undefined)
+  assert.equal(useAnyLink.getState().previews[url]?.teachable, true)
+  // Answered: a repeat paste is free.
+  askLinkNow(url)
+  assert.equal(gets().length, 1)
+})
+
+test('a fast answer and then nothing: the error keeps what the fast answer said', () => {
+  const url = 'https://example.com/half'
+  askLinkNow(url)
+  answer(url, { pending: true, title: 'Half', site: 'example.com' })
+  mock.timers.tick(LINK_ANSWER_MS)
+  const p = useAnyLink.getState().previews[url]
+  assert.equal(p?.error, 'unknown')
+  assert.equal(p?.title, 'Half')
+  // A late full answer still wins.
+  answer(url, { pending: false, title: 'Half', teachable: true })
+  assert.equal(useAnyLink.getState().previews[url]?.error, undefined)
+  assert.equal(useAnyLink.getState().previews[url]?.teachable, true)
+})
+
+test('the engine dropping ends every open ask as offline (no pill line), and the next paste asks again', () => {
+  setConnected(true)
+  hello(['link.get', 'link.any', 'learn_url'])
+  const a = 'https://example.com/a1'
+  const b = 'https://example.com/b1'
+  askLinkNow(a)
+  askLinkNow(b)
+  answer(b, { pending: false, title: 'B', teachable: true })
+  useLesson.setState({ notice: undefined, notices: [] })
+  setConnected(false)
+  assert.equal(useAnyLink.getState().previews[a]?.error, 'offline')
+  assert.equal(useAnyLink.getState().previews[b]?.error, undefined, 'an answered link stays answered')
+  assert.equal(useLesson.getState().notice, undefined)
+  setConnected(true)
+  hello(['link.get', 'link.any', 'learn_url'])
+  assert.ok(askLinkNow(a))
+  assert.deepEqual(gets(), [a, b, a])
 })
