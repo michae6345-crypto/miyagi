@@ -23,7 +23,7 @@ from server import models as model_table
 from server import prompt_cache
 from server.untrusted import strip_injection, wrap, wrap_stable
 
-from . import app_lesson, cost, gemini
+from . import app_lesson, cost, data_step, gemini
 from .schema import ADAPTED_SCHEMA, VIDEO_DRAFT_SCHEMA
 from .transcript import _mmss as _ts
 
@@ -332,7 +332,15 @@ async def _call(mid: str, system: str | tuple[str, ...], prompt: "str | list[dic
             await lanes.acquire(prio)
             try:
                 cost.count("claude_calls")
-                return await _call_once(mid, system, prompt, effort=effort, schema=schema)
+                try:
+                    return await _call_once(mid, system, prompt, effort=effort, schema=schema)
+                except _Truncated:
+                    if effort == "low":
+                        raise
+                    # truncated JSON: once more with less thinking, so the answer fits (the long-course segment call)
+                    log.warning("Claude reply hit max_tokens at effort %s; retrying at effort low", effort)
+                    cost.count("claude_calls")
+                    return await _call_once(mid, system, prompt, effort="low", schema=schema)
             finally:
                 lanes.release(prio)
         except _RateLimited as e:
@@ -434,12 +442,16 @@ async def _call_once(mid: str, system: "str | tuple[str, ...]", prompt: "str | l
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {getattr(msg, 'stop_details', None)}")
     if msg.stop_reason == "max_tokens":
-        raise RuntimeError("Claude output hit max_tokens (incomplete JSON)")
+        raise _Truncated("Claude output hit max_tokens (incomplete JSON)")
     return msg, next((b.text for b in msg.content if b.type == "text"), "")
 
 
 class _SchemaTooComplex(Exception):
     pass
+
+
+class _Truncated(RuntimeError):
+    """The reply hit max_tokens (thinking used the budget on a very long input, e.g. a 4-hour transcript)."""
 
 
 def extract_json(text: str) -> dict:
@@ -544,6 +556,12 @@ SEGMENT_PROMPT = """Learner's goal: {goal}
 Break this tutorial into 4-10 sequential steps a learner can code along with. Return ONLY the step list.
 - One step = one concrete thing the learner builds or runs. Skip intros, outros, sponsor segments and pure
   theory unless they end in code or a command. Chapters, when given, are strong hints for boundaries.
+- Never skip a section that later steps build on (installing or setting up a tool, loading the data, creating a
+  table, the data types used later): give it a short step of its own, even when it has little code.
+- Keep install and setup steps even when the learner may already have the tool: the engine passes them by itself.
+- Cover sections in every app the video works in (a browser SQL editor, pgAdmin, Terminal, a notebook), not only
+  the learner's editor: never drop or skip a section because it uses a different app.
+- When the video loads data (downloads CSV files, imports them, runs COPY into tables), that is a step of its own.
 - start/end are MM:SS taken from the transcript: start = where the presenter begins the step, end = where
   its code is complete or its run finished. In order, no overlaps.
 - title: imperative, at most 6 words. instructions: at most 2 sentences, concrete.
@@ -583,6 +601,84 @@ Transcript of this step (with a little context either side):
 """
 
 STEP_PROMPT = STEP_HEAD + "\n\n" + STEP_BODY  # the two joined (tests and docs read the whole prompt)
+
+
+# Long courses (e.g. a 4-hour "SQL for Data Analytics" with ~40 chapter marks): "4-10 steps, at most 14" made each step
+# ~25 minutes of video, and a model that followed the chapters (20-40 steps) failed the step-count check, so the whole
+# build failed. Past LONG_COURSE_S the asked range and the hard cap grow with the chapter count / length, and a list
+# that is still too long is folded (adjacent steps merged) instead of failing the build. Short videos are unchanged.
+LONG_COURSE_S = 45 * 60
+LONG_MAX_STEPS = 30  # asked upper bound for the longest courses (each step is one detail + adapt call)
+LONG_HARD_CAP = 40  # above this the list is folded down to LONG_MAX_STEPS
+SHORT_RANGE = (4, 10, 14)  # (asked lo, asked hi, hard cap): the prompt's "4-10" and seg_ok's 14
+
+
+def video_length_s(info: dict) -> float:
+    """The video's length: span_s (one part of a long course, progressive.py), else length_s, else the last transcript
+    line, else 0."""
+    if (span := info.get("span_s")):
+        try:
+            return float(span)
+        except (TypeError, ValueError):
+            pass
+    try:
+        n = float(info.get("length_s") or 0)
+    except (TypeError, ValueError):
+        n = 0.0
+    if n <= 0:
+        ts = [ln.get("t") for ln in info.get("transcript") or [] if isinstance(ln.get("t"), (int, float))]
+        n = float(max(ts)) if ts else 0.0
+    return n
+
+
+def step_range(info: dict) -> tuple[int, int, int]:
+    """(lo, hi, cap) for the segment call: SHORT_RANGE up to LONG_COURSE_S; past it about one step per chapter (or per
+    ~8 min without chapters), lo..hi asked, at most `cap` accepted."""
+    length = video_length_s(info)
+    if length <= LONG_COURSE_S:
+        return SHORT_RANGE
+    per_len = round(length / 480)
+    n_ch = len(info.get("chapters") or [])
+    hi = max(SHORT_RANGE[1], min(LONG_MAX_STEPS, max(n_ch, per_len)))
+    lo = max(SHORT_RANGE[0], min(hi // 2, round(length / 1200)))
+    return lo, hi, max(LONG_HARD_CAP, hi + 6)
+
+
+def segment_prompt(goal: str, info: dict) -> str:
+    """SEGMENT_PROMPT for this video: byte-identical for short videos; a long course gets its own range and a rule to
+    follow the chapters."""
+    base = SEGMENT_PROMPT.format(goal=goal)
+    if (part := info.get("part")):
+        # one part of a long course (progressive.py): the transcript is that part's slice
+        base += (f"- This is part of a longer course: {_ts(part[0])}-{_ts(part[1])}. Cover this WHOLE part, start to"
+                 " end, in time order; never skip a section of it.\n")
+    lo, hi, _cap = step_range(info)
+    if (lo, hi) == SHORT_RANGE[:2]:
+        return base
+    n_ch = len(info.get("chapters") or [])
+    base = base.replace("Break this tutorial into 4-10 sequential steps", f"Break this tutorial into {lo}-{hi} sequential steps", 1)
+    return base + (f"- This is a long course ({_ts(video_length_s(info))}"
+                   + (f", {n_ch} chapters" if n_ch else "")
+                   + "): cover the WHOLE video, start to end. Follow the chapters: about one step per hands-on chapter;"
+                   f" merge short or theory-only chapters into a neighbour. Never more than {hi} steps.\n")
+
+
+def fold_steps(steps: list[dict], limit: int) -> list[dict]:
+    """Merge adjacent steps (the shortest pair first) until at most `limit` remain: a too-long step list from a long
+    course becomes a usable lesson instead of a failed build."""
+    from .transcript import parse_ts
+
+    out = [dict(s) for s in steps]
+    while len(out) > max(1, limit):
+        def span(k: int) -> float:
+            a, b = parse_ts(out[k].get("start")), parse_ts(out[k + 1].get("end"))
+            return (b or 0) - (a or 0)
+
+        k = min(range(len(out) - 1), key=span)
+        a, b = out[k], out[k + 1]
+        out[k:k + 2] = [{**a, "end": b.get("end"),
+                         "instructions": " ".join(x for x in (a.get("instructions"), b.get("instructions")) if x)}]
+    return out
 
 
 def step_head(goal: str, lesson: str, outline: str) -> str:
@@ -628,9 +724,14 @@ async def watch_transcript(info: dict, goal: str) -> dict:
 
     effort_seg = os.environ.get("LESSON_CLAUDE_EFFORT_WATCH", "medium")
     effort_detail = os.environ.get("LESSON_CLAUDE_EFFORT_DETAIL", "low")
+    lo, hi, cap = step_range(info)
+    long_course = (lo, hi) != SHORT_RANGE[:2]
+
     def seg_ok(o: dict) -> str | None:
         st = o.get("steps") or []
-        if not 2 <= len(st) <= 14:
+        if long_course and len(st) > cap:
+            o["steps"] = st = fold_steps(st, hi)  # too long: merge neighbours, never fail a long course on the count
+        if not 2 <= len(st) <= cap:
             return f"{len(st)} steps"
         if any(parse_ts(s.get("start")) is None or parse_ts(s.get("end")) is None for s in st):
             return "unparseable timestamps"
@@ -642,10 +743,11 @@ async def watch_transcript(info: dict, goal: str) -> dict:
     seg_extra = ("\n\n" + materials.overview(files)) if files else ""
     # the video's text first (stable: a retry, an escalation or a second learner's goal on the same video reads it from
     # the cache), then the learner's goal and the step rules
-    seg = await _generate_json(gemini.WATCH_SYSTEM, SEGMENT_PROMPT.format(goal=goal),
+    seg = await _generate_json(gemini.WATCH_SYSTEM, segment_prompt(goal, info),
                                SEGMENT_SCHEMA, effort=effort_seg, role="segment", check=seg_ok,
                                prefix=TRANSCRIPT_NOTE + "\n\n" + video_info_prompt(info) + seg_extra)
     seg = strip_injection(seg)  # its titles / instructions go into every detail prompt: no AI-directed sentence in them
+    seg["steps"] = data_step.ensure(seg.get("steps") or [], info)  # MIC-174: the data-loading step is never left out
     steps = seg.get("steps") or []
     outline = "; ".join(f"{i}. {s.get('title')}" for i, s in enumerate(steps, 1))
     sem = asyncio.Semaphore(DETAIL_CONCURRENCY)

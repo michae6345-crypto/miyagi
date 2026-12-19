@@ -189,7 +189,7 @@ class Fakes:
         await asyncio.sleep(self.p["watch_page_s"])
         self.log("watch_page", t0)
         return {"video_id": vid, "title": self.p.get("title", TITLE), "description": "Building a todo app.",
-                "length_s": self.p["length_s"], "chapters": []}
+                "length_s": self.p["length_s"], "chapters": list(self.p.get("chapters") or [])}
 
     async def fetch_video_info(self, vid):
         meta = await self.fetch_metadata(vid)
