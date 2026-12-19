@@ -636,17 +636,26 @@ class Workspace:
             return False
 
     @staticmethod
+    def _popen(argv: list[str]) -> subprocess.Popen:
+        from server.safety import child_env
+
+        # VS Code / open never inherit a provider key or the engine token
+        return subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                env=child_env())
+
+    @staticmethod
     def _spawn(argv: list[str]) -> bool:
-        return Workspace._start(argv) is not None
+        try:
+            Workspace._popen(argv)
+            return True
+        except OSError as e:
+            log.warning("could not run %s: %s", argv[0], e)
+            return False
 
     @staticmethod
     def _start(argv: list[str]) -> subprocess.Popen | None:
         try:
-            from server.safety import child_env
-
-            # VS Code / open never inherit a provider key or the engine token
-            return subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                                    env=child_env())
+            return Workspace._popen(argv)
         except OSError as e:
             log.warning("could not run %s: %s", argv[0], e)
             return None
