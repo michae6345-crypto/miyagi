@@ -358,6 +358,8 @@ def cover_video_steps(steps: list[dict]) -> None:
         if not code.strip() or st.get("setup") or not _parses(code):
             continue
         apps = [c.get("app") for c in st.get("checks") or [] if c.get("type") == "screen_contains"]
-        app = next((a for a in apps if a), None)  # no app named: any window (Colab in a browser, VS Code)
+        # no app named: any window (Colab in a browser, VS Code). Never Terminal: a run-output check's window is not
+        # where the code is typed (a code line checked in Terminal never passed)
+        app = next((a for a in apps if a and a != "Terminal"), None)
         cover_definitions(st, before, calls=True, screen_app=app, any_file=True)
         before = (before.rstrip("\n") + "\n" + code).lstrip("\n")

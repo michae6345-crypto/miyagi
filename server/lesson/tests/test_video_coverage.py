@@ -65,3 +65,9 @@ def test_sql_and_setup_steps_are_left_alone():
 def test_text_lessons_are_unchanged_calls_are_only_for_video_lessons():
     assert [d["kind"] for d in coverage.definitions(TWO)] == ["assign"]
     assert [d["kind"] for d in coverage.definitions(TWO, calls=True)] == ["assign", "call"]
+
+
+def test_a_run_output_check_in_terminal_does_not_send_the_code_checks_there():
+    out = {"type": "screen_contains", "label": "printed", "app": "Terminal", "pattern": r"Hello, \\w+"}
+    st = builder.assemble(_draft(TWO, [out]), "learn python", {"steps": []})["steps"][0]
+    assert all("app" not in c for c in _screen(st) if c["pattern"] != out["pattern"])
