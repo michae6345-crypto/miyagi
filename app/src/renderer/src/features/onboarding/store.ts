@@ -63,8 +63,11 @@ export type GuidedStepId = 'screen' | 'accessibility' | 'companion' | 'engine'
 export type RowAction = 'allow-screen' | 'open-accessibility' | 'open-screen-pane' | 'open-accessibility-pane' | 'reset-screen' | 'reset-accessibility' | 'relaunch' | 'install-companion' | 'get-vscode' | 'retry-engine' | 'copy-engine-details' | 'retry-cloud'
 export type Asked = Partial<Record<'screen' | 'accessibility' | 'companion', number>>
 export type RecoveryKind = Extract<PermissionKind, 'screen' | 'accessibility'>
-/** why: 'first' = Accessibility asked for the first time, as a lesson starts (it is not a setup step, steps.ts AT_FIRST_USE). */
-export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped' | 'first'; title?: string; body?: string; at: number }
+/**
+ * why: 'first' = Accessibility asked for the first time, as a lesson starts (it is not a setup step, steps.ts AT_FIRST_USE).
+ * 'update' = on under an earlier build, off now (main's hint 'reset'): an update dropped it, seen as a lesson starts (MIC-200).
+ */
+export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped' | 'first' | 'update'; title?: string; body?: string; at: number }
 
 type State = {
   perms?: Permissions
@@ -516,11 +519,24 @@ function pausedKind(p?: Permissions): RecoveryKind {
  * Never over another card, never when the learner already chose to go on without it, never when miyagi can't tell.
  */
 let firstPointOffered = false
+/** Kinds already offered an 'update' card this launch. */
+const updateOffered = new Set<RecoveryKind>()
 export function firstPointCheck(): void {
-  if (firstPointOffered || !hostsRecovery() || get().recovery) return
+  if (!hostsRecovery() || get().recovery) return
   const s = useLesson.getState()
   if (!lessonWatching(s)) return
-  const ax = get().perms?.accessibility
+  // An update dropped a grant the learner gave before (MIC-200): say so plainly, Screen Recording first.
+  // A launch reads that state from the start, so the in-lesson granted -> denied check (applyPerms) never sees it.
+  const p = get().perms
+  for (const k of ['screen', 'accessibility'] as const) {
+    if (p?.hint?.[k] !== 'reset' || p[k] === 'granted' || updateOffered.has(k) || get().skipped.includes(k)) continue
+    updateOffered.add(k)
+    if (k === 'accessibility') firstPointOffered = true
+    openRecovery({ kind: k, why: 'update', at: Date.now() })
+    return
+  }
+  if (firstPointOffered) return
+  const ax = p?.accessibility
   if (ax !== 'denied' && ax !== 'not-determined') return
   if (get().skipped.includes('accessibility')) return
   firstPointOffered = true
@@ -529,6 +545,7 @@ export function firstPointCheck(): void {
 /** Tests: forget that the card was offered this launch. */
 export function resetFirstPoint(): void {
   firstPointOffered = false
+  updateOffered.clear()
 }
 if (hostsRecovery()) {
   useLesson.subscribe(() => firstPointCheck())
