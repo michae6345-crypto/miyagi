@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -42,11 +43,13 @@ class FakePython:
         self.probed: list[str] = []
 
     def __call__(self, argv: list[str]) -> tuple[int, str]:
-        if len(argv) == 4 and argv[1] == "-c":
+        # [py, "-c", probe, payload], or [py, "-I", "-S", "-c", ...] when py is the engine's own interpreter (no lesson
+        # .venv yet). Which one depends on the machine's PATH (on Linux, python3.12 often is the engine's base Python).
+        if len(argv) >= 4 and argv[1:-2] in (["-c"], ["-I", "-S", "-c"]):
             self.probed.append(argv[0])
             have = self.have.get(argv[0], set())
             out = []
-            for i, (cands, _dist) in enumerate(json.loads(argv[3])):
+            for i, (cands, _dist) in enumerate(json.loads(argv[-1])):
                 mod = next((c for c in cands if c in have), None)
                 out.append(json.dumps({"i": i, "ok": True, "mod": mod, "ver": "9.0.0"} if mod else {"i": i, "ok": False}))
             return 0, "\n".join(out)
@@ -59,6 +62,13 @@ def lessons(tmp_path, monkeypatch):
     monkeypatch.setenv("MIYAGI_LESSONS_DIR", str(root))
     for k in ("TUT_WORKDIR", "DEMO", "ORCH_HERO_WORKDIR", "ORCH_HERO_LESSON_IDS", "ORCH_LESSON_URL"):
         monkeypatch.delenv(k, raising=False)
+    # VS Code is installed (a do-nothing `code` first on PATH, as engine-ci has): these tests are about the packages,
+    # and without it the editor row is the "✗" and the Install on both cards, on a Linux box or a Mac without VS Code.
+    stub = tmp_path / "editor-stub"
+    stub.mkdir()
+    (stub / "code").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (stub / "code").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub}{os.pathsep}{os.environ.get('PATH', '')}")
     req = root / ".miyagi-state" / "requirements"
     req.mkdir(parents=True)
     (req / f"video-{VID}.json").write_text(json.dumps(TOOLS), encoding="utf-8")  # S2's cached list: no Claude call
