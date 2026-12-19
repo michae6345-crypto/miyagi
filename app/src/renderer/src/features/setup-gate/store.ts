@@ -7,7 +7,7 @@ import { create } from 'zustand'
 import { onMessage, onUi } from '../../core/bus'
 import { useLesson } from '../../core/lesson'
 import { sendAction } from '../../core/shortcuts'
-import { actionFor, holds, initial, reduce, type GateAction, type GateEvent, type GateState } from './machine'
+import { actionFor, holds, initial, PRESS_TIMEOUT_MS, reduce, type GateAction, type GateEvent, type GateState } from './machine'
 
 export const useSetupGate = create<GateState & { holds: boolean }>(() => ({ ...initial, holds: false }))
 
@@ -21,7 +21,9 @@ export function press(a: GateAction): void {
   if (a.kind === 'details') return dispatch({ type: 'toggleLog' })
   const act = actionFor(a)
   if (!act) return
-  dispatch({ type: 'press', what: a.kind === 'skip' ? `skip:${a.tool}` : a.kind === 'continue_without' ? 'continue' : a.kind })
+  const at = Date.now()
+  dispatch({ type: 'press', what: a.kind === 'skip' ? `skip:${a.tool}` : a.kind === 'continue_without' ? 'continue' : a.kind, now: at })
+  setTimeout(() => dispatch({ type: 'pressTimeout', at }), PRESS_TIMEOUT_MS) // never a button that spins for good
   sendAction(act.kind, act.text)
 }
 

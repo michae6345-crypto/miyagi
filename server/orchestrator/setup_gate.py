@@ -323,7 +323,7 @@ async def act(s: Any, kind: str, text: str | None) -> bool:
             ev = getattr(s, "_setup_cancels", {}).get(tool)
             if ev is not None:
                 ev.set()  # install() kills its pip; its result lands as "cancelled" (stays skipped)
-            await publish(s)
+        await publish(s)  # also when nothing changed (the row had just settled): the pressed button stops spinning
         return True
     if kind == "setup_retry":
         tools = g.retry(tool or None)

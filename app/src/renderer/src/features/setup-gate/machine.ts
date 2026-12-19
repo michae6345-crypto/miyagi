@@ -23,22 +23,30 @@ export type GateState = {
   logFor?: string
   /** What the learner pressed last, so the button can show it's working until the next setup.gate. */
   pressed?: 'retry' | 'continue' | `skip:${string}`
+  /** When it was pressed (ms): its own pressTimeout clears it, never an older press's. */
+  pressedAt?: number
 }
 
 export type GateEvent =
   | { type: 'gate'; payload: SetupGate; now: number }
   | { type: 'toggleLog'; tool?: string }
-  | { type: 'press'; what: NonNullable<GateState['pressed']> }
+  | { type: 'press'; what: NonNullable<GateState['pressed']>; now?: number }
+  | { type: 'pressTimeout'; at: number }
   | { type: 'reset' }
 
 export const initial: GateState = { receivedAt: 0 }
+
+/** A pressed button spins until the next setup.gate, and never longer than this (the engine may have nothing to say). */
+export const PRESS_TIMEOUT_MS = 10_000
 
 export function reduce(s: GateState, e: GateEvent): GateState {
   switch (e.type) {
     case 'reset':
       return initial
     case 'press':
-      return { ...s, pressed: e.what }
+      return { ...s, pressed: e.what, pressedAt: e.now }
+    case 'pressTimeout':
+      return s.pressed && s.pressedAt === e.at ? { ...s, pressed: undefined, pressedAt: undefined } : s
     case 'toggleLog': {
       const failed = s.gate?.items.filter((x) => x.status === 'failed') ?? []
       const tool = e.tool ?? failed[0]?.tool

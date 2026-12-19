@@ -12,9 +12,11 @@ the miyagi bridge already running, so no add-on install is needed.
     act(s, text)           the button: already open -> a note; another Blender without the bridge -> "quit first";
                            missing or 0-byte scene -> made from Blender's factory scene (headless, blender.create_blend);
                            a Blender older than blender.MIN_VERSION -> "Update Blender to 4.2 or newer";
-                           then ONE launch through s.workspace.run (Workspace._spawn: Popen, new session, child_env), at
+                           then ONE launch through s.workspace.start (Workspace._start: Popen, new session, child_env), at
                            most once per LAUNCH_GRACE_S per file. Once the bridge answers for the file, the on-screen
-                           coach looks again for the step that was current at the press. Never raises.
+                           coach looks again for the step that was current at the press; when Blender exits first or
+                           nothing answers by WATCH_S, a card says so with Try again (_watch). Runs as a task beside
+                           the command queue (session.action). Never raises.
 
 Spreadsheets (Dec 6, integrations): an Excel or LibreOffice lesson (graph.lesson.app.tool in app_lesson.SHEET_APPS)
 gets the same card for its workbook: "Excel is ready" / "Open budget.xlsx in Excel?" / Open in Excel. The button makes
@@ -58,7 +60,8 @@ APP_RENDERS_OPEN_IN_APP = True  # the app draws the open_in_app button (lane "ap
 TOOL = "blender"
 LABEL = "Blender"
 LAUNCH_GRACE_S = 45.0  # a second press this soon after a launch never launches again (Blender takes a while to open)
-WATCH_S = 30.0  # after a launch: how long to wait for the bridge to answer for the file
+WATCH_S = 30.0  # after a launch: how long to wait for the bridge to answer for the file before saying it didn't
+WATCH_LATE_S = 120.0  # ...and how long to keep looking after that (a first launch on a new Mac verifies the app first)
 WATCH_POLL_S = 1.0
 MAX_WORDS = 12
 
@@ -76,6 +79,13 @@ NO_SCENE = f"This lesson has no {LABEL} scene to open."
 OTHER_APP = "Only this lesson's app opens from here."
 CREATE_FAILED = "Couldn't make the scene file. Try again."
 LAUNCH_FAILED = f"Couldn't start {LABEL}. Try again."
+RETRY = "Try again"
+NO_BRIDGE = f"{LABEL} didn't connect"
+NO_BRIDGE_BODY = f"Quit {LABEL} if it's open, then try again."
+CLOSED = f"{LABEL} closed right away"
+CLOSED_BODY = "Open it once from Applications, then try again."
+CONNECTED = f"{LABEL} is connected"
+SAVE_HINT = "Save with ⌘S so I can check your work."
 TOO_OLD = f"Update {LABEL} to {blender.MIN_VERSION[0]}.{blender.MIN_VERSION[1]} or newer, then try again."
 
 
@@ -637,14 +647,55 @@ async def _say(s: Any, text: str) -> None:
     await s.emit("card", setup_apps.note_card(text))
 
 
+OPEN_WAIT_S = 10.0  # `open -a <App> <file>` returns once the app has the file (or says it has no such app)
+
+
+def retry_card(title: str, body: str = "") -> dict:
+    """A failure that stays up with one button, Try again (the card's open_in_app: the same press again)."""
+    return {"kind": "setup", "title": title, "body": body, "actions": ["open_in_app"],
+            "setup": {"actionLabels": {"open_in_app": RETRY}, "holdVideo": False, "editorNeeded": False, "items": []}}
+
+
+async def _retry(s: Any, title: str, body: str = "") -> None:
+    await s.emit("card", retry_card(title, body))
+
+
+def _launch(ws: Any, argv: list[str]) -> tuple[bool, Any]:
+    """(started?, the process or None): Workspace.start when it has one (the real launcher), else its runner."""
+    if ws is None:
+        return False, None
+    start = getattr(ws, "start", None)
+    if callable(start):
+        proc = start(argv)
+        return proc is not None, proc
+    return bool(ws.run(argv)), None
+
+
+def _exit_code(proc: Any, timeout: float) -> int | None:
+    """proc's exit code, waiting up to timeout; None when it still runs (or there is no process to ask)."""
+    if proc is None:
+        return None
+    try:
+        return proc.wait(timeout=timeout)
+    except Exception:  # noqa: BLE001 - TimeoutExpired: still running, as good as opened
+        return None
+
+
+def _exited(proc: Any) -> bool:
+    try:
+        return proc is not None and proc.poll() is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 async def act(s: Any, text: str | None = None) -> None:
-    """The setup card's Open in Blender. Every failure is one short card; nothing raises."""
+    """The setup card's Open in Blender. Every failure is one short card with Try again; nothing raises."""
     try:
         await _act(s, text)
     except Exception:  # never a crash for a button
         log.exception("open_in_app failed")
         try:
-            await _say(s, LAUNCH_FAILED)
+            await _retry(s, LAUNCH_FAILED)
         except Exception:
             log.exception("open_in_app: the failure card failed too")
 
@@ -692,25 +743,28 @@ async def _act(s: Any, text: str | None) -> None:
             return
         # missing, or 0 bytes (lesson mode touches step files): Blender's factory scene, made headless
         if not blender.has_content(path) and not await asyncio.to_thread(blender.create_blend, path, blender=exe):
-            await _say(s, CREATE_FAILED)
+            await _retry(s, CREATE_FAILED)
             return
         argv = bx.launch_argv(path, blender=exe)
         if not argv:
             await _say(s, NO_BLENDER)
             return
-        if not Path(bx.BRIDGE_START).is_file():
+        bridged = Path(bx.BRIDGE_START).is_file()
+        if not bridged:
             log.warning("open_in_app: %s is missing (blender-addon not bundled): opening Blender without the bridge",
                         bx.BRIDGE_START)
             argv = _without_bridge(argv)
-        ws = getattr(s, "workspace", None)
-        if ws is None or not ws.run(argv):
-            await _say(s, LAUNCH_FAILED)
+        ok, proc = _launch(getattr(s, "workspace", None), argv)
+        if not ok:
+            await _retry(s, LAUNCH_FAILED)
             return
         st["launched"][str(path)] = _now(s)
         log.info("open_in_app: launched Blender on %s", path)
         await _say(s, _short(f"Opening {path.name} in {LABEL}", f"Opening {LABEL}"))
+        if not bridged:  # no bridge can answer: "didn't connect" / "closed right away" would only mislead
+            return
         gen, step = getattr(s, "step_gen", None), getattr(s, "step", None)
-        st["watch"] = s._spawn(_watch(s, path, gen, step), timer=True)
+        st["watch"] = s._spawn(_watch(s, path, gen, step, proc), timer=True)
 
 
 def _current(s: Any, gen: Any, step: Any) -> bool:
@@ -724,23 +778,41 @@ def _app_lesson(s: Any) -> bool:
         return False
 
 
-async def _watch(s: Any, path: Path, gen: Any, step: Any) -> bool:
-    """Poll the bridge every WATCH_POLL_S for up to WATCH_S. Once it answers for path, and the step of the press is
-    still current in an app lesson, the on-screen coach looks for that step again (once). -> True when it did."""
-    waited = 0.0
-    while waited < WATCH_S:
+def _forget_launch(s: Any, path: Path) -> None:
+    """Try again launches again: the grace was for a Blender on its way, and that one isn't coming."""
+    _state(s)["launched"].pop(str(path), None)
+
+
+async def _watch(s: Any, path: Path, gen: Any, step: Any, proc: Any = None) -> bool:
+    """Poll the bridge every WATCH_POLL_S. Every launch ends in a clear state (Dec 19: a card that said "Opening" for
+    ever): the bridge answers (connected); the process exits first (closed right away: Gatekeeper, a damaged app); or
+    nothing by WATCH_S ("didn't connect", Try again), still looking until WATCH_LATE_S for a slow first launch, which
+    then says it connected. Once connected, and the step of the press is still current in an app lesson, the on-screen
+    coach looks for that step again (once). -> True when it did."""
+    waited, told, epoch = 0.0, False, getattr(s, "lesson_epoch", None)
+    while waited < WATCH_S + WATCH_LATE_S:
         await asyncio.sleep(WATCH_POLL_S)
         waited += WATCH_POLL_S
-        if not _current(s, gen, step):
+        if getattr(s, "lesson_epoch", None) != epoch:  # another lesson (or none): this launch is no longer ours to say
             return False
         found = await asyncio.to_thread(_instances)
-        if bx.pick(found, path) is None:
-            continue
-        if not _current(s, gen, step) or not _app_lesson(s):
+        if bx.pick(found, path) is not None:
+            if told:
+                await _say(s, CONNECTED)
+            if not _current(s, gen, step) or not _app_lesson(s):
+                return False
+            s._spawn(onscreen_coach.on_step(s, gen, step))
+            return True
+        if _exited(proc):
+            log.info("open_in_app: Blender exited (%s) before its bridge answered for %s", proc.poll(), path)
+            _forget_launch(s, path)
+            await _retry(s, CLOSED, CLOSED_BODY)
             return False
-        s._spawn(onscreen_coach.on_step(s, gen, step))
-        return True
-    log.info("open_in_app: no bridge answered for %s within %.0f s", path, WATCH_S)
+        if not told and waited >= WATCH_S:
+            log.info("open_in_app: no bridge answered for %s within %.0f s", path, WATCH_S)
+            told = True
+            _forget_launch(s, path)
+            await _retry(s, NO_BRIDGE, NO_BRIDGE_BODY)
     return False
 
 
@@ -760,12 +832,20 @@ async def _act_sheet(s: Any) -> None:
             await _say(s, f"{word} is opening. Give it a moment.")
             return
         if not await asyncio.to_thread(sheets.new_workbook, path):
-            await _say(s, "Couldn't make the workbook. Try again.")
+            await _retry(s, "Couldn't make the workbook.")
             return
-        ws = getattr(s, "workspace", None)
-        if ws is None or not ws.run(sheet_open_argv(tool, path)):
-            await _say(s, f"Couldn't start {word}. Try again.")
+        ok, proc = _launch(getattr(s, "workspace", None), sheet_open_argv(tool, path))
+        if not ok:
+            await _retry(s, f"Couldn't start {word}")
+            return
+        code = await asyncio.to_thread(_exit_code, proc, OPEN_WAIT_S)
+        if code not in (None, 0):  # `open -a`: no such app, or it wouldn't start
+            log.info("open_in_app: opening %s in %s exited %s", path, word, code)
+            await _retry(s, f"Couldn't open {word}", _short(f"Check {word} is in Applications, then try again.",
+                                                           "Check the app is installed, then try again."))
             return
         st["launched"][str(path)] = _now(s)
         log.info("open_in_app: opened %s in %s", path, word)
-        await _say(s, _short(f"Opening {path.name} in {word}", f"Opening {word}"))
+        # the checks read the SAVED workbook: nothing passes until the learner saves
+        await s.emit("card", {**setup_apps.note_card(_short(f"Opening {path.name} in {word}", f"Opening {word}")),
+                              "body": SAVE_HINT})

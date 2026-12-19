@@ -471,3 +471,20 @@ def test_install_all_goes_on_to_tensorflow_while_the_kernel_loads(rig, monkeypat
     after = run(go())
     assert {r["tool"]: r["status"] for r in after["items"]} == {"ipykernel": "done", "tensorflow": "done", G.KERNEL: "done"}
     assert after["phase"] == "done"
+
+
+def test_a_skip_that_changes_nothing_still_answers_with_the_gate(rig):
+    # Dec 19: Skip on a row that had just settled published nothing, so the pressed button spun until the next gate
+    async def go():
+        await rig.start_lesson()
+        await asyncio.sleep(0.05)
+        g = G.gate(rig.s)
+        g.start("tensorflow-metal", "tensorflow-metal", optional=True)
+        g.finish("tensorflow-metal", {"ok": True})  # it finished just before the press arrived
+        m = rig.mark()
+        await rig.s.action("setup_skip", "tensorflow-metal")
+        await rig.s.action("setup_skip", "nothing-like-it")
+        return [e["payload"] for e in rig.since(m) if e["type"] == "setup.gate"]
+
+    gates = run(go())
+    assert len(gates) == 2 and gates[0]["items"][0]["status"] == "done"

@@ -607,6 +607,9 @@ class Workspace:
         # "Just teach me". Only the learner pressing "Open VS Code" (explicit) still does. Unset keeps the default.
         self.blocked = enabled is None and os.environ.get("ORCH_OPEN_WORKSPACE", "").strip().lower() in {"0", "false", "no", "off"}
         self.run = runner or self._spawn  # injectable for tests
+        # the same launch, but the process back (or None): Open in Blender / Excel watch it exit. None with an injected
+        # runner, so tests never start a real process unless they inject this too
+        self.start = self._start if runner is None else None
         self.opened: str | None = None
         self.lesson_key = ""  # the current lesson's id (session.load_graph): the editor opens once per lesson + folder
         self.reveal = None  # (path, line) -> revealed? t8: the companion's /open; None = reveal_line on real windows
@@ -633,16 +636,29 @@ class Workspace:
             return False
 
     @staticmethod
+    def _popen(argv: list[str]) -> subprocess.Popen:
+        from server.safety import child_env
+
+        # VS Code / open never inherit a provider key or the engine token
+        return subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                                env=child_env())
+
+    @staticmethod
     def _spawn(argv: list[str]) -> bool:
         try:
-            from server.safety import child_env
-
-            subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-                             env=child_env())  # VS Code / open never inherit a provider key or the engine token
+            Workspace._popen(argv)
             return True
         except OSError as e:
             log.warning("could not run %s: %s", argv[0], e)
             return False
+
+    @staticmethod
+    def _start(argv: list[str]) -> subprocess.Popen | None:
+        try:
+            return Workspace._popen(argv)
+        except OSError as e:
+            log.warning("could not run %s: %s", argv[0], e)
+            return None
 
     def _key(self) -> str:
         return f"{id(self)}:{self.lesson_key}"
