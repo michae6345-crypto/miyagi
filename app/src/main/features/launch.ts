@@ -30,7 +30,8 @@
  * UNVERIFIED in Electron (cost freeze, no live run in this lane): the reopen event on an LSUIElement app, the Tray, the
  * popup over the non-focusable overlay. Typechecked; stage-checked through features/launch/web.ts.
  */
-import { app, Menu, nativeImage, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { app, dialog, Menu, nativeImage, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { existsSync } from 'node:fs'
 import { cmd } from '../../common/wire'
 import { defineMainFeature } from '../context'
 import { gateIsOpen, gateView, onGate } from '../gate'
@@ -39,6 +40,7 @@ import { TRAY_ICON_1X, TRAY_ICON_2X } from '../launchIcon'
 import { onOverlaysHidden, overlaysHidden, setOverlaysHidden, toggleOverlaysHidden } from '../overlayHide'
 import { hideOverlaysAccelerator } from '../../common/shortcuts'
 import { quitFor } from './crashLog'
+import { handoff, switchCopy } from '../singleCopy'
 import { onUpdateChange, restartToUpdate, updateReady } from './updates/live'
 
 /** App windows, in the order a reopen brings them forward (appWindows.ts routes). */
@@ -266,7 +268,29 @@ export default defineMainFeature({
       openHome()
     })
     // The one owner of a second launch (index.ts no longer opens the launcher for it).
-    ctx.app.on('second-instance', openHome)
+    // Another copy was opened (it exited at once, main/singleCopy.ts). A newer miyagi elsewhere on disk (a new DMG
+    // opened while this one runs in the menu bar): offer to switch to it, which relaunches it as this one quits.
+    // Anything else: come forward as before.
+    let asking = false
+    ctx.app.on('second-instance', (_e, _argv, _cwd, data) => {
+      const h = mac && data ? handoff({ version: ctx.app.getVersion(), exe: process.execPath }, data, existsSync) : ({ kind: 'raise' } as const)
+      if (h.kind === 'raise' || asking) return openHome()
+      asking = true
+      const words = switchCopy(ctx.app.getVersion(), h.other.version)
+      ctx.app.focus({ steal: true })
+      void dialog
+        .showMessageBox({ type: 'question', message: words.message, detail: words.detail, buttons: [words.switch, words.keep], defaultId: 0, cancelId: 1, noLink: true })
+        .then(({ response }) => {
+          if (response !== 0) return openHome()
+          console.info(`[launch] switching to miyagi ${h.other.version}`)
+          ctx.app.relaunch({ execPath: h.other.exe, args: [] })
+          quitFor("a newer copy was opened (Switch)", () => ctx.app.quit())
+        })
+        .catch(() => openHome())
+        .finally(() => {
+          asking = false
+        })
+    })
     onOpenRequest = openHome
 
     // ---- a cold launch ----------------------------------------------------------------------------------------------
