@@ -749,7 +749,8 @@ async def _act(s: Any, text: str | None) -> None:
         if not argv:
             await _say(s, NO_BLENDER)
             return
-        if not Path(bx.BRIDGE_START).is_file():
+        bridged = Path(bx.BRIDGE_START).is_file()
+        if not bridged:
             log.warning("open_in_app: %s is missing (blender-addon not bundled): opening Blender without the bridge",
                         bx.BRIDGE_START)
             argv = _without_bridge(argv)
@@ -760,6 +761,8 @@ async def _act(s: Any, text: str | None) -> None:
         st["launched"][str(path)] = _now(s)
         log.info("open_in_app: launched Blender on %s", path)
         await _say(s, _short(f"Opening {path.name} in {LABEL}", f"Opening {LABEL}"))
+        if not bridged:  # no bridge can answer: "didn't connect" / "closed right away" would only mislead
+            return
         gen, step = getattr(s, "step_gen", None), getattr(s, "step", None)
         st["watch"] = s._spawn(_watch(s, path, gen, step, proc), timer=True)
 

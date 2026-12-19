@@ -478,6 +478,32 @@ def test_missing_bridge_start_launches_without_the_python_pair(rig, monkeypatch,
     assert any("start_bridge.py" in r.getMessage() and "missing" in r.getMessage() for r in caplog.records)
 
 
+def test_a_launch_without_the_bridge_never_says_it_didnt_connect(rig, monkeypatch, tmp_path):
+    """No start_bridge.py (blender-addon not bundled): no bridge can ever answer, so no "didn't connect" (whose Try
+    again only says Quit first) and no "closed right away" when the learner quits it. The opening note stands."""
+    path = _loaded(rig)
+    monkeypatch.setattr(bx, "BRIDGE_START", tmp_path / "gone" / "start_bridge.py")
+    monkeypatch.setattr(O, "WATCH_S", 0.03)
+    monkeypatch.setattr(O, "WATCH_LATE_S", 0.05)
+    proc = FakeProc(code=None)
+    _starter(rig, proc)
+
+    async def go():
+        await rig.s.action("open_in_app")
+        await rig.settle()
+        await asyncio.sleep(0.05)
+        proc.code = 0  # the learner quits Blender
+        await asyncio.sleep(0.1)
+        await rig.settle()
+
+    run(go())
+    assert rig.fakes.launched == [[EXE, str(path)]]
+    titles = [c.get("title") for c in rig.of("card")]
+    assert O.NO_BRIDGE not in titles and O.CLOSED not in titles, titles
+    assert titles[-1] == "Opening donut.blend in Blender", titles
+    assert not any(_is_retry(c) for c in rig.of("card"))
+
+
 def test_act_never_raises(rig, monkeypatch):
     _loaded(rig)
 
