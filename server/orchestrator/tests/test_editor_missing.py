@@ -97,3 +97,29 @@ def test_open_resends_the_setup_card_that_already_lists_vscode(tmp_path, monkeyp
 
     run(go())
     assert rig.of("card")[-1]["title"] == "Set up first"  # rows kept: the packages aren't dropped for the sheet
+
+
+def test_lesson_mode_vscode_found_later_takes_the_not_found_card_down(tmp_path, monkeypatch):
+    # Dec 19 (first-lesson harness): in lesson mode the not-found card goes out from load_graph's _open_editor_full,
+    # before _offer_editor; _offer_editor forgot it, so "VS Code found" never came and the app's VS Code sheet stayed up
+    from server.orchestrator import stubs
+
+    missing = [True]
+    rig, calls = _rig(tmp_path, monkeypatch, missing)
+    graph = stubs.load_fixture_lesson()
+    graph["lesson"]["mode"] = "lesson"
+
+    async def go():
+        await rig.s.load_graph(graph)
+        await asyncio.sleep(0.05)
+        await rig.settle()
+        assert [c for c in rig.of("card") if c.get("title") == "VS Code not found"]
+        assert any(it.get("tool") == "vscode" for it in rig.s.reqs or [])  # Install finds the editor row
+        missing[0] = False
+        await rig.s._editor_found_check()
+        await asyncio.sleep(0.05)
+        await rig.settle()
+
+    run(go())
+    assert [c for c in rig.of("card") if c.get("title") == "VS Code found"]
+    assert [c for c in calls if str(tmp_path.resolve()) in c] and rig.s.editor_open and not rig.s._no_editor

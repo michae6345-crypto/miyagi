@@ -335,3 +335,15 @@ def test_real_probe_against_this_python():
              tool("no-such-mod-xyz", "python_package", import_name="no_such_mod_xyz", pip_name="no-such-mod-xyz")]
     S.check_python_packages(items, _sys.executable)
     assert items[0]["installed"] is True and items[1]["installed"] is False and not items[1].get("unknown")
+
+
+def test_offline_app_lesson_reads_its_app_from_lesson_app_not_only_the_title(mac, monkeypatch):
+    # Dec 19 (first-lesson harness): the catalog's Excel lesson is titled "Enter a budget in cells and ranges"; offline
+    # it got no Excel row (so no Open in Excel card) because only the title was read, never lesson.app (app_lesson)
+    monkeypatch.setattr(S, "make_client", lambda: None)
+    g = {"lesson": {"id": "lesson-excel-offline", "title": "Enter a budget in cells and ranges", "mode": "lesson",
+                    "app": {"tool": "excel", "label": "Microsoft Excel"}, "libraries": {}},
+         "sources": [], "steps": [{"id": "s1", "title": "Type the headers", "file": "budget.xlsx", "checks": []}]}
+    items = requirements(g, run=mac.run)
+    assert [(it["tool"], it["kind"], it["needed"]) for it in items] == [("vscode", "editor", False), ("excel", "app", True)]
+    assert S.local_requirements(g)["editor"] == {"needed": False, "why": "all the work happens in Microsoft Excel."}

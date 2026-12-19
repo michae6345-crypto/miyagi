@@ -775,8 +775,12 @@ def local_requirements(graph: dict) -> dict:
 
 def work_app(graph: dict) -> str | None:
     """The desktop or web app a lesson is done in, when its title (or its video's title) names one (apps.app_in_text):
-    "AutoCAD - Toy Car Creation for 3D Printer" -> "autocad". None for most code lessons."""
+    "AutoCAD - Toy Car Creation for 3D Printer" -> "autocad". None for most code lessons. An app lesson's own
+    lesson.app (server.lesson.app_lesson) comes first: the catalog's Excel lesson's title never says Excel (Dec 19)."""
     les = graph.get("lesson") or {}
+    app = les.get("app")
+    if isinstance(app, dict) and isinstance(app.get("tool"), str) and app["tool"].strip():
+        return app["tool"].strip().lower()
     titles = [str(les.get("title") or "")] + [str(s.get("title") or "") for s in graph.get("sources") or [] if isinstance(s, dict)]
     for t in titles:
         if app := _apps.app_in_text(t):
