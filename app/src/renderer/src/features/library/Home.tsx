@@ -30,6 +30,8 @@ import { runAction } from '../onboarding/store'
 import { FEATURED } from './home/catalog'
 import type { Recommendation } from '../onboarding-quiz/model'
 import { useRecommendation } from '../onboarding-quiz/store'
+import { featuredCopy, homeState, type Prebuilt } from '../prebuild/model'
+import { usePrebuilt } from '../prebuild/store'
 import { buildHome, coverFor, coverForTool, downLine, firstLessons, fromContract, isFirstRun, type CoverKind } from './home/data'
 import { useBoot } from '../errors/startup'
 import { FirstRunPage, HomePage, SetupNote } from './home/Page'
@@ -174,9 +176,12 @@ function FeaturedAction({ goal }: { goal: string }): ReactNode {
  * The first run's "Start here": the first lesson of the plan the quick questions point to (features/onboarding-quiz:
  * a beginner always gets a beginner plan), else the curated featured lesson.
  */
-function featuredFor(rec: Recommendation | undefined): { view: ContView; goal: string } {
+function featuredFor(rec: Recommendation | undefined, saved: Prebuilt | undefined): { view: ContView; goal: string } {
   const f = rec?.featured ?? FEATURED
-  return { view: { kicker: 'Start here', title: f.title, sub: `${f.tool} · ${f.steps} steps · ${f.minutes} min`, cover: f.cover }, goal: f.goal }
+  // MIC-197: built while setup ran (features/prebuild). Start lesson is the same either way: the engine starts the
+  // saved lesson at once, or waits for the build still running (its progress shows), or builds it as before.
+  const c = featuredCopy(rec ? homeState(saved, f.goal) : undefined, `${f.tool} · ${f.steps} steps · ${f.minutes} min`)
+  return { view: { kicker: c.kicker, title: f.title, sub: c.sub, cover: f.cover, building: c.building }, goal: f.goal }
 }
 
 /** The continue card's lesson menu (Nov 28): a saved or ready lesson by its library id, the open one by its lesson id. */
@@ -204,6 +209,7 @@ export function Home(): ReactNode {
   const extra = demo?.extra ?? (sample === 'first' ? {} : fromContract({ activity: v4.activity, plans: v4.plans, names }))
   const hero = useHero(data, dash.load === 'loading' && !sample, items)
   const rec = useRecommendation()
+  const prebuilt = usePrebuilt((s) => s.saved)
   const connected = useLesson((s) => s.connected)
   const liveId = useLesson((s) => s.lesson?.id)
   const rows = useRows()
@@ -240,7 +246,7 @@ export function Home(): ReactNode {
   const first = sample === 'first' || (!demo && !busy && dash.load !== 'loading' && isFirstRun(data, items, extra))
   if (first) {
     const lessons = firstLessons(sample ? [] : items, finishedIds(data), rec?.short.length ? rec.short : FIRST_RUN.shortLessons)
-    const feat = featuredFor(rec)
+    const feat = featuredFor(rec, prebuilt)
     return (
       <FirstRunPage
         ask={ask}

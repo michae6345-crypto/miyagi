@@ -1206,8 +1206,16 @@ class LayoutEditor(_Model):
     fullscreen: bool | None = None
 
 
+class LessonPrepared(_Model):
+    """MIC-197: where a learn {prepare: true} is. id: its library id, once saved (a curated goal is ready with none)."""
+    query: str
+    state: Literal["building", "ready", "failed"]
+    id: str | None = None
+
+
 class Library(_Model):
     items: list[LibraryItem]
+    prepared: LessonPrepared | None = None  # MIC-197: sent with a learn {prepare: true}'s state
 
 
 class LibraryItemEvent(_Model):
@@ -2006,6 +2014,7 @@ class Learn(_Model):
     query: str
     mode: Literal["video", "lesson", "demo"] | None = None  # "lesson" = "Just teach me": no video search; "demo": the staged neural-net lesson (server/orchestrator/stage.py)
     plan: PlanLessonRef | None = None  # ui-v4: this lesson is lesson `index` of plan `id`
+    prepare: bool | None = None  # MIC-197: true = build it into the library, start nothing (only when engine.hello lists "learn.prepare")
 
 
 class LearnUrl(_Model):

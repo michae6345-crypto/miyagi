@@ -364,6 +364,21 @@ def _key(goal: str, workdir: str, info) -> str:
     return "text-" + hashlib.sha256(json.dumps(["text", " ".join(goal.lower().split()), builder.workdir_fingerprint(workdir, info)]).encode()).hexdigest()[:16]
 
 
+def saved_lesson(goal: str, workdir: str | None) -> str | None:
+    """MIC-197: the cache id build_text_lesson(goal, workdir) would answer from with no model call (its cache file is
+    on disk), else None. A pure read; a folder that doesn't exist yet has nothing saved."""
+    from pathlib import Path
+
+    if not workdir or not Path(workdir).expanduser().is_dir():
+        return None
+    try:
+        key = _key(goal, workdir, scan(workdir))
+    except Exception:  # noqa: BLE001
+        log.exception("saved_lesson: could not read %s", workdir)
+        return None
+    return key if (builder.CACHE_DIR / f"{key}.json").is_file() else None
+
+
 async def research(goal: str) -> dict:
     """Web research with Claude's web_search / web_fetch tools -> {"notes", "sources": [{url, title}]}.
     Sources are only URLs that appeared in the tools' results."""
