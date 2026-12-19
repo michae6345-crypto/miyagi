@@ -4,6 +4,8 @@
  * real starts, no engine needed). The primary is "Show me around"; "Skip" goes straight to home. Either way setup is
  * finished and the learner lands on Home: no lesson is ever started from here.
  * `again`: setup opened again over home; the primary is Done (back to home, no tour offered).
+ * MIC-196: until the starter lesson was passed or skipped on this Mac, the primary is "Try your first lesson" instead
+ * (features/starter: two practice steps on this page, then home; it replaces the tour, which it declines).
  * Before it, once: Pick your buddy's color (BuddyStep.tsx).
  */
 import { useState, type ReactNode } from 'react'
@@ -13,6 +15,8 @@ import { useRecommendation } from '../onboarding-quiz/store'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { isSkinChosen } from '../buddy/skin'
 import { declineTour, startTour } from '../tips/tourStore'
+import { Starter } from '../starter/Starter'
+import { finishStarter, openStarter, stageStep, starterDue } from '../starter/store'
 import { BuddyStep } from './BuddyStep'
 import { thisDevice } from './device'
 import { LauncherHint } from './parts'
@@ -45,11 +49,24 @@ type ReadyProps = {
  */
 export function Ready(props: ReadyProps): ReactNode {
   const [picking, setPicking] = useState(() => !props.again && !isSkinChosen())
-  if (picking) return <BuddyStep chrome={props.chrome ?? (props.mark === false ? 'flow' : 'window')} onDone={() => setPicking(false)} />
-  return <ReadyScreen {...props} />
+  // MIC-196: the first time through, the primary is the starter lesson (features/starter), a page of this window.
+  const [starting, setStarting] = useState(() => {
+    const at = stageStep()
+    if (at) openStarter(at)
+    return !!at
+  })
+  const chrome = props.chrome ?? (props.mark === false ? 'flow' : 'window')
+  if (picking) return <BuddyStep chrome={chrome} onDone={() => setPicking(false)} />
+  if (starting) return <Starter chrome={chrome} onDone={props.onStart ?? startLearning} />
+  const starter = !props.again && starterDue()
+  const begin = (): void => {
+    openStarter()
+    setStarting(true)
+  }
+  return <ReadyScreen {...props} onStarter={starter ? begin : undefined} />
 }
 
-function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? 'flow' : 'window' }: ReadyProps): ReactNode {
+function ReadyScreen({ onStart, onTour, onStarter, again, mark, chrome = mark === false ? 'flow' : 'window' }: ReadyProps & { onStarter?: () => void }): ReactNode {
   const rec = useRecommendation()
   const home = onStart ?? startLearning
   const tour = (): void => {
@@ -59,6 +76,7 @@ function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? '
   // Skip declines the tour too: it won't start by itself after the hand-off (Settings still has Show me around).
   const skip = (): void => {
     declineTour()
+    if (onStarter) finishStarter('skipped')
     home()
   }
   // Dec 6 (Michael: "I like You're ready, miyagi is set up"; the sample lesson row was cluttered and it wasn't obvious
@@ -100,6 +118,10 @@ function ReadyScreen({ onStart, onTour, again, mark, chrome = mark === false ? '
             {again ? (
               <span data-onb-primary>
                 <PrimaryButton size="lg" block label="Done" onClick={home} />
+              </span>
+            ) : onStarter ? (
+              <span data-onb-primary data-onb-lesson="starter">
+                <PrimaryButton size="lg" block label="Try your first lesson" onClick={onStarter} />
               </span>
             ) : (
               <span data-onb-primary data-onb-lesson="sample">
