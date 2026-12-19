@@ -222,3 +222,23 @@ def test_fresh_build_still_waits_for_the_setup_check(tmp_path, monkeypatch):
     run(go())
     order = ["open" if "explicit" in a else "req" for a in asked]
     assert order[:2] == ["req", "open"], asked
+
+
+def test_built_before_never_carries_into_the_next_lesson(tmp_path, monkeypatch):
+    """Review: a "built before" lesson whose setup check never ran (no workspace then) left _build_cached set, and the
+    next, fresh lesson opened VS Code before its setup check. load_graph takes the flag for its own lesson only."""
+    rig, asked, _ = _open_rig(tmp_path, monkeypatch, req_s=0.2)
+    ws = rig.s.workspace
+    rig.s._build_cached = True  # a saved lesson (library.start)
+
+    async def go():
+        rig.s.workspace = None  # its setup check never runs
+        await rig.start_lesson()
+        rig.s.workspace = ws
+        await rig.start_lesson()  # a fresh build
+        await asyncio.sleep(0.05)
+        await rig.settle()
+
+    run(go())
+    order = ["open" if "explicit" in a else "req" for a in asked]
+    assert order[:2] == ["req", "open"], asked

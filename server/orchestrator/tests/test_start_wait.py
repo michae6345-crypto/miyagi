@@ -113,3 +113,67 @@ def test_a_saved_lesson_counts_as_built_before(tmp_path, monkeypatch):
     monkeypatch.setattr("server.orchestrator.main._library_folder", lambda g: str(tmp_path / "saved"))
     run(eng._load_library(graph, "Saved"))
     assert seen == [True]
+
+
+def test_lesson_mode_builds_the_venv_once_on_a_real_mac(tmp_path, monkeypatch):
+    """Review: the deferred open (_open_editor_after_venv) owns this lesson's .venv build; the setup check never starts a
+    second one (it restarted the row's timer, took Retry's job, and ran on after the first one failed)."""
+    rig, _screen, _calls = _lesson_rig(tmp_path, monkeypatch, _build)
+    _spy_open(rig)
+    (tmp_path / "calc.py").write_text("# add goes here\n", encoding="utf-8")
+    ws = rig.s.workspace
+    ws.enabled = True  # the setup check runs
+    ws.venv_check = lambda folder: True  # a fresh Mac
+    ws.editor_check = lambda: None  # real windows (no runner-only shortcut)
+    monkeypatch.setattr(type(rig.s), "_venv_will_build", lambda self, folder: True)
+    monkeypatch.setattr(wsmod, "requirements", lambda graph, folder: [{"tool": "python", "label": "Python",
+                                                                         "kind": "runtime", "needed": True, "ok": True}])
+    monkeypatch.setattr(wsmod, "find_resources", lambda graph: [])
+    release, built = threading.Event(), []
+
+    def slow_venv(folder, python_lesson=False):
+        built.append(python_lesson)
+        release.wait(5)
+        return False  # the build fails
+
+    monkeypatch.setattr(wsmod, "ensure_lesson_venv", slow_venv)
+    monkeypatch.setattr(G, "_venv_exists", lambda folder: False)
+
+    async def go():
+        await asyncio.wait_for(rig.s.learn("build a calculator in Python", mode="lesson"), 3)
+        for _ in range(20):
+            await asyncio.sleep(0.02)
+        n = len(built)
+        release.set()
+        await rig.settle()
+        await asyncio.sleep(0.05)
+        await rig.settle()
+        return n
+
+    during = run(go())
+    assert during == 1 and len(built) == 1, built  # one build, not a second queued behind the lock
+    row = G.gate(rig.s).rows[G.VENV]
+    assert row.status == G.FAILED
+    built.clear()
+    run(G.retry_rows(rig.s, [G.VENV]))  # Retry runs the one real job, once
+    assert len(built) == 1
+
+
+def test_the_deferred_open_waits_for_a_venv_build_already_running(tmp_path, monkeypatch):
+    """The setup check got there first: VS Code waits for that build and opens after it; it never starts another."""
+    rig, _screen, _calls = _lesson_rig(tmp_path, monkeypatch, _build)
+    opened = _spy_open(rig)
+    built = []
+    monkeypatch.setattr(wsmod, "ensure_lesson_venv", lambda folder, python_lesson=False: built.append(folder) or True)
+
+    async def go():
+        G.gate(rig.s).start(G.VENV, "Python environment")
+        task = asyncio.ensure_future(rig.s._open_editor_after_venv(str(tmp_path)))
+        await asyncio.sleep(0.25)
+        waiting = not opened and not task.done()
+        G.gate(rig.s).finish(G.VENV, {"ok": True})
+        await asyncio.wait_for(task, 2)
+        return waiting
+
+    assert run(go())
+    assert not built and opened and rig.s.editor_open
