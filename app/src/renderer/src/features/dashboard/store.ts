@@ -16,6 +16,7 @@ import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
 import { canSend } from '../../core/lesson'
 import { closeWindow, type AppRoute } from '../../core/surfaces'
+import { outcomeText, readStartReply, startFailText, waitForStart, type StartReplyWire } from '../library/startWait'
 import { requestProgress, useProgress } from '../progress/store'
 import { stageRebase } from './stage'
 import { readDashboard, type DashData, type ReviewEntry } from './types'
@@ -34,7 +35,6 @@ type State = {
 }
 
 const PREFS_KEY = 'miyagi.dashboard.prefs'
-const START_MS = 15_000
 
 function loadPrefs(): Prefs {
   try {
@@ -114,28 +114,18 @@ export const select = (sel?: Selected): void => set({ selected: sel })
 export async function startSaved(libraryId: string, route: AppRoute, cont = false): Promise<void> {
   if (get().starting) return
   set({ starting: libraryId, startError: undefined })
-  const sent = await bridge.invoke<boolean>('library:start', libraryId, cont).catch(() => false)  // cont: a Continue / Resume button (Nov 29)
-  if (!sent) {
-    set({ starting: undefined, startError: { key: libraryId, text: 'This engine can’t start saved lessons yet.' } })
+  const reply = readStartReply(await bridge.invoke<StartReplyWire>('library:start', libraryId, cont).catch(() => false))  // cont: a Continue / Resume button (Nov 29)
+  if (!reply.ok) {
+    set({ starting: undefined, startError: { key: libraryId, text: startFailText(reply.reason) } })
     return
   }
-  const outcome = await new Promise<'ready' | 'error' | 'timeout'>((resolve) => {
-    const offs: Array<() => void> = []
-    const done = (r: 'ready' | 'error' | 'timeout'): void => {
-      clearTimeout(timer)
-      offs.forEach((f) => f())
-      resolve(r)
-    }
-    const timer = setTimeout(() => done('timeout'), START_MS)
-    offs.push(onMessage('lesson.ready', () => done('ready')))
-    offs.push(onMessage('error', () => done('error')))
-  })
+  const outcome = await waitForStart()
   set({ starting: undefined })
   if (outcome === 'ready') {
     void closeWindow(route)
     return
   }
-  set({ startError: { key: libraryId, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from miyagi yet. Try again.' } })
+  set({ startError: { key: libraryId, text: outcomeText(outcome) } })
 }
 
 /**

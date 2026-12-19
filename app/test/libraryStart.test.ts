@@ -30,8 +30,8 @@ test('every Continue / Resume button passes the flag, fresh starts do not', () =
   assert.match(rail, /startSaved\(l\.libraryId, route, !!l\.inProgress\)/) // Resume continues, Again starts fresh
   assert.match(rail, /void startSaved\(n\.id, route\) :/) // Up next: fresh
   assert.doesNotMatch(rail, /startSaved\(n\.id, route, /)
-  assert.match(src(`${f}dashboard/store.ts`), /invoke<boolean>\('library:start', libraryId, cont\)/)
-  assert.match(src(`${f}library/store.ts`), /invoke<boolean>\('library:start', id, cont\)/)
+  assert.match(src(`${f}dashboard/store.ts`), /invoke<StartReplyWire>\('library:start', libraryId, cont\)/)
+  assert.match(src(`${f}library/store.ts`), /invoke<StartReplyWire>\('library:start', id, cont\)/)
   assert.match(src(`${f}library/Home.tsx`), /start\(hero\.id, hero\.kind === 'resume'\)/)
   // The lesson card (features/lesson-card): Continue only for a lesson in progress (model.ts cont: going), else fresh.
   assert.match(src(`${f}lesson-card/store.ts`), /void startSaved\(a\.id, a\.cont\)/)
