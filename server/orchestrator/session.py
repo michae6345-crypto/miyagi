@@ -2902,8 +2902,30 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         first = self.steps[0] if self.steps else None  # L2: open ON step 1's file (start_step(0) comes next)
         if first is not None:
             self._ensure_step_file(first)
+        venv_check = getattr(self.workspace, "venv_check", None)
+        if venv_check is not None and await asyncio.to_thread(venv_check, folder):
+            # Dec 19: a fresh Mac's .venv takes up to ~2 min. Step 1 never waits for it (nor the command queue): it
+            # builds as the setup gate's "Python environment" row and VS Code opens once it's there, so python3 in its
+            # terminal is still the lesson's
+            if getattr(self, "_venv_open_epoch", None) != self.lesson_epoch:
+                self._venv_open_epoch = self.lesson_epoch
+                self._spawn(self._open_editor_after_venv(folder))
+            return
         await asyncio.to_thread(self.workspace.open, folder, True, True, file=self._editor_file(first), **self._open_holds())
         self.editor_open = True
+
+    async def _open_editor_after_venv(self, folder: str) -> None:
+        from . import workspace as wsmod
+
+        epoch = self.lesson_epoch
+        await setup_gate.run_venv(self, folder, lambda: wsmod.ensure_lesson_venv(folder))
+        if self.lesson_epoch != epoch or self.workspace is None or self.editor_open:
+            return  # a newer lesson, or the learner already pressed Open
+        await asyncio.to_thread(self.workspace.open, folder, True, True, file=self._editor_file(self.step),
+                                **self._open_holds())
+        self.editor_open = True
+        if self.step is not None:
+            await asyncio.to_thread(self.workspace.goto_target, self.workdir, self.step)
 
     def _snippet(self, step: dict | None) -> dict:
         if self.lesson_mode and step and (cmd := self._run_command(step)):

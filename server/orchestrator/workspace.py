@@ -264,13 +264,10 @@ def python_terminal_settings(workdir: str | Path) -> bool:
         return False
 
 
-def ensure_lesson_venv(workdir: str | Path, python_lesson: bool = False) -> bool:
-    """A fresh Mac whose only Python is the one inside miyagi.app: a Python lesson folder gets its .venv before VS Code
-    opens (venv + ensurepip, no network, ~2 s), so `python3` in VS Code's terminal (.venv/bin first on PATH, see
-    python_terminal_settings) is a real Python, never the Command Line Tools' "install developer tools" dialog. Only
-    under the lessons root, only for a folder with .py / .ipynb files and no .venv, only when the bundled Python is the
-    one a .venv would be made from. python_lesson: the setup check says it's a Python lesson (a video lesson's VS Code
-    opens before any step file exists). Blocking. True when one was made. Never raises."""
+def lesson_venv_needed(workdir: str | Path, python_lesson: bool = False) -> bool:
+    """Would ensure_lesson_venv build a .venv for this folder now (under the lessons root, a Python lesson, no .venv
+    yet, miyagi's own Python)? Cheap (no build): the lesson's start asks it so step 1 never waits on the build. Never
+    raises."""
     try:
         from server.workspace import paths
         from server.workspace import setup as ws_setup
@@ -280,8 +277,25 @@ def ensure_lesson_venv(workdir: str | Path, python_lesson: bool = False) -> bool
             return False
         if not ws_setup.is_bundled(ws_setup.best_python()):
             return False  # the Mac has its own Python 3: as before (the setup card's Install makes the .venv)
-        if not python_lesson and not any(p.suffix in (".py", ".ipynb") for p in list(folder.glob("*")) + list(folder.glob("*/*"))):
+        return python_lesson or any(p.suffix in (".py", ".ipynb") for p in list(folder.glob("*")) + list(folder.glob("*/*")))
+    except Exception:
+        log.exception("lesson .venv check failed")
+        return False
+
+
+def ensure_lesson_venv(workdir: str | Path, python_lesson: bool = False) -> bool:
+    """A fresh Mac whose only Python is the one inside miyagi.app: a Python lesson folder gets its .venv before VS Code
+    opens (venv + ensurepip, no network, ~2 s), so `python3` in VS Code's terminal (.venv/bin first on PATH, see
+    python_terminal_settings) is a real Python, never the Command Line Tools' "install developer tools" dialog. Only
+    under the lessons root, only for a folder with .py / .ipynb files and no .venv, only when the bundled Python is the
+    one a .venv would be made from. python_lesson: the setup check says it's a Python lesson (a video lesson's VS Code
+    opens before any step file exists). Blocking. True when one was made. Never raises."""
+    try:
+        from server.workspace import setup as ws_setup
+
+        if not lesson_venv_needed(workdir, python_lesson):
             return False
+        folder = Path(workdir).expanduser().resolve()
         py, err = ws_setup.ensure_venv(folder, timeout=120.0)
         log.info("lesson .venv from the bundled Python for %s: %s", folder.name, "made" if py else err)
         if py:
@@ -616,6 +630,9 @@ class Workspace:
         # () -> (card, item) when this Mac has no VS Code, else None: real windows only (tests inject a runner, and may
         # inject this too)
         self.editor_check = editor_missing if runner is None else None
+        # folder -> will open() first build its .venv (a fresh Mac, up to ~2 min)? Real windows only, as editor_check:
+        # the lesson then starts step 1 at once and opens the editor once the .venv is there (session._open_editor_full)
+        self.venv_check = lesson_venv_needed if runner is None else None
 
     def show_in_lesson_window(self, workdir: str, file: str | None, line: int | None = None) -> bool:
         """Start with the lesson's window already up: the step's file in THAT window through the companion (no `code`

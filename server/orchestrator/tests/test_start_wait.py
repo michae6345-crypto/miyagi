@@ -1,0 +1,97 @@
+"""Starting a lesson never waits on slow setup: a fresh Mac's .venv build (up to ~2 min) runs beside step 1, as the setup
+gate's "Python environment" row, and VS Code opens once it's there (Dec 19, start path review)."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+
+from server.orchestrator import setup_gate as G
+from server.orchestrator import workspace as wsmod
+from server.orchestrator.tests.test_session import _lesson_rig, _text_lesson, run
+
+
+def _spy_open(rig) -> list:
+    """What Workspace.open was asked (the runner alone needs a real editor on this machine)."""
+    opened, real = [], rig.s.workspace.open
+
+    def spy(folder, *a, **k):
+        opened.append((folder, k.get("file")))
+        return real(folder, *a, **k)
+
+    rig.s.workspace.open = spy
+    return opened
+
+
+async def _build(goal, workdir, on_update=None, **kw):
+    g = _text_lesson()
+    await on_update(g, True)
+    return g
+
+
+def test_lesson_mode_starts_step_one_while_the_venv_builds(tmp_path, monkeypatch):
+    rig, _screen, _calls = _lesson_rig(tmp_path, monkeypatch, _build)
+    calls = _spy_open(rig)
+    (tmp_path / "calc.py").write_text("# add goes here\n", encoding="utf-8")
+    rig.s.workspace.venv_check = lambda folder: True  # a fresh Mac: open() would build the .venv first
+    release, built = threading.Event(), []
+
+    def slow_venv(folder, python_lesson=False):
+        release.wait(5)  # the build takes a while
+        built.append(folder)
+        return True
+
+    monkeypatch.setattr(wsmod, "ensure_lesson_venv", slow_venv)
+
+    async def go():
+        await asyncio.wait_for(rig.s.learn("build a calculator in Python", mode="lesson"), 3)
+        await asyncio.sleep(0.05)
+        during = (list(rig.types()), list(calls), rig.s.editor_open, G.gate(rig.s).payload())
+        release.set()
+        await rig.settle()
+        await asyncio.sleep(0.05)
+        await rig.settle()
+        return during
+
+    types, opened, editor_open, gp = run(go())
+    assert "lesson.ready" in types and "step.started" in types  # step 1 is live before the build ends
+    assert not opened and not editor_open  # VS Code waits for the .venv (its terminal's python3 is the lesson's)
+    assert gp["phase"] == "running" and gp["items"][0]["tool"] == "venv"
+    assert built and calls and rig.s.editor_open  # then it opens, on its own, on the step's file
+    assert str(calls[-1][1]).endswith("calc.py")
+    assert G.gate(rig.s).payload()["phase"] == "done"
+    assert rig.s._loaded_evt is None or rig.s._loaded_evt.is_set()
+
+
+def test_lesson_mode_with_a_venv_opens_the_editor_before_step_one(tmp_path, monkeypatch):
+    """The .venv is already there (or not needed): unchanged, VS Code opens on step 1's file before step.started."""
+    rig, _screen, _calls = _lesson_rig(tmp_path, monkeypatch, _build)
+    calls = _spy_open(rig)
+    (tmp_path / "calc.py").write_text("# add goes here\n", encoding="utf-8")
+    rig.s.workspace.venv_check = lambda folder: False
+
+    async def go():
+        await rig.s.learn("build a calculator in Python", mode="lesson")
+        await rig.settle()
+
+    run(go())
+    assert calls and rig.s.editor_open
+    assert not G.gate(rig.s).rows  # no "Python environment" row
+
+
+def test_lesson_venv_needed_matches_ensure_lesson_venv(tmp_path, monkeypatch):
+    from server.workspace import paths
+    from server.workspace import setup as S
+
+    monkeypatch.setattr(paths, "lessons_root", lambda: tmp_path)
+    monkeypatch.setattr(S, "best_python", lambda: "/bundled/python3")
+    monkeypatch.setattr(S, "is_bundled", lambda py: True)
+    monkeypatch.setattr(S, "venv_python", lambda folder: None)
+    wd = tmp_path / "lesson"
+    wd.mkdir()
+    assert not wsmod.lesson_venv_needed(wd) and wsmod.lesson_venv_needed(wd, True)
+    (wd / "main.py").write_text("print(1)\n", encoding="utf-8")
+    assert wsmod.lesson_venv_needed(wd)
+    assert not wsmod.lesson_venv_needed(tmp_path)  # the lessons root itself: never
+    monkeypatch.setattr(S, "venv_python", lambda folder: "/x/.venv/bin/python")
+    assert not wsmod.lesson_venv_needed(wd)  # already there
