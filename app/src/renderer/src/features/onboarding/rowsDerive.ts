@@ -4,7 +4,8 @@
  *
  *   Screen Recording   main/permissions.ts (screen)
  *   Accessibility      main/permissions.ts (accessibility)
- *   VS Code companion  the engine's health (companion, vscode). Hidden when the engine reports no companion probe.
+ *   VS Code companion  the engine's health (companion: fix get_vscode = no VS Code; an older vscode row) and the
+ *                      last install's answer (main/features/companionInstall.ts). Hidden when the engine has no companion probe.
  *   miyagi engine      the link (connected), main/localEngine.ts, and the cloud install token (DISTRIBUTION-PLAN 4):
  *                      cloud:get's phase and config.status.cloud. Paused, over quota and offline are plain text.
  *
@@ -21,7 +22,7 @@ import { copy } from '../../core/theme'
 import type { StatusState } from '../../core/ui/status'
 import { REGION_LINE } from '../signincard/notice'
 import { needsGrants, shellName, thisDevice, type Os } from './device'
-import type { Asked, CloudView, Permissions, RowAction } from './store'
+import type { Asked, CloudView, CompanionError, Permissions, RowAction } from './store'
 
 export type RowId = 'screen' | 'accessibility' | 'companion' | 'engine'
 export type RowState = Extract<StatusState, 'passed' | 'notyet' | 'watching' | 'checking' | 'unknown'>
@@ -41,6 +42,8 @@ export type Row = {
   alt?: { id: RowAction; label: string }
   /** Switched on in System Settings; miyagi sees it only after a restart (main/permissions.ts `relaunch`). */
   restart?: boolean
+  /** The learner may skip this step for now (the companion: no VS Code, or an install that didn't work). */
+  skip?: boolean
   /** Nothing to click, and it ends by itself: what the guided step waits on (setupRail.ts waitLabel). */
   wait?: 'engine' | 'connection'
 }
@@ -55,6 +58,10 @@ export type RowInput = {
   installing: boolean
   /** The companion was installed but VS Code still hasn't connected (store.ts COMPANION_STALE_MS). */
   companionStale?: boolean
+  /** The last install didn't happen, and why (store.ts CompanionError). */
+  companionError?: CompanionError
+  /** "Open VS Code" is waiting for VS Code to start. */
+  opening?: boolean
   connected: boolean
   localEngine?: { state: string }
   cloud?: CloudView
@@ -127,10 +134,20 @@ function companionRow(i: RowInput): Row | undefined {
   const connected = comp.state === 'ok' && comp.running !== false
   if (connected) return { ...base, state: 'passed', word: 'Connected', detail: 'Connected to VS Code.' }
   if (i.installing) return { ...base, state: 'checking', word: 'Installing', detail: 'Installing in VS Code.' }
+  if (i.opening) return { ...base, state: 'watching', word: 'Opening VS Code', detail: i.os === 'win' ? 'Waiting for VS Code to start.' : 'Click Open if macOS asks.', skip: true }
   if (comp.state === 'checking') return { ...base, state: 'checking', word: 'Checking', detail: 'Checking VS Code.' }
   if (comp.state === 'unknown') return { ...base, state: 'unknown', word: 'Not sure yet', detail: "miyagi can't check this yet." }
-  if (vscode && (vscode.state === 'missing' || vscode.state === 'off'))
-    return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
+  // No VS Code: the engine's companion fix says so (health.py get_vscode); older engines sent a vscode row.
+  const noVscode = comp.fix === 'get_vscode' || (!!vscode && (vscode.state === 'missing' || vscode.state === 'off'))
+  if (noVscode)
+    return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' }, skip: true }
+  // An install that didn't happen never ends on the same button (Luke, Dec): say what to do, and let them skip.
+  const err = i.companionError
+  if (err === 'failed' || err === 'no-vscode' || err === 'unavailable')
+    return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code once, then try again.', action: { id: 'open-vscode', label: 'Open VS Code', item: comp }, skip: true }
+  if (err === 'again')
+    return { ...base, state: 'notyet', word: 'Not yet', detail: "Still couldn't add it. Skip for now, or try again.", action: { id: 'install-companion', label: 'Try again', item: comp }, skip: true }
+  if (err === 'no-vsix') return { ...base, state: 'notyet', word: 'Not yet', detail: "This copy of miyagi can't add it. Skip for now.", skip: true }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
   if (comp.state === 'ok' && !i.asked.companion) return { ...base, state: 'notyet', word: 'Not yet', detail: 'Open VS Code to connect.', action }
   // Installed, VS Code still not connected: a window that was open may need a reload, a closed VS Code needs opening.

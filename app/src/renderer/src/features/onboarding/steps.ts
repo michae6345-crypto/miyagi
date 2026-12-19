@@ -83,7 +83,10 @@ export function statusLine(row: Row): string {
   return row.detail.replace(/^(Not yet|Watching)\. /, '')
 }
 
-/** The companion can be skipped only when VS Code itself isn't on this computer (Not sure yet already offers Continue). */
+/**
+ * The companion can be skipped when VS Code isn't on this computer, or after an install that didn't work (row.skip):
+ * non-code lessons don't need it. Not sure yet already offers Continue.
+ */
 export function canSkip(row: Row): boolean {
-  return row.id === 'companion' && row.state !== 'passed' && row.action?.id === 'get-vscode'
+  return row.id === 'companion' && row.state !== 'passed' && (row.skip === true || row.action?.id === 'get-vscode')
 }

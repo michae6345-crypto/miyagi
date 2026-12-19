@@ -5,6 +5,7 @@
  *   onboarding:prompt / :relaunch          log what main would do (the macOS prompt, app.relaunch)
  *   onboarding:install-companion           "nothing bundled" ({ok:false}), so the row takes the engine's own fix
  *                                          (action install, answered by mock/scenarios/onboarding.json)
+ *   onboarding:open-vscode                 the same answer (the stage has no VS Code to open)
  *
  * ?onb=<variant> picks a stage fixture:
  *   intro    the branded intro, held on its last frame (a key or click moves on to setup)
@@ -127,6 +128,7 @@ function setupWeb(): void {
     return true
   })
   registerWebHandler('onboarding:install-companion', () => ({ ok: false, reason: 'no-vsix' }))
+  registerWebHandler('onboarding:open-vscode', () => ({ ok: false, reason: 'no-vsix' }))
 
   const variant = variant0
   if (!variant) return

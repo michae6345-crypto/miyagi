@@ -60,7 +60,12 @@ export type OnbView = 'intro' | 'setup' | 'welcome' | 'checklist'
 /** The guided steps (steps.ts STEP_ORDER). */
 export type GuidedStepId = 'screen' | 'accessibility' | 'companion' | 'engine'
 /** What a row's button does. The component maps each to a handler below. */
-export type RowAction = 'allow-screen' | 'open-accessibility' | 'open-screen-pane' | 'open-accessibility-pane' | 'reset-screen' | 'reset-accessibility' | 'relaunch' | 'install-companion' | 'get-vscode' | 'retry-engine' | 'copy-engine-details' | 'retry-cloud'
+export type RowAction = 'allow-screen' | 'open-accessibility' | 'open-screen-pane' | 'open-accessibility-pane' | 'reset-screen' | 'reset-accessibility' | 'relaunch' | 'install-companion' | 'open-vscode' | 'get-vscode' | 'retry-engine' | 'copy-engine-details' | 'retry-cloud'
+/**
+ * Why the last companion install didn't happen (main/features/companionInstall.ts InstallReply.reason; 'unavailable':
+ * main didn't answer). `again`: it failed after "Open VS Code" too. The row says what to do next (rowsDerive.ts).
+ */
+export type CompanionError = 'failed' | 'no-vscode' | 'no-vsix' | 'unavailable' | 'again'
 export type Asked = Partial<Record<'screen' | 'accessibility' | 'companion', number>>
 export type RecoveryKind = Extract<PermissionKind, 'screen' | 'accessibility'>
 export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped'; title?: string; body?: string; at: number }
@@ -73,6 +78,10 @@ type State = {
   asked: Asked
   /** The companion install is running (main's execFile, or the engine's install action). */
   installing: boolean
+  /** The last install didn't happen: the row offers the next step and a skip, never the same dead end. */
+  companionError?: CompanionError
+  /** "Open VS Code" is waiting for VS Code to start (then main installs again by itself). */
+  opening: boolean
   /** The install finished but VS Code hasn't connected after COMPANION_STALE_MS: the row says what to do, never Watching forever. */
   companionStale: boolean
   /** onboarding.json done flag (main/features/onboarding.ts). */
@@ -99,7 +108,7 @@ type State = {
   consent: boolean
 }
 
-export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
+export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, opening: false, companionStale: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
 const set = useOnboarding.setState
 const get = useOnboarding.getState
 
@@ -202,11 +211,12 @@ function watchCompanion(on: boolean): void {
 }
 bridge.onFeature('onboarding:companion', (p) => {
   const st = (p as { state?: string } | undefined)?.state
-  if (st === 'installing') {
-    set({ installing: true })
+  if (st === 'opening') set({ opening: true })
+  else if (st === 'installing') {
+    set({ installing: true, opening: false })
     watchCompanion(false)
   } else if (st === 'done' || st === 'failed') {
-    set({ installing: false })
+    set({ installing: false, ...(st === 'done' ? { companionError: undefined } : {}) })
     watchCompanion(st === 'done')
     requestHealth()
   }
@@ -216,6 +226,7 @@ onMessage('health', (p) => {
   const companion = p.items?.find((i) => i.id === 'companion')
   if (companion && companion.state !== 'checking') set({ installing: false })
   if (companion?.state === 'ok' && get().companionStale) watchCompanion(false)
+  if (companion?.state === 'ok' && get().companionError) set({ companionError: undefined })
 })
 // A new engine: ask again (its health answer is what the rows show). The stage's window asks from its own effect.
 onMessage('engine.hello', () => {
@@ -287,25 +298,45 @@ async function openPane(kind: PermissionKind): Promise<void> {
   await bridge.invoke<boolean>('permissions:open', kind).catch(() => false)
 }
 
-/** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
-async function installCompanion(item?: HealthItem): Promise<void> {
-  noteAsked('companion')
-  set({ installing: true })
-  watchCompanion(false)
-  const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:install-companion').catch(() => ({ ok: false, reason: 'unavailable' }))
+/** The engine's own fix for the companion row (health.py: install_companion; older mocks: install). */
+const engineInstalls = (item?: HealthItem): boolean => item?.fix === 'install_companion' || item?.fix === 'install'
+
+/** main's reply → what the row shows next. ok: watch for VS Code to connect. */
+function afterInstall(r: { ok: boolean; reason?: string } | undefined, opened: boolean, item?: HealthItem): void {
+  set({ installing: false, opening: false })
   if (r?.ok) {
-    set({ installing: false })
+    set({ companionError: undefined })
     watchCompanion(true)
     requestHealth()
     return
   }
+  const reason = r?.reason === 'no-vsix' || r?.reason === 'no-vscode' || r?.reason === 'failed' ? r.reason : 'unavailable'
   // Nothing bundled here (dev, the stage): the engine's health row says how to fix it (fix: an action kind).
-  if (item?.fix === 'install') {
-    sendAction('install', item.id)
+  if ((reason === 'no-vsix' || reason === 'unavailable') && engineInstalls(item)) {
+    set({ installing: true, companionError: reason })
+    sendAction('install', item!.id)
     return
   }
-  set({ installing: false })
-  notify("Couldn't add the companion to VS Code. Try again.", 'info', { id: 'onb-companion' })
+  set({ companionError: opened ? 'again' : reason })
+  requestHealth()
+}
+
+/** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
+async function installCompanion(item?: HealthItem): Promise<void> {
+  noteAsked('companion')
+  set({ installing: true, companionError: undefined })
+  watchCompanion(false)
+  const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:install-companion').catch(() => ({ ok: false, reason: 'unavailable' }))
+  afterInstall(r, false, item)
+}
+
+/** After a failed install: main opens VS Code, waits for it to start, then installs once more by itself. */
+async function openVsCodeThenInstall(item?: HealthItem): Promise<void> {
+  noteAsked('companion')
+  set({ opening: true })
+  watchCompanion(false)
+  const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:open-vscode').catch(() => ({ ok: false, reason: 'unavailable' }))
+  afterInstall(r, true, item)
 }
 
 export async function runAction(a: RowAction, item?: HealthItem): Promise<void> {
@@ -349,6 +380,8 @@ export async function runAction(a: RowAction, item?: HealthItem): Promise<void> 
       return
     case 'install-companion':
       return installCompanion(item)
+    case 'open-vscode':
+      return openVsCodeThenInstall(item)
     case 'get-vscode':
       noteAsked('companion')
       await bridge.invoke('open:external', 'https://code.visualstudio.com/download').catch(() => false)
@@ -394,7 +427,7 @@ export function noteSetupShown(): void {
   setupShown = true
 }
 
-/** "Skip for now" (the companion without VS Code): the walk moves on; the checklist still shows it as Not yet. */
+/** "Skip for now" (the companion without VS Code, or after an install that didn't work): the walk moves on; the checklist still shows it as Not yet. */
 export function skipStep(step: GuidedStepId): void {
   set((s) => ({ skippedSteps: [...s.skippedSteps.filter((k) => k !== step), step] }))
 }
