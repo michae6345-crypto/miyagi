@@ -91,6 +91,8 @@ function hintedRow(i: RowInput, k: 'screen' | 'accessibility'): Omit<Row, 'id' |
   return undefined
 }
 
+/** The Screen Recording row once on: macOS re-asks about monthly, and a learner who knows that clicks Allow (MIC-200). */
+export const SCREEN_ON = "On. macOS asks again about once a month. That's normal."
 /** The Screen Recording row once asked. */
 export const SCREEN_WATCHING = 'Watching. Switch miyagi on. If macOS asks to quit, choose Later.'
 
@@ -99,7 +101,7 @@ const UNKNOWN_DETAIL = (external: boolean, os: Os = 'mac'): string => (external 
 function screenRow(i: RowInput): Row {
   const base = { id: 'screen' as const, label: 'Screen Recording', why: 'So miyagi can see where you are.' }
   const s = i.perms?.screen
-  if (s === 'granted') return { ...base, state: 'passed', word: 'On', detail: base.why }
+  if (s === 'granted') return { ...base, state: 'passed', word: 'On', detail: SCREEN_ON }
   if (!i.perms || s === 'unknown') return { ...base, state: 'unknown', word: 'Not sure yet', detail: UNKNOWN_DETAIL(!!i.perms?.external, i.os) }
   const hinted = hintedRow(i, 'screen')
   if (hinted) return { ...base, ...hinted }

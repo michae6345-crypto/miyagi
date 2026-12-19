@@ -142,6 +142,15 @@ describe('Accessibility can be put off (MIC-171; macOS 27.3 moved control of oth
   })
 })
 
+describe('Screen Recording row: macOS re-asks monthly, and the row says so once on (MIC-200)', () => {
+  test('the on row', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { SCREEN_ON } = require('../src/renderer/src/features/onboarding/rowsDerive') as typeof import('../src/renderer/src/features/onboarding/rowsDerive')
+    assert.match(SCREEN_ON, /once a month/)
+    assert.ok(SCREEN_ON.split(/\s+/).length <= 12)
+  })
+})
+
 describe('Accessibility at first use: the card asks once as a lesson starts (store.ts firstPointCheck)', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const store = require('../src/renderer/src/features/onboarding/store') as typeof import('../src/renderer/src/features/onboarding/store')
@@ -204,5 +213,51 @@ describe('Accessibility at first use: the card asks once as a lesson starts (sto
     assert.match(recoveryBody({ kind: 'accessibility', why: 'first' }), /keep going without pointing/)
     assert.ok(recoveryBody({ kind: 'accessibility', why: 'first' }).split(/\s+/).length <= 12)
     assert.equal(recoveryTitle({ kind: 'accessibility', why: 'dropped' }), 'Accessibility was turned off')
+  })
+
+  // MIC-200: an update can drop a grant (main's hint 'reset': on under an earlier build, off now). A launch reads it that
+  // way from the start, so the in-lesson granted -> denied check never fires: the lesson's first step says it instead.
+  const dropped = (screen: 'granted' | 'denied', accessibility: 'granted' | 'denied', hint: Record<string, string>) => ({ screen, accessibility, automation: 'unknown' as const, external: false, at: 0, hint })
+
+  test('after an update drops Screen Recording: "Check permissions again", once per launch', () => {
+    fresh()
+    useOnboarding.setState({ perms: dropped('denied', 'granted', { screen: 'reset' }) as never })
+    setLesson(true)
+    asOverlay(() => store.firstPointCheck())
+    const rec = useOnboarding.getState().recovery
+    assert.equal(rec?.kind, 'screen')
+    assert.equal(rec?.why, 'update')
+    assert.equal(recoveryTitle(rec!), 'Check permissions again')
+    assert.match(recoveryBody(rec!), /Screen Recording.*after an update/)
+    asOverlay(() => store.closeRecovery())
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined, 'once per launch')
+  })
+
+  test('both dropped: Screen Recording first, then Accessibility gets the update card, not the first-use one', () => {
+    fresh()
+    useOnboarding.setState({ perms: dropped('denied', 'denied', { screen: 'reset', accessibility: 'reset' }) as never })
+    setLesson(true)
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery?.kind, 'screen')
+    asOverlay(() => store.closeRecovery())
+    asOverlay(() => store.firstPointCheck())
+    assert.deepEqual([useOnboarding.getState().recovery?.kind, useOnboarding.getState().recovery?.why], ['accessibility', 'update'])
+    asOverlay(() => store.closeRecovery())
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined, 'no first-use card after it')
+  })
+
+  test('no update card when the grant reads on, or when the learner went on without Accessibility', () => {
+    fresh()
+    useOnboarding.setState({ perms: dropped('granted', 'granted', { screen: 'reset' }) as never })
+    setLesson(true)
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined)
+    fresh()
+    useOnboarding.setState({ perms: dropped('granted', 'denied', { accessibility: 'reset' }) as never, skipped: ['accessibility'] })
+    setLesson(true)
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined)
   })
 })
