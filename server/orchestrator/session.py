@@ -1036,8 +1036,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     async def _offer_editor(self, graph: dict, folder: str) -> None:
         """Ask before opening VS Code or installing anything (S2's setup card), in the background so the
         first step isn't delayed. Lessons that don't happen in an editor never get an open_editor button."""
-        self.reqs = None
-        self._setup_card = None
+        if self._no_editor:  # Dec 19: lesson mode's _open_editor_full already sent this lesson's "VS Code not found":
+            # keep it and its editor row, so Install finds the row and _editor_found_check takes the sheet down
+            self.reqs = [it for it in self.reqs or [] if it.get("kind") == "editor"] or None
+        else:
+            self.reqs = None
+            self._setup_card = None
         if self.workspace is None or not getattr(self.workspace, "enabled", False):
             return
         self._spawn(self._setup_card_task(graph, folder))
@@ -1061,7 +1065,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             else:
                 self._spawn(asyncio.to_thread(wsmod.ensure_lesson_venv, folder, True))  # fresh Mac: .venv from the bundle
         if self.lesson_mode:  # the editor is already open: only a card for tools that are really missing
-            self.reqs = items or None
+            self.reqs = items or self.reqs or None  # no list (no setup check): the not-found card's editor row stays
             await setup_apps.repin_and_tell(self)  # Nov 22: "use FreeCAD" / "I have it" from an earlier lesson
             # no VS Code at all: its row stays. A remembered "I have it" / FreeCAD choice is not missing (fix round 2:
             # it made a "Ready to go" card with Skip, which the app holds the video under)
@@ -2105,6 +2109,12 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         """A "Just teach me" lesson: no video, the editor full screen, each step spotlights where to type."""
         return ((self.graph or {}).get("lesson") or {}).get("mode") == "lesson"
 
+    def _in_app_lesson(self) -> bool:
+        """Dec 19: an app lesson (lesson.app: Excel, Blender, AutoCAD...; server.lesson.app_lesson) happens in its app,
+        so lesson mode never opens VS Code for it (it opened full screen on budget.xlsx) nor says "VS Code not found"."""
+        app = ((self.graph or {}).get("lesson") or {}).get("app")
+        return isinstance(app, dict) and bool(str(app.get("tool") or "").strip())
+
     @property
     def step(self) -> dict | None:
         if self.phase in ("active", "done") and 0 <= self.idx < len(self.steps):
@@ -2894,6 +2904,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
     async def _open_editor_full(self, folder: str) -> None:
         """Lesson mode: the editor IS the lesson, so it opens (full screen) without asking."""
         if self.workspace is None or getattr(self.workspace, "blocked", False):  # ORCH_OPEN_WORKSPACE=0: never on its own
+            return
+        if self._in_app_lesson():  # the app is the lesson (Open in Excel / Blender), not VS Code
             return
         if self._editor_waits_for_learner():
             return
@@ -5341,7 +5353,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if step is None or self.passed:
             return
         if self.lesson_mode and why == "Start" and self.workspace is not None and self.workdir \
-                and not await self._editor_missing(explicit=True):  # pressed Start: the card again if it's still missing
+                and not self._in_app_lesson() and not await self._editor_missing(explicit=True):  # pressed Start: the card again if it's still missing
             # Start pressed: bring the lesson's VS Code window forward on the step's file. A repeat run (Demo, a
             # rerun) reuses the folder, so the once-per-lesson auto-open may never fire; the learner must not be
             # left on the desktop with no editor (Michael, Nov 15 3:50 AM). Nov 24 (the 1517 demo: `code` ran three

@@ -211,6 +211,11 @@ def tools(g: dict) -> list[str]:
     """Where the lesson runs, from its own steps (files, check apps, run steps) and libraries; display order."""
     found: set[str] = set()
     les = g.get("lesson") or {}
+    app = les.get("app")
+    if isinstance(app, dict) and str(app.get("tool") or "").strip():
+        # Dec 19: an app lesson (server.lesson.app_lesson) runs in its app: budget.xlsx / donut.blend are never VS Code.
+        # LessonTool has "excel"; other apps (Blender...) get no tag until the contract names them
+        return ["excel"] if str(app["tool"]).strip().lower() == "excel" else []
     libs = les.get("libraries")
     names = {str(n).lower() for n in (libs if isinstance(libs, (dict, list)) else [])}
     if names & {"jupyter", "notebook", "jupyterlab", "ipykernel"}:

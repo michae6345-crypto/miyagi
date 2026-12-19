@@ -200,3 +200,49 @@ def test_lesson_mode_makes_a_step_workbook_never_an_empty_file(rig):
     assert path.stat().st_size > 0 and sheets.read_book(path) is not None  # Excel opens it; a 0-byte .xlsx it refuses
     rig.s._ensure_step_file({"file": "notes.txt"})
     assert (Path(rig.s.workdir) / "notes.txt").stat().st_size == 0  # other files: as before
+
+
+def _vscode_launches(launched: list[list[str]]) -> list[list[str]]:
+    return [a for a in launched if "Microsoft Excel" not in a]  # the workspace runner starts nothing else
+
+
+def test_lesson_mode_excel_lesson_never_opens_vscode(rig):
+    # Dec 19 (first-lesson harness): load_graph opened VS Code full screen on budget.xlsx before the learner pressed
+    # Open in Excel, and Start opened it again. An app lesson (lesson.app) happens in its app, never in VS Code.
+    async def go():
+        await _open(rig)
+        await rig.s.action("start")
+        await rig.settle()
+
+    run(go())
+    assert not _vscode_launches(rig.fakes.launched), rig.fakes.launched
+
+
+def test_lesson_mode_excel_lesson_on_a_mac_without_vscode_never_says_vscode_not_found(rig):
+    from server.orchestrator.tests.test_editor_missing import CARD, ITEM
+
+    rig.s.workspace.editor_check = lambda: (dict(CARD), dict(ITEM))  # no VS Code on this Mac
+
+    async def go():
+        await _open(rig)
+        await rig.s.action("start")
+        await rig.settle()
+
+    run(go())
+    assert not [c for c in rig.of("card") if c.get("title") == "VS Code not found"]
+    assert not rig.s._no_editor
+
+
+def test_library_tags_an_app_lesson_with_its_app_never_vscode():
+    # Dec 19 (first-lesson harness): the Library showed a VS Code tag on the Excel and Blender lessons (a step file,
+    # budget.xlsx / donut.blend, counted as VS Code). The contract's LessonTool has "excel"; Blender gets no tag yet.
+    from server.lesson import library
+    from server.orchestrator.tests.test_open_in_app import graph as blender_graph
+
+    assert library.tools(builder.normalize_checks(excel_text_lesson(), set())) == ["excel"]
+    assert library.tools(blender_graph()) == []
+    code = excel_text_lesson()
+    code["lesson"].pop("mode")  # no lesson.app: a code lesson's step file still means VS Code
+    for st in code["steps"]:
+        st["file"] = "budget.py"
+    assert library.tools(code) == ["vscode"]
