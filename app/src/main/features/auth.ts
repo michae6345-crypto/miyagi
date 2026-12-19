@@ -54,7 +54,7 @@
  * Callback rules (app-harden): only GET, only the exact path /auth/callback, only Host 127.0.0.1:47217, only the params
  * code, state, error, error_code and error_description (each once). A matching-state callback whose code is refused
  * (bad_code_verifier, flow_state_not_found, a junk code) or that carries an error does NOT end the flow: the tab says
- * why (with Try again), main broadcasts auth:attempt {reason, message}, and the listener stays until the 5-minute
+ * why (and to start again from miyagi), main broadcasts auth:attempt {reason, message}, and the listener stays until the 5-minute
  * timeout, which then answers with the last reason (or TIMEOUT_MESSAGE when nothing came back). The renderer ends its
  * "Waiting for Google…" on auth:attempt right away (R20), so Cancel on Google's page (a bare access_denied: reason
  * 'cancelled', CANCELLED_MESSAGE) never leaves the learner waiting; only Google's own not-a-tester wording gets the
@@ -272,10 +272,12 @@ function explainExchange(res: Answer | undefined): string {
 
 /**
  * The "back to miyagi" tab in the system browser. Everything shown is HTML-escaped; the app window's theme colors.
- * retry: this flow's own authorize URL (built by authorizeUrl from constants), shown as "Try again" after a failure.
+ * again: after a failure, "Start again from miyagi." in plain text (MIC-191). Not a link: a Try again link to the
+ * authorize URL came back to this loopback, which no longer answers once the app stops waiting ("can't connect").
+ * miyagi registers no URL scheme (no miyagi://) to link to instead.
  */
-const PAGE = (title: string, line: string, retry?: string): string =>
-  `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:${color.window};color:${color.text};font:15px -apple-system,system-ui,sans-serif"><div style="text-align:center;max-width:520px;padding:0 24px"><h1 style="font-size:22px;font-weight:600;margin:0 0 8px">${escapeHtml(title)}</h1><p style="margin:0;color:${color.label}">${escapeHtml(line)}</p>${retry ? `<p style="margin:16px 0 0"><a href="${escapeHtml(retry)}" style="color:${color.text}">Try again</a></p>` : ''}</div>`
+const PAGE = (title: string, line: string, again?: boolean): string =>
+  `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:${color.window};color:${color.text};font:15px -apple-system,system-ui,sans-serif"><div style="text-align:center;max-width:520px;padding:0 24px"><h1 style="font-size:22px;font-weight:600;margin:0 0 8px">${escapeHtml(title)}</h1><p style="margin:0;color:${color.label}">${escapeHtml(line)}</p>${again ? `<p style="margin:16px 0 0;color:${color.text}">Start again from miyagi.</p>` : ''}</div>`
 /** Callback answers close their connection, so a quick retry never reuses a socket to the last flow's listener. */
 const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -623,16 +625,16 @@ export default defineMainFeature({
             if (process.platform === 'darwin') ctx.app.focus({ steal: true })
           }
           /**
-           * A failed attempt: the tab says why (with Try again), the app hears it, and the flow keeps listening. The
+           * A failed attempt: the tab says why (and to start again from miyagi), the app hears it, and the flow keeps listening. The
            * renderer (features/auth/store.ts) stops showing "Waiting for Google…" the moment auth:attempt arrives, so a
-           * Cancel on Google's page ends the wait at once; this listener staying up only keeps the tab's Try again
-           * working and a forged error from ending a real sign-in.
+           * Cancel on Google's page ends the wait at once; this listener staying up only keeps a forged error from
+           * ending a real sign-in.
            */
           const failed = (why: { reason: string; message: string }): void => {
             f.last = why
             ctx.broadcast('auth:attempt', why)
             try {
-              res.writeHead(200, PAGE_HEADERS).end(PAGE(why.reason === 'cancelled' ? 'Sign-in cancelled' : 'Sign-in did not finish', why.message, authorize))
+              res.writeHead(200, PAGE_HEADERS).end(PAGE(why.reason === 'cancelled' ? 'Sign-in cancelled' : 'Sign-in did not finish', why.message, true))
             } catch {
               /* the browser went away */
             }
