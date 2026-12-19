@@ -25,7 +25,8 @@
  *     no overlay, launcher or lesson exists either. onboarding:agree stamps prefs.consent {version, at} with main's own
  *     clock (main/prefs.ts patchPrefs; a renderer's prefs:set can't write it). A build with a newer CONSENT_VERSION
  *     finds the old record, closes the gate and asks again.
- *   - The VS Code companion (DISTRIBUTION-PLAN 2): VS Code's own CLI (mac: fixed path in the app bundle; Windows: see vscodeCli.ts), run with
+ *   - The VS Code companion (DISTRIBUTION-PLAN 2): VS Code's own CLI (mac: the app bundle's, in Applications or a
+ *     Microsoft-signed copy elsewhere; Windows: see vscodeCli.ts), run with
  *     execFile (no shell) and a minimal environment, installs the bundled .vsix from Resources/vscode/ plus the Python
  *     and Jupyter extensions. No .vsix bundled (dev, until bundle-engine ships one) → {ok:false, reason:'no-vsix'} and
  *     the renderer falls back to the engine's own fix. Never another editor.
@@ -79,7 +80,7 @@ import { getPrefs, onPrefsChange, patchPrefs } from '../prefs'
 import { needsLogin, onLoginDone } from './auth'
 import { AUTO_TOUR_DELAY_MS, AUTO_TOUR_RETRY_MS, autoTourMoment, onGateOpened, shouldAutoTour, startDecision, tourDueAtLaunch } from './onboarding/tour'
 import { createCompanionInstaller, findBundledVsix } from './companionInstall'
-import { cliEnvFor, cliInvocation, findCodeCli, stepLabel, type CodeCli } from './vscodeCli'
+import { cliEnvFor, cliInvocation, findCodeCli, findMacCodeCliElsewhere, MICROSOFT_TEAM_ID, SPOTLIGHT_QUERY, stepLabel, VSCODE_BUNDLE_ID, type CodeCli } from './vscodeCli'
 
 /** The guided steps a relaunch may come back to (renderer onboarding/steps.ts STEP_ORDER). */
 const STEPS = ['screen', 'accessibility', 'companion', 'engine'] as const
@@ -97,14 +98,34 @@ function startedAtLogin(app: App): boolean {
   }
 }
 
-/** VS Code's own CLI (mac: inside the app bundle; Windows: Code.exe + cli.js or code.cmd): see vscodeCli.ts. */
-function codeCli(): CodeCli | undefined {
-  return findCodeCli({
+/** One fixed command, no shell, a minimal environment → did it exit 0 (and its stdout). Never rejects. */
+function exec(file: string, args: string[], timeoutMs: number): Promise<{ ok: boolean; out: string }> {
+  return new Promise((resolve) => {
+    execFile(file, args, { env: cliEnvFor(process.platform, process.env), timeout: timeoutMs, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout) =>
+      resolve({ ok: !err, out: String(stdout ?? '') })
+    )
+  })
+}
+
+/**
+ * VS Code's own CLI (mac: inside the app bundle; Windows: Code.exe + cli.js or code.cmd): see vscodeCli.ts. On a Mac
+ * without it in Applications, a Microsoft-signed copy in ~/Downloads or wherever Spotlight finds one.
+ */
+async function codeCli(): Promise<CodeCli | undefined> {
+  const fixed = findCodeCli({
     platform: process.platform,
     env: process.env,
     home: homedir(),
     exists: existsSync,
     readdir: (p) => readdirSync(p)
+  })
+  if (fixed || process.platform !== 'darwin') return fixed
+  return findMacCodeCliElsewhere({
+    home: homedir(),
+    exists: existsSync,
+    spotlight: async () => (await exec('/usr/bin/mdfind', [SPOTLIGHT_QUERY], 5_000)).out.split('\n'),
+    trusted: async (app) =>
+      (await exec('/usr/bin/codesign', ['--verify', `-R=identifier "${VSCODE_BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "${MICROSOFT_TEAM_ID}"`, app], 30_000)).ok
   })
 }
 
@@ -137,7 +158,7 @@ function run(cli: CodeCli, args: string[], timeoutMs: number): Promise<boolean> 
 function openVsCode(): Promise<boolean> {
   if (process.platform !== 'darwin') return Promise.resolve(false)
   return new Promise((resolve) => {
-    execFile('/usr/bin/open', ['-g', '-b', 'com.microsoft.VSCode'], { timeout: 15_000 }, (err) => resolve(!err))
+    execFile('/usr/bin/open', ['-g', '-b', VSCODE_BUNDLE_ID], { timeout: 15_000 }, (err) => resolve(!err))
   })
 }
 

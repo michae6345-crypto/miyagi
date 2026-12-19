@@ -290,6 +290,9 @@ async function openPane(kind: PermissionKind): Promise<void> {
   await bridge.invoke<boolean>('permissions:open', kind).catch(() => false)
 }
 
+/** The engine's own fix for the companion row (health.py: install_companion; older mocks: install). */
+const engineInstalls = (item?: HealthItem): boolean => item?.fix === 'install_companion' || item?.fix === 'install'
+
 /** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
 async function installCompanion(item?: HealthItem): Promise<void> {
   noteAsked('companion')
@@ -302,13 +305,15 @@ async function installCompanion(item?: HealthItem): Promise<void> {
     requestHealth()
     return
   }
-  // Nothing bundled here (dev, the stage): the engine's health row says how to fix it (fix: an action kind).
-  if (item?.fix === 'install') {
+  const reason = r?.reason ?? 'unavailable'
+  // Nothing bundled here (dev, the stage): the engine's health row says how to fix it (fix: an action kind). Never
+  // after a real failure: the engine would run the same CLI that just failed.
+  if ((reason === 'no-vsix' || reason === 'unavailable') && item && engineInstalls(item)) {
     sendAction('install', item.id)
     return
   }
   // Never Watching after a failure (MIC-172, Luke): the row says it didn't work, offers Try again and Skip for now.
-  set({ installing: false, companionFailed: r?.reason === 'failed' || r?.reason === 'unavailable' })
+  set({ installing: false, companionFailed: reason === 'failed' || reason === 'unavailable' || reason === 'no-vscode' })
   notify("Couldn't add the companion to VS Code. Try again.", 'info', { id: 'onb-companion' })
 }
 

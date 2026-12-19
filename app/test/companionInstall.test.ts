@@ -8,7 +8,7 @@ import './fakes/windowTut'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { COMPANION_EXTENSIONS, createCompanionInstaller, findBundledVsix, installCompanionExtensions, readCompanionManifest, type Fs } from '../src/main/features/companionInstall'
-import { findCodeCli, type CodeCli } from '../src/main/features/vscodeCli'
+import { findCodeCli, findMacCodeCliElsewhere, macAppCandidates, macAppOf, type CodeCli } from '../src/main/features/vscodeCli'
 import { autoUpdateCompanion } from '../src/main/localEngine'
 import { deriveRows, type RowInput } from '../src/renderer/src/features/onboarding/rowsDerive'
 import { canSkip } from '../src/renderer/src/features/onboarding/steps'
@@ -26,6 +26,11 @@ const fs = (files: Record<string, string>): Fs => ({
 })
 const MANIFEST = JSON.stringify({ id: 'miyagi.companion', version: '0.0.9', file: 'miyagi.companion-0.0.9.vsix' })
 const CLI: CodeCli = { file: '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code', prefix: [], extraEnv: {} }
+
+/** Lets the background extension installs run (they go on after the reply). */
+const settle = async (): Promise<void> => {
+  for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r))
+}
 
 function installer(o: { cli?: CodeCli; vsix?: string; ok?: (args: string[]) => boolean }) {
   const calls: string[][] = []
@@ -60,6 +65,7 @@ test('a good install broadcasts installing then done, and runs only the companio
   const t = installer({ cli: CLI, vsix: VSIX })
   assert.deepEqual(await t.go(), { ok: true })
   assert.deepEqual(t.sent, ['installing', 'done'])
+  await settle()
   assert.deepEqual(t.calls, [['--install-extension', VSIX, '--force'], ['--install-extension', 'ms-python.python'], ['--install-extension', 'ms-toolsai.jupyter']])
   assert.deepEqual([...COMPANION_EXTENSIONS], ['ms-python.python', 'ms-toolsai.jupyter'])
 })
@@ -127,7 +133,57 @@ test('a second click while installing joins the first: one install', async () =>
   const [a, b] = [t.go(), t.go()]
   assert.equal(a, b)
   await a
+  await settle()
   assert.equal(t.calls.length, 3)
+})
+
+test('done goes out once the companion is in: Python and Jupyter never hold the row on Installing', async () => {
+  const sent: string[] = []
+  const calls: string[][] = []
+  const pending: Array<() => void> = []
+  const go = createCompanionInstaller({
+    findCli: async () => CLI,
+    findVsix: () => VSIX,
+    run: (_c, args) => {
+      calls.push(args)
+      if (args[1] === VSIX) return Promise.resolve(true)
+      return new Promise((r) => pending.push(() => r(true)))
+    },
+    broadcast: (s) => sent.push(s)
+  })
+  assert.deepEqual(await go(), { ok: true })
+  assert.deepEqual(sent, ['installing', 'done'], 'done while the Marketplace installs still run')
+  await settle()
+  assert.equal(calls.length, 2, 'one CLI call at a time: jupyter waits for python')
+  // A second click now: its .vsix waits for the running extension step, never two CLI calls at once.
+  const again = go()
+  await settle()
+  assert.equal(calls.length, 2)
+  pending.shift()!()
+  await settle()
+  assert.deepEqual(calls[2], ['--install-extension', VSIX, '--force'])
+  assert.deepEqual(await again, { ok: true })
+  while (pending.length) (pending.shift()!(), await settle())
+  assert.ok(calls.some((c) => c[1] === 'ms-toolsai.jupyter'))
+})
+
+test('MIC-172: the retry is only the .vsix; Python and Jupyter go once, after it worked, and never on a failure', async () => {
+  for (const second of [true, false]) {
+    const calls: string[][] = []
+    let opened = false
+    const go = createCompanionInstaller({
+      findCli: () => CLI,
+      findVsix: () => VSIX,
+      run: async (_c, args) => (calls.push(args), args[1] === VSIX ? opened && second : true),
+      broadcast: () => undefined,
+      openEditor: async () => ((opened = true), true),
+      wait: async () => undefined
+    })
+    assert.equal((await go()).ok, second)
+    await settle()
+    const vsix = ['--install-extension', VSIX, '--force']
+    assert.deepEqual(calls, second ? [vsix, vsix, ['--install-extension', 'ms-python.python'], ['--install-extension', 'ms-toolsai.jupyter']] : [vsix, vsix])
+  }
 })
 
 test('the quiet update installs only our .vsix; skips what VS Code already has; never an extension it has', async () => {
@@ -159,12 +215,44 @@ test('only Visual Studio Code is ever found: a Mac with another editor has no CL
   assert.equal(findCodeCli({ ...deps, exists: (p) => p === vs })?.file, vs)
 })
 
+test('mac: a VS Code in ~/Downloads or found by Spotlight, only when Microsoft signed it; never a volume or translocated copy', async () => {
+  const home = '/Users/a'
+  const dl = `${home}/Downloads/Visual Studio Code.app`
+  const cliIn = (app: string) => `${app}/Contents/Resources/app/bin/code`
+  let asked = 0
+  const deps = (files: string[], trusted: string[], spotlight: string[] = []) => ({
+    home,
+    exists: (p: string) => files.includes(p),
+    spotlight: async () => (asked++, spotlight),
+    trusted: async (app: string) => trusted.includes(app)
+  })
+  asked = 0
+  assert.equal((await findMacCodeCliElsewhere(deps([cliIn(dl)], [dl])))?.file, cliIn(dl))
+  assert.equal(asked, 0, 'no Spotlight query when Downloads answers')
+  assert.equal(await findMacCodeCliElsewhere(deps([cliIn(dl)], [])), undefined, 'not Microsoft-signed: never run')
+  const desk = `${home}/Desktop/Visual Studio Code.app`
+  const vol = '/Volumes/VSCode/Visual Studio Code.app'
+  const tr = '/private/var/folders/x/AppTranslocation/ABC/d/Visual Studio Code.app'
+  const all = [desk, vol, tr]
+  assert.equal((await findMacCodeCliElsewhere(deps(all.map(cliIn), all, [vol, tr, desk, ''])))?.file, cliIn(desk))
+  assert.deepEqual(macAppCandidates(home, [vol, tr, '/Applications/Visual Studio Code.app', 'rel/x.app', `${home}/../b/x.app`]), [dl])
+  assert.equal(macAppOf(cliIn(desk)), desk)
+  assert.equal(macAppOf('/usr/local/bin/code'), undefined)
+})
+
 // ---- the setup row ----
 const item = (state: HealthItem['state'], id = 'companion', running?: boolean): HealthItem => ({ id, label: id, state, fix: state === 'ok' ? undefined : 'install_companion', ...(running === undefined ? {} : { running }) })
 const rowFor = (i: Partial<RowInput> & { companion: HealthItem['state']; running?: boolean; vscode?: HealthItem['state'] }) => {
   const items = [item(i.companion, 'companion', i.running), ...(i.vscode ? [item(i.vscode, 'vscode')] : [])]
   return deriveRows({ asked: {}, installing: false, connected: true, os: 'mac', health: { items }, ...i } as RowInput).find((r) => r.id === 'companion')!
 }
+
+test('no VS Code, as the engine really says it (companion fix get_vscode, no vscode row): Get VS Code and Skip', () => {
+  const comp: HealthItem = { id: 'companion', label: 'companion', state: 'missing', fix: 'get_vscode' }
+  const r = deriveRows({ asked: {}, installing: false, connected: true, os: 'mac', health: { items: [comp] } }).find((x) => x.id === 'companion')!
+  assert.equal(r.action?.id, 'get-vscode')
+  assert.ok(canSkip(r))
+})
 
 test('no VS Code: the row offers Get VS Code, and never the install', () => {
   const r = rowFor({ companion: 'missing', vscode: 'missing' })

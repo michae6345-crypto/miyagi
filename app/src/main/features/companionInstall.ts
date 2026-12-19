@@ -83,9 +83,12 @@ export type InstallReply = { ok: boolean; reason?: 'no-vsix' | 'no-vscode' | 'fa
 /**
  * The setup row's install: one at a time (a second click joins the first), the answer is always broadcast, so the
  * row never waits on an install that already ended. `done` / `failed` end it; `installing` starts it.
+ * `done` goes out once our .vsix is in: that is all the row waits for. Python and Jupyter then install in the
+ * background (up to EXTENSION_TIMEOUT_MS each, so never in front of the learner), and every CLI call still runs one
+ * at a time: a new click's .vsix waits for the extension step running then.
  */
 export function createCompanionInstaller(d: {
-  findCli: () => CodeCli | undefined
+  findCli: () => CodeCli | undefined | Promise<CodeCli | undefined>
   findVsix: () => string | undefined
   /** Runs one CLI call with this CLI. */
   run: (cli: CodeCli, args: string[], timeoutMs: number) => Promise<boolean>
@@ -93,36 +96,47 @@ export function createCompanionInstaller(d: {
   /**
    * MIC-172 (Luke, Dec 16): the CLI can fail while VS Code has never been opened or isn't running, and the learner's
    * own fix was to open VS Code and click again. On a failed companion install, open VS Code (true = it opened),
-   * wait `settleMs`, and try once more. Left out: no retry.
+   * wait `settleMs`, and try the .vsix once more. Left out: no retry.
    */
   openEditor?: () => Promise<boolean>
   settleMs?: number
   wait?: (ms: number) => Promise<void>
-}): () => InstallReply | Promise<InstallReply> {
+}): () => Promise<InstallReply> {
   const wait = d.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   let installing: Promise<InstallReply> | undefined
+  let queue: Promise<unknown> = Promise.resolve()
+  const serial = (cli: CodeCli): CliRun => (args, ms) => {
+    const next = queue.then(() => d.run(cli, args, ms)).catch(() => false)
+    queue = next
+    return next
+  }
   return () => {
     if (installing) return installing
-    const vsix = d.findVsix()
-    if (!vsix) return { ok: false, reason: 'no-vsix' }
-    const cli = d.findCli()
-    if (!cli) return { ok: false, reason: 'no-vscode' }
-    d.broadcast('installing')
     installing = (async (): Promise<InstallReply> => {
-      let ok = false
+      const vsix = d.findVsix()
+      if (!vsix) return { ok: false, reason: 'no-vsix' }
+      const cli = await Promise.resolve()
+        .then(d.findCli)
+        .catch(() => undefined)
+      if (!cli) return { ok: false, reason: 'no-vscode' }
+      d.broadcast('installing')
+      const run = serial(cli)
+      // The retry is about our .vsix only: the Marketplace extensions come after, in the background.
       const once = async (): Promise<boolean> => {
         try {
-          return (await installCompanionExtensions((args, ms) => d.run(cli, args, ms), { vsix })).ok
+          return (await installCompanionExtensions(run, { vsix, companionOnly: true })).ok
         } catch {
           return false
         }
       }
-      ok = await once()
+      let ok = await once()
       if (!ok && d.openEditor && (await d.openEditor().catch(() => false))) {
         await wait(d.settleMs ?? OPEN_EDITOR_SETTLE_MS)
         ok = await once()
       }
       d.broadcast(ok ? 'done' : 'failed')
+      // Best effort and out of the learner's way (the lessons that need them ask again through the setup card).
+      if (ok) void installCompanionExtensions(run).catch(() => undefined)
       return ok ? { ok: true } : { ok: false, reason: 'failed' }
     })().finally(() => {
       installing = undefined
