@@ -18,6 +18,7 @@ Near the top of `index.html`, `window.MIYAGI_DOWNLOAD` is the only thing to edit
 | `github.repo` | Where the live size, "Updated" date and SHA-256 come from (`api.github.com/repos/<repo>/releases/tags/<tag>`, no key needed, 60 lookups an hour per visitor). `null` skips the lookup. |
 | `mac.file`, `mac.url`, `windows.url` | The download links. They must point at files that exist on the release today, because the page uses them as they are when the GitHub lookup is skipped or fails (shared networks often hit its 60-an-hour limit). Today `mac.file`/`mac.url` are `Miyagi-Mac.zip`, the file on the `mac` release. |
 | `mac.fallbackFile` | `null` today. **When you upload `Miyagi-Mac.dmg`:** set `mac.file` and `mac.url` to the .dmg and `fallbackFile` to `"Miyagi-Mac.zip"`. The page then shows the DMG steps, and if a lookup finds no .dmg on the release it links the zip instead. If the lookup finds neither file, the button opens the releases page rather than a broken link. |
+| `mac.notarized` | `true` today (ship-mac.sh signs with a Developer ID and notarizes). Step 3 then says macOS asks once and to click **Open**, with Open Anyway only as a fallback. Set `false` for an unsigned build and step 3 shows the Privacy & Security > Open Anyway route. Preview with `?notarized=1` or `?notarized=0`. |
 | `mac.intelUrl` | `null` today (the build is Apple silicon only). Intel Macs then see a plain note instead of a download that won't open. Set it when an Intel or universal build exists. |
 | `mac.needs`, `windows.needs`, `*.chip` | The requirements line. Check `mac.needs` against the Electron version's minimum macOS. |
 | `sizeMB` | Shown only when the live lookup is off or fails. |
@@ -33,6 +34,7 @@ Set `mac.url` and `windows.url` to `https://downloads.miyagi.study/...`. Keep `g
 
 - Detects Mac, Windows or phone/tablet (iPads count as tablets) and shows the right button. On a Mac it checks the chip where the browser says (Chrome's client hints, else the WebGL renderer) and only warns about Intel when it's sure; then the big button gives way to a quiet "Download anyway (Apple silicon only)" link. Anything else (Linux, ChromeOS) gets two equal choices, Mac and Windows, with no primary button.
 - After a click: "Your download has started", then it scrolls to the three install steps and outlines step 1.
+- After a Mac click it also shows **Download stuck?**: a Start it again link and a Terminal command (`curl` with `--retry`, a 20 s stall limit and `-C -` resume, then `open` the DMG), with Copy. GitHub's download servers sometimes stall a browser connection (Luke Barousse, Dec 16, MIC-175); a fresh connection usually finishes in seconds. Step 1 links back to it.
 - Install steps for Mac (DMG or zip) and Windows, switchable, each with a small drawing in HTML/CSS/SVG. Step 3 on the Mac has an "Open Privacy & Security" link that opens System Settings; it shows only when the visitor is on a Mac, since the link does nothing elsewhere.
 - What happens next, FAQ (safety with the live SHA-256, screen, cost, models, requirements, uninstall) and a privacy line.
 - No cookies, no analytics, no external fonts or scripts.
@@ -44,6 +46,7 @@ Query parameters, for checking a variant from any computer:
 - `?os=mac|windows|phone|other` forces the platform.
 - `?chip=intel` or `?chip=arm` forces the Mac chip.
 - `?cloud=1` or `?cloud=0` previews the FAQ for the proxy build or today's own-key build, whatever the config says.
+- `?notarized=1` or `?notarized=0` previews step 3 for a notarized or unsigned Mac build.
 - `?live=0` skips the GitHub lookup (shows exactly what the config says, as visitors see it when the lookup fails).
 
 ## Before it goes live, please check
