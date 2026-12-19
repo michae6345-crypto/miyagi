@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { SetupGate, SetupGateItem } from '../../shared/contracts/events'
-import { actionFor, actions, CONTINUE_WITHOUT_S, clock, elapsedS, headline, holds, initial, onlyNotInstalled, panelOpen, primaryLabel, reduce, rowFraction, rowText, subline, type GateState } from '../src/renderer/src/features/setup-gate/machine'
+import { actionFor, actions, CONTINUE_WITHOUT_S, clock, PRESS_TIMEOUT_MS, elapsedS, headline, holds, initial, onlyNotInstalled, panelOpen, primaryLabel, reduce, rowFraction, rowText, subline, type GateState } from '../src/renderer/src/features/setup-gate/machine'
 
 const row = (tool: string, extra: Partial<SetupGateItem> = {}): SetupGateItem => ({ tool, label: tool, status: 'queued', optional: false, ...extra })
 const gate = (items: SetupGateItem[], extra: Partial<SetupGate> = {}): SetupGate => ({
@@ -114,4 +114,15 @@ test('reset: a new lesson starts with no gate', () => {
   const s = reduce(fed(gate([row('a')])), { type: 'reset' })
   assert.equal(holds(s), false)
   assert.equal(s.gate, undefined)
+})
+
+test('a press with no answer stops spinning after PRESS_TIMEOUT_MS; only its own timeout clears it', () => {
+  // Dec 19: a Skip the engine had nothing to change for sent no setup.gate, and the button spun for good
+  let s = fed(gate([row('tensorflow-metal', { status: 'installing', optional: true })]))
+  s = reduce(s, { type: 'press', what: 'skip:tensorflow-metal', now: 5_000 })
+  s = reduce(s, { type: 'pressTimeout', at: 4_000 }) // an older press's timer: this press keeps spinning
+  assert.equal(s.pressed, 'skip:tensorflow-metal')
+  s = reduce(s, { type: 'pressTimeout', at: 5_000 })
+  assert.equal(s.pressed, undefined)
+  assert.ok(PRESS_TIMEOUT_MS > 0 && PRESS_TIMEOUT_MS <= 15_000)
 })
