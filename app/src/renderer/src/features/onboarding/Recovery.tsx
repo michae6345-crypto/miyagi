@@ -17,6 +17,7 @@ import { pressMotion } from '../../core/ui/motion'
 import { StatusGlyph, StatusWord } from '../../core/ui/status'
 import { Row } from './Row'
 import { useRows } from './rows'
+import { recoveryBody, recoveryTitle } from './recoveryCopy'
 import { keepGoing, runAction, useOnboarding } from './store'
 
 export const RECOVERY_W = 368
@@ -51,7 +52,6 @@ export function Recovery(): ReactNode {
   const step = useCurrentStep()
   if (!rec) return null
   const place = savedPlace(step)
-  const name = NAME[rec.kind]
   const restart = !!rows.find((r) => r.id === rec.kind)?.restart
   return (
     <div data-onb-recovery={rec.kind} role="alertdialog" aria-labelledby="onb-rec-title" className="flex flex-col gap-[24px] p-[24px]" style={{ width: RECOVERY_W }}>
@@ -62,10 +62,10 @@ export function Recovery(): ReactNode {
         </div>
         <div className="flex flex-col gap-[8px]">
           <h2 id="onb-rec-title" className="m-0" style={{ fontSize: type2.xl, lineHeight: '28px', fontWeight: 600, color: color.text }}>
-            {name} was turned off
+            {recoveryTitle(rec)}
           </h2>
           <p className="m-0" style={{ fontSize: type2.body, lineHeight: '22px', color: color.label }}>
-            Turn it back on. The lesson resumes on its own.
+            {recoveryBody(rec)}
           </p>
         </div>
       </div>

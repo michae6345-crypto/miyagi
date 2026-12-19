@@ -220,7 +220,8 @@ const SHORT: Record<RowId, string> = { screen: 'Screen Recording', accessibility
  */
 export function summarize(rows: Row[], skipped: readonly RowId[] = []): Summary {
   const ready = rows.filter((r) => r.state === 'passed').length
-  const left = rows.filter((r) => r.state !== 'passed' && r.state !== 'unknown' && !skipped.includes(r.id))
+  // Accessibility is asked for at a lesson's first point (steps.ts AT_FIRST_USE): it never keeps Start learning off.
+  const left = rows.filter((r) => r.state !== 'passed' && r.state !== 'unknown' && !skipped.includes(r.id) && r.id !== 'accessibility')
   const unknown = rows.some((r) => r.state === 'unknown')
   const hint =
     left.length > 0 && left.every((r) => r.restart)

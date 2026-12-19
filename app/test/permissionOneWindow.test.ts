@@ -122,9 +122,87 @@ describe('Accessibility can be put off (MIC-171; macOS 27.3 moved control of oth
   })
 
   test('a skipped step does not keep Start learning off', () => {
-    const rows = rowsFor('denied')
+    const rows = deriveRows({ perms: { screen: 'denied', accessibility: 'granted', automation: 'unknown', external: false, at: 0 }, asked: {}, installing: false, connected: true })
     assert.equal(summarize(rows).canStart, false)
-    assert.equal(summarize(rows, ['accessibility']).canStart, true)
-    assert.equal(summarize(rows, ['accessibility']).allOk, false, 'still not all green')
+    assert.equal(summarize(rows, ['screen']).canStart, true)
+    assert.equal(summarize(rows, ['screen']).allOk, false, 'still not all green')
+  })
+
+  test('Accessibility off never keeps Start learning off: it is asked for at the first point (MIC-171)', () => {
+    const sum = summarize(rowsFor('denied'))
+    assert.equal(sum.canStart, true)
+    assert.equal(sum.allOk, false)
+  })
+
+  test('setup walks Screen Recording but not Accessibility on a Mac', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { stepOrder } = require('../src/renderer/src/features/onboarding/steps') as typeof import('../src/renderer/src/features/onboarding/steps')
+    assert.deepEqual(stepOrder('mac'), ['screen', 'companion', 'engine'])
+    assert.deepEqual(stepOrder('win'), ['companion', 'engine'])
+  })
+})
+
+describe('Accessibility at first use: the card asks once as a lesson starts (store.ts firstPointCheck)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const store = require('../src/renderer/src/features/onboarding/store') as typeof import('../src/renderer/src/features/onboarding/store')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useLesson } = require('../src/renderer/src/core/lesson') as typeof import('../src/renderer/src/core/lesson')
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { recoveryTitle, recoveryBody } = require('../src/renderer/src/features/onboarding/recoveryCopy') as typeof import('../src/renderer/src/features/onboarding/recoveryCopy')
+  const perms = (accessibility: 'granted' | 'denied' | 'unknown') => ({ screen: 'granted' as const, accessibility, automation: 'unknown' as const, external: false, at: 0 })
+  const setLesson = (on: boolean): void => useLesson.setState({ lesson: on ? ({ id: 'l1' } as never) : undefined, stepId: on ? 's1' : undefined } as never)
+  const fresh = (): void => {
+    store.resetFirstPoint()
+    store.closeRecovery()
+    setLesson(false)
+    useOnboarding.setState({ recovery: undefined, skipped: [], perms: perms('denied') })
+  }
+
+  const asOverlay = <T>(fn: () => T): T => {
+    const loc = g.location as { hash: string }
+    const was = loc.hash
+    loc.hash = '#/overlay'
+    try {
+      return fn()
+    } finally {
+      loc.hash = was
+    }
+  }
+
+  test('only the overlay hosts it: the setup window never opens the card', () => {
+    fresh()
+    setLesson(true)
+    store.firstPointCheck()
+    assert.equal(useOnboarding.getState().recovery, undefined)
+  })
+
+  test('in the overlay: no lesson, no card; a lesson step with Accessibility off, the card, once per launch', () => {
+    fresh()
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined, 'no lesson yet')
+    setLesson(true)
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery?.why, 'first')
+    assert.equal(useOnboarding.getState().recovery?.kind, 'accessibility')
+    asOverlay(() => store.closeRecovery())
+    asOverlay(() => store.firstPointCheck())
+    assert.equal(useOnboarding.getState().recovery, undefined, 'asked once per launch')
+  })
+
+  test('never when it is on, when miyagi cannot tell, or when the learner chose to go on without it', () => {
+    for (const st of [{ perms: perms('granted') }, { perms: perms('unknown') }, { perms: perms('denied'), skipped: ['accessibility' as const] }]) {
+      fresh()
+      useOnboarding.setState(st)
+      setLesson(true)
+      asOverlay(() => store.firstPointCheck())
+      assert.equal(useOnboarding.getState().recovery, undefined, JSON.stringify(st))
+    }
+  })
+
+  test('the card copy: one line why, and the way to go on without it', () => {
+    assert.equal(recoveryTitle({ kind: 'accessibility', why: 'first' }), 'Let miyagi point at buttons')
+    assert.match(recoveryBody({ kind: 'accessibility', why: 'first' }), /keep going without pointing/)
+    assert.ok(recoveryBody({ kind: 'accessibility', why: 'first' }).split(/\s+/).length <= 12)
+    assert.equal(recoveryTitle({ kind: 'accessibility', why: 'dropped' }), 'Accessibility was turned off')
   })
 })

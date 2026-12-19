@@ -20,9 +20,16 @@ import type { Row, RowId } from './rows'
 export type StepId = RowId
 export const STEP_ORDER: readonly StepId[] = ['screen', 'accessibility', 'companion', 'engine']
 
-/** The steps this computer walks: all four on a Mac, VS Code and the engine on Windows. */
+/**
+ * Asked the first time a lesson needs it, not in setup (Michael, Dec 19, MIC-171): Accessibility is only for pointing
+ * at buttons. The lesson's card asks for it (store.ts firstPointCheck), with "Keep going without pointing".
+ */
+export const AT_FIRST_USE: readonly StepId[] = ['accessibility']
+
+/** The steps this computer walks: Screen Recording, VS Code and the engine on a Mac; VS Code and the engine on Windows. */
 export function stepOrder(os: Os = osNow()): readonly StepId[] {
-  return needsGrants(os) ? STEP_ORDER : STEP_ORDER.filter((id) => id !== 'screen' && id !== 'accessibility')
+  const later = (id: StepId): boolean => AT_FIRST_USE.includes(id)
+  return needsGrants(os) ? STEP_ORDER.filter((id) => !later(id)) : STEP_ORDER.filter((id) => id !== 'screen' && id !== 'accessibility')
 }
 
 export type StepCopy = { title: string; body: string; icon: LucideIcon; short: string }

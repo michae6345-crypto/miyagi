@@ -63,7 +63,8 @@ export type GuidedStepId = 'screen' | 'accessibility' | 'companion' | 'engine'
 export type RowAction = 'allow-screen' | 'open-accessibility' | 'open-screen-pane' | 'open-accessibility-pane' | 'reset-screen' | 'reset-accessibility' | 'relaunch' | 'install-companion' | 'get-vscode' | 'retry-engine' | 'copy-engine-details' | 'retry-cloud'
 export type Asked = Partial<Record<'screen' | 'accessibility' | 'companion', number>>
 export type RecoveryKind = Extract<PermissionKind, 'screen' | 'accessibility'>
-export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped'; title?: string; body?: string; at: number }
+/** why: 'first' = Accessibility asked for the first time, as a lesson starts (it is not a setup step, steps.ts AT_FIRST_USE). */
+export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped' | 'first'; title?: string; body?: string; at: number }
 
 type State = {
   perms?: Permissions
@@ -492,7 +493,7 @@ export function closeRecovery(back = false): void {
   set({ recovery: undefined })
   watchPerms('recovery', false)
   emitUi('surface', { id: 'recovery', open: false })
-  if (back) notify(r.kind === 'screen' ? 'Screen Recording is back on.' : 'Accessibility is back on.', 'info', { id: 'onb-recovery' })
+  if (back) notify(r.kind === 'screen' ? 'Screen Recording is back on.' : r.why === 'first' ? 'Accessibility is on.' : 'Accessibility is back on.', 'info', { id: 'onb-recovery' })
 }
 
 /** "Keep going without pointing": the lesson goes on; miyagi won't point at buttons until it is back. */
@@ -507,6 +508,33 @@ export function keepGoing(): void {
 function pausedKind(p?: Permissions): RecoveryKind {
   if (p?.screen === 'denied') return 'screen'
   return 'accessibility'
+}
+
+/**
+ * Accessibility at first use (Michael, Dec 19, MIC-171): setup no longer asks for it. The first time a lesson has a
+ * step while Accessibility reads off, the card asks once per launch, with "Keep going without pointing" (Esc too).
+ * Never over another card, never when the learner already chose to go on without it, never when miyagi can't tell.
+ */
+let firstPointOffered = false
+export function firstPointCheck(): void {
+  if (firstPointOffered || !hostsRecovery() || get().recovery) return
+  const s = useLesson.getState()
+  if (!lessonWatching(s)) return
+  const ax = get().perms?.accessibility
+  if (ax !== 'denied' && ax !== 'not-determined') return
+  if (get().skipped.includes('accessibility')) return
+  firstPointOffered = true
+  openRecovery({ kind: 'accessibility', why: 'first', at: Date.now() })
+}
+/** Tests: forget that the card was offered this launch. */
+export function resetFirstPoint(): void {
+  firstPointOffered = false
+}
+if (hostsRecovery()) {
+  useLesson.subscribe(() => firstPointCheck())
+  useOnboarding.subscribe((s, prev) => {
+    if (s.perms !== prev.perms) firstPointCheck()
+  })
 }
 
 onMessage('lesson.paused', (p) => {
