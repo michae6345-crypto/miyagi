@@ -65,8 +65,7 @@
     {"type": "file_contains", "file": "Untitled.ipynb", "pattern": "layers\\.Dense\\(10, activation='softmax'\\)"}
    ],
    "actions": [
-    {"do": "mistake", "note": "the output layer has no softmax", "caught_by_spec_rows": ["x0"], "caught": false,
-     "finding": "s4's precision check is only models.Sequential, so a model with no softmax passes in precision mode",
+    {"do": "mistake", "note": "the output layer has no softmax", "caught_by_spec_rows": ["x0"],
      "actions": [
      {"do": "cell", "file": "Untitled.ipynb", "source": "model = models.Sequential([\n    layers.Flatten(input_shape=(28, 28, 1)),\n    layers.Dense(128, activation='relu'),\n    layers.Dense(64, activation='relu'),\n    layers.Dense(10)\n])\n", "outputs": []}
     ]},

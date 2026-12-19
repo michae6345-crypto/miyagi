@@ -88,9 +88,9 @@ def test_a_wrong_lesson_check_fails_the_step(monkeypatch):
 
 def test_mistake_that_passes_is_reported(monkeypatch):
     """A mistake the case expects caught but the lesson passes is a problem, not silence."""
-    case = copy.deepcopy(next(c for c in CASES if c["id"] == "python-calculator"))
+    case = copy.deepcopy(next(c for c in CASES if c["id"] == "git-basics"))  # s1's user.nmae still passes
     s1 = case["outline"][0]
-    s1["actions"][0]["caught"] = True
+    next(a for a in s1["actions"] if a.get("do") == "mistake")["caught"] = True
     result = harness.run_case(case)
     assert any("mistake NOT caught" in p for p in harness.problems(result))
 
@@ -197,3 +197,14 @@ def test_real_runs_get_an_allowlisted_env(tmp_path, monkeypatch):
     names = set(ast.literal_eval(lines[0]))
     assert names <= {"PATH", "HOME", "LANG", "TMPDIR", "LC_ALL", "LC_CTYPE", "__CF_USER_TEXT_ENCODING", "PYTHONHASHSEED"}
     assert "LC_ALL" in names and "DB_PASSWORD" not in names
+
+
+def test_precision_never_passes_code_the_file_lacks():
+    """The files-only route stands in for a line OCR misread. A VS Code code row that failed on screen and isn't in the
+    step's file either is unfinished work: calculator s1's `return a - b`, react s5's missing export, tf s4's missing
+    softmax and pinn-diffusion s6's missing create_graph=True are caught."""
+    for cid, sid in (("python-calculator", "s1"), ("react-components", "s5"), ("tf-mnist-notebook", "s4"),
+                     ("pinn-diffusion", "s6")):
+        st = _step(harness.run_case(next(c for c in CASES if c["id"] == cid)), sid)
+        assert st["mistakes"] and all(m["caught"] for m in st["mistakes"]), (cid, sid)
+        assert st["first_status"] == "pass", (cid, sid)

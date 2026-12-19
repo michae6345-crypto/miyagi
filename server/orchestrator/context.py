@@ -51,6 +51,9 @@ class RunContext:
     # in the folder, never the one the step exported under a name of its own)
     step_started_at: float | None = None
     lesson_started_at: float | None = None
+    # the terminal apps' lines when this step began ({app: [lines]}), when known: server.checks reads commands on
+    # screen then as earlier steps'
+    terminal_at_start: dict | None = None
 
     @property
     def running(self) -> bool:

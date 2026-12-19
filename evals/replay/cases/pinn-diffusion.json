@@ -170,11 +170,9 @@
     {
      "do": "mistake",
      "note": "no create_graph=True in either autograd.grad (the PDE loss can't train)",
-     "caught": false,
      "caught_by_spec_rows": [
       "x0"
      ],
-     "finding": "s6's only precision check is class FCN(nn.Module), so precision mode passes lossPDE without create_graph=True",
      "actions": [
       {
        "do": "insert",

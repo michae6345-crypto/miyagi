@@ -95,8 +95,7 @@
     {"type": "file_contains", "file": "my-react-app/src/Footer.jsx", "pattern": "^export default Footer"}
    ],
    "actions": [
-    {"do": "mistake", "note": "forgets export default Footer", "caught_by_spec_rows": ["x1"], "caught": false,
-     "finding": "s5's only precision check is that Footer.jsx exists, so precision mode passes it without the export (App's import then fails)",
+    {"do": "mistake", "note": "forgets export default Footer", "caught_by_spec_rows": ["x1"],
      "actions": [
      {"do": "write", "file": "my-react-app/src/Footer.jsx", "text": "function Footer() {\n  return (\n    <footer>\n      <p>&copy; Your website name</p>\n    </footer>\n  );\n}\n"}
     ]},
