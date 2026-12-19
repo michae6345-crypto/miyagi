@@ -58,6 +58,15 @@ describe('move to Applications', () => {
       assert.ok(!s.includes(String.fromCharCode(0x2014)), s)
     }
   })
+  test('the question comes forward before it is asked (an accessory app with no window yet)', () => {
+    const src = readFileSync(join(__dirname, '../src/main/features/location.ts'), 'utf8')
+    const focus = src.indexOf('app.focus({ steal: true })')
+    assert.ok(focus > 0 && focus < src.indexOf('dialog.showMessageBox('), 'app.focus({steal:true}) right before the dialog')
+  })
+  test('the copy says why: permissions and updates', () => {
+    assert.match(loc.MOVE_COPY.line, /[Pp]ermissions/)
+    assert.match(loc.MOVE_COPY.line, /updates/)
+  })
   test('offerMoveToApplications is a no-op in a dev run (never a dialog here)', async () => {
     assert.equal(await loc.offerMoveToApplications(), false)
   })

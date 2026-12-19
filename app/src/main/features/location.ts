@@ -20,7 +20,7 @@ export const LOCATION_FILE = 'location.json'
 
 export const MOVE_COPY = {
   title: 'Move miyagi to Applications?',
-  line: 'miyagi works best from your Applications folder.',
+  line: 'Permissions and automatic updates only work from Applications.',
   move: 'Move',
   later: 'Not now'
 } as const
@@ -82,6 +82,9 @@ export async function offerMoveToApplications(): Promise<boolean> {
     })
     // A second copy hands over to the first (features/launch.ts): it never asks.
     if (!ask || !app.requestSingleInstanceLock()) return false
+    // miyagi is an accessory app (no Dock icon) with no window yet: without this the question can open behind Finder
+    // or the browser, and a first double-click looks like it did nothing (the splash waits on this answer).
+    app.focus({ steal: true })
     const { response } = await dialog.showMessageBox({
       type: 'question',
       message: MOVE_COPY.title,
