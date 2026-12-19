@@ -95,3 +95,21 @@ def test_lesson_venv_needed_matches_ensure_lesson_venv(tmp_path, monkeypatch):
     assert not wsmod.lesson_venv_needed(tmp_path)  # the lessons root itself: never
     monkeypatch.setattr(S, "venv_python", lambda folder: "/x/.venv/bin/python")
     assert not wsmod.lesson_venv_needed(wd)  # already there
+
+
+def test_a_saved_lesson_counts_as_built_before(tmp_path, monkeypatch):
+    """library.start: a video coding lesson from the library opens VS Code alongside the setup check (as a cache hit
+    does, test_t10_layout), never after it (wsmod.requirements: a Claude call, up to 90 s)."""
+    from server.orchestrator.tests.test_demo_editor import _engine
+
+    eng, _ws = _engine()
+    seen = []
+
+    async def load(graph):
+        seen.append(getattr(eng.session, "_build_cached", None))
+
+    eng.session.load_graph = load
+    graph = {"lesson": {"id": "l1", "title": "Saved"}, "steps": [{"id": "s1", "title": "One", "instructions": "x"}]}
+    monkeypatch.setattr("server.orchestrator.main._library_folder", lambda g: str(tmp_path / "saved"))
+    run(eng._load_library(graph, "Saved"))
+    assert seen == [True]
