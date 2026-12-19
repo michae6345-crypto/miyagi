@@ -290,6 +290,49 @@ async function openPane(kind: PermissionKind): Promise<void> {
   await bridge.invoke<boolean>('permissions:open', kind).catch(() => false)
 }
 
+/** How long after the prompt miyagi looks for macOS's dialog taking focus before it opens the pane itself. */
+export const DIALOG_GRACE_MS = 900
+
+/** Did this window lose focus within `ms` (macOS's permission dialog came up in front)? Resolves early on a loss. */
+export function lostFocus(ms: number, hasFocus: () => boolean = () => document.hasFocus(), step = 75): Promise<boolean> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    const tick = (): void => {
+      if (!hasFocus()) return resolve(true)
+      if (Date.now() - start >= ms) return resolve(false)
+      setTimeout(tick, step)
+    }
+    tick()
+  })
+}
+
+/**
+ * One click, one macOS window (Luke, Dec 16: "the number of approvals is a lot"). The first ask of a launch makes macOS
+ * show its own dialog, whose "Open System Settings" goes to the right switch: opening the pane on the same click put a
+ * second window on top of it, and the dialog stayed up behind the pane after the grant. So the pane opens only when no
+ * dialog came up: a later ask (macOS asks once per launch, main/promptGate.ts), or this window kept its focus. When
+ * miyagi can't tell (an older main, a window without focus such as the overlay's recovery card) it opens the pane,
+ * as before. beforePrompt and paneUnlessDialog sit around the prompt call in runAction.
+ */
+type BeforePrompt = { first: boolean; focused: boolean }
+
+/** Read just before the click's prompt: is this the launch's first ask for the kind, and does this window have focus. */
+async function beforePrompt(kind: 'screen' | 'accessibility'): Promise<BeforePrompt> {
+  const first = (await bridge.invoke<boolean>('onboarding:asked', kind).catch(() => true)) === false
+  const focused = typeof document !== 'undefined' && typeof document.hasFocus === 'function' && document.hasFocus()
+  return { first, focused }
+}
+
+/** After the prompt: the pane, unless macOS's own dialog came up (the first ask, and it took this window's focus). */
+async function paneUnlessDialog(kind: 'screen' | 'accessibility', pre: BeforePrompt): Promise<void> {
+  if (pre.first && pre.focused && (await lostFocus(DIALOG_GRACE_MS))) {
+    // macOS's dialog is up; its button opens the pane. The engine still hears that the learner is on it.
+    if (canSend('permission.open')) bridge.send(cmd('permission.open', { kind }))
+    return
+  }
+  await openPane(kind)
+}
+
 /** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
 async function installCompanion(item?: HealthItem): Promise<void> {
   noteAsked('companion')
@@ -324,15 +367,20 @@ export async function runAction(a: RowAction, item?: HealthItem): Promise<void> 
   switch (a) {
     case 'allow-screen':
       noteAsked('screen')
-      // A capture makes macOS ask (main, on this click only); then the pane, where the switch is.
-      await bridge.invoke('onboarding:prompt', 'screen').catch(() => false)
-      await openPane('screen')
+      {
+        // A capture makes macOS ask (main, on this click only); then the pane, unless macOS's own dialog is up.
+        const pre = await beforePrompt('screen')
+        await bridge.invoke('onboarding:prompt', 'screen').catch(() => false)
+        await paneUnlessDialog('screen', pre)
+      }
       return
-    case 'open-accessibility':
+    case 'open-accessibility': {
       noteAsked('accessibility')
+      const pre = await beforePrompt('accessibility')
       await bridge.invoke('onboarding:prompt', 'accessibility').catch(() => false)
-      await openPane('accessibility')
+      await paneUnlessDialog('accessibility', pre)
       return
+    }
     case 'open-screen-pane':
       await openPane('screen')
       return

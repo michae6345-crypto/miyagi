@@ -86,7 +86,8 @@ export function FlowLayer({ width, height }: { width: number; height: number }):
   const step = useOnboarding((s) => s.step)
   const skipped = useOnboarding((s) => s.skippedSteps)
   const rows = useRows()
-  const sum = useMemo(() => summarize(rows), [rows])
+  // Steps put off with Skip for now (Accessibility, the companion) don't keep Start learning off.
+  const sum = useMemo(() => summarize(rows, skipped), [rows, skipped])
 
   // Setup counts as done the moment every row is green (as in the setup window), even before Start. Only once the
   // setup walk shows: the login screen (a later launch, setup long done) never marks anything.

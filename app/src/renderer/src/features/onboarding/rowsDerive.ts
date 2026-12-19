@@ -91,6 +91,9 @@ function hintedRow(i: RowInput, k: 'screen' | 'accessibility'): Omit<Row, 'id' |
   return undefined
 }
 
+/** The Screen Recording row once asked. */
+export const SCREEN_WATCHING = 'Watching. Switch miyagi on. If macOS asks to quit, choose Later.'
+
 const UNKNOWN_DETAIL = (external: boolean, os: Os = 'mac'): string => (external ? `Can't check this while the engine runs in ${shellName(os)}.` : "miyagi can't check this from here.")
 
 function screenRow(i: RowInput): Row {
@@ -103,7 +106,8 @@ function screenRow(i: RowInput): Row {
   if (needsRestart(i, 'screen')) return { ...base, ...RESTART, action: { ...RESTART.action } }
   // Nov 28 checkoff: main reads the switch through a fresh process, so the row turns green on its own. A restart is
   // offered only when main says it is needed (`relaunch` above), never as the default.
-  if (i.asked.screen) return { ...base, state: 'watching', word: 'Watching', detail: 'Watching. Switch miyagi on, then come back.', action: { id: 'open-screen-pane', label: 'Open System Settings' } }
+  // macOS then offers "Quit & Reopen" or "Later": Later is fine, a fresh process sees the switch (no restart, MIC-171).
+  if (i.asked.screen) return { ...base, state: 'watching', word: 'Watching', detail: SCREEN_WATCHING, action: { id: 'open-screen-pane', label: 'Open System Settings' } }
   return { ...base, state: 'notyet', word: 'Not yet', detail: 'Not yet. Allow it, then switch miyagi on.', action: { id: 'allow-screen', label: 'Allow' } }
 }
 
@@ -210,9 +214,13 @@ export type Summary = {
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
 const SHORT: Record<RowId, string> = { screen: 'Screen Recording', accessibility: 'Accessibility', companion: 'VS Code', engine: 'the engine' }
 
-export function summarize(rows: Row[]): Summary {
+/**
+ * `skipped`: steps the learner put off in the guided walk ("Skip for now": Accessibility, the VS Code companion). They
+ * don't block Start learning, the same rule as a gray row; the checklist still shows them as not on.
+ */
+export function summarize(rows: Row[], skipped: readonly RowId[] = []): Summary {
   const ready = rows.filter((r) => r.state === 'passed').length
-  const left = rows.filter((r) => r.state !== 'passed' && r.state !== 'unknown')
+  const left = rows.filter((r) => r.state !== 'passed' && r.state !== 'unknown' && !skipped.includes(r.id))
   const unknown = rows.some((r) => r.state === 'unknown')
   const hint =
     left.length > 0 && left.every((r) => r.restart)

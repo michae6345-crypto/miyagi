@@ -436,6 +436,11 @@ export default defineMainFeature({
       return out === 'granted' || (kind === 'screen' && out === 'asked')
     })
 
+    // Was this kind's one macOS prompt of this launch already used? The renderer asks before the click's prompt: on the
+    // first ask macOS shows its own dialog (with its own "Open System Settings"), so miyagi doesn't open the pane on top
+    // of it (Luke, Dec 16: "the number of approvals is a lot"). Read-only, never prompts.
+    ctx.handle('onboarding:asked', (kind: unknown) => (kind === 'screen' || kind === 'accessibility' ? prompts.asked(kind) : true))
+
     ctx.handle('onboarding:relaunch', () => {
       // A dev copy (npm run dev) can't app.relaunch(): electron-vite owns the process. It never starts another miyagi
       // either (it used to `open -n ~/Applications/miyagi.app`, a second copy that fought this one): restart by hand.
