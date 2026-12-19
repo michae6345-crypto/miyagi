@@ -318,8 +318,9 @@ describe('pins and setup', () => {
   const row = (id: Row['id'], state: Row['state']): Row => ({ id, label: id, why: '', state, word: '', detail: '' }) as Row
   test('guided setup drops the VS Code step for those answers (unless it is already connected)', () => {
     const rows = [row('screen', 'notyet'), row('accessibility', 'notyet'), row('engine', 'watching')]
-    assert.deepEqual(guidedRows(rows, true, 'mac', false).map((r) => r.id), ['screen', 'accessibility', 'engine'])
-    assert.deepEqual(guidedRows(rows, true, 'mac', true).map((r) => r.id), ['screen', 'accessibility', 'companion', 'engine'])
+    // Accessibility is asked for at a lesson's first point, not in setup (MIC-171).
+    assert.deepEqual(guidedRows(rows, true, 'mac', false).map((r) => r.id), ['screen', 'engine'])
+    assert.deepEqual(guidedRows(rows, true, 'mac', true).map((r) => r.id), ['screen', 'companion', 'engine'])
     const withComp = [...rows.slice(0, 2), row('companion', 'notyet'), rows[2]]
     assert.deepEqual(forAnswers(withComp, false).map((r) => r.id), ['screen', 'accessibility', 'engine'])
     assert.deepEqual(forAnswers([row('companion', 'passed')], false).map((r) => r.id), ['companion'])

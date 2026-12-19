@@ -63,7 +63,8 @@ export type GuidedStepId = 'screen' | 'accessibility' | 'companion' | 'engine'
 export type RowAction = 'allow-screen' | 'open-accessibility' | 'open-screen-pane' | 'open-accessibility-pane' | 'reset-screen' | 'reset-accessibility' | 'relaunch' | 'install-companion' | 'get-vscode' | 'retry-engine' | 'copy-engine-details' | 'retry-cloud'
 export type Asked = Partial<Record<'screen' | 'accessibility' | 'companion', number>>
 export type RecoveryKind = Extract<PermissionKind, 'screen' | 'accessibility'>
-export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped'; title?: string; body?: string; at: number }
+/** why: 'first' = Accessibility asked for the first time, as a lesson starts (it is not a setup step, steps.ts AT_FIRST_USE). */
+export type Recovery = { kind: RecoveryKind; why: 'paused' | 'dropped' | 'first'; title?: string; body?: string; at: number }
 
 type State = {
   perms?: Permissions
@@ -75,6 +76,8 @@ type State = {
   installing: boolean
   /** The install finished but VS Code hasn't connected after COMPANION_STALE_MS: the row says what to do, never Watching forever. */
   companionStale: boolean
+  /** The last companion install failed (MIC-172): the row says so, offers Try again, and the walk can skip it. */
+  companionFailed: boolean
   /** onboarding.json done flag (main/features/onboarding.ts). */
   done: boolean
   /** onboarding.json introSeen: the branded intro plays once per Mac, not again after a relaunch mid-setup. */
@@ -99,7 +102,7 @@ type State = {
   consent: boolean
 }
 
-export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
+export const useOnboarding = create<State>(() => ({ asked: {}, installing: false, companionStale: false, companionFailed: false, done: false, introSeen: false, loaded: false, skipped: [], skippedSteps: [], gate: cleanGate(undefined), consent: false }))
 const set = useOnboarding.setState
 const get = useOnboarding.getState
 
@@ -203,10 +206,10 @@ function watchCompanion(on: boolean): void {
 bridge.onFeature('onboarding:companion', (p) => {
   const st = (p as { state?: string } | undefined)?.state
   if (st === 'installing') {
-    set({ installing: true })
+    set({ installing: true, companionFailed: false })
     watchCompanion(false)
   } else if (st === 'done' || st === 'failed') {
-    set({ installing: false })
+    set({ installing: false, companionFailed: st === 'failed' })
     watchCompanion(st === 'done')
     requestHealth()
   }
@@ -216,6 +219,7 @@ onMessage('health', (p) => {
   const companion = p.items?.find((i) => i.id === 'companion')
   if (companion && companion.state !== 'checking') set({ installing: false })
   if (companion?.state === 'ok' && get().companionStale) watchCompanion(false)
+  if (companion?.state === 'ok' && companion.running !== false && get().companionFailed) set({ companionFailed: false })
 })
 // A new engine: ask again (its health answer is what the rows show). The stage's window asks from its own effect.
 onMessage('engine.hello', () => {
@@ -287,10 +291,53 @@ async function openPane(kind: PermissionKind): Promise<void> {
   await bridge.invoke<boolean>('permissions:open', kind).catch(() => false)
 }
 
+/** How long after the prompt miyagi looks for macOS's dialog taking focus before it opens the pane itself. */
+export const DIALOG_GRACE_MS = 900
+
+/** Did this window lose focus within `ms` (macOS's permission dialog came up in front)? Resolves early on a loss. */
+export function lostFocus(ms: number, hasFocus: () => boolean = () => document.hasFocus(), step = 75): Promise<boolean> {
+  return new Promise((resolve) => {
+    const start = Date.now()
+    const tick = (): void => {
+      if (!hasFocus()) return resolve(true)
+      if (Date.now() - start >= ms) return resolve(false)
+      setTimeout(tick, step)
+    }
+    tick()
+  })
+}
+
+/**
+ * One click, one macOS window (Luke, Dec 16: "the number of approvals is a lot"). The first ask of a launch makes macOS
+ * show its own dialog, whose "Open System Settings" goes to the right switch: opening the pane on the same click put a
+ * second window on top of it, and the dialog stayed up behind the pane after the grant. So the pane opens only when no
+ * dialog came up: a later ask (macOS asks once per launch, main/promptGate.ts), or this window kept its focus. When
+ * miyagi can't tell (an older main, a window without focus such as the overlay's recovery card) it opens the pane,
+ * as before. beforePrompt and paneUnlessDialog sit around the prompt call in runAction.
+ */
+type BeforePrompt = { first: boolean; focused: boolean }
+
+/** Read just before the click's prompt: is this the launch's first ask for the kind, and does this window have focus. */
+async function beforePrompt(kind: 'screen' | 'accessibility'): Promise<BeforePrompt> {
+  const first = (await bridge.invoke<boolean>('onboarding:asked', kind).catch(() => true)) === false
+  const focused = typeof document !== 'undefined' && typeof document.hasFocus === 'function' && document.hasFocus()
+  return { first, focused }
+}
+
+/** After the prompt: the pane, unless macOS's own dialog came up (the first ask, and it took this window's focus). */
+async function paneUnlessDialog(kind: 'screen' | 'accessibility', pre: BeforePrompt): Promise<void> {
+  if (pre.first && pre.focused && (await lostFocus(DIALOG_GRACE_MS))) {
+    // macOS's dialog is up; its button opens the pane. The engine still hears that the learner is on it.
+    if (canSend('permission.open')) bridge.send(cmd('permission.open', { kind }))
+    return
+  }
+  await openPane(kind)
+}
+
 /** The companion: main installs the bundled extension with VS Code's own CLI; without one, the engine's own fix. */
 async function installCompanion(item?: HealthItem): Promise<void> {
   noteAsked('companion')
-  set({ installing: true })
+  set({ installing: true, companionFailed: false })
   watchCompanion(false)
   const r = await bridge.invoke<{ ok: boolean; reason?: string }>('onboarding:install-companion').catch(() => ({ ok: false, reason: 'unavailable' }))
   if (r?.ok) {
@@ -304,7 +351,8 @@ async function installCompanion(item?: HealthItem): Promise<void> {
     sendAction('install', item.id)
     return
   }
-  set({ installing: false })
+  // Never Watching after a failure (MIC-172, Luke): the row says it didn't work, offers Try again and Skip for now.
+  set({ installing: false, companionFailed: r?.reason === 'failed' || r?.reason === 'unavailable' })
   notify("Couldn't add the companion to VS Code. Try again.", 'info', { id: 'onb-companion' })
 }
 
@@ -320,15 +368,20 @@ export async function runAction(a: RowAction, item?: HealthItem): Promise<void> 
   switch (a) {
     case 'allow-screen':
       noteAsked('screen')
-      // A capture makes macOS ask (main, on this click only); then the pane, where the switch is.
-      await bridge.invoke('onboarding:prompt', 'screen').catch(() => false)
-      await openPane('screen')
+      {
+        // A capture makes macOS ask (main, on this click only); then the pane, unless macOS's own dialog is up.
+        const pre = await beforePrompt('screen')
+        await bridge.invoke('onboarding:prompt', 'screen').catch(() => false)
+        await paneUnlessDialog('screen', pre)
+      }
       return
-    case 'open-accessibility':
+    case 'open-accessibility': {
       noteAsked('accessibility')
+      const pre = await beforePrompt('accessibility')
       await bridge.invoke('onboarding:prompt', 'accessibility').catch(() => false)
-      await openPane('accessibility')
+      await paneUnlessDialog('accessibility', pre)
       return
+    }
     case 'open-screen-pane':
       await openPane('screen')
       return
@@ -394,7 +447,7 @@ export function noteSetupShown(): void {
   setupShown = true
 }
 
-/** "Skip for now" (the companion without VS Code): the walk moves on; the checklist still shows it as Not yet. */
+/** "Skip for now" (the companion without VS Code, or after its install failed): the walk moves on; the checklist still shows it as Not yet. */
 export function skipStep(step: GuidedStepId): void {
   set((s) => ({ skippedSteps: [...s.skippedSteps.filter((k) => k !== step), step] }))
 }
@@ -440,7 +493,7 @@ export function closeRecovery(back = false): void {
   set({ recovery: undefined })
   watchPerms('recovery', false)
   emitUi('surface', { id: 'recovery', open: false })
-  if (back) notify(r.kind === 'screen' ? 'Screen Recording is back on.' : 'Accessibility is back on.', 'info', { id: 'onb-recovery' })
+  if (back) notify(r.kind === 'screen' ? 'Screen Recording is back on.' : r.why === 'first' ? 'Accessibility is on.' : 'Accessibility is back on.', 'info', { id: 'onb-recovery' })
 }
 
 /** "Keep going without pointing": the lesson goes on; miyagi won't point at buttons until it is back. */
@@ -455,6 +508,33 @@ export function keepGoing(): void {
 function pausedKind(p?: Permissions): RecoveryKind {
   if (p?.screen === 'denied') return 'screen'
   return 'accessibility'
+}
+
+/**
+ * Accessibility at first use (Michael, Dec 19, MIC-171): setup no longer asks for it. The first time a lesson has a
+ * step while Accessibility reads off, the card asks once per launch, with "Keep going without pointing" (Esc too).
+ * Never over another card, never when the learner already chose to go on without it, never when miyagi can't tell.
+ */
+let firstPointOffered = false
+export function firstPointCheck(): void {
+  if (firstPointOffered || !hostsRecovery() || get().recovery) return
+  const s = useLesson.getState()
+  if (!lessonWatching(s)) return
+  const ax = get().perms?.accessibility
+  if (ax !== 'denied' && ax !== 'not-determined') return
+  if (get().skipped.includes('accessibility')) return
+  firstPointOffered = true
+  openRecovery({ kind: 'accessibility', why: 'first', at: Date.now() })
+}
+/** Tests: forget that the card was offered this launch. */
+export function resetFirstPoint(): void {
+  firstPointOffered = false
+}
+if (hostsRecovery()) {
+  useLesson.subscribe(() => firstPointCheck())
+  useOnboarding.subscribe((s, prev) => {
+    if (s.perms !== prev.perms) firstPointCheck()
+  })
 }
 
 onMessage('lesson.paused', (p) => {

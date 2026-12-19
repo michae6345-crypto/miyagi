@@ -11,6 +11,7 @@ import { COMPANION_EXTENSIONS, createCompanionInstaller, findBundledVsix, instal
 import { findCodeCli, type CodeCli } from '../src/main/features/vscodeCli'
 import { autoUpdateCompanion } from '../src/main/localEngine'
 import { deriveRows, type RowInput } from '../src/renderer/src/features/onboarding/rowsDerive'
+import { canSkip } from '../src/renderer/src/features/onboarding/steps'
 import type { HealthItem } from '../../shared/contracts/events'
 
 const DIR = '/Applications/miyagi.app/Contents/Resources/vscode'
@@ -79,6 +80,46 @@ test('a CLI that throws still ends in failed (the row never waits on an install 
   const go = createCompanionInstaller({ findCli: () => CLI, findVsix: () => VSIX, run: () => Promise.reject(new Error('boom')), broadcast: (s) => sent.push(s) })
   assert.deepEqual(await go(), { ok: false, reason: 'failed' })
   assert.deepEqual(sent, ['installing', 'failed'])
+})
+
+test('MIC-172: a failed install opens VS Code, waits, and tries once more', async () => {
+  let tries = 0
+  const sent: string[] = []
+  const opened: number[] = []
+  const waits: number[] = []
+  const go = createCompanionInstaller({
+    findCli: () => CLI,
+    findVsix: () => VSIX,
+    // The .vsix step fails until VS Code has been opened (Luke's Mac, Dec 16).
+    run: async (_cli, args) => (args[1] === VSIX ? (tries++, opened.length > 0) : true),
+    broadcast: (s) => sent.push(s),
+    openEditor: async () => (opened.push(1), true),
+    settleMs: 7,
+    wait: async (ms) => void waits.push(ms)
+  })
+  assert.deepEqual(await go(), { ok: true })
+  assert.equal(tries, 2)
+  assert.deepEqual(opened, [1])
+  assert.deepEqual(waits, [7])
+  assert.deepEqual(sent, ['installing', 'done'], 'one installing, one done: the retry is invisible')
+})
+
+test('MIC-172: VS Code would not open, or the retry fails too: failed, and only one retry', async () => {
+  for (const opens of [false, true]) {
+    let tries = 0
+    const sent: string[] = []
+    const go = createCompanionInstaller({
+      findCli: () => CLI,
+      findVsix: () => VSIX,
+      run: async () => (tries++, false),
+      broadcast: (s) => sent.push(s),
+      openEditor: async () => opens,
+      wait: async () => undefined
+    })
+    assert.deepEqual(await go(), { ok: false, reason: 'failed' })
+    assert.equal(tries, opens ? 2 : 1)
+    assert.deepEqual(sent, ['installing', 'failed'])
+  }
 })
 
 test('a second click while installing joins the first: one install', async () => {
@@ -154,6 +195,19 @@ test('installed but VS Code never connects: one short line says what to do, neve
   assert.ok(r.detail.split(/\s+/).length <= 12 && !/Cursor/i.test(r.detail))
   assert.equal(r.action?.id, 'install-companion', 'install again stays one click away')
   assert.equal(rowFor({ companion: 'ok', running: true, asked: { companion: 1 }, companionStale: true }).state, 'passed', 'connecting always wins')
+})
+
+test('MIC-172: after a failed install the row says so, offers Try again, and setup can skip it (never a dead end)', () => {
+  const r = rowFor({ companion: 'missing', asked: { companion: 1 }, companionFailed: true })
+  assert.equal(r.state, 'notyet')
+  assert.notEqual(r.word, 'Watching')
+  assert.equal(r.detail, "Couldn't install. Open VS Code, then try again.")
+  assert.ok(r.detail.split(/\s+/).length <= 12)
+  assert.deepEqual([r.action?.id, r.action?.label], ['install-companion', 'Try again'])
+  assert.equal(canSkip(r), true)
+  assert.equal(canSkip(rowFor({ companion: 'ok', running: false, asked: { companion: 1 }, companionStale: true })), true, 'never connected: skippable too')
+  assert.equal(canSkip(rowFor({ companion: 'missing' })), false, 'not before trying')
+  assert.equal(rowFor({ companion: 'ok', running: true, companionFailed: true }).state, 'passed', 'connecting always wins')
 })
 
 test('installed earlier, VS Code closed, nothing asked: not green', () => {

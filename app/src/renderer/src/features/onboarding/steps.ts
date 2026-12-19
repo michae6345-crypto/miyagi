@@ -20,9 +20,16 @@ import type { Row, RowId } from './rows'
 export type StepId = RowId
 export const STEP_ORDER: readonly StepId[] = ['screen', 'accessibility', 'companion', 'engine']
 
-/** The steps this computer walks: all four on a Mac, VS Code and the engine on Windows. */
+/**
+ * Asked the first time a lesson needs it, not in setup (Michael, Dec 19, MIC-171): Accessibility is only for pointing
+ * at buttons. The lesson's card asks for it (store.ts firstPointCheck), with "Keep going without pointing".
+ */
+export const AT_FIRST_USE: readonly StepId[] = ['accessibility']
+
+/** The steps this computer walks: Screen Recording, VS Code and the engine on a Mac; VS Code and the engine on Windows. */
 export function stepOrder(os: Os = osNow()): readonly StepId[] {
-  return needsGrants(os) ? STEP_ORDER : STEP_ORDER.filter((id) => id !== 'screen' && id !== 'accessibility')
+  const later = (id: StepId): boolean => AT_FIRST_USE.includes(id)
+  return needsGrants(os) ? STEP_ORDER.filter((id) => !later(id)) : STEP_ORDER.filter((id) => id !== 'screen' && id !== 'accessibility')
 }
 
 export type StepCopy = { title: string; body: string; icon: LucideIcon; short: string }
@@ -83,7 +90,14 @@ export function statusLine(row: Row): string {
   return row.detail.replace(/^(Not yet|Watching)\. /, '')
 }
 
-/** The companion can be skipped only when VS Code itself isn't on this computer (Not sure yet already offers Continue). */
+/**
+ * The companion can be skipped when VS Code itself isn't on this computer, or when its install failed or never
+ * connected (MIC-172: setup must never dead-end on it). Not sure yet already offers Continue.
+ */
 export function canSkip(row: Row): boolean {
-  return row.id === 'companion' && row.state !== 'passed' && row.action?.id === 'get-vscode'
+  // Accessibility (MIC-171): only for pointing at buttons. A lesson runs without it (the recovery card's "Keep going
+  // without pointing"), and macOS 27.3 moved control of other apps to a new setting a first-time learner may not find:
+  // setup never dead-ends on it. Not while only a restart is left (that row's own button finishes it).
+  if (row.id === 'accessibility') return row.state !== 'passed' && row.state !== 'unknown' && !row.restart
+  return row.id === 'companion' && row.state !== 'passed' && (row.action?.id === 'get-vscode' || row.skippable === true)
 }
