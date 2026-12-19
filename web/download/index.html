@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-os="mac" data-host="mac" data-steps="mac" data-pkg="dmg" data-cloud="1">
+<html lang="en" data-os="mac" data-host="mac" data-steps="mac" data-pkg="dmg" data-cloud="1" data-notarized="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -38,7 +38,10 @@ window.MIYAGI_DOWNLOAD = {
     sizeMB: null,                                     // fallback when the live lookup is off or fails
     chip: "Apple silicon",                            // this build runs on M1 and later
     intelUrl: null,                                   // set when an Intel (x64) or universal build exists
-    needs: "macOS 13 or later"
+    needs: "macOS 13 or later",
+    // true = the DMG on the release is Developer ID signed and notarized (ship-mac.sh does both): macOS shows one
+    // "Open" prompt. false = an unsigned build: step 3 shows the Privacy & Security > Open Anyway route instead.
+    notarized: true
   },
   windows: {
     tag: "windows",
@@ -152,6 +155,18 @@ html:not([data-host="mac"]) .host-mac { display: none !important; }
 .pick .btn-quiet svg { width: 18px; height: 18px; }
 @media (max-width: 600px) { .pick { grid-template-columns: 1fr; } }
 .started:empty { display: none; }
+[data-notarized="1"] .nz-off, [data-notarized="0"] .nz-on { display: none !important; }
+.stuck { max-width: 560px; margin: 14px auto 0; padding: 14px 16px; border-radius: var(--r-card); background: var(--group); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; color: var(--label); text-align: left; }
+.stuck[hidden] { display: none; }
+.stuck b { color: var(--text); font-weight: 600; }
+.stuck a { color: var(--text); }
+.stuck .sha { margin-top: 8px; }
+.stuck code { font-size: 12px; }
+.gk { width: 100%; max-width: 260px; padding: 16px 14px 12px; border-radius: var(--r-card); background: var(--sheet); box-shadow: inset 0 0 0 1px var(--hairline), var(--shadow); font-size: 10.5px; color: var(--label); text-align: center; line-height: 1.4; }
+.gk .appicon { display: inline-block; width: 34px; height: 34px; margin-bottom: 6px; }
+.gk .appicon svg { width: 100%; height: 100%; }
+.gk b { display: block; color: var(--text); font-size: 11.5px; margin-bottom: 4px; }
+.gk .act { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
 .started { font-size: 14px; color: var(--text); }
 .note { display: flex; gap: 12px; align-items: flex-start; text-align: left; max-width: 520px; margin: 0 auto; padding: 14px 16px; border-radius: var(--r-card); background: var(--group); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 14px; color: var(--label); }
 .note .ring { flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--text); }
@@ -353,7 +368,7 @@ footer a:hover { color: var(--text); }
           <span><strong>This version needs an Apple silicon Mac (M1 or later).</strong> Your Mac looks like it has an Intel chip, so miyagi won't open on it yet. To check: Apple menu &gt; About This Mac &gt; Chip.</span>
         </div>
 
-        <a class="btn btn-primary h-mac" id="dl-mac" data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.zip">
+        <a class="btn btn-primary h-mac" id="dl-mac" data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           <span>Download for Mac</span>
           <span class="file" data-slot="mac-file">Miyagi-Mac.zip</span>
@@ -366,12 +381,12 @@ footer a:hover { color: var(--text); }
 
         <p class="meta h-mac" data-slot="mac-meta"><span class="nb">Version 0.1.0</span> <span class="nb"><span class="dot">·</span>Apple silicon</span> <span class="nb"><span class="dot">·</span>macOS 13 or later</span></p>
         <p class="meta h-win" data-slot="win-meta"><span class="nb">Version 0.1.0</span> <span class="nb"><span class="dot">·</span>64-bit</span> <span class="nb"><span class="dot">·</span>Windows 10 or 11</span></p>
-        <p class="alt h-mac intel-anyway"><a data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.zip">Download anyway (Apple silicon only)</a></p>
+        <p class="alt h-mac intel-anyway"><a data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg">Download anyway (Apple silicon only)</a></p>
 
         <p class="alt h-other">miyagi runs on Mac and Windows. Pick yours:</p>
         <div class="pick h-other">
           <div>
-            <a class="btn btn-quiet" data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Mac</span></a>
+            <a class="btn btn-quiet" data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span>Mac</span></a>
             <p class="meta" data-slot="mac-meta" data-short><span class="nb">Version 0.1.0</span> <span class="nb"><span class="dot">·</span>Apple silicon</span></p>
           </div>
           <div>
@@ -381,6 +396,10 @@ footer a:hover { color: var(--text); }
         </div>
 
         <p class="started" id="started" role="status" aria-live="polite"></p>
+        <div class="stuck" id="stuck" hidden>
+          <p><b>Download stuck?</b> GitHub's download servers sometimes stall a connection. <a data-dl="mac" href="https://github.com/adrian-erlikhman/miyagi/releases/download/mac/Miyagi-Mac.dmg">Start it again</a>, or paste this into <b>Terminal</b>. It picks up where it stopped and opens the disk image when it's done.</p>
+          <div class="sha"><code id="curl-cmd"></code><button type="button" id="copy-curl">Copy</button></div>
+        </div>
 
         <p class="alt h-mac">On Windows? <button type="button" data-show="windows">Get miyagi for Windows</button></p>
         <p class="alt h-win">On a Mac? <button type="button" data-show="mac">Get miyagi for Mac</button></p>
@@ -450,6 +469,7 @@ footer a:hover { color: var(--text); }
             <h3 class="pk-dmg">Open the download</h3>
             <h3 class="pk-zip">Find miyagi in Downloads</h3>
             <p class="pk-dmg">Double-click <b data-slot="mac-file">Miyagi-Mac.dmg</b> in your Downloads.</p>
+            <p class="stuck-link" hidden>Download stuck? <a href="#started">Here's a fix</a>.</p>
             <p class="pk-zip">Open your Downloads. If you see <b data-slot="mac-file">Miyagi-Mac.zip</b>, double-click it. Safari may have unzipped it already.</p>
           </div>
         </li>
@@ -493,7 +513,15 @@ footer a:hover { color: var(--text); }
           </div>
         </li>
         <li class="step">
-          <div class="art" role="img" aria-label="System Settings, Privacy and Security, with the Open Anyway button circled">
+          <div class="art nz-on" role="img" aria-label="The macOS prompt asking if you want to open miyagi, with Open circled">
+            <div class="gk" aria-hidden="true">
+              <span class="appicon"><svg><use href="#m-tree"/></svg></span>
+              <b>“miyagi” is an app downloaded from the Internet. Are you sure you want to open it?</b>
+              Apple checked it for malicious software and none was detected.
+              <div class="act"><span class="macbtn">Cancel</span><span class="macbtn ringed">Open</span></div>
+            </div>
+          </div>
+          <div class="art nz-off" role="img" aria-label="System Settings, Privacy and Security, with the Open Anyway button circled">
             <div class="settings" aria-hidden="true">
               <div class="side">
                 <div class="it"><i></i><span class="ghost"></span></div>
@@ -516,13 +544,17 @@ footer a:hover { color: var(--text); }
           </div>
           <div class="body">
             <span class="num" aria-hidden="true">3</span>
-            <h3>Open it, then Open Anyway</h3>
-            <p>Open miyagi from Applications. When macOS stops it, click <b>Done</b> (or <b>Cancel</b>), not Move to Trash. Then go to <span class="path">System Settings &gt; Privacy &amp; Security</span>, scroll down and click <b>Open Anyway</b>. Enter your password, then click <b>Open Anyway</b> once more.</p>
+            <h3 class="nz-on">Open it</h3>
+            <p class="nz-on">Open miyagi from Applications. macOS asks once because it came from the internet. Click <b>Open</b>.</p>
+            <p class="nz-on">If macOS says it can't check miyagi instead, go to <span class="path">System Settings &gt; Privacy &amp; Security</span>, scroll down and click <b>Open Anyway</b>.</p>
+            <h3 class="nz-off">Open it, then Open Anyway</h3>
+            <p class="nz-off">Open miyagi from Applications. When macOS stops it, click <b>Done</b> (or <b>Cancel</b>), not Move to Trash. Then go to <span class="path">System Settings &gt; Privacy &amp; Security</span>, scroll down and click <b>Open Anyway</b>. Enter your password, then click <b>Open Anyway</b> once more.</p>
             <a class="link host-mac" href="x-apple.systempreferences:com.apple.preference.security?General">Open Privacy &amp; Security</a>
           </div>
         </li>
       </ol>
-      <p class="after v-mac">macOS asks once because miyagi isn't signed by Apple yet. After that it opens like any other app.</p>
+      <p class="after v-mac nz-on">miyagi is signed and checked by Apple. After the first time it opens like any other app.</p>
+      <p class="after v-mac nz-off">macOS asks once because miyagi isn't signed by Apple yet. After that it opens like any other app.</p>
 
       <!-- Windows -->
       <ol class="steps v-win" id="steps-win">
@@ -702,6 +734,9 @@ footer a:hover { color: var(--text); }
   var cloudParam = params.get("cloud");
   root.setAttribute("data-cloud", (cloudParam ? cloudParam === "1" : C.cloud === true) ? "1" : "0");
   var live = { mac: null, windows: null };
+  // Step 3 for a notarized DMG (one "Open" prompt) or an unsigned one (Open Anyway). ?notarized=1|0 previews either.
+  var nzParam = params.get("notarized");
+  root.setAttribute("data-notarized", (nzParam ? nzParam === "1" : !(C.mac && C.mac.notarized === false)) ? "1" : "0");
 
   /* ---------- detection ---------- */
   function detectOS() {
@@ -803,6 +838,13 @@ footer a:hover { color: var(--text); }
     if (macUrl) $all('[data-dl="mac"]').forEach(function (a) { a.href = macUrl; });
     if (winUrl) $all('[data-dl="win"]').forEach(function (a) { a.href = winUrl; });
     setSlot("mac-file", macFile);
+    // The Terminal fallback for a stalled download: curl retries a stall (no bytes for 20 s) and resumes (-C -).
+    var cmd = document.getElementById("curl-cmd");
+    var canCurl = !!macUrl && /\.dmg$/i.test(macFile) && /^https:\/\/[^\s"'`$\\]+$/.test(macUrl);
+    if (cmd) cmd.textContent = canCurl
+      ? 'curl -fL --retry 5 --speed-limit 1000 --speed-time 20 -C - -o ~/Downloads/' + macFile + ' "' + macUrl + '" && open ~/Downloads/' + macFile
+      : "";
+    root.setAttribute("data-curl", canCurl ? "1" : "0");
     setSlot("mac-size-s", macInfo.size ? mb(macInfo.size) : "Done");
     root.setAttribute("data-pkg", /\.zip$/i.test(macFile) ? "zip" : "dmg");
     setSlot("mac-needs", [mac.chip === "Apple silicon" ? "Apple silicon (M1 or later)" : mac.chip, mac.needs].filter(Boolean).join(", "));
@@ -863,6 +905,9 @@ footer a:hover { color: var(--text); }
     if (a && C.releasesUrl && a.href === C.releasesUrl) return; // just the releases page, nothing downloads yet
     var started = document.getElementById("started");
     if (started) started.textContent = "Your download has started. Next, open it from your Downloads.";
+    var stuck = document.getElementById("stuck");
+    if (stuck) stuck.hidden = !(a && a.getAttribute("data-dl") === "mac" && root.getAttribute("data-curl") === "1");
+    $all(".stuck-link").forEach(function (p) { p.hidden = !stuck || stuck.hidden; });
     var install = document.getElementById("install");
     if (!install) return;
     install.classList.add("is-next");
@@ -922,6 +967,15 @@ footer a:hover { color: var(--text); }
     });
   }
   var shaBtn = document.getElementById("copy-sha");
+  var curlBtn = document.getElementById("copy-curl");
+  if (curlBtn) curlBtn.addEventListener("click", function () {
+    var text = (document.getElementById("curl-cmd") || {}).textContent || "";
+    if (!text || !navigator.clipboard) return;
+    navigator.clipboard.writeText(text).then(function () {
+      curlBtn.textContent = "Copied";
+      setTimeout(function () { curlBtn.textContent = "Copy"; }, 1600);
+    }).catch(function () {});
+  });
   if (shaBtn) shaBtn.addEventListener("click", function () {
     copyText(document.getElementById("sha-value").textContent).then(function () { shaBtn.textContent = "Copied"; setTimeout(function () { shaBtn.textContent = "Copy"; }, 1600); });
   });
