@@ -158,7 +158,7 @@ _HEADER = re.compile(r"\b(3d\s*view(?:port)?|viewport|outliner|timeline|properti
 @dataclass(frozen=True)
 class Target:
     rect: Rect
-    via: str      # "bridge" | "ax" | "ocr"
+    via: str      # "bridge" | "ax" | "ocr" | "vision" (onscreen_coach's model fallback, AX off only)
     label: str    # the phrase that was found (<= 4 words on the mark)
 
 
@@ -933,6 +933,52 @@ def ocr_target(obs, phrase: str, window_app: str | list[str], *, window: Rect | 
     cands.sort(key=lambda c: -c[0])
     if len(cands) == 1 or cands[0][0] - cands[1][0] >= OCR_MARGIN:
         return cands[0][1]
+    return None
+
+
+# ------------------------------------------------------------------ vision fallback (AX off): the same gates
+
+def ax_usable() -> bool:
+    """Accessibility is granted and its binding loads (ax.trusted(), read live). False also when the binding is
+    missing (Linux, a broken install): either way the AX step above finds nothing."""
+    try:
+        from . import ax
+
+        return bool(ax.trusted())
+    except Exception:  # noqa: BLE001 - AXUnavailable / ImportError: no AX
+        return False
+
+
+def vision_window(app: dict, obs, *, front: str | None = None, now: float | None = None) -> tuple[Rect, Rect] | None:
+    """(the app's window, the captured display) when a model may look for the target on this frame: the app (or our
+    overlay) is in front, the frame is at most MAX_FRAME_AGE_S old, and the app's window is on it. Else None (the same
+    refusals as resolve(): no circle on a stale frame or with another app in front)."""
+    names = _names(app) if isinstance(app, dict) else []
+    if not names or obs is None:
+        return None
+    now = time.time() if now is None else now
+    front = (front or getattr(obs, "app", None) or "").strip()
+    if front and front.lower() not in OVERLAY_APPS and not _matches(names, front):
+        return None
+    if now - float(getattr(obs, "t", 0.0) or 0.0) > MAX_FRAME_AGE_S:
+        return None
+    win, screen = app_window(obs, names), _rect(getattr(obs, "screen", None))
+    if win is None or screen is None:
+        return None
+    return win, screen
+
+
+def place_label(p: Phrase, *, where: bool = False) -> str | None:
+    """A tab / area / region phrase in words a person (or a model) knows it by: MODIFIER -> "Modifier tab" (where:
+    "Modifier tab (Properties editor)", for the vision prompt). None for a control's words."""
+    if p.kind == "tab":
+        return (TAB_LABEL.get(p.text) or f"{p.text.replace('_', ' ').title()} tab") + (" (Properties editor)" if where
+                                                                                      else "")
+    if p.kind == "area":
+        return _AREA_LABEL.get(p.text, p.text)
+    if p.kind == "region":
+        area, _, region = p.text.partition(":")
+        return _REGION_LABEL.get(p.text) or f"{_AREA_LABEL.get(area, area)} {region.lower()}"
     return None
 
 

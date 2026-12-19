@@ -9,6 +9,9 @@ AutoCAD...; never VS Code or a code lesson) the engine sends ONE annotate mark
 at a step start, on a "Not yet" for the current step, and on Show me (the "where?" ask, and a short typed "where ...?").
 Placing it is free: server.screen.app_target finds the rect (the app's bridge, then AX, then OCR) with no model call,
 off the event loop. No rect -> no mark (a wrong circle is worse than none); Show me then sends its where card (words).
+Only when Accessibility is off (MIC-194, Dec 19: setup asks for Screen Recording only) and that free chain found
+nothing: ONE vision call per pointing request (server.screen.vision_point: the model boxes the control on the app's
+window, mapped back to screen points) through the same gate. on_step's retries share that one call. AX on: unchanged.
 
 Rules: one mark per annotate; never from idle, the evaluate loop or ticks; never the same mark twice in a row (same
 step + rect within 12 pt + same text is skipped on a step-start retry, and on a Not yet within 8 s of the last send);
@@ -260,7 +263,14 @@ def _observe(s) -> tuple[list, str]:
     return overlay, front
 
 
-async def _resolve(s, step: dict, phrase_list: list | None = None) -> app_target.Target | None:
+def new_ask() -> dict:
+    """One pointing request's allowance of vision calls (on_step's retries share one; Show me / Not yet get their own)."""
+    return {"left": VISION_CALLS_PER_REQUEST}
+
+
+async def _resolve(s, step: dict, phrase_list: list | None = None, ask: dict | None = None) -> app_target.Target | None:
+    """The free chain (app_target.resolve: bridge, AX, OCR), then, only with Accessibility off and `ask` not spent,
+    one vision call (_vision)."""
     app = _app(s)
     if app is None:
         return None
@@ -271,10 +281,91 @@ async def _resolve(s, step: dict, phrase_list: list | None = None) -> app_target
         return app_target.resolve(step, app, _frame(s), overlay, front=front, phrase_list=phrase_list)
 
     try:
-        return await asyncio.to_thread(work)
+        t = await asyncio.to_thread(work)
     except Exception:  # noqa: BLE001 - no circle, never a crash
         log.exception("on-screen coach: resolve failed")
         return None
+    if t is not None or ask is None:
+        return t
+    try:
+        return await _vision(s, step, app, phrase_list, overlay, front, ask)
+    except Exception:  # noqa: BLE001
+        log.exception("on-screen coach: vision fallback failed")
+        return None
+
+
+# ------------------------------------------------------------------ vision fallback (MIC-194: Accessibility off)
+
+VISION_CALLS_PER_REQUEST = 1
+_ASKED = frozenset({"picked", "none", "low_confidence", "bad_box", "timeout", "error"})  # a call went out
+
+
+def _vision_on() -> bool:
+    from .config import env_flag
+
+    return env_flag("MIYAGI_VISION_TARGET", True) and env_flag("MIYAGI_VISION_POINT", True)
+
+
+def _ax_off(s) -> bool:
+    scr = getattr(s, "screen", None)
+    fn = getattr(scr, "ax_off", None)
+    if callable(fn):
+        try:
+            return bool(fn())
+        except Exception:  # noqa: BLE001
+            return False
+    return not app_target.ax_usable()
+
+
+def vision_intent(step: dict, phrase_list: list | None = None) -> str:
+    """What the model is asked to point at: the phrases the free chain looked for (a tab / area in words), then the
+    step's first sentence."""
+    plist = phrase_list if phrase_list is not None else app_target.phrases(step)
+    names: list[str] = []
+    for p in plist:
+        name = app_target.place_label(p, where=True) or p.text
+        if name and name not in names:
+            names.append(name)
+    parts = []
+    if names:
+        parts.append("Point at: " + "; or ".join(f'"{n}"' for n in names[:4]))
+    if what := short_text(step.get("instructions") or step.get("title") or ""):
+        parts.append(f"The step: {what}")
+    return "\n".join(parts)
+
+
+async def _vision(s, step: dict, app: dict, phrase_list: list | None, overlay: list, front: str,
+                  ask: dict) -> app_target.Target | None:
+    """AX off and the free chain found nothing: ONE model call on the app's window (server.screen.vision_point), its
+    box mapped to screen points and put through the same gate as every other circle. AX on: never (today's chain
+    stands as it is)."""
+    if ask.get("left", 0) <= 0 or not _vision_on() or not _ax_off(s):
+        return None
+    scr = getattr(s, "screen", None)
+    if scr is None or not callable(getattr(scr, "frame", None)):
+        return None
+    intent = vision_intent(step, phrase_list)
+    if not intent:
+        return None
+    frame, obs = await asyncio.to_thread(scr.frame, app_target.MAX_FRAME_AGE_S)
+    ctx = app_target.vision_window(app, obs, front=front) if frame is not None else None
+    if ctx is None:
+        return None
+    win, screen = ctx
+    from server.screen import vision_point
+
+    label = str(app.get("using") or app.get("label") or app.get("tool") or "")
+    res = await vision_point.point(frame, obs, window=win, intent=intent, app_label=label, exclude=overlay)
+    if res.outcome in _ASKED and not res.cached:
+        ask["left"] = ask.get("left", 0) - 1
+    r = app_target.gate(res.rect, win, overlay)
+    if r is None or not app_target.on_primary(r, screen):
+        if res.rect is not None:
+            log.info("on-screen coach: vision box %s failed the gate: no circle", res.rect.rounded())
+        return None
+    plist = phrase_list if phrase_list is not None else app_target.phrases(step)
+    named = next((p.text if p.kind in app_target.UI_KINDS else app_target.place_label(p) for p in plist), None)
+    return app_target.Target(r, "vision", named or res.label or "here")  # the step's own words first
 
 
 def _current(s, gen: int, step: dict) -> bool:
@@ -357,11 +448,12 @@ async def on_step(s, gen: int, step: dict) -> None:
             return
         await asyncio.sleep(HOLD_POLL_S)
         waited += HOLD_POLL_S
+    ask = new_ask()
     for delay in STEP_DELAYS_S:
         await asyncio.sleep(delay)
         if not _current(s, gen, step) or _held(s):
             return
-        t = await _resolve(s, step)
+        t = await _resolve(s, step, ask=ask)
         if not _current(s, gen, step):
             return
         if t is None:
@@ -391,7 +483,7 @@ async def on_not_yet(s, step: dict) -> bool:
     gen = getattr(s, "step_gen", None)
     if not _current(s, gen, step):
         return False
-    t = await _resolve(s, step)
+    t = await _resolve(s, step, ask=new_ask())
     if t is None or not _current(s, gen, step):
         return False
     mark = _mark(s, step, t)
@@ -410,7 +502,7 @@ async def on_where(s, step: dict, phrase_list: list | None = None) -> bool:
     gen = getattr(s, "step_gen", None)
     if not _current(s, gen, step):
         return False
-    t = await _resolve(s, step, phrase_list)
+    t = await _resolve(s, step, phrase_list, ask=new_ask())
     if not _current(s, gen, step):  # the step changed or passed meanwhile (clear() has run): nothing to say about it
         return True
     if t is None:

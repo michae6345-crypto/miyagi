@@ -300,3 +300,21 @@ finds it for free, with no model call:
   never app lessons: their window is the browser's, so nothing can be circled and lesson.ready carries no `app`.
 
 Tests: `server/screen/tests/test_app_target.py` (fake bridge module, fake AX tree, fake frames).
+
+## Vision pointing without Accessibility (`vision_point.py`, MIC-194)
+
+Setup asks only for Screen Recording (Dec 19); Accessibility comes at a lesson's first point, so app lessons often
+run with AX off. Then the on-screen coach's free chain (`app_target.resolve`: bridge, AX, OCR) has only OCR. When
+that finds nothing **and AX is off**, `onscreen_coach._vision` makes ONE model call per pointing request
+(`vision_point.point`): the app's window is cropped from the frame (≤ 1280 px, overlay and secret rows blacked out)
+and the model returns `{found, box: [x0, y0, x1, y1] in that picture's px, label, confidence}`. The box maps back
+with `x_pt = crop_x_pt + x_img / f` (f = frame px per pt × resize; `obs.screen` is the captured display in global
+points, so a display left of / above the primary works) and goes through the same `app_target.gate` / `on_primary`
+as every other circle. AX on: never called.
+- Refusals: confidence < `MIYAGI_VISION_POINT_MIN_CONF` (0.7), found false, a box outside the picture, timeout
+  (`MIYAGI_VISION_TIMEOUT_S`), error, no key, refusal. The 6/min budget is shared with `target.py`. Cache 60 s.
+- Model: `screen.point` (Haiku; `MIYAGI_VISION_POINT_MODEL`, else `MIYAGI_VISION_MODEL`). Off:
+  `MIYAGI_VISION_POINT=0` (or `MIYAGI_VISION_TARGET=0` for every vision box).
+- `on_step`'s retries share the one call; Show me and a pressed Not yet are their own requests.
+- Tests: `tests/test_vision_point.py` (geometry on four display layouts, the picture, refusals, an offline eval on
+  recorded VS Code windows with a perfect-pointer stub) and `orchestrator/tests/test_onscreen_vision.py`.
