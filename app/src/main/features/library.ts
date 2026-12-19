@@ -8,7 +8,8 @@
  *   bridge.invoke('library:list')        → LibraryItem[] (cleaned), [] on any failure
  *   bridge.invoke('library:get', id)     → { item, steps, overview? }, null when the engine answered without one,
  *                                          rejects when nothing answered (so the window asks again later)
- *   bridge.invoke('library:start', id)   → true when library.start went out (zero model calls engine side)
+ *   bridge.invoke('library:start', id)   → { ok: true } when library.start went out (zero model calls engine side),
+ *                                          else { ok: false, reason: 'offline' (still starting) | 'unsupported' }
  *
  * Why main and not the window: the engine's replay log drops engine.hello once a lesson starts, so a Library window
  * opened mid-lesson can't tell what the engine supports. Main keeps the capabilities for the whole connection
@@ -22,6 +23,7 @@ import { defineMainFeature } from '../context'
 import { TOKEN_HEADER, secureEngineUrl } from '../engine'
 import { ENGINE_TOKEN } from '../localEngine'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from '../../renderer/src/features/library/sanitize'
+import type { StartReplyWire } from '../../renderer/src/features/library/startWait'
 import type { LibraryItem } from '../../../../shared/contracts/events'
 
 const ENGINE_URL = process.env.ENGINE_URL ?? 'ws://localhost:8787'
@@ -29,6 +31,8 @@ const ENGINE_URL = process.env.ENGINE_URL ?? 'ws://localhost:8787'
 const ASK_MS = 4000
 const HTTP_MS = 3000
 const MAX_BYTES = 1_000_000
+/** Any of these in engine.hello: the hello came (a v2 engine lists at least one). */
+const HELLO_CAPS = ['library.start', 'library.list', 'health.get', 'progress.get']
 
 /** ws://host:port → http://host:port (wss → https). Only this Mac or TLS: undefined otherwise (no token, no fetch). */
 function httpOrigin(): string | undefined {
@@ -172,11 +176,15 @@ export default defineMainFeature({
       return got ? (cleanDetail(got.body, id) ?? null) : null
     })
 
-    ctx.handle('library:start', (id: unknown, cont?: unknown): boolean => {
-      if (!isLibraryId(id) || !engine.connected || !engine.can('library.start')) return false
+    ctx.handle('library:start', (id: unknown, cont?: unknown): StartReplyWire => {
+      if (!isLibraryId(id)) return { ok: false, reason: 'unsupported' }
+      // Not connected, or connected with no engine.hello yet (it lists no command at all): still starting, never
+      // "this engine can't" (Dec 19: a Start pressed while the engine came up said so)
+      if (!engine.connected || !HELLO_CAPS.some((c) => engine.can(c))) return { ok: false, reason: 'offline' }
+      if (!engine.can('library.start')) return { ok: false, reason: 'unsupported' }
       // continue: true only from a Continue button (Nov 28): the engine continues at the save; else a fresh start
       engine.send({ type: 'library.start', payload: cont === true ? { id, continue: true } : { id } })
-      return true
+      return { ok: true }
     })
   }
 })

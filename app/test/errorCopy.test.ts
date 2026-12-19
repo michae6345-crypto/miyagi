@@ -119,9 +119,8 @@ const CATALOGS = [
   'renderer/src/core/lesson.ts',
   'renderer/src/features/pill/index.tsx',
   'renderer/src/features/pill/store.ts',
-  'renderer/src/features/library/store.ts',
+  'renderer/src/features/library/startWait.ts',  // the Library window's and the dashboard's start copy
   'renderer/src/features/library/menuOptions.ts',
-  'renderer/src/features/dashboard/store.ts',
   'renderer/src/features/circle/store.ts',
   'renderer/src/features/updates/Card.tsx',
   'renderer/src/features/onboarding/rowsDerive.ts',

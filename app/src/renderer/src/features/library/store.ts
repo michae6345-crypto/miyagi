@@ -6,10 +6,10 @@
 import { create } from 'zustand'
 import type { LessonTool, LibraryItem } from '../../../../../../shared/contracts/events'
 import { bridge } from '../../bridge'
-import { onMessage } from '../../core/bus'
 import { closeWindow } from '../../core/surfaces'
 import { useDash } from '../dashboard/store'
 import { cleanDetail, cleanList, isLibraryId, type LibraryDetail } from './sanitize'
+import { outcomeText, readStartReply, startFailText, waitForStart, type StartReplyWire } from './startWait'
 
 /** reset / remove (Nov 28): the lesson menu's library.reset / library.remove; restore / openFolder / mark (lesson menu v2):
  *  library.restore / library.open_folder / library.mark (menuModel.ts). */
@@ -57,8 +57,6 @@ export const useLibrary = create<State>(() => ({
 const set = useLibrary.setState
 const get = useLibrary.getState
 
-/** How long a start waits for lesson.ready before it says so. A cached lesson starts in a second or two. */
-const START_MS = 15_000
 const STARTED_LINGER_MS = 300
 
 const NO_CAPS: Caps = { list: false, get: false, start: false, reset: false, remove: false, restore: false, openFolder: false, mark: false }
@@ -164,23 +162,13 @@ export async function start(id: string, cont = false): Promise<void> {
   const release = (): void => {
     if (useDash.getState().starting === id) useDash.setState({ starting: undefined })
   }
-  const sent = await bridge.invoke<boolean>('library:start', id, cont).catch(() => false)  // cont: Continue (Nov 28)
-  if (!sent) {
+  const reply = readStartReply(await bridge.invoke<StartReplyWire>('library:start', id, cont).catch(() => false))  // cont: Continue (Nov 28)
+  if (!reply.ok) {
     release()
-    set({ starting: undefined, startError: { id, text: 'This engine can’t start saved lessons yet.' } })
+    set({ starting: undefined, startError: { id, text: startFailText(reply.reason) } })
     return
   }
-  const outcome = await new Promise<'ready' | 'error' | 'timeout'>((resolve) => {
-    const offs: Array<() => void> = []
-    const done = (r: 'ready' | 'error' | 'timeout'): void => {
-      clearTimeout(timer)
-      offs.forEach((f) => f())
-      resolve(r)
-    }
-    const timer = setTimeout(() => done('timeout'), START_MS)
-    offs.push(onMessage('lesson.ready', () => done('ready')))
-    offs.push(onMessage('error', () => done('error')))
-  })
+  const outcome = await waitForStart()
   if (outcome === 'ready') {
     setTimeout(() => {
       release()
@@ -190,10 +178,7 @@ export async function start(id: string, cont = false): Promise<void> {
     return
   }
   release()
-  set({
-    starting: undefined,
-    startError: { id, text: outcome === 'error' ? 'That lesson didn’t start. Try again.' : 'No answer from miyagi yet. Try again.' }
-  })
+  set({ starting: undefined, startError: { id, text: outcomeText(outcome) } })
 }
 
 /** The lessons the list shows: section, tool and search applied. */

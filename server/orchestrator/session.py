@@ -1033,19 +1033,18 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 continue
             await asyncio.wait(pending)
 
-    async def _offer_editor(self, graph: dict, folder: str) -> None:
+    async def _offer_editor(self, graph: dict, folder: str, cached: bool = False) -> None:
         """Ask before opening VS Code or installing anything (S2's setup card), in the background so the
         first step isn't delayed. Lessons that don't happen in an editor never get an open_editor button."""
         self.reqs = None
         self._setup_card = None
         if self.workspace is None or not getattr(self.workspace, "enabled", False):
             return
-        self._spawn(self._setup_card_task(graph, folder))
+        self._spawn(self._setup_card_task(graph, folder, cached))
 
-    async def _setup_card_task(self, graph: dict, folder: str) -> None:
+    async def _setup_card_task(self, graph: dict, folder: str, cached: bool = False) -> None:
         from . import workspace as wsmod
 
-        cached, self._build_cached = getattr(self, "_build_cached", False), False
         if stage.on_graph(graph):  # a Demo lesson: "Missing: numpy" on every take, no Claude call (stage.requirements)
             items, found = await asyncio.to_thread(stage.requirements, folder), []
         else:
@@ -1056,7 +1055,9 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         self.resources = found
         if any(it.get("tool") == "python" and it.get("needed") for it in items or []) \
                 and getattr(self.workspace, "editor_check", None) is not None:  # real windows only (never in tests)
-            if self._venv_will_build(folder):  # Nov 25: the lesson waits for it (setup gate row "Python environment")
+            if getattr(self, "_venv_open_epoch", None) == self.lesson_epoch or setup_gate.venv_building(self):
+                pass  # review: the deferred open (or an earlier check) already builds it: one build, one Retry job
+            elif self._venv_will_build(folder):  # Nov 25: the lesson waits for it (setup gate row "Python environment")
                 self._spawn(setup_gate.run_venv(self, folder, lambda: wsmod.ensure_lesson_venv(folder, True)))
             else:
                 self._spawn(asyncio.to_thread(wsmod.ensure_lesson_venv, folder, True))  # fresh Mac: .venv from the bundle
@@ -2620,7 +2621,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             await self.emit("lesson.building", {"message": "Lesson ready", "progress": 1.0})
             # let the "ready" moment be seen before the lesson UI; a cached lesson had no build to see finish, so it
             # holds like a curated one (0.6 s): Build -> lesson.ready went 1.5 s -> 0.6 s on a demo re-run
-            self._build_cached = stage.cache_hit  # t10: built before: VS Code opens alongside the setup check
+            cached = stage.cache_hit
             rec.mark("hold")
             await asyncio.sleep(min(self.ready_hold_s, self.CACHED_READY_HOLD_S) if stage.cache_hit else self.ready_hold_s)
             ok = True
@@ -2647,6 +2648,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 tick.cancel()
             if not ok:
                 self.phase = "idle" if self.graph is None else self.phase
+        self._build_cached = cached  # t10: built before: VS Code opens alongside the setup check (load_graph takes it)
         await self.load_graph(graph)
 
     @staticmethod
@@ -2902,8 +2904,33 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         first = self.steps[0] if self.steps else None  # L2: open ON step 1's file (start_step(0) comes next)
         if first is not None:
             self._ensure_step_file(first)
+        venv_check = getattr(self.workspace, "venv_check", None)
+        if venv_check is not None and await asyncio.to_thread(venv_check, folder):
+            # Dec 19: a fresh Mac's .venv takes up to ~2 min. Step 1 never waits for it (nor the command queue): it
+            # builds as the setup gate's "Python environment" row and VS Code opens once it's there, so python3 in its
+            # terminal is still the lesson's
+            if getattr(self, "_venv_open_epoch", None) != self.lesson_epoch:
+                self._venv_open_epoch = self.lesson_epoch
+                self._spawn(self._open_editor_after_venv(folder))
+            return
         await asyncio.to_thread(self.workspace.open, folder, True, True, file=self._editor_file(first), **self._open_holds())
         self.editor_open = True
+
+    async def _open_editor_after_venv(self, folder: str) -> None:
+        from . import workspace as wsmod
+
+        epoch = self.lesson_epoch
+        if setup_gate.venv_building(self):  # the setup check started it first: wait for that one, never build twice
+            await setup_gate.wait_venv(self)
+        else:
+            await setup_gate.run_venv(self, folder, lambda: wsmod.ensure_lesson_venv(folder))
+        if self.lesson_epoch != epoch or self.workspace is None or self.editor_open:
+            return  # a newer lesson, or the learner already pressed Open
+        await asyncio.to_thread(self.workspace.open, folder, True, True, file=self._editor_file(self.step),
+                                **self._open_holds())
+        self.editor_open = True
+        if self.step is not None:
+            await asyncio.to_thread(self.workspace.goto_target, self.workdir, self.step)
 
     def _snippet(self, step: dict | None) -> dict:
         if self.lesson_mode and step and (cmd := self._run_command(step)):
@@ -3880,6 +3907,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         await self._status("idle" if self.graph is None else "watching")
 
     async def load_graph(self, graph: dict) -> None:
+        # this lesson's "built before" (set just before the load): taken now, so it never carries into a later lesson
+        cached, self._build_cached = getattr(self, "_build_cached", False), False
         await onscreen_coach.clear(self)  # the last lesson's on-screen mark, if one is up
         self.lesson_epoch += 1
         self._no_editor = False  # "VS Code not found" belongs to the lesson that asked
@@ -3936,7 +3965,7 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
         if self.lesson_mode:
             await self._open_editor_full(new_wd)
         await self.start_step(0)
-        await self._offer_editor(graph, new_wd)  # after step.started (the app clears cards on a new step)
+        await self._offer_editor(graph, new_wd, cached)  # after step.started (the app clears cards on a new step)
         if self._deferred_installs:  # pip installs picked on the preflight card: now there's a lesson .venv
             self._spawn(self._run_deferred_installs())
         if self._download_after_build:  # "Download tutorial files" on the preflight card

@@ -371,6 +371,19 @@ def _venv_exists(folder: str) -> bool:
         return False
 
 
+def venv_building(s: Any) -> bool:
+    """Is this lesson's "Python environment" row queued or building (run_venv owns the build: never start a second)?"""
+    r = gate(s).rows.get(VENV)
+    return r is not None and r.status in (QUEUED, INSTALLING)
+
+
+async def wait_venv(s: Any, poll_s: float = 0.1) -> None:
+    """Wait for this lesson's .venv row to settle (another task's run_venv owns the build)."""
+    epoch = getattr(s, "lesson_epoch", 0)
+    while venv_building(s) and getattr(s, "lesson_epoch", 0) == epoch:
+        await asyncio.sleep(poll_s)
+
+
 async def run_venv(s: Any, folder: str, fn: Callable[[], Any]) -> Any:
     """The background .venv build (ensure_lesson_venv: a fresh Mac's lesson gets its .venv from miyagi's Python) as a
     gate row, "Python environment": the lesson waits for it like any install. Kept (s._venv_job) so Retry can run it

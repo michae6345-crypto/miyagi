@@ -1583,6 +1583,7 @@ class Engine:
             await asyncio.sleep(min(s.ready_hold_s, 0.6))
             if keep and self.resumer is not None:  # armed with no await before the load that takes it, so a cancel
                 self.resumer.continue_next((graph.get("lesson") or {}).get("id"))  # (End, a new learn) can't strand it
+            s._build_cached = True  # a saved lesson was built before: its VS Code opens alongside the setup check
             await s.load_graph(graph)
             ok = True
         except Exception:
