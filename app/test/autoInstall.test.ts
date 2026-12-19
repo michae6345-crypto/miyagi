@@ -214,6 +214,121 @@ describe('download', () => {
     assert.deepEqual(r, { ok: false, step: 'aborted' })
     assert.deepEqual(left(), [])
   })
+
+  // ---- MIC-180: a stalled or cut connection is dropped and the download goes on from where it was ----------------------
+
+  /** A server that answers each request with the next handler; records the Range header each one asked for. */
+  const script = (...legs: ((range: string | null) => Response | Promise<Response>)[]) => {
+    const ranges: (string | null)[] = []
+    const f = (async (_url: string, init?: RequestInit) => {
+      const range = (init?.headers as Record<string, string> | undefined)?.Range ?? null
+      ranges.push(range)
+      const next = legs[ranges.length - 1]
+      if (!next) throw new TypeError('no more answers')
+      return next(range)
+    }) as unknown as typeof fetch
+    return { f, ranges }
+  }
+  /** Sends `chunk` and then nothing ever again (a stalled connection). */
+  const stalled = (chunk: Uint8Array, headers: Record<string, string> = {}): Response =>
+    new Response(new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(chunk) }), { status: 200, headers })
+  const fast = { stallMs: 40, sleep: async () => undefined }
+  const total = String(bytes.length)
+
+  test('a connection that stalls is dropped, and a Range request finishes the same file', async () => {
+    const cut = 20_000
+    const s = script(
+      () => stalled(bytes.subarray(0, cut), { 'content-length': total }),
+      () => new Response(bytes.subarray(cut), { status: 206, headers: { 'content-range': `bytes ${cut}-${bytes.length - 1}/${total}` } })
+    )
+    const r = await download(opts({ ...fast, fetch: s.f, sha256: sha }))
+    assert.deepEqual(r, { ok: true, file: join(dir, 'Miyagi-Mac.dmg'), bytes: bytes.length, sha256: sha })
+    assert.deepEqual(s.ranges, [null, `bytes=${cut}-`])
+    assert.deepEqual(left(), ['Miyagi-Mac.dmg'])
+  })
+
+  test('a connection cut before its Content-Length goes on from there', async () => {
+    const cut = 1_000
+    const s = script(
+      () => new Response(bytes.subarray(0, cut), { headers: { 'content-length': total } }),
+      () => new Response(bytes.subarray(cut), { status: 206, headers: { 'content-range': `bytes ${cut}-${bytes.length - 1}/${total}` } })
+    )
+    const r = await download(opts({ ...fast, fetch: s.f, sha256: sha }))
+    assert.equal(r.ok, true)
+    assert.deepEqual(s.ranges, [null, `bytes=${cut}-`])
+  })
+
+  test('a server that ignores the Range (200) starts the file and the hash over', async () => {
+    const s = script(
+      () => stalled(bytes.subarray(0, 5_000), { 'content-length': total }),
+      () => new Response(bytes, { status: 200, headers: { 'content-length': total } })
+    )
+    const r = await download(opts({ ...fast, fetch: s.f, sha256: sha }))
+    assert.deepEqual(r, { ok: true, file: join(dir, 'Miyagi-Mac.dmg'), bytes: bytes.length, sha256: sha })
+  })
+
+  test('a 206 that does not start where we are is not appended: the file starts over', async () => {
+    const s = script(
+      () => stalled(bytes.subarray(0, 5_000), { 'content-length': total }),
+      () => new Response(bytes.subarray(10), { status: 206, headers: { 'content-range': `bytes 10-${bytes.length - 1}/${total}` } }),
+      () => new Response(bytes, { status: 200 })
+    )
+    const r = await download(opts({ ...fast, fetch: s.f, sha256: sha }))
+    // The misaligned 206 is restarted from byte 0 and so can't match: only a whole file can pass the hash.
+    assert.equal(r.ok ? r.sha256 : r.step, r.ok ? sha : 'hash')
+    assert.deepEqual(left(), r.ok ? ['Miyagi-Mac.dmg'] : [])
+  })
+
+  test('a server that never answers the request counts as a stall too', async () => {
+    const s = script(
+      () => new Promise<Response>(() => undefined),
+      () => new Response(bytes)
+    )
+    const r = await download(opts({ ...fast, fetch: s.f, sha256: sha }))
+    assert.equal(r.ok, true)
+    assert.equal(s.ranges.length, 2)
+  })
+
+  test('5xx, 429 and network errors are retried; a 404 is not', async () => {
+    const s = script(
+      () => new Response('busy', { status: 503 }),
+      () => new Response('slow down', { status: 429 }),
+      () => Promise.reject(new TypeError('fetch failed')),
+      () => new Response(bytes)
+    )
+    assert.equal((await download(opts({ ...fast, fetch: s.f, sha256: sha }))).ok, true)
+    const g = script(() => new Response('nope', { status: 404 }), () => new Response(bytes))
+    assert.deepEqual(await download(opts({ ...fast, fetch: g.f })), { ok: false, step: 'download' })
+    assert.equal(g.ranges.length, 1)
+  })
+
+  test('every connection stalls: gives up after `attempts`, nothing kept', async () => {
+    const s = script(...Array.from({ length: 3 }, () => () => stalled(new Uint8Array(10))))
+    assert.deepEqual(await download(opts({ ...fast, attempts: 3, fetch: s.f })), { ok: false, step: 'download' })
+    assert.equal(s.ranges.length, 3)
+    assert.deepEqual(left(), [])
+  })
+
+  test('the size cap holds across resumed connections', async () => {
+    const s = script(
+      () => stalled(bytes.subarray(0, 80)),
+      () => new Response(bytes.subarray(80), { status: 206, headers: { 'content-range': `bytes 80-${bytes.length - 1}/${total}` } })
+    )
+    assert.deepEqual(await download(opts({ ...fast, maxBytes: 100, fetch: s.f })), { ok: false, step: 'size' })
+    assert.deepEqual(left(), [])
+  })
+
+  test('quit while waiting to retry: stops at once', async () => {
+    const ac = new AbortController()
+    const s = script(() => stalled(new Uint8Array(10)), () => new Response(bytes))
+    const sleep = (_ms: number, sig: AbortSignal) =>
+      new Promise<void>((res) => {
+        ac.abort()
+        sig.addEventListener('abort', () => res(), { once: true })
+      })
+    assert.deepEqual(await download(opts({ stallMs: 40, sleep, fetch: s.f, signal: ac.signal })), { ok: false, step: 'aborted' })
+    assert.deepEqual(left(), [])
+  })
 })
 
 // ---- the main feature with fakes ----------------------------------------------------------------------------------------
@@ -467,7 +582,7 @@ describe('the verify chain', () => {
 
 
   for (const [name, o, step] of [
-    ['the dmg download fails', { dmgStatus: 503 }, 'download'],
+    ['the dmg download fails', { dmgStatus: 404 }, 'download'],
     ['the hash does not match', { digest: `sha256:${'0'.repeat(64)}` }, 'hash'],
     ['the dmg is too big', { contentLength: String(2 * 1024 ** 3) }, 'size']
   ] as const) {
