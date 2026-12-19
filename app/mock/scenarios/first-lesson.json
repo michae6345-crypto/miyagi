@@ -1,0 +1,854 @@
+{
+ "name": "first-lesson",
+ "on": {
+  "connect": "fl_connect",
+  "library.list": "fl_library",
+  "library.get:text-43e26ca1d86c37ed": "fl_item_calc",
+  "library.get:e2e-blender-donut": "fl_item_blender",
+  "library.start:text-43e26ca1d86c37ed": "fl_start_calc",
+  "library.start:e2e-blender-donut": "fl_start_blender",
+  "action:start": "fl_running",
+  "action:open_in_app": "fl_open_blender",
+  "end_lesson": "fl_ended"
+ },
+ "segments": {
+  "fl_connect": [
+   {
+    "wait": 50,
+    "type": "status",
+    "payload": {
+     "state": "idle"
+    }
+   }
+  ],
+  "fl_library": [
+   {
+    "wait": 40,
+    "type": "library",
+    "payload": {
+     "items": [
+      {
+       "id": "e2e-blender-donut",
+       "title": "Blender donut for beginners",
+       "steps": 2,
+       "tools": [
+        "vscode"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Blender donut for beginners"
+       },
+       "updatedAt": "2026-11-23T18:00:00Z",
+       "teaches": [
+        "blender-donut-for-beginners.look-around",
+        "blender-donut-for-beginners.save-the-scene"
+       ],
+       "lessonId": "lesson-blender-donut",
+       "mode": "video"
+      },
+      {
+       "id": "text-43e26ca1d86c37ed",
+       "title": "Build a Python calculator",
+       "steps": 8,
+       "estMinutes": 22,
+       "tools": [
+        "vscode",
+        "terminal"
+       ],
+       "ready": true,
+       "source": {
+        "kind": "goal",
+        "title": "Build a Python calculator"
+       },
+       "updatedAt": "2026-11-23T18:00:00Z",
+       "teaches": [
+        "python-calculator.write-an-add-function",
+        "python-calculator.add-three-more-operations",
+        "python-calculator.guard-against-dividing-by-zero",
+        "python-calculator.read-the-user-s-input",
+        "python-calculator.pick-the-operation",
+        "python-calculator.call-main-at-the-bottom"
+       ],
+       "unlocks": [
+        "python-calculator.terminal-basics"
+       ],
+       "lessonId": "lesson-43e26ca1",
+       "mode": "lesson",
+       "builtBy": "claude"
+      }
+     ],
+     "continue": []
+    }
+   }
+  ],
+  "fl_item_calc": [
+   {
+    "wait": 40,
+    "type": "library.item",
+    "payload": {
+     "item": {
+      "id": "text-43e26ca1d86c37ed",
+      "title": "Build a Python calculator",
+      "steps": 8,
+      "estMinutes": 22,
+      "tools": [
+       "vscode",
+       "terminal"
+      ],
+      "ready": true,
+      "source": {
+       "kind": "goal",
+       "title": "Build a Python calculator"
+      },
+      "updatedAt": "2026-12-19T10:13:15Z",
+      "teaches": [
+       "python-calculator.write-an-add-function",
+       "python-calculator.add-three-more-operations",
+       "python-calculator.guard-against-dividing-by-zero",
+       "python-calculator.read-the-user-s-input",
+       "python-calculator.pick-the-operation",
+       "python-calculator.call-main-at-the-bottom"
+      ],
+      "unlocks": [
+       "python-calculator.terminal-basics"
+      ],
+      "lessonId": "lesson-43e26ca1",
+      "mode": "lesson",
+      "builtBy": "claude",
+      "overview": "We'll build a calculator that runs in the terminal. First an add function you can test right away, then subtract, multiply and divide, with a guard so dividing by zero can't crash it. Then the program asks for two numbers and an operator, picks the right function and prints the result.",
+      "outcome": "Run it, type 8, / and 2, and it prints Result: 4.0. Dividing by zero raises a clear error.",
+      "prerequisites": [
+       "Using a terminal",
+       "Python variables",
+       "Math operators"
+      ]
+     },
+     "steps": [
+      {
+       "index": 0,
+       "title": "Write an add function",
+       "skillIds": [
+        "python-calculator.write-an-add-function"
+       ],
+       "check": "The add function is typed"
+      },
+      {
+       "index": 1,
+       "title": "Run your calculator",
+       "skillIds": [
+        "python-calculator.write-an-add-function"
+       ],
+       "check": "The program prints 5"
+      },
+      {
+       "index": 2,
+       "title": "Add three more operations",
+       "skillIds": [
+        "python-calculator.add-three-more-operations"
+       ],
+       "check": "The subtract function is typed"
+      },
+      {
+       "index": 3,
+       "title": "Guard against dividing by zero",
+       "skillIds": [
+        "python-calculator.guard-against-dividing-by-zero"
+       ],
+       "check": "The zero error message is typed"
+      },
+      {
+       "index": 4,
+       "title": "Read the user's input",
+       "skillIds": [
+        "python-calculator.read-the-user-s-input"
+       ],
+       "check": "The main function is typed"
+      },
+      {
+       "index": 5,
+       "title": "Pick the operation",
+       "skillIds": [
+        "python-calculator.pick-the-operation"
+       ],
+       "check": "main() checks the operator"
+      },
+      {
+       "index": 6,
+       "title": "Call main() at the bottom",
+       "skillIds": [
+        "python-calculator.call-main-at-the-bottom"
+       ],
+       "check": "The main guard is typed"
+      },
+      {
+       "index": 7,
+       "title": "Try your calculator",
+       "skillIds": [
+        "python-calculator.call-main-at-the-bottom"
+       ],
+       "check": "The terminal shows Result: 4.0"
+      }
+     ],
+     "overview": "We'll build a calculator that runs in the terminal. First an add function you can test right away, then subtract, multiply and divide, with a guard so dividing by zero can't crash it. Then the program asks for two numbers and an operator, picks the right function and prints the result."
+    }
+   }
+  ],
+  "fl_item_blender": [
+   {
+    "wait": 40,
+    "type": "library.item",
+    "payload": {
+     "item": {
+      "id": "e2e-blender-donut",
+      "title": "Blender donut for beginners",
+      "steps": 2,
+      "tools": [
+       "vscode"
+      ],
+      "ready": true,
+      "source": {
+       "kind": "goal",
+       "title": "Blender donut for beginners"
+      },
+      "updatedAt": "2026-12-19T10:13:15Z",
+      "teaches": [
+       "blender-donut-for-beginners.look-around",
+       "blender-donut-for-beginners.save-the-scene"
+      ],
+      "lessonId": "lesson-blender-donut",
+      "mode": "video"
+     },
+     "steps": [
+      {
+       "index": 0,
+       "title": "Look around",
+       "skillIds": [
+        "blender-donut-for-beginners.look-around"
+       ]
+      },
+      {
+       "index": 1,
+       "title": "Save the scene",
+       "skillIds": [
+        "blender-donut-for-beginners.save-the-scene"
+       ],
+       "check": "saved"
+      }
+     ]
+    }
+   }
+  ],
+  "fl_start_calc": [
+   {
+    "wait": 50,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Setting up your project folder",
+     "progress": 0.5,
+     "stage": "ready",
+     "phases": [
+      {
+       "id": "steps",
+       "label": "Planning the steps",
+       "state": "done"
+      },
+      {
+       "id": "checks",
+       "label": "Writing the checks",
+       "state": "done"
+      },
+      {
+       "id": "ready",
+       "label": "Ready to start",
+       "state": "active"
+      }
+     ],
+     "source": {
+      "kind": "library",
+      "title": "Build a Python calculator"
+     }
+    }
+   },
+   {
+    "wait": 60,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Lesson ready",
+     "progress": 1.0,
+     "stage": "ready",
+     "phases": [
+      {
+       "id": "steps",
+       "label": "Planning the steps",
+       "state": "done"
+      },
+      {
+       "id": "checks",
+       "label": "Writing the checks",
+       "state": "done"
+      },
+      {
+       "id": "ready",
+       "label": "Ready to start",
+       "state": "done"
+      }
+     ],
+     "source": {
+      "kind": "library",
+      "title": "Build a Python calculator"
+     }
+    }
+   },
+   {
+    "wait": 60,
+    "type": "lesson.ready",
+    "payload": {
+     "lesson": {
+      "id": "lesson-43e26ca1",
+      "title": "Build a Python calculator",
+      "sources": [],
+      "complete": true,
+      "builtBy": "claude",
+      "mode": "lesson",
+      "primer": [
+       {
+        "id": "p1",
+        "title": "Functions are reusable recipes",
+        "body": "A function is a named block of code. You give it inputs, like a and b, it does the work, and return hands the result back so you can use it.",
+        "code": "def add(a, b):\n    return a + b"
+       },
+       {
+        "id": "p2",
+        "title": "Running a .py file",
+        "body": "Python reads your file from top to bottom and runs each line. Typing python3 calculator.py in the terminal runs it and shows anything it prints.",
+        "code": "python3 calculator.py"
+       },
+       {
+        "id": "p3",
+        "title": "Reading what the user types",
+        "body": "input() pauses the program until you type something and press Enter. It always gives back text, so float() turns that text into a number you can do maths with.",
+        "code": "x = float(input(\"Number: \"))"
+       },
+       {
+        "id": "p4",
+        "title": "Choosing with if, elif, else",
+        "body": "if runs its indented lines only when its condition is true. elif tries the next condition, and else catches everything that matched nothing above.",
+        "code": "if op == \"+\":\n    print(\"plus\")\nelse:\n    print(\"something else\")"
+       }
+      ],
+      "overview": "We'll build a calculator that runs in the terminal. First an add function you can test right away, then subtract, multiply and divide, with a guard so dividing by zero can't crash it. Then the program asks for two numbers and an operator, picks the right function and prints the result.",
+      "build": {
+       "summary": "A calculator that runs in your terminal and adds, subtracts, multiplies or divides two numbers.",
+       "outcome": "Run it, type 8, / and 2, and it prints Result: 4.0. Dividing by zero raises a clear error.",
+       "estMinutes": 22
+      },
+      "flow": [
+       {
+        "label": "Read input",
+        "detail": "float(input())",
+        "stepIndex": 5
+       },
+       {
+        "label": "Pick operation",
+        "detail": "if op == \"+\"",
+        "stepIndex": 6
+       },
+       {
+        "label": "Four operations",
+        "detail": "a + b, a - b, a * b, a / b",
+        "stepIndex": 3
+       },
+       {
+        "label": "Zero guard",
+        "detail": "if b == 0",
+        "stepIndex": 4
+       },
+       {
+        "label": "Print result",
+        "detail": "print(f\"Result: ...\")",
+        "stepIndex": 6
+       }
+      ],
+      "prerequisites": [
+       {
+        "id": "using-a-terminal",
+        "title": "Using a terminal",
+        "why": "You run calculator.py by typing one command in the terminal.",
+        "status": "unknown"
+       },
+       {
+        "id": "python-variables",
+        "title": "Python variables",
+        "why": "first, op and second hold what the user typed.",
+        "status": "unknown"
+       },
+       {
+        "id": "math-operators",
+        "title": "Math operators",
+        "why": "+, -, * and / do the four calculations.",
+        "status": "unknown"
+       }
+      ],
+      "learnFirst": [
+       {
+        "title": "Terminal basics",
+        "minutes": 4,
+        "kind": "read",
+        "covers": "using-a-terminal"
+       },
+       {
+        "title": "Python variables",
+        "minutes": 5,
+        "kind": "interactive",
+        "covers": "python-variables"
+       }
+      ],
+      "outline": {
+       "count": 8,
+       "steps": [
+        {
+         "index": 1,
+         "title": "Write an add function",
+         "kind": "code",
+         "what": "An add function that adds two numbers",
+         "estMinutes": 3,
+         "skillIds": [
+          "python-calculator.write-an-add-function"
+         ]
+        },
+        {
+         "index": 2,
+         "title": "Run your calculator",
+         "kind": "run",
+         "what": "Run your calculator and see it print 5",
+         "estMinutes": 1,
+         "skillIds": [
+          "python-calculator.write-an-add-function"
+         ]
+        },
+        {
+         "index": 3,
+         "title": "Add three more operations",
+         "kind": "code",
+         "what": "Subtract, multiply and divide functions",
+         "estMinutes": 4,
+         "skillIds": [
+          "python-calculator.add-three-more-operations"
+         ]
+        },
+        {
+         "index": 4,
+         "title": "Guard against dividing by zero",
+         "kind": "code",
+         "what": "A zero check inside divide()",
+         "estMinutes": 2,
+         "skillIds": [
+          "python-calculator.guard-against-dividing-by-zero"
+         ]
+        },
+        {
+         "index": 5,
+         "title": "Read the user's input",
+         "kind": "code",
+         "what": "A main() function that asks for two numbers and an operator",
+         "estMinutes": 4,
+         "skillIds": [
+          "python-calculator.read-the-user-s-input"
+         ]
+        },
+        {
+         "index": 6,
+         "title": "Pick the operation",
+         "kind": "code",
+         "what": "An if/elif chain that picks the right operation",
+         "estMinutes": 4,
+         "skillIds": [
+          "python-calculator.pick-the-operation"
+         ]
+        },
+        {
+         "index": 7,
+         "title": "Call main() at the bottom",
+         "kind": "code",
+         "what": "A line that starts main() when you run the file",
+         "estMinutes": 2,
+         "skillIds": [
+          "python-calculator.call-main-at-the-bottom"
+         ]
+        },
+        {
+         "index": 8,
+         "title": "Try your calculator",
+         "kind": "run",
+         "what": "Run your calculator and divide 8 by 2",
+         "estMinutes": 2,
+         "skillIds": [
+          "python-calculator.call-main-at-the-bottom"
+         ]
+        }
+       ],
+       "estMinutes": 22
+      }
+     },
+     "steps": [
+      {
+       "id": "s1",
+       "index": 1,
+       "title": "Write an add function",
+       "kind": "code",
+       "what": "An add function that adds two numbers",
+       "estMinutes": 3,
+       "skillIds": [
+        "python-calculator.write-an-add-function"
+       ]
+      },
+      {
+       "id": "s2",
+       "index": 2,
+       "title": "Run your calculator",
+       "kind": "run",
+       "what": "Run your calculator and see it print 5",
+       "estMinutes": 1,
+       "skillIds": [
+        "python-calculator.write-an-add-function"
+       ]
+      },
+      {
+       "id": "s3",
+       "index": 3,
+       "title": "Add three more operations",
+       "kind": "code",
+       "what": "Subtract, multiply and divide functions",
+       "estMinutes": 4,
+       "skillIds": [
+        "python-calculator.add-three-more-operations"
+       ]
+      },
+      {
+       "id": "s4",
+       "index": 4,
+       "title": "Guard against dividing by zero",
+       "kind": "code",
+       "what": "A zero check inside divide()",
+       "estMinutes": 2,
+       "skillIds": [
+        "python-calculator.guard-against-dividing-by-zero"
+       ]
+      },
+      {
+       "id": "s5",
+       "index": 5,
+       "title": "Read the user's input",
+       "kind": "code",
+       "what": "A main() function that asks for two numbers and an operator",
+       "estMinutes": 4,
+       "skillIds": [
+        "python-calculator.read-the-user-s-input"
+       ]
+      },
+      {
+       "id": "s6",
+       "index": 6,
+       "title": "Pick the operation",
+       "kind": "code",
+       "what": "An if/elif chain that picks the right operation",
+       "estMinutes": 4,
+       "skillIds": [
+        "python-calculator.pick-the-operation"
+       ]
+      },
+      {
+       "id": "s7",
+       "index": 7,
+       "title": "Call main() at the bottom",
+       "kind": "code",
+       "what": "A line that starts main() when you run the file",
+       "estMinutes": 2,
+       "skillIds": [
+        "python-calculator.call-main-at-the-bottom"
+       ]
+      },
+      {
+       "id": "s8",
+       "index": 8,
+       "title": "Try your calculator",
+       "kind": "run",
+       "what": "Run your calculator and divide 8 by 2",
+       "estMinutes": 2,
+       "skillIds": [
+        "python-calculator.call-main-at-the-bottom"
+       ]
+      }
+     ],
+     "buildS": 0.62
+    }
+   },
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "s1",
+     "index": 1,
+     "title": "Write an add function",
+     "instructions": "In calculator.py, type the add function and its test line below the comment",
+     "details": "In calculator.py, type the add function and the print line below the comment.",
+     "kind": "code",
+     "what": "An add function that adds two numbers",
+     "why": "Every calculator operation will be a small function like this one, so you can test each piece on its own.",
+     "concepts": [
+      "p1"
+     ],
+     "code": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))",
+     "estMinutes": 3,
+     "where": "Type this in calculator.py"
+    }
+   },
+   {
+    "wait": 60,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "s1",
+     "checkId": "s1c1",
+     "label": "The add function is typed",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 60,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "s1",
+     "checkId": "s1c2",
+     "label": "add() returns a + b",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 60,
+    "type": "check.updated",
+    "payload": {
+     "stepId": "s1",
+     "checkId": "s1c3",
+     "label": "The test line calls add(2, 3)",
+     "status": "pending"
+    }
+   },
+   {
+    "wait": 60,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "fl_running": [
+   {
+    "wait": 60,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   }
+  ],
+  "fl_start_blender": [
+   {
+    "wait": 50,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Setting up your project folder",
+     "progress": 0.5,
+     "stage": "ready",
+     "phases": [
+      {
+       "id": "steps",
+       "label": "Planning the steps",
+       "state": "done"
+      },
+      {
+       "id": "checks",
+       "label": "Writing the checks",
+       "state": "done"
+      },
+      {
+       "id": "ready",
+       "label": "Ready to start",
+       "state": "active"
+      }
+     ],
+     "source": {
+      "kind": "library",
+      "title": "Blender donut for beginners"
+     }
+    }
+   },
+   {
+    "wait": 60,
+    "type": "lesson.building",
+    "payload": {
+     "message": "Lesson ready",
+     "progress": 1.0,
+     "stage": "ready",
+     "phases": [
+      {
+       "id": "steps",
+       "label": "Planning the steps",
+       "state": "done"
+      },
+      {
+       "id": "checks",
+       "label": "Writing the checks",
+       "state": "done"
+      },
+      {
+       "id": "ready",
+       "label": "Ready to start",
+       "state": "done"
+      }
+     ],
+     "source": {
+      "kind": "library",
+      "title": "Blender donut for beginners"
+     }
+    }
+   },
+   {
+    "wait": 60,
+    "type": "lesson.ready",
+    "payload": {
+     "lesson": {
+      "id": "lesson-blender-donut",
+      "title": "Blender donut for beginners",
+      "sources": [],
+      "outline": {
+       "count": 2,
+       "steps": [
+        {
+         "index": 1,
+         "title": "Look around",
+         "skillIds": [
+          "blender-donut-for-beginners.look-around"
+         ]
+        },
+        {
+         "index": 2,
+         "title": "Save the scene",
+         "skillIds": [
+          "blender-donut-for-beginners.save-the-scene"
+         ]
+        }
+       ]
+      },
+      "app": {
+       "tool": "blender",
+       "label": "Blender"
+      }
+     },
+     "steps": [
+      {
+       "id": "s1",
+       "index": 1,
+       "title": "Look around",
+       "skillIds": [
+        "blender-donut-for-beginners.look-around"
+       ]
+      },
+      {
+       "id": "s2",
+       "index": 2,
+       "title": "Save the scene",
+       "skillIds": [
+        "blender-donut-for-beginners.save-the-scene"
+       ]
+      }
+     ],
+     "buildS": 0.61
+    }
+   },
+   {
+    "wait": 60,
+    "type": "step.started",
+    "payload": {
+     "stepId": "s1",
+     "index": 1,
+     "title": "Look around",
+     "instructions": "Orbit the view with the middle mouse."
+    }
+   },
+   {
+    "wait": 60,
+    "type": "status",
+    "payload": {
+     "state": "watching"
+    }
+   },
+   {
+    "wait": 200,
+    "type": "card",
+    "payload": {
+     "kind": "setup",
+     "title": "Blender is ready",
+     "body": "Open donut.blend in Blender?",
+     "actions": [
+      "open_in_app"
+     ],
+     "setup": {
+      "editorNeeded": false,
+      "items": [
+       {
+        "tool": "blender",
+        "label": "Blender",
+        "kind": "app",
+        "why": "The video works in Blender.",
+        "needed": true,
+        "installed": true,
+        "ok": true,
+        "install": {
+         "method": "download",
+         "url": "https://www.blender.org/download/"
+        },
+        "setupKind": "free_app",
+        "actions": [],
+        "unknown": false
+       }
+      ],
+      "resources": [],
+      "actionLabels": {
+       "open_in_app": "Open in Blender"
+      },
+      "holdVideo": false
+     }
+    }
+   }
+  ],
+  "fl_open_blender": [
+   {
+    "wait": 150,
+    "type": "card",
+    "payload": {
+     "kind": "setup",
+     "title": "Opening donut.blend in Blender",
+     "body": "",
+     "actions": [],
+     "dismissAfterMs": 4000
+    }
+   }
+  ],
+  "fl_ended": [
+   {
+    "wait": 50,
+    "type": "lesson.ended",
+    "payload": {
+     "reason": "stopped"
+    }
+   },
+   {
+    "wait": 20,
+    "type": "status",
+    "payload": {
+     "state": "idle"
+    }
+   }
+  ]
+ }
+}

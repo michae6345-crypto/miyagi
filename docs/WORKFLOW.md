@@ -36,6 +36,40 @@ It writes the result to `~/miyagi/state/pr-tests/<id>.md`, and `--comment` posts
 suite passed, 1 a suite failed, 2 the PR doesn't merge onto `main`. A failure blocks the merge: fix it, push, run it
 again. UI changes: add the `run-ui-tests` label to run the e2e and screenshot suites on macOS (they cost Mac minutes).
 
+### The first-lesson harness: `tools/test-first-lesson.sh`
+
+The path a new learner takes once onboarding and permissions are done: start a saved lesson, `lesson.ready`, the
+setup card for VS Code / Blender / Excel, the app opens, step 1 runs, the learner's work passes it. It runs on Linux
+and in a container: no Mac, no real apps, no model keys. `--engine` or `--app` runs one layer.
+
+**Engine layer** (`server/orchestrator/tests/test_first_lesson_e2e.py`, ~20 s, part of `pytest server`). The real
+WebSocket, command queue, Engine, session, library, setup check (its offline fallback), setup cards, `open_in_app` and
+checks. Only the Mac's edges are fake, all in one `Machine`: installed apps (`apps.APP_ROOTS`, `setup.find_app`,
+`editor._app_path`, `shutil.which`), the Python / package probes, every launch, the Blender bridge
+(`blender_ext.instances`), the lesson `.venv` build (a sleep) and Claude (a canned answer or offline). Each test
+asserts what the learner sees, in order, and a time budget.
+
+| Scenario | What it covers |
+|---|---|
+| a. VS Code lesson | `library.start` of the saved calculator lesson: `lesson.ready`, step 1, `code <folder> -g calculator.py`, Start, a wrong save stays not yet, the right one passes within 0.8 s |
+| b. no VS Code | "VS Code not found" (Get VS Code), nothing opened; VS Code installed: the tick opens the lesson, the save passes step 1 |
+| c. Blender | "Blender is ready" / Open in Blender, `donut.blend` made from the factory scene, Blender launched once, the bridge answers, the coach looks at step 1 again |
+| d. Excel | "Excel is ready" / Open in Excel, a real empty `budget.xlsx` opened, the empty book is not yet, the saved cells pass step 1 |
+| e. fresh `.venv` | a fresh Mac (miyagi's own Python only): today step 1 runs only once the `.venv` is built |
+| f. Stop mid-setup | `end_lesson` while the `.venv` builds: `lesson.ended` within 1 s, nothing of that lesson after it |
+
+Known gaps are `xfail(strict=True)`, so each one turns into a failure the day it is fixed and the mark must go:
+Blender never connects (fixed on `claude/project-thread-xlox69-openapp`), step 1 before the `.venv`
+(`claude/project-thread-xlox69-startwait`), and three found by the harness: the not-found sheet never comes down after
+VS Code is installed in a lesson-mode lesson, offline Excel lessons get no Open in Excel, and an Excel lesson opens VS
+Code on `budget.xlsx`.
+
+**App layer** (`app/e2e/tests/first-lesson.spec.ts` + `app/mock/scenarios/first-lesson.json`). The browser stage with
+the mock engine: the Library's Start lesson sends `library.start`, "Before you start" and Start the lesson (VS Code),
+or the setup card and Open in Blender, then step 1 in the drawer. The scenario's payloads are the real engine's,
+recorded from the engine layer. Behavior only, at 1280. Set `FIRST_LESSON_CHROMIUM` to use a Chromium other than the
+pinned one (the script picks `/opt/pw-browsers/chromium` when it exists); `STAGE_PORT` moves the stage's port.
+
 ## Review and merge
 
 - [CODEOWNERS](../.github/CODEOWNERS) names the reviewer: Adrian for the app's UI, Michael for everything else.

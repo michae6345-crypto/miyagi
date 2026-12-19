@@ -16,7 +16,7 @@ the setup cards, open_in_app and the real checks. Only the Mac's edges are faked
 
 Each scenario asserts what the learner sees, in order (`seen`: lesson.ready, step.started, step.passed and the card
 titles), and a time budget. Runs on Linux CI in a few seconds: no Mac, no apps, no keys, no network.
-How to run it and what each scenario covers: docs/testing-first-lesson.md."""
+How to run it and what each scenario covers: docs/WORKFLOW.md, "The first-lesson harness"."""
 
 from __future__ import annotations
 
