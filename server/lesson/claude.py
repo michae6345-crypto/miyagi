@@ -23,7 +23,7 @@ from server import models as model_table
 from server import prompt_cache
 from server.untrusted import strip_injection, wrap, wrap_stable
 
-from . import app_lesson, cost, gemini
+from . import app_lesson, cost, data_step, gemini
 from .schema import ADAPTED_SCHEMA, VIDEO_DRAFT_SCHEMA
 from .transcript import _mmss as _ts
 
@@ -558,6 +558,10 @@ Break this tutorial into 4-10 sequential steps a learner can code along with. Re
   theory unless they end in code or a command. Chapters, when given, are strong hints for boundaries.
 - Never skip a section that later steps build on (installing or setting up a tool, loading the data, creating a
   table, the data types used later): give it a short step of its own, even when it has little code.
+- Keep install and setup steps even when the learner may already have the tool: the engine passes them by itself.
+- Cover sections in every app the video works in (a browser SQL editor, pgAdmin, Terminal, a notebook), not only
+  the learner's editor: never drop or skip a section because it uses a different app.
+- When the video loads data (downloads CSV files, imports them, runs COPY into tables), that is a step of its own.
 - start/end are MM:SS taken from the transcript: start = where the presenter begins the step, end = where
   its code is complete or its run finished. In order, no overlaps.
 - title: imperative, at most 6 words. instructions: at most 2 sentences, concrete.
@@ -610,7 +614,13 @@ SHORT_RANGE = (4, 10, 14)  # (asked lo, asked hi, hard cap): the prompt's "4-10"
 
 
 def video_length_s(info: dict) -> float:
-    """The video's length: length_s, else the last transcript line, else 0."""
+    """The video's length: span_s (one part of a long course, progressive.py), else length_s, else the last transcript
+    line, else 0."""
+    if (span := info.get("span_s")):
+        try:
+            return float(span)
+        except (TypeError, ValueError):
+            pass
     try:
         n = float(info.get("length_s") or 0)
     except (TypeError, ValueError):
@@ -638,6 +648,10 @@ def segment_prompt(goal: str, info: dict) -> str:
     """SEGMENT_PROMPT for this video: byte-identical for short videos; a long course gets its own range and a rule to
     follow the chapters."""
     base = SEGMENT_PROMPT.format(goal=goal)
+    if (part := info.get("part")):
+        # one part of a long course (progressive.py): the transcript is that part's slice
+        base += (f"- This is part of a longer course: {_ts(part[0])}-{_ts(part[1])}. Cover this WHOLE part, start to"
+                 " end, in time order; never skip a section of it.\n")
     lo, hi, _cap = step_range(info)
     if (lo, hi) == SHORT_RANGE[:2]:
         return base
@@ -733,6 +747,7 @@ async def watch_transcript(info: dict, goal: str) -> dict:
                                SEGMENT_SCHEMA, effort=effort_seg, role="segment", check=seg_ok,
                                prefix=TRANSCRIPT_NOTE + "\n\n" + video_info_prompt(info) + seg_extra)
     seg = strip_injection(seg)  # its titles / instructions go into every detail prompt: no AI-directed sentence in them
+    seg["steps"] = data_step.ensure(seg.get("steps") or [], info)  # MIC-174: the data-loading step is never left out
     steps = seg.get("steps") or []
     outline = "; ".join(f"{i}. {s.get('title')}" for i, s in enumerate(steps, 1))
     sem = asyncio.Semaphore(DETAIL_CONCURRENCY)

@@ -137,8 +137,10 @@ async def _window_draft(url: str, vid: str, goal: str, win: tuple, meta: dict, c
     if "claude" in engines:
         try:
             info = await transcript.fetch_video_info(vid)
+            # span_s / part: the part's own length, so the segment call asks for a part's steps, not a 4-hour course's
             part = dict(info, transcript=[ln for ln in info["transcript"] if start - 5 <= ln["t"] <= end + 5],
-                        chapters=[c for c in info.get("chapters") or [] if start <= c["t"] < end])
+                        chapters=[c for c in info.get("chapters") or [] if start <= c["t"] < end],
+                        span_s=end - start, part=[start, end])
             d = builder.normalize_draft(_absolutize(await claude.watch_transcript(part, goal), start, end), min_step_s=PART_MIN_STEP_S, min_steps=1)
             d["_engine"], d["_built_by"] = "claude", f"{claude.last_model} (transcript via {info['sources'].get('transcript')})"
             return d

@@ -62,7 +62,10 @@ def test_segment_check_accepts_a_chapter_length_list(monkeypatch):
         assert len(out["steps"]) == want
 
 
-def test_a_4_hour_course_builds_end_to_end_with_40_ish_steps():
+def test_a_4_hour_course_builds_end_to_end_with_40_ish_steps(monkeypatch):
+    # the one-pass build (LESSON_CLAUDE_PARTS=0, and the fallback when a parts build fails); by default a long course
+    # on the Claude engine is built in parts (test_long_claude_parts.py)
+    monkeypatch.setenv("LESSON_CLAUDE_PARTS", "0")
     for n in (12, 36, 48):  # a terse model, one that follows the chapters, one that over-splits
         run = h.build_once({**PROFILE_4H, "steps": n}, fast=True)
         g = run["graph"]

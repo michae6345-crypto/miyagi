@@ -1411,6 +1411,9 @@ _TOOLS = {  # tool id -> how it's named
     "python": r"\bpython\s*3?\b|\bpip\b", "vscode": r"\bvs\s*code\b|visual\s+studio\s+code", "node": r"\bnode(\.?js)?\b|\bnpm\b",
     "git": r"\bgit\b(?!hub)", "rust": r"\brust(up)?\b|\bcargo\b", "docker": r"\bdocker\b", "java": r"\bjava\b|\bjdk\b",
     "go": r"\bgolang\b|\bgo\s+(toolchain|compiler)\b",
+    # MIC-174 (Luke, Dec 16): "Install PostgreSQL" was left out because Postgres was already there; tagged, the engine
+    # passes it as "Already installed" instead (setup.py's row id is "postgresql")
+    "postgresql": r"\bpostgres(ql)?\b|\bpsql\b",
 }
 _WRITES_CODE = re.compile(r"\b(def|class|function|const|let|fn|import|from|return)\b|=>|\{", re.I)
 _INSTALL_GOAL = re.compile(r"\b(install|set\s*up|setup|configure)\b", re.I)
