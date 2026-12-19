@@ -9,7 +9,9 @@
  * The session is kept until then on purpose: signing out first would leave no access token to delete the account with.
  * While blocked the launch gate stays closed (auth.ts needsLogin): no overlay, no lessons, no sync.
  *
- * Always: a quiet "Quit miyagi" (agegate:quit), so the screen is never a trap. No red, no hue.
+ * Always: a quiet "Quit miyagi" (agegate:quit), so the screen is never a trap. No red, no hue. Above it, a way to
+ * reach a person (MIC-185): "Typed the wrong year? Email support@miyagi.study", a mailto through main's one way out
+ * (open:external → main/safeOpen.ts, which opens a plain address). The block itself can't be lifted from here.
  */
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -31,8 +33,24 @@ export const BLOCKED_COPY = {
   offer: 'Delete my account',
   confirm: 'Deletes your account and everything miyagi keeps. Cannot be undone.',
   done: 'Your account and data are deleted.',
-  quit: 'Quit miyagi'
+  quit: 'Quit miyagi',
+  supportLead: 'Typed the wrong year? Email ',
+  supportAddress: 'support@miyagi.study'
 } as const
+
+/** The support address as a link main will open (a plain mailto: safeOpen.isAllowedUrl). */
+export const SUPPORT_MAILTO = `mailto:${BLOCKED_COPY.supportAddress}`
+export const openSupport = (): void => void bridge.invoke('open:external', SUPPORT_MAILTO).catch(() => undefined)
+
+/** "Typed the wrong year? Email support@miyagi.study" (no hooks, so the tests can press it). */
+export function SupportLine(): ReactNode {
+  return (
+    <span data-age-support style={{ fontSize: type2.sm, color: color.label }}>
+      {BLOCKED_COPY.supportLead}
+      <TextLink onClick={openSupport}>{BLOCKED_COPY.supportAddress}</TextLink>
+    </span>
+  )
+}
 
 export function Blocked(): ReactNode {
   const user = useAuth((s) => s.user)
@@ -74,11 +92,14 @@ export function Blocked(): ReactNode {
       title={COPY.blockedTitle}
       line={COPY.blockedLine}
       footer={
-        <span style={{ fontSize: type2.sm, color: color.label }}>
-          <TextLink weight={500} onClick={() => void bridge.invoke('agegate:quit').catch(() => undefined)}>
-            {BLOCKED_COPY.quit}
-          </TextLink>
-        </span>
+        <>
+          <SupportLine />
+          <span style={{ fontSize: type2.sm, color: color.label }}>
+            <TextLink weight={500} onClick={() => void bridge.invoke('agegate:quit').catch(() => undefined)}>
+              {BLOCKED_COPY.quit}
+            </TextLink>
+          </span>
+        </>
       }
     >
       {deleting && (

@@ -4,7 +4,8 @@
  * (AuthView, the Account page's Sign in). "Continue without an account" lives on the login screen, so the signed-out
  * path is gated too; main refuses auth:google and auth:continue before the step as well (main/features/agegate.ts).
  *
- *   birthday → under 13   Blocked, final. Only {blockedUntil} is saved (main keeps it against a re-entry).
+ *   birthday → under 13   "You were born in 2016?" (Steps.tsx, MIC-185): Yes → Blocked, final. Only {blockedUntil} is
+ *                         saved (main keeps it against a re-entry). Change it → the pickers again, nothing saved.
  *            → 13 to 17   Guardian (the box starts unchecked) → saves {band '13-17'} → the sign-in
  *            → 18 and up  saves {band '18+'} → the sign-in
  *   On record already (an earlier run): straight to the sign-in, or straight to Blocked while the block holds.

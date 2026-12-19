@@ -4,6 +4,10 @@
  *   Birthday   "When's your birthday?" with month, day and year pickers. Neutral (COPPA-style): nothing picked at the
  *              start, no default year, no hint of an age that matters, no "I'm over 13" box. Continue stays off until
  *              the three make a real day that isn't in the future. "By continuing you agree to the Terms and Privacy".
+ *              A date under 13 asks once first (MIC-185): "You were born in 2016?" Yes / Change it. One wrong year
+ *              would otherwise save a block until a 13th birthday that may be years off. Only Yes goes on (AgeFirst
+ *              saves the block); Change it (or Esc) goes back to the pickers as they were, nothing saved. 13 and up
+ *              never see it. The rule itself is unchanged (age.ts decide).
  *   Guardian   13 to 17: "Ask a parent or guardian to read the Terms and Privacy with you." and the box "My parent or
  *              guardian agrees", which starts unchecked and must be checked to continue. Back.
  *   Blocked    under 13 (Blocked.tsx): "miyagi is for people 13 and up" and one kind line. Final: nothing sent, no
@@ -17,12 +21,12 @@ import { Check, ChevronDown } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { color, font, radius2, spring, surface, type2 } from '../../core/theme'
 import { fade } from '../../core/ui/motion'
-import { PrimaryButton } from '../../core/ui/buttons'
+import { PrimaryButton, QuietButton } from '../../core/ui/buttons'
 import { MiyagiMark } from '../../core/ui/Mark'
 import { TextLink } from '../account/ui'
 import { openLegal } from '../auth/store'
 import { MARK_ID } from '../onboarding/Intro'
-import { daysIn, OLDEST, realDay, validBirth, type Birth, type Day } from './age'
+import { daysIn, decide, OLDEST, realDay, validBirth, type Birth, type Day } from './age'
 
 export const COPY = {
   title: 'When’s your birthday?',
@@ -37,8 +41,40 @@ export const COPY = {
   blockedTitle: 'miyagi is for people 13 and up',
   blockedLine: 'Thanks for stopping by. Keep being curious.',
   continue: 'Continue',
-  back: 'Back'
+  back: 'Back',
+  confirmTitle: (year: number) => `You were born in ${year}?`,
+  confirmYes: 'Yes',
+  confirmChange: 'Change it'
 } as const
+
+/** Where the birthday screen is: the pickers, or the one-step year check before an under-13 block (MIC-185). */
+export type BirthdayPhase = 'pick' | 'confirm'
+export type BirthdayEvent = { kind: 'submit'; pick: Partial<Birth> } | { kind: 'yes' } | { kind: 'change' }
+
+/**
+ * The birthday screen's steps, pure: → the next phase, and `done` (the date, for AgeFirst to decide on and save) only
+ * when the step is through. Under 13 a submit only asks; nothing is done until Yes. Change it is done with nothing.
+ */
+export function birthdayStep(phase: BirthdayPhase, ev: BirthdayEvent, pick: Partial<Birth>, today: Day): { phase: BirthdayPhase; done?: Birth } {
+  if (ev.kind === 'change') return { phase: 'pick' }
+  if (ev.kind === 'yes') return phase === 'confirm' && validBirth(pick, today) ? { phase, done: pick as Birth } : { phase }
+  if (!validBirth(ev.pick, today)) return { phase }
+  return decide(ev.pick as Birth, today).kind === 'blocked' ? { phase: 'confirm' } : { phase, done: ev.pick as Birth }
+}
+
+/** The year check's two buttons (no hooks: Birthday holds the state). Yes, then Change it, side by side. */
+export function ConfirmYear({ onYes, onChange }: { onYes: () => void; onChange: () => void }): ReactNode {
+  return (
+    <div data-age-confirm className="mt-[32px] flex w-full gap-[8px]">
+      <span data-age-confirm-yes className="flex flex-1">
+        <PrimaryButton size="lg" block label={COPY.confirmYes} onClick={onYes} />
+      </span>
+      <span data-age-confirm-change className="flex flex-1">
+        <QuietButton size="lg" block label={COPY.confirmChange} onClick={onChange} />
+      </span>
+    </div>
+  )
+}
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const
 
@@ -216,6 +252,7 @@ export function Birthday({ today, onDone }: { today: Day; onDone: (b: Birth) => 
   const [m, setM] = useState('')
   const [d, setD] = useState('')
   const [y, setY] = useState('')
+  const [phase, setPhase] = useState<BirthdayPhase>('pick')
   const pick = { y: num(y), m: num(m), d: num(d) }
   const full = pick.y !== undefined && pick.m !== undefined && pick.d !== undefined
   const ok = validBirth(pick, today)
@@ -228,13 +265,49 @@ export function Birthday({ today, onDone }: { today: Day; onDone: (b: Birth) => 
   // Newest first, no year chosen for them (no default year).
   const years = useMemo(() => Array.from({ length: OLDEST + 1 }, (_, i) => String(today.y - i)).map((v) => ({ v, t: v })), [today.y])
 
+  const step = (ev: BirthdayEvent): void => {
+    const r = birthdayStep(phase, ev, pick, today)
+    if (r.done) return onDone(r.done)
+    if (r.phase !== phase) setPhase(r.phase)
+  }
+
+  // The year check: Yes takes focus (Change it is a Tab or Esc away); back on the pickers, the year does.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (phase === 'confirm') {
+      asked.current = true
+      document.querySelector<HTMLElement>('[data-age-confirm-yes] button')?.focus({ preventScroll: true })
+      return
+    }
+    if (asked.current) document.querySelector<HTMLElement>('[data-age-pick="year"]')?.focus({ preventScroll: true })
+  }, [phase])
+  // Esc on the year check is Change it (before AgeFirst's Esc, which would clear the pickers).
+  useEffect(() => {
+    if (phase !== 'confirm') return
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      setPhase('pick')
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [phase])
+
+  if (phase === 'confirm' && pick.y !== undefined)
+    return (
+      <Frame title={COPY.confirmTitle(pick.y)} footer={<Agree />}>
+        <ConfirmYear onYes={() => step({ kind: 'yes' })} onChange={() => step({ kind: 'change' })} />
+      </Frame>
+    )
+
   return (
     <Frame title={COPY.title} line={COPY.line} footer={<Agree />}>
       <form
         className="mt-[32px] flex w-full flex-col items-center gap-[14px]"
         onSubmit={(e) => {
           e.preventDefault()
-          if (ok) onDone(pick as Birth)
+          step({ kind: 'submit', pick })
         }}
       >
         <div data-age-pickers className="flex w-full gap-[8px]">
@@ -250,7 +323,7 @@ export function Birthday({ today, onDone }: { today: Day; onDone: (b: Birth) => 
           {why ?? ''}
         </span>
         <span data-age-continue={ok ? 'on' : 'off'} className="w-full">
-          <PrimaryButton size="lg" block label={COPY.continue} disabled={!ok} onClick={() => ok && onDone(pick as Birth)} />
+          <PrimaryButton size="lg" block label={COPY.continue} disabled={!ok} onClick={() => step({ kind: 'submit', pick })} />
         </span>
       </form>
     </Frame>
