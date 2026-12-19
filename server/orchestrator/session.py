@@ -1060,6 +1060,8 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
                 self._spawn(setup_gate.run_venv(self, folder, lambda: wsmod.ensure_lesson_venv(folder, True)))
             else:
                 self._spawn(asyncio.to_thread(wsmod.ensure_lesson_venv, folder, True))  # fresh Mac: .venv from the bundle
+        if any(it.get("unknown") for it in items or []):  # a cold import timed out: look again, in the background
+            self._spawn(self._recheck_unknown(folder, items, asyncio.current_task()), timer=True)  # up to 240 s
         if self.lesson_mode:  # the editor is already open: only a card for tools that are really missing
             self.reqs = items or None
             await setup_apps.repin_and_tell(self)  # Nov 22: "use FreeCAD" / "I have it" from an earlier lesson
@@ -1111,6 +1113,37 @@ class LessonSession(LessonBoxes):  # t5: lesson_boxes.py, one box on the line th
             return
         if coding:  # no setup check available (module missing, no key): a coding lesson opens its editor
             await self._auto_open_editor(folder)
+
+    async def _recheck_unknown(self, folder: str, items: list[dict], first: asyncio.Task | None) -> None:
+        """A package whose import check timed out (a cold torch: unknown) was neither "missing" nor installed, on the
+        preflight card or the setup card ("Still checking torch"). One more look with the longer timeout; one that
+        turns out missing gets the setup card's Install (the card that's up, its rows kept; or a new one). The learner
+        skipped setup meanwhile, or an install is running: the rows only."""
+        from . import workspace as wsmod
+
+        ep = self.lesson_epoch
+        check = asyncio.ensure_future(asyncio.to_thread(wsmod.recheck_unknown, items, folder))
+        if first is not None and not first.done():  # its first card goes out before ours
+            await asyncio.wait([first])
+        shown = self._setup_card
+        settled = await check
+        if ep != self.lesson_epoch or self.reqs is not items or not settled:  # another lesson, or an install re-checked
+            return
+        miss = wsmod.lesson_mode_rows(items) if self.lesson_mode else wsmod.missing(items)
+        if not any(it in miss for it in settled) or self._installing:
+            return
+        if shown is not None and self._setup_card is None:  # Skip pressed while we looked
+            return
+        new = wsmod.setup_card(miss if self.lesson_mode else items, resources=None if self.lesson_mode else self.resources)
+        if not new:
+            return
+        body = new.get("body")
+        card = setup_rows.with_install_all(setup_rows.carry(self._setup_card, new, items))
+        card["body"] = body  # carry keeps an Install card's body; this one said "Still checking", which is over
+        if self.lesson_mode or self.editor_open or self._editor_lesson(self.graph or {}, items):
+            wsmod.editor_opens(card, items)
+        self._setup_card = card
+        await self.emit("card", card)
 
     TUTORIAL_CARD_MS = 8000  # t10: the Tutorial files card closes itself: it never holds the slot over the step card
 

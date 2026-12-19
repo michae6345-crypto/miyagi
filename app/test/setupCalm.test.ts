@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Payload } from '../src/common/wire'
-import { needsLine, planSetup, setupBody, setupCardWidth, toolKind, SETUP_MIN_W } from '../src/renderer/src/features/cards/setupPlan'
+import { needsLine, planSetup, preflightToInstall, setupBody, setupCardWidth, toolKind, SETUP_MIN_W } from '../src/renderer/src/features/cards/setupPlan'
 import { drawnOnCard, setupWaiting, waitingOnSetup } from '../src/renderer/src/features/cards/setupHold'
 import { isSetupDownloadUrl } from '../src/main/safeOpen'
 
@@ -149,4 +149,13 @@ test('no editor wording and no "Set up first" in the player or drawer copy', () 
   const drawer = read('drawer', 'Drawer.tsx')
   assert.doesNotMatch(player.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /Set up first/)
   assert.doesNotMatch(drawer.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /Waiting on setup/)
+})
+
+test('preflight "N to install" leaves out a package whose check timed out (unknown), as the setup card does', () => {
+  const row = (tool: string, more: Partial<NonNullable<Card['items']>[number]> = {}): NonNullable<Card['items']>[number] => ({
+    tool, label: tool, kind: 'python_package', why: '', needed: true, installed: false, ok: false, install: { method: 'pip' }, ...more })
+  assert.equal(preflightToInstall([row('torch', { unknown: true }), row('numpy', { ok: true, installed: true })]), 0)
+  assert.equal(preflightToInstall([row('torch', { unknown: true }), row('pandas')]), 1)
+  assert.equal(preflightToInstall([row('autocad', { kind: 'app', setupKind: 'licensed_app' }), row('pandas', { needed: false })]), 0)
+  assert.equal(preflightToInstall(undefined), 0)
 })

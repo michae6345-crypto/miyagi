@@ -328,6 +328,30 @@ def test_cold_import_timeout_is_unknown_not_missing(mac):
     assert "install" not in card["actions"] and "Still checking torch, matplotlib" in card["body"]
 
 
+def test_recheck_unknown_settles_timed_out_rows(mac, monkeypatch):
+    """The setup card says "Still checking torch": one more look (the longer timeout) settles it, so a torch that isn't
+    there gets its Install on the setup card, as the preflight card had promised."""
+    mac.bins = {"python3.12": "3.12.4"}
+    mac.modules = {"numpy": "2.1.0", "matplotlib": "3.9.0"}
+    mac.hang_from = {1, 2}
+    mac.apps = {"com.microsoft.VSCode": "/Applications/Visual Studio Code.app"}
+    fc = FakeClient(reqs_reply(tools=[tool(n, "python_package", import_name=n, pip_name=n) for n in ("numpy", "torch", "matplotlib")]))
+    items = requirements(load("pandas_pokemon.json"), client=fc, run=mac.run)
+    assert missing(items) == [] and len(S.unknown(items)) == 2
+    mac.hang_from = set()
+    mac.argv.clear()
+    settled = S.recheck_unknown(items, None, run=mac.run)
+    assert sorted(it["tool"] for it in settled) == ["matplotlib", "torch"] and S.unknown(items) == []
+    probes = [a for a in mac.argv if len(a) == 4 and a[1] == "-c"]
+    assert len(probes) == 1 and len(json.loads(probes[0][3])) == 2  # only the rows that timed out, in one run
+    assert [it["tool"] for it in missing(items)] == ["torch"] and "install" in setup_card(items)["actions"]
+    assert S.recheck_unknown(items, None, run=mac.run) == []  # nothing left unknown: no probe
+    seen = {}
+    monkeypatch.setattr(S, "check_python_packages", lambda its, py, **kw: seen.update(kw))
+    S.recheck_unknown([{**items[1], "unknown": True}], None)
+    assert seen["timeout"] == S.VERIFY_TIMEOUT_S  # the cold-import allowance, not the first check's 45 s
+
+
 def test_real_probe_against_this_python():
     """The probe script itself, run for real: json is importable, a made-up module isn't."""
     import sys as _sys

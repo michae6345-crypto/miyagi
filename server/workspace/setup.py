@@ -986,6 +986,18 @@ def unknown(items: list[dict]) -> list[dict]:
     return [it for it in items if it.get("unknown")]
 
 
+def recheck_unknown(items: list[dict], workdir: Path | str | None, *, run: Runner = _run,
+                    timeout: float | None = None) -> list[dict]:
+    """One more look at the Python packages whose first check ran out of time (the setup card's "Still checking
+    torch"), only those, with the post-install allowance for a cold import. In place; returns the rows it settled.
+    Still unknown after this: the run itself finds out (missing_module offers Install on ModuleNotFoundError)."""
+    unk = [it for it in unknown(items) if it.get("kind") == "python_package"]
+    if not unk:
+        return []
+    check_python_packages(unk, check_python(workdir), run=run, timeout=timeout or VERIFY_TIMEOUT_S)
+    return [it for it in unk if not it.get("unknown")]
+
+
 # --------------------------------------------------------------------------- install()
 
 # The engine's own Python setup (the app strips most of these; a launcher or a shell may not): never handed to the
@@ -1528,7 +1540,9 @@ def _row(it: dict) -> dict:
     sk = it.get("setupKind") or _apps.classify(it)
     row = {
         "tool": it["tool"], "label": it["label"], "kind": it["kind"], "why": it["why"], "needed": it["needed"],
-        "installed": it.get("installed", False), "ok": it.get("ok", False), "unknown": bool(it.get("unknown")), "version": it.get("version") or None,
+        # a check that timed out (installed / ok None) goes out as false + unknown: the contract's fields are booleans
+        "installed": bool(it.get("installed", False)), "ok": bool(it.get("ok", False)), "unknown": bool(it.get("unknown")),
+        "version": it.get("version") or None,
         "minVersion": it.get("min_version") or None,
         "install": {"method": it["install"]["method"], "command": it["install"]["command"] or None, "url": it["install"]["url"] or None},
         "setupKind": sk, "actions": _apps.item_actions(it),

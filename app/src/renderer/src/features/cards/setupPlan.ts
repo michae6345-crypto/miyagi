@@ -126,6 +126,15 @@ export function planSetup(c: Card, installs: Record<string, InstallState> = {}, 
 }
 
 /**
+ * The preflight card's "· N to install": needed rows that aren't there. A paid app is never installed, "I have it" or a
+ * chosen free alternative is not missing, and neither is a package whose check timed out (unknown: the engine checks
+ * it again once the lesson starts, and the setup card doesn't count it either).
+ */
+export function preflightToInstall(items: Row[] | undefined): number {
+  return (items ?? []).filter((x) => x.needed && !x.ok && !x.unknown && x.setupKind !== 'licensed_app' && !x.haveIt && !x.using).length
+}
+
+/**
  * The quiet line elsewhere (drawer step, folded chip): what the step still needs, or undefined when nothing waits.
  * "Needs AutoCAD", "Needs NumPy, pandas", "Needs NumPy, pandas +1".
  */

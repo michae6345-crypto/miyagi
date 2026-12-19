@@ -433,6 +433,20 @@ def requirements(graph: dict, folder: str) -> list[dict] | None:
         return []
 
 
+def recheck_unknown(items: list[dict], folder: str) -> list[dict]:
+    """S2's recheck_unknown(): one more, longer look at the packages whose import check timed out. In place; the rows
+    it settled ([] when none, or S2's module is missing). Blocking: run it in a thread."""
+    ws = _s2()
+    fn = getattr(ws, "recheck_unknown", None) if ws is not None else None
+    if fn is None:
+        return []
+    try:
+        return list(fn(items, folder) or [])
+    except Exception:  # noqa: BLE001 - the rows stay unknown; a run's ModuleNotFoundError still offers Install
+        log.exception("workspace.recheck_unknown failed")
+        return []
+
+
 def setup_card(items: list[dict], resources: list[dict] | None = None, hold_for: list[str] | None = None) -> dict | None:
     """S2's setup card. hold_for: the tools the current step truly needs now (its `requires`): only then may the card
     hold the video (setup.holdVideo); otherwise setup is a companion and the video plays."""
