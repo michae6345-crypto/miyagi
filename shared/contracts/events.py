@@ -667,6 +667,7 @@ class SetupItem(_Model):
     ok: bool
     version: str | None = None
     minVersion: str | None = None
+    unknown: bool | None = None  # its check didn't finish (a cold import past the timeout): not ok, but not missing either
     install: SetupInstall
     # Nov 22, additive (server/workspace/apps.py): a licensed app (AutoCAD...) is never installed; see events.ts
     setupKind: Literal["package", "free_app", "licensed_app", "web_app"] | None = None

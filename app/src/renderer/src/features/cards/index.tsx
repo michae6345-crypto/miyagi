@@ -42,7 +42,7 @@ import { skipLabel, useSkipArmed } from '../settings/guard'
 import { act, cardAct, installAll, itemDone, jumpTo, setupFolded, setupKey, SUCCESS_MS, useCards, useOverlayWidth, useSeries, type CardAction, type Install } from './store'
 import { isEditorSheet, SHEET_W, VSCodeSheet } from './VSCodeSheet'
 import { drawnOnCard, rowSettled, rowWaiting } from './setupHold'
-import { needsLine, planSetup, PLAN_ACTIONS, settledLine, setupBody, setupCardWidth, type SetupBtn } from './setupPlan'
+import { needsLine, planSetup, PLAN_ACTIONS, preflightToInstall, settledLine, setupBody, setupCardWidth, type SetupBtn } from './setupPlan'
 import { PANEL_W } from '../drawer/geometry'
 import { useNotchInfo } from '../../core/notchInfo'
 import { notchOf } from '../../core/notchGeometry'
@@ -925,8 +925,7 @@ function Preflight({ card }: { card: EngineCard }): ReactNode {
     r?.captions !== undefined && (r.captions ? 'Captions' : 'No captions')
   ].filter((x): x is string => !!x)
   const needs = (card.items ?? []).filter((x) => x.needed)
-  // A paid app is never installed, and "I have it" or a chosen free alternative is not missing either.
-  const missing = needs.filter((x) => !x.ok && x.setupKind !== 'licensed_app' && !x.haveIt && !x.using).length
+  const missing = preflightToInstall(card.items)
   return (
     <div data-preflight className="mt-[12px] flex flex-col gap-[6px] text-[13px] leading-[18px]">
       {meta.length > 0 && <div style={{ color: color.label }}>{meta.join(' · ')}</div>}

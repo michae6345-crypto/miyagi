@@ -933,8 +933,9 @@ def _editor_needed(res: dict) -> bool | None:
 
 def _venv_install(it: dict) -> bool:
     """A Python package that isn't there yet: the setup card's Install puts it in the lesson's .venv (made with
-    best_python() when there's none yet), so it isn't "✗"."""
-    return (it.get("kind") == "python_package" and not it.get("ok")
+    best_python() when there's none yet), so it isn't "✗". Never one whose check timed out (unknown): the setup card
+    doesn't count that as missing either (workspace.setup.missing), it checks it again."""
+    return (it.get("kind") == "python_package" and not it.get("ok") and not it.get("unknown")
             and (it.get("install") or {}).get("method") == "pip")
 
 
@@ -950,6 +951,8 @@ def needs_line(items: list[dict]) -> str:
         label = it.get("label") or it.get("tool")
         if it.get("kind") == "web_app":  # S2: a website, nothing to install or check
             return f"{label} (web)"
+        if it.get("unknown"):  # its import check ran out of time: neither "✓" nor "to install"
+            return f"{label} (checking)"
         return f"{label} {'✓' if it.get('ok') else '✗'}"
 
     parts = [one(it) for it in shown if not _venv_install(it)]
@@ -1028,7 +1031,8 @@ def preflight_card(res: dict) -> dict:
         lines.append("I couldn't check this video in time; you can still build it.")
     # the app's "Needs … · N to install" row (needs_line is the text form); never a free alternative's offered row
     items = [it for it in res.get("requirements") or [] if not it.get("altFor")]
-    missing = [it for it in items if it.get("needed") and not it.get("ok")]
+    # a row whose check timed out (unknown) is not missing: the setup card after Build says the same (setup.missing)
+    missing = [it for it in items if it.get("needed") and not it.get("ok") and not it.get("unknown")]
     # Nov 22: a licensed app (AutoCAD) is never "to install": its row offers I have it / Get it instead (apps.py)
     installable = [it for it in missing if it.get("setupKind") != "licensed_app" and not it.get("haveIt") and not it.get("using")]
     actions = ["build", "pick_another"] + (["install"] if installable else [])
@@ -1038,7 +1042,8 @@ def preflight_card(res: dict) -> dict:
         "body": "\n".join(ln for ln in lines if ln),
         "items": [{
             "tool": it.get("tool"), "label": it.get("label"), "kind": it.get("kind"), "needed": bool(it.get("needed")),
-            "installed": bool(it.get("installed")), "ok": bool(it.get("ok")), "version": it.get("version") or None,
+            "installed": bool(it.get("installed")), "ok": bool(it.get("ok")), "unknown": bool(it.get("unknown")),
+            "version": it.get("version") or None,
             "why": it.get("why") or "",
             "install": {k: (it.get("install") or {}).get(k) or None for k in ("method", "command", "url")},
             **_app_fields(it),

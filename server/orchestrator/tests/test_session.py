@@ -1467,6 +1467,91 @@ def test_s2_setup_card_install_and_open_editor_gate(tmp_path, monkeypatch):
 
 
 
+def test_timed_out_package_check_is_checked_again_and_offers_install(tmp_path, monkeypatch):
+    """A cold torch import ran past the check's timeout (unknown): the setup card said "Still checking" and nothing ever
+    looked again, so nothing installed it. The lesson now re-checks it once; missing -> the same card offers Install."""
+    monkeypatch.setenv("TUT_WORKDIR", str(tmp_path))
+    from server.orchestrator import workspace as wsmod
+    from server.orchestrator.workspace import Workspace
+    from server.workspace import setup_card
+
+    def reqs(graph, folder):
+        return [{"tool": "torch", "label": "torch", "kind": "python_package", "why": "tensors", "needed": True,
+                 "installed": None, "ok": None, "unknown": True,
+                 "install": {"method": "pip", "command": "pip install torch", "url": None}},
+                {"tool": "vscode", "label": "VS Code", "kind": "editor", "why": "No editor needed for this lesson.",
+                 "needed": False, "installed": True, "ok": True, "install": {"method": "none", "command": None, "url": None}}]
+
+    rechecked = []
+
+    def recheck(items, folder):
+        rechecked.append(folder)
+        for it in items:
+            if it.get("unknown"):
+                it.pop("unknown")
+                it.update(installed=False, ok=False)
+        return [it for it in items if it["tool"] == "torch"]
+
+    monkeypatch.setattr(wsmod, "requirements", reqs)
+    monkeypatch.setattr(wsmod, "setup_card", setup_card)
+    monkeypatch.setattr(wsmod, "recheck_unknown", recheck)
+    rig = Rig(tmp_path)
+    rig.s.workspace = Workspace(enabled=True, runner=lambda argv: True)
+
+    async def go():
+        await rig.start_lesson()
+        await asyncio.sleep(0.1)
+
+    run(go())
+    cards = [c for c in rig.of("card") if c["kind"] == "setup"]
+    assert "install" not in cards[0]["actions"] and "Still checking torch" in cards[0]["body"]
+    assert len(rechecked) == 1
+    last = cards[-1]
+    assert "install" in last["actions"] and last["body"].startswith("Missing: torch") and "Still checking" not in last["body"]
+    assert [(r["tool"], r["ok"], r["unknown"]) for r in last["setup"]["items"]][0] == ("torch", False, False)
+    assert rig.s._setup_card["actions"] == last["actions"] and rig.s._setup_card["body"] == last["body"]
+
+
+def test_timed_out_package_recheck_after_skip_sends_no_card(tmp_path, monkeypatch):
+    """Skip pressed on the "Still checking" card while the second look runs: no Install card comes back up."""
+    import threading
+
+    monkeypatch.setenv("TUT_WORKDIR", str(tmp_path))
+    from server.orchestrator import workspace as wsmod
+    from server.orchestrator.workspace import Workspace
+    from server.workspace import setup_card
+
+    gate = threading.Event()
+
+    def reqs(graph, folder):
+        return [{"tool": "torch", "label": "torch", "kind": "python_package", "why": "tensors", "needed": True,
+                 "installed": None, "ok": None, "unknown": True,
+                 "install": {"method": "pip", "command": "pip install torch", "url": None}}]
+
+    def recheck(items, folder):
+        gate.wait(5)
+        items[0].pop("unknown")
+        items[0].update(installed=False, ok=False)
+        return items[:1]
+
+    monkeypatch.setattr(wsmod, "requirements", reqs)
+    monkeypatch.setattr(wsmod, "setup_card", setup_card)
+    monkeypatch.setattr(wsmod, "recheck_unknown", recheck)
+    rig = Rig(tmp_path)
+    rig.s.workspace = Workspace(enabled=True, runner=lambda argv: True)
+
+    async def go():
+        await rig.start_lesson()
+        await asyncio.sleep(0.05)
+        await rig.s.action("skip_setup")
+        gate.set()
+        await asyncio.sleep(0.1)
+
+    run(go())
+    cards = [c for c in rig.of("card") if c["kind"] == "setup"]
+    assert cards and not any("install" in c["actions"] for c in cards) and rig.s._setup_card is None
+
+
 def test_lesson_mode_install_success_is_one_line_without_open_or_skip(tmp_path, monkeypatch):
     """E27: after Install, "Ready to go · requests installed ✓" offered Open Visual Studio Code and Skip while weather.py
     was in front. In lesson mode the editor is open: the success is one line that closes itself, no buttons."""
