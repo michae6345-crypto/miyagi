@@ -45,6 +45,8 @@ import {
   isNewer,
   isOfficialInstaller,
   MAX_NOTES,
+  MIRROR_ON,
+  mirrorInstaller,
   OFFICIAL_RELEASE_REPO,
   readRelease,
   SNOOZE_MS,
@@ -156,6 +158,8 @@ export type UpdateDeps = {
   resumeMs: number
   /** Restart: the beat before quitting, so the renderer's invoke resolves first. */
   restartMs: number
+  /** The download mirror's URL for a version, tried before the official URL (undefined: no mirror). */
+  mirror: (version: string) => string | undefined
 }
 
 function defaults(home: string): UpdateDeps {
@@ -174,7 +178,8 @@ function defaults(home: string): UpdateDeps {
     writable: isWritable,
     offlineSafe: () => offlineSafe(),
     resumeMs: RESUME_MS,
-    restartMs: 150
+    restartMs: 150,
+    mirror: (version) => (MIRROR_ON ? mirrorInstaller(version, 'mac') : undefined)
   }
 }
 
@@ -381,17 +386,26 @@ export function createUpdates(ctx: MainContext, over: Partial<UpdateDeps> = {}):
     } catch {
       return fail('folder')
     }
-    const got = await download({
-      url: rel.url,
-      dir: vdir,
-      name: DMG_NAME,
-      fetch: d.fetch,
-      maxBytes: MAX_DMG_BYTES,
-      timeoutMs: DOWNLOAD_TIMEOUT_MS,
-      signal,
-      sha256: rel.sha256,
-      userAgent: `miyagi/${current}`
-    })
+    const get = (url: string) =>
+      download({
+        url,
+        dir: vdir,
+        name: DMG_NAME,
+        fetch: d.fetch,
+        maxBytes: MAX_DMG_BYTES,
+        timeoutMs: DOWNLOAD_TIMEOUT_MS,
+        signal,
+        sha256: rel.sha256,
+        userAgent: `miyagi/${current}`
+      })
+    // The mirror first, only when GitHub named the hash (the mirror can't change what is kept); then the official URL.
+    const mirror = rel.sha256 ? d.mirror(rel.version) : undefined
+    let got = mirror ? await get(mirror) : undefined
+    if (got && !got.ok && got.step !== 'aborted') {
+      console.warn(`[updates] auto-install: the mirror failed (${got.step}); trying GitHub`)
+      got = undefined
+    }
+    got ??= await get(rel.url)
     if (!got.ok) {
       if (got.step !== 'aborted') return fail(got.step)
       rmVersion(rel.version)

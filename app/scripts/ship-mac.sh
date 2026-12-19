@@ -22,6 +22,8 @@
 # the hardened runtime (scripts/sign-mac.sh), plus MIYAGI_NOTARY_PROFILE (or APPLE_API_KEY, APPLE_API_KEY_ID,
 # APPLE_API_ISSUER) to notarize and staple. Without MIYAGI_DEVID nothing changes: ad hoc, or MIYAGI_SIGN_ID.
 #
+# Mirror: with MIYAGI_MIRROR_BUCKET set, --publish also copies the DMG to downloads.miyagi.study (scripts/mirror-mac.sh).
+#
 # Env: MIYAGI_ENGINE_REF (default HEAD, this commit), MIYAGI_RELEASE_REPO (default adrian-erlikhman/miyagi),
 #      MIYAGI_DMG_FORMAT (default ULMO = lzma, macOS 10.15+; ULFO = lzfse, the format electron-builder writes),
 #      MIYAGI_BUILD_NUMBER (1 to 6 digits: replaces N, for a CI run with its own counter or a checkout without history).
@@ -186,5 +188,8 @@ if [ "$PUBLISH" = 1 ]; then
     echo "[ship] note: no zip uploaded, so install.sh --app (it downloads Miyagi-Mac.zip) keeps the old build. Add --zip to refresh it."
   fi
   gh release edit "$TAG" --title "miyagi $VERSION" --notes-file "$NOTES" --repo "$REPO"
+  # The download mirror (scripts/mirror-mac.sh): skipped unless MIYAGI_MIRROR_BUCKET is set. GitHub is already done, so
+  # a mirror failure leaves the release as it is (the updater falls back to GitHub) and is only reported.
+  bash scripts/mirror-mac.sh "$DMG" "$VERSION" "$CHANNEL" || echo "[ship] warning: the mirror copy failed; GitHub has the build"
 fi
 echo "[ship] done. Test it (SHIP.md, 'Test before you publish') before anyone downloads it."

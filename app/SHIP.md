@@ -96,6 +96,17 @@ npm run ship:mac -- --publish
 
 This uploads `dist/Miyagi-Mac.dmg` to the **`mac`** release on `adrian-erlikhman/miyagi`. It needs `gh auth login` and write access there; otherwise send the dmg to Adrian, or set `MIYAGI_RELEASE_REPO`. miyagi.study's "Download for Mac" should link to `…/releases/download/mac/Miyagi-Mac.dmg`. Michael's `install.sh --app` still downloads `Miyagi-Mac.zip`, so add `--zip` (`npm run ship:mac -- --zip --publish`) to refresh that one too. It titles the release `miyagi <version>` with this build's version (next section), which is how the update card tells it is newer.
 
+## Download mirror (downloads.miyagi.study)
+
+GitHub's release servers stalled a tester's DMG download on Dec 16 (MIC-175). `--publish` also copies the DMG to a
+mirror when `MIYAGI_MIRROR_BUCKET` is set (`scripts/mirror-mac.sh`; S3 or Cloudflare R2, see the script's header for
+the env). It writes `mac/<version>/Miyagi-Mac.dmg` (immutable, what the updater tries) and, for stable,
+`mac/Miyagi-Mac.dmg` (what the download page links), then reads both back and checks the SHA-256.
+
+GitHub stays the source of truth. The updater tries the mirror only when the GitHub asset has a digest, keeps the file
+only if it matches, and falls back to GitHub on any failure. The mirror is off in the app until the host is live
+(`MIRROR_ON` in `renderer/src/features/updates/manifest.ts`, flipped in its own PR).
+
 ## Versions
 
 Every build gets its own version, `<major>.<minor>.<N>`, from `scripts/build-version.sh` (`ship:mac` runs it first, before the build):
