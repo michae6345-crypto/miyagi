@@ -25,7 +25,7 @@
 import { create } from 'zustand'
 import { onMessage, onUi } from '../../core/bus'
 import { dismissNotice, notify } from '../../core/lesson'
-import { signInWith, useAuth } from '../auth/store'
+import { cancelSignIn, signInOpen, signInWith, useAuth } from '../auth/store'
 import { promptsOnBuild } from '../session/model'
 import { useSession } from '../session/store'
 import { capLine, classify, parseNotice, REGION_NOTICE, SIGNIN, type CapKind } from './notice'
@@ -74,7 +74,13 @@ export function receive(raw: unknown, now: Date = new Date()): Shown | null {
   return 'cap'
 }
 
+/**
+ * Not now (and Esc): the card goes, and a sign-in still waiting on the browser stops too. The overlay can never take
+ * focus, so the login's "came back to miyagi" check never ends that wait here, and the card has no Cancel of its own:
+ * without this, a closed browser tab left Sign in spinning (and main holding its port) for up to 5 minutes.
+ */
 export function notNow(): void {
+  if (signInOpen()) cancelSignIn()
   set({ signin: undefined, tried: false })
 }
 

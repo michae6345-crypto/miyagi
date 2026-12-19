@@ -42,6 +42,8 @@ export class FakeSupabase {
   refuseExchange?: { status: number; body: unknown }
   /** 'network': the refresh request throws (offline). */
   refreshMode: 'ok' | 'network' = 'ok'
+  /** true: the project can't be reached at all (every request throws, as offline). */
+  down = false
   private n = 0
 
   session(user: FakeUser, ttlSec = 3600): Record<string, unknown> {
@@ -57,6 +59,9 @@ export class FakeSupabase {
   }
 
   async handle(url: URL, call: Call): Promise<Response> {
+    if (this.down) throw new TypeError('fetch failed')
+    // The reachability check before the browser opens: not a call the tests count.
+    if (url.pathname === '/auth/v1/health') return json(200, { name: 'GoTrue' })
     this.calls.push(call)
     if (call.headers.apikey !== 'sb_publishable_test') return json(401, { msg: 'no apikey' })
     const body = (call.body ?? {}) as Record<string, string>
@@ -109,6 +114,9 @@ export class FakeCloud {
   }
 
   async handle(url: URL, call: Call): Promise<Response> {
+    if (this.down) throw new TypeError('fetch failed')
+    // The reachability check before the browser opens: not a call the tests count.
+    if (url.pathname === '/auth/v1/health') return json(200, { name: 'GoTrue' })
     this.calls.push(call)
     if (this.region && (url.pathname === '/v1/install' || url.pathname === '/v1/session')) {
       return json(451, { error: 'region_unavailable', message: "miyagi isn't available in your region yet." })

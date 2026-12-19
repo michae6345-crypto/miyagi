@@ -290,6 +290,44 @@ describe('store', () => {
     notify('x') // keep the queue moving for later tests
   })
 
+  test('Not now while the browser is still out: the waiting sign-in stops too (main is told), so Sign in works again', () => {
+    fresh()
+    receive({ reason: 'signin_required', status: 401 })
+    invoked.length = 0
+    signIn()
+    assert.equal(useAuth.getState().pending, 'google')
+    S.notNow()
+    assert.equal(useAuth.getState().pending, undefined, 'the spinner stops')
+    assert.deepEqual(invoked, ['auth:google', 'auth:cancel'])
+    assert.equal(useSignInCard.getState().signin, undefined)
+    // The card comes back on the next build: Sign in starts a new flow instead of doing nothing.
+    receive({ reason: 'signin_required', status: 401 })
+    invoked.length = 0
+    signIn()
+    assert.deepEqual(invoked, ['auth:google'])
+    S.notNow()
+  })
+
+  test('Esc while the browser is out does the same', () => {
+    fresh()
+    receive({ reason: 'signin_required', status: 401 })
+    setVisible('signin', true)
+    signIn()
+    invoked.length = 0
+    emitUi('dismiss')
+    assert.equal(useAuth.getState().pending, undefined)
+    assert.deepEqual(invoked, ['auth:cancel'])
+  })
+
+  test('Not now never starts a sign-in', () => {
+    fresh()
+    receive({ reason: 'signin_required', status: 401 })
+    invoked.length = 0
+    S.notNow()
+    assert.ok(!invoked.includes('auth:google'))
+    assert.equal(useSignInCard.getState().signin, undefined)
+  })
+
   test('a cap sets one line with the local reset time, and Esc closes it when shown', () => {
     fresh()
     assert.equal(receive({ reason: 'user_daily_cap', status: 429, resets_at: '2026-11-25T00:00:00Z' }, NOW), 'cap')
