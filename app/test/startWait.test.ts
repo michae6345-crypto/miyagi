@@ -59,6 +59,31 @@ test('an idle status does not keep a dead start alive', async () => {
   assert.equal(await w, 'timeout')
 })
 
+test('busy status alone, with no lesson.building for this start, does not keep it alive', async () => {
+  const w = waitForStart(40)
+  let settled = false
+  void w.then(() => { settled = true })
+  for (let i = 0; i < 8; i++) {  // 200 ms of another task's thinking, far past the idle window
+    await sleep(25)
+    send('status', { state: 'thinking' })
+  }
+  assert.ok(settled, 'timed out during the unrelated status events')
+  assert.equal(await w, 'timeout')
+})
+
+test('a start that keeps signalling but never gets ready stops at the overall cap', async () => {
+  const w = waitForStart(40, 120)
+  let settled = false
+  void w.then(() => { settled = true })
+  for (let i = 0; i < 12; i++) {  // 300 ms of building, past the 120 ms cap
+    await sleep(25)
+    send('lesson.building', { message: 'Loading', progress: 0.5 })
+    send('status', { state: 'busy' })
+  }
+  assert.ok(settled, 'stopped at the cap while it was still building')
+  assert.equal(await w, 'timeout')
+})
+
 test("main's reply: offline says miyagi is still starting, an older main's boolean still works", () => {
   assert.deepEqual(readStartReply({ ok: true }), { ok: true })
   assert.deepEqual(readStartReply(true), { ok: true })
