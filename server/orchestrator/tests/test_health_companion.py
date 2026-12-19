@@ -72,3 +72,38 @@ def test_the_four_states_in_one_place():
     running = _companion(companion=True, companionVersion="0.0.9", companionRunning=True)
     assert [r["state"] for r in (missing, outdated, installed, running)] == ["missing", "missing", "ok", "ok"]
     assert [r.get("running") for r in (missing, outdated, installed, running)] == [None, None, False, True]
+
+
+def _vscode_probe(monkeypatch, tmp_path, spotlight):
+    """vscode_installed on a fake Mac: no VS Code in either Applications folder, no `code` on PATH."""
+    import shutil
+
+    from server.workspace import editor
+
+    calls = []
+    monkeypatch.setattr(health.sys, "platform", "darwin")
+    monkeypatch.setattr(health.Path, "home", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    monkeypatch.setattr(editor, "_app_path", lambda ed: (calls.append(ed["bundle"]), spotlight)[1])
+    monkeypatch.setattr(health, "_SPOTLIGHT", {"at": 0.0, "found": None})
+    real_exists = health.Path.exists
+    monkeypatch.setattr(health.Path, "exists", lambda p: False if str(p).startswith("/Applications") else real_exists(p))
+    return calls
+
+
+def test_vscode_outside_applications_counts_like_lessons_see_it(monkeypatch, tmp_path):
+    # Luke's Mac: VS Code freshly downloaded, still in ~/Downloads. Lessons find it by Spotlight (editor._app_path),
+    # so health must too, or setup says "Get VS Code" for a VS Code that is there.
+    calls = _vscode_probe(monkeypatch, tmp_path, str(tmp_path / "Downloads" / "Visual Studio Code.app"))
+    assert health.vscode_installed(now=lambda: 100.0) is True
+    assert calls == ["com.microsoft.VSCode"]
+    assert _companion(companion=False, vscode=True)["fix"] == "install_companion"
+
+
+def test_vscode_spotlight_miss_is_missing_and_cached(monkeypatch, tmp_path):
+    calls = _vscode_probe(monkeypatch, tmp_path, None)
+    assert health.vscode_installed(now=lambda: 100.0) is False
+    assert health.vscode_installed(now=lambda: 110.0) is False
+    assert len(calls) == 1, "one mdfind per SPOTLIGHT_TTL_S, not one per health poll"
+    assert health.vscode_installed(now=lambda: 100.0 + health.SPOTLIGHT_TTL_S + 1) is False
+    assert len(calls) == 2

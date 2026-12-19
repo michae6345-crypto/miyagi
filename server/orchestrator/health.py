@@ -23,7 +23,8 @@ shows it gray ("watching"), never as missing. ready / total count the required r
 Never prompts (BUILD-PLAN section 6): Screen Recording uses CGPreflightScreenCaptureAccess (never the Request call),
 Accessibility uses AXIsProcessTrusted (never the WithOptions prompt), the companion is VS Code's extensions.json (or a
 directory listing of its extensions folder) minus its .obsolete list, plus the companion's own 0.3 s /state scan. No
-subprocess, no model call, no network beyond 127.0.0.1. A permission probe answers for the process macOS holds
+subprocess but one (a cached Spotlight query for a VS Code outside Applications, vscode_installed), no model call, no
+network beyond 127.0.0.1. A permission probe answers for the process macOS holds
 responsible: the app when the engine is its child, Terminal when someone runs the engine by hand, so the app prefers
 its own permission probes (main/permissions.ts) and uses these rows for the companion and the engine.
 """
@@ -233,16 +234,35 @@ def companion_installed() -> tuple[bool | None, str | None]:
     return True, newest[:32] or None
 
 
-def vscode_installed() -> bool | None:
-    """VS Code's app bundle in /Applications or ~/Applications, or `code` on PATH (no Spotlight query)."""
+_SPOTLIGHT: dict[str, Any] = {"at": 0.0, "found": None}
+SPOTLIGHT_TTL_S = 30.0  # health polls every few seconds while setup shows: one mdfind per half minute at most
+
+
+def vscode_installed(now: Callable[[], float] | None = None) -> bool | None:
+    """VS Code's app bundle in /Applications or ~/Applications, `code` on PATH, else wherever Spotlight finds it
+    (server.workspace.editor._app_path, the lookup lessons use to open it: a copy in ~/Downloads counts for both).
+    The mdfind answer is kept SPOTLIGHT_TTL_S; it runs only when the fixed places miss."""
     if sys.platform != "darwin":
         return None
     import shutil
+    import time
 
     for base in (Path("/Applications"), Path.home() / "Applications"):
         if (base / "Visual Studio Code.app").exists():
             return True
-    return True if shutil.which("code") else False
+    if shutil.which("code"):
+        return True
+    t = (now or time.monotonic)()
+    if _SPOTLIGHT["found"] is None or t - _SPOTLIGHT["at"] > SPOTLIGHT_TTL_S:
+        try:
+            from server.workspace import editor
+
+            _SPOTLIGHT["found"] = bool(editor._app_path(editor.EDITORS["vscode"]))
+        except Exception as e:  # noqa: BLE001 - a missing mdfind reads as not found, never as a crash
+            log.debug("health: spotlight lookup failed: %s", e)
+            _SPOTLIGHT["found"] = False
+        _SPOTLIGHT["at"] = t
+    return bool(_SPOTLIGHT["found"])
 
 
 def companion_running() -> bool | None:

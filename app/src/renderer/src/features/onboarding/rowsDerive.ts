@@ -4,7 +4,8 @@
  *
  *   Screen Recording   main/permissions.ts (screen)
  *   Accessibility      main/permissions.ts (accessibility)
- *   VS Code companion  the engine's health (companion, vscode). Hidden when the engine reports no companion probe.
+ *   VS Code companion  the engine's health (companion: fix get_vscode = no VS Code; an older vscode row). Hidden when
+ *                      the engine reports no companion probe.
  *   miyagi engine      the link (connected), main/localEngine.ts, and the cloud install token (DISTRIBUTION-PLAN 4):
  *                      cloud:get's phase and config.status.cloud. Paused, over quota and offline are plain text.
  *
@@ -133,7 +134,9 @@ function companionRow(i: RowInput): Row | undefined {
   if (i.installing) return { ...base, state: 'checking', word: 'Installing', detail: 'Installing in VS Code.' }
   if (comp.state === 'checking') return { ...base, state: 'checking', word: 'Checking', detail: 'Checking VS Code.' }
   if (comp.state === 'unknown') return { ...base, state: 'unknown', word: 'Not sure yet', detail: "miyagi can't check this yet." }
-  if (vscode && (vscode.state === 'missing' || vscode.state === 'off'))
+  // No VS Code: the engine's companion fix says so (health.py get_vscode); older engines sent a vscode row.
+  const noVscode = comp.fix === 'get_vscode' || (!!vscode && (vscode.state === 'missing' || vscode.state === 'off'))
+  if (noVscode)
     return { ...base, state: i.asked.companion ? 'watching' : 'notyet', word: i.asked.companion ? 'Watching' : 'Not yet', detail: `VS Code isn't on ${thisDevice(i.os)} yet.`, action: { id: 'get-vscode', label: 'Get VS Code' } }
   const action = { id: 'install-companion' as const, label: 'Install in VS Code', item: comp }
   // The install failed (MIC-172, Luke Dec 16): say so, offer it again, and let setup go on without it.
