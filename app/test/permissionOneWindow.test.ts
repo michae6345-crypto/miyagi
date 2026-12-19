@@ -261,3 +261,16 @@ describe('Accessibility at first use: the card asks once as a lesson starts (sto
     assert.equal(useOnboarding.getState().recovery, undefined)
   })
 })
+
+describe('Screen Recording on: the setup step shows what miyagi sees (MIC-199, ScreenPreview.tsx)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { previewSrc, PREVIEW_CAPTION } = require('../src/renderer/src/features/onboarding/screenPreviewSrc') as typeof import('../src/renderer/src/features/onboarding/screenPreviewSrc')
+  test('only a PNG data URL from main is drawn', () => {
+    const png = 'data:image/png;base64,' + 'A'.repeat(40)
+    assert.equal(previewSrc(png), png)
+    for (const bad of [undefined, null, '', 'data:image/png;base64,', 'https://example.com/x.png', 'data:text/html;base64,AAAA', 42]) assert.equal(previewSrc(bad), undefined, String(bad))
+  })
+  test('the caption is one short line', () => {
+    assert.ok(PREVIEW_CAPTION.split(/\s+/).length <= 8)
+  })
+})
