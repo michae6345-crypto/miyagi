@@ -15,7 +15,14 @@ import { Heartbeat } from './heartbeat'
 type Listener = (m: Incoming) => void
 
 /** Learner commands that fail visibly while offline instead of being queued. */
-const OFFLINE_FAILS = new Set<string>(['learn', 'learn_url', 'build_lesson', 'action', 'end_lesson'])
+const OFFLINE_FAILS = new Set<string>(['learn', 'learn_url', 'build_lesson', 'action', 'end_lesson', 'library.start', 'plan.start'])
+/**
+ * v2 commands the learner sends to start a lesson. One this engine didn't announce is still dropped, but said, so a
+ * press never just waits. Background v2 commands (library.list, link.get while typing, panel.state) stay silent.
+ */
+const UNSUPPORTED_SAYS = new Set<string>(['library.start', 'plan.start'])
+export const ENGINE_OUT_OF_DATE = 'This miyagi engine is out of date. Restart miyagi.'
+export const ENGINE_NOT_READY = "miyagi isn't ready yet. Try again in a moment."
 type StatusListener = (connected: boolean) => void
 
 /**
@@ -103,6 +110,8 @@ export class EngineLink {
   private cloud?: CloudKeys
   /** v2: what the engine said it understands (engine.hello.capabilities); reset on every connect. */
   private caps = new Set<string>()
+  /** engine.hello arrived on this connection (until then caps is empty because nothing was said yet). */
+  private helloed = false
   /** v2: the last config.keys the settings feature sent (the full payload), so a later token can ride on it. */
   private lastKeys?: Extract<Outgoing, { type: 'config.keys' }>
   /** v2: ENGINE_URL is loopback or wss: (secureEngineUrl). Otherwise no token header and no install token, ever. */
@@ -246,7 +255,10 @@ export class EngineLink {
     if (cmd.type === 'learn' || cmd.type === 'learn_url' || cmd.type === 'dev.reset') this.log.length = 0
     if (cmd.type === 'overlay.bounds') this.lastBounds = cmd
     // v2 commands only to an engine that announced them (an older engine answers an unknown type with an error).
-    if (V2.has(cmd.type) && !this.demo && !this.caps.has(cmd.type)) return
+    if (V2.has(cmd.type) && !this.demo && !this.caps.has(cmd.type)) {
+      if (UNSUPPORTED_SAYS.has(cmd.type)) this.notify({ type: 'error', payload: { message: this.helloed ? ENGINE_OUT_OF_DATE : ENGINE_NOT_READY } })
+      return
+    }
     // The install token rides along with the BYOK keys the settings feature sends: a separate config.keys would
     // clear them (the engine's set_app_keys drops names that are missing). A BYOK key the learner set still wins
     // engine side for its provider.
@@ -329,6 +341,7 @@ export class EngineLink {
       // The engine sends a full snapshot on every connect: forget what the old connection said.
       this.log.length = 0
       this.caps.clear()
+      this.helloed = false
       // Fresh start: a wait from the old socket now needs a fresh lesson.ready; an old lesson's snapshot stays out.
       this.run.connected()
       this.setConnected(true)
@@ -403,7 +416,10 @@ export class EngineLink {
   }
 
   private dispatch(e: Incoming): void {
-    if (e.type === 'engine.hello') this.caps = new Set(Array.isArray(e.payload.capabilities) ? e.payload.capabilities.filter((c) => typeof c === 'string') : [])
+    if (e.type === 'engine.hello') {
+      this.helloed = true
+      this.caps = new Set(Array.isArray(e.payload.capabilities) ? e.payload.capabilities.filter((c) => typeof c === 'string') : [])
+    }
     // speak.audioUrl is relative (/tts/<hash>.mp3): make it absolute against the engine's http origin once,
     // here, so every window can play it (audit P1-1).
     if (e.type === 'speak' && e.payload.audioUrl && !/^(https?:|data:|blob:)/.test(e.payload.audioUrl)) {

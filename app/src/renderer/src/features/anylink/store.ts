@@ -11,14 +11,17 @@
  *
  * A preview is matched to the link that asked by its reqId, else by the link itself (url or finalUrl, compared with
  * sameLink). Every field is checked and capped before it is kept: the engine read it off someone's web page.
+ *
+ * An ask never waits forever: no answer within LINK_ANSWER_MS (or no full answer that long after the fast one), or the
+ * engine dropping, ends it as an error preview, so the card says so and the next paste, drop or Enter asks again.
  */
 import { create } from 'zustand'
 import type { LINK_ANY_CAPABILITY, LessonTool, LinkKind, LinkPreview, LookupError } from '../../../../../../shared/contracts/events'
 import { cmd } from '../../../../common/wire'
 import { bridge } from '../../bridge'
 import { onMessage } from '../../core/bus'
-import { canSend, useCapability } from '../../core/lesson'
-import { linkKey, safeWebUrl } from './link'
+import { canSend, notify, useCapability, useLesson } from '../../core/lesson'
+import { linkKey, parseWebLink, safeWebUrl } from './link'
 
 /** events.ts LINK_ANY_CAPABILITY (a type-only import: the app takes no values from the contract file). */
 const LINK_ANY: typeof LINK_ANY_CAPABILITY = 'link.any'
@@ -66,8 +69,49 @@ export function askLink(url: string): boolean {
     previews: Object.fromEntries(Object.entries(s.previews).filter(([k]) => k !== key && kept.has(k)))
   })
   bridge.send(cmd('link.get', { url, reqId }))
+  waitFor(key, reqId, url)
   return true
 }
+
+/**
+ * How long one answer may take: the engine ends every page read within its READ_DEADLINE_S (20 s, linkread/fetch.py)
+ * and then answers, fast first (title, site) and full after a short model call. Waited once for the first answer and
+ * again for the full one.
+ */
+export const LINK_ANSWER_MS = 30_000
+/** The pill's line when an answer never came (the card shows the error line too). */
+export const LINK_SLOW = 'miyagi couldn’t read that page in time. Try again.'
+/** linkKey → the timer waiting on its answer, and the link as asked. */
+const waits = new Map<string, { timer: ReturnType<typeof setTimeout>; url: string }>()
+
+function waitFor(key: string, reqId: string, url: string): void {
+  stopWait(key)
+  waits.set(key, { timer: setTimeout(() => giveUp(key, reqId, url, 'unknown'), LINK_ANSWER_MS), url })
+}
+
+function stopWait(key: string): void {
+  clearTimeout(waits.get(key)?.timer)
+  waits.delete(key)
+}
+
+/** End an ask that is still open (no full answer yet) as an error preview, keeping what the fast answer said. */
+function giveUp(key: string, reqId: string, url: string, error: LookupError): void {
+  stopWait(key)
+  const s = useAnyLink.getState()
+  const prev = s.previews[key]
+  if (s.asked[key] !== reqId || (prev && !prev.pending) || prev?.error) return
+  const kind: LinkKind = prev?.kind ?? parseWebLink(url)?.kind ?? 'web'
+  useAnyLink.setState({ previews: { ...s.previews, [key]: { ...prev, url: prev?.url ?? url, kind, reqId, pending: false, error } } })
+  // A silent engine gets one calm line; a dropped one already says so on the pill (reconnecting).
+  if (error === 'unknown') notify(LINK_SLOW, 'info', { id: 'link-slow' })
+}
+
+// The engine went away: nothing it was reading will answer now (the next engine never got the link.get).
+useLesson.subscribe((s, prev) => {
+  if (s.connected || !prev.connected) return
+  const { asked } = useAnyLink.getState()
+  for (const [key, w] of [...waits]) if (asked[key]) giveUp(key, asked[key], w.url, 'offline')
+})
 
 /** How long a typed link must stay unchanged before it is asked about. */
 export const LINK_SETTLE_MS = 500
@@ -169,6 +213,9 @@ onMessage('link.preview', (raw) => {
   // A late fast answer never replaces the full one.
   if (prev && !prev.pending && p.pending) return
   useAnyLink.setState({ previews: { ...s.previews, [key]: prev && p.pending ? { ...prev, ...p } : p } })
+  // The fast answer starts the wait for the full one; the full one (or an error) ends the ask.
+  if (p.pending && !p.error) waitFor(key, s.asked[key], waits.get(key)?.url ?? p.url)
+  else stopWait(key)
 })
 
 // A dropped link's card has done its job once a lesson starts building (from it or from anything else).
